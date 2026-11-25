@@ -96,3 +96,9 @@ class ExecutionTest(unittest.TestCase):
         self.assertFalse(result.execution_ok)
         self.assertFalse(result.hit)
         self.assertEqual(result.exit_code, 126)
+
+    def test_router_abstention_with_metadata_is_valid_without_extra_claims(self):
+        item = {'category': 'negative'}
+        output = '[router] consulta clasificada como: identifier\nSin resultados.\n'
+        self.assertTrue(benchmark.score(item, 'ask', output))
+        self.assertFalse(benchmark.score(item, 'ask', output + 'FUN_50004 existe.\n'))

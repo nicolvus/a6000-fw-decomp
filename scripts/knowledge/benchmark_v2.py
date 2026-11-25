@@ -160,7 +160,13 @@ def methods_for(item: dict) -> dict[str, list[str]]:
 def score(item: dict, method: str, out: str) -> bool:
     cat = item["category"]
     normalized = normalize(out)
-    no_results = normalized.strip() == "sin resultados."
+    stripped = normalized.strip()
+    no_results = stripped == "sin resultados." or (
+        method == "ask" and stripped in {
+            f"router consulta clasificada como: {kind}\nsin resultados."
+            for kind in ("identifier", "doc", "concept")
+        }
+    )
     graph_start = item.get("graph_start")
     graph_empty = (
         method == "graph" and graph_start is not None and normalized.strip() == normalize(
