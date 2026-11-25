@@ -243,11 +243,12 @@ def main() -> None:
          "knowledge/benchmarks/baseline-2026-10-18-pre-12.6.md. Este reporte usa criterios "
          "de acierto distintos (afirmación+fuente, arista exacta, abstención correcta, "
          "cobertura de ambigüedad) y por tanto NO es comparable número-a-número con la línea "
-         "base; compara la CAPACIDAD de cada método, no una métrica idéntica."),
+         "base. El criterio mide coincidencias textuales y no demuestra respaldo semántico "
+         "ni precisión factual; requiere revisión independiente."),
         "",
-        "## Precision@1 por método (todas las categorías)",
+        "## Coincidencia de criterios por método (todas las categorías)",
         "",
-        "| Método | Aciertos | Total | Errores | Precision@1 | Latencia media (s) | Tokens aprox. medios |",
+        "| Método | Aciertos | Total | Errores | Coincidencia | Latencia media (s) | Tokens aprox. medios |",
         "|---|---:|---:|---:|---:|---:|---:|",
     ]
     for method, rs in sorted(by_method.items()):

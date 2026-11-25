@@ -54,6 +54,8 @@ class ExecutionTest(unittest.TestCase):
                  patch.object(sys, 'argv', ['benchmark_v2.py', '--reference', str(reference), '--out', str(report)]):
                 benchmark.main()
             self.assertIn('| negative | ask | missing | ERROR |', report.read_text())
+            self.assertIn('no demuestra respaldo semántico', report.read_text())
+            self.assertNotIn('Precision@1', report.read_text())
             self.assertFalse(json.loads(report.with_suffix('.json').read_text())[0]['execution_ok'])
 
     def test_large_output_is_marked_incomplete(self):
