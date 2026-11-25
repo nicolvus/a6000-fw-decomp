@@ -85,3 +85,12 @@ class ExecutionTest(unittest.TestCase):
         text = ('Sin relaciones desde fake-node en esa dirección (0 saltos): el grafo actual '
                 'no conecta este nodo con nada más, no es evidencia de que no exista relación.\n')
         self.assertTrue(benchmark.score(item, 'graph', text))
+
+    def test_invalid_utf8_is_execution_error_not_evidence(self):
+        item = {'id': 'invalid', 'category': 'negative', 'subsystem': 'test', 'note': ''}
+        commands = {'ask': [sys.executable, '-c', 'import sys; sys.stdout.buffer.write(bytes([255]))']}
+        with patch.object(benchmark, 'methods_for', return_value=commands):
+            result = benchmark.bench_one(item)[0]
+        self.assertFalse(result.execution_ok)
+        self.assertFalse(result.hit)
+        self.assertEqual(result.exit_code, 126)

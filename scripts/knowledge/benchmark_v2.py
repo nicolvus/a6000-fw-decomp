@@ -108,7 +108,11 @@ def run(cmd: list[str]) -> tuple[str, float, int, int]:
             proc.wait()
     elapsed = time.perf_counter() - start
     rss_after = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
-    return output.decode("utf-8", errors="replace"), elapsed, max(0, rss_after - rss_before), exit_code
+    try:
+        decoded = output.decode("utf-8", errors="ignore" if exit_code == 125 else "strict")
+    except UnicodeDecodeError:
+        decoded, exit_code = "", 126
+    return decoded, elapsed, max(0, rss_after - rss_before), exit_code
 
 
 def normalize(out: str) -> str:
