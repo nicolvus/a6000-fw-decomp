@@ -30,7 +30,10 @@ Uso: python3 scripts/knowledge/benchmark_v2.py [--out knowledge/benchmarks/repor
 
 import argparse
 import json
+import os
 import resource
+import selectors
+import signal
 import subprocess
 import sys
 import time
@@ -43,6 +46,8 @@ ROOT = find_root()
 SEARCH = ROOT / "scripts" / "knowledge" / "search.py"
 PY = sys.executable
 REFERENCE_PATH = ROOT / "knowledge" / "benchmarks" / "reference_queries_v2.json"
+MAX_OUTPUT_BYTES = 1024 * 1024
+TIMEOUT_SECONDS = 30
 
 
 @dataclass
@@ -58,15 +63,52 @@ class Result:
     rss_delta_kb: int
     hit: bool
     note: str = ""
+    exit_code: int = 0
+    execution_ok: bool = True
 
 
-def run(cmd: list[str]) -> tuple[str, float, int]:
+def run(cmd: list[str]) -> tuple[str, float, int, int]:
     rss_before = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
     start = time.perf_counter()
-    proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, check=False)
+    try:
+        proc = subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                start_new_session=True)
+    except OSError:
+        return "", time.perf_counter() - start, 0, 127
+    output = bytearray()
+    exit_code = 0
+    assert proc.stdout is not None
+    with selectors.DefaultSelector() as selector, proc.stdout:
+        selector.register(proc.stdout, selectors.EVENT_READ)
+        while True:
+            remaining = TIMEOUT_SECONDS - (time.perf_counter() - start)
+            if remaining <= 0:
+                exit_code = 124
+                break
+            events = selector.select(timeout=min(remaining, 0.5))
+            if not events:
+                continue
+            chunk = os.read(proc.stdout.fileno(), min(65536, MAX_OUTPUT_BYTES + 1 - len(output)))
+            if not chunk:
+                try:
+                    exit_code = proc.wait(timeout=remaining)
+                except subprocess.TimeoutExpired:
+                    exit_code = 124
+                break
+            output.extend(chunk)
+            if len(output) > MAX_OUTPUT_BYTES:
+                del output[MAX_OUTPUT_BYTES:]
+                exit_code = 125
+                break
+        if proc.poll() is None:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            proc.wait()
     elapsed = time.perf_counter() - start
     rss_after = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
-    return proc.stdout, elapsed, max(0, rss_after - rss_before)
+    return output.decode("utf-8", errors="replace"), elapsed, max(0, rss_after - rss_before), exit_code
 
 
 def normalize(out: str) -> str:
@@ -114,7 +156,15 @@ def methods_for(item: dict) -> dict[str, list[str]]:
 def score(item: dict, method: str, out: str) -> bool:
     cat = item["category"]
     normalized = normalize(out)
-    empty = not out.strip() or "sin resultados" in normalized or "sin relaciones" in normalized
+    no_results = normalized.strip() == "sin resultados."
+    graph_start = item.get("graph_start")
+    graph_empty = (
+        method == "graph" and graph_start is not None and normalized.strip() == normalize(
+            f"Sin relaciones desde {graph_start} en esa dirección (0 saltos): el grafo actual "
+            "no conecta este nodo con nada más, no es evidencia de que no exista relación."
+        )
+    )
+    empty = not out.strip() or no_results or graph_empty
 
     if cat in ("exact", "conceptual", "historical"):
         claim_ok = item["expect_claim"].lower() in normalized
@@ -145,12 +195,14 @@ def score(item: dict, method: str, out: str) -> bool:
 def bench_one(item: dict) -> list[Result]:
     results = []
     for method, cmd in methods_for(item).items():
-        out, elapsed, rss_delta = run(cmd)
+        out, elapsed, rss_delta, exit_code = run(cmd)
+        execution_ok = exit_code == 0 or (method == "rg" and exit_code == 1)
         results.append(Result(
             query_id=item["id"], category=item["category"], subsystem=item["subsystem"],
             method=method, latency_s=round(elapsed, 4), chars=len(out),
             bytes_=len(out.encode("utf-8")), approx_tokens_estimate=round(len(out) / 4),
-            rss_delta_kb=rss_delta, hit=score(item, method, out), note=item["note"],
+            rss_delta_kb=rss_delta, hit=execution_ok and score(item, method, out),
+            note=item["note"], exit_code=exit_code, execution_ok=execution_ok,
         ))
     return results
 
@@ -191,13 +243,13 @@ def main() -> None:
         "",
         "## Precision@1 por método (todas las categorías)",
         "",
-        "| Método | Aciertos | Total | Precision@1 | Latencia media (s) | Tokens aprox. medios |",
-        "|---|---:|---:|---:|---:|---:|",
+        "| Método | Aciertos | Total | Errores | Precision@1 | Latencia media (s) | Tokens aprox. medios |",
+        "|---|---:|---:|---:|---:|---:|---:|",
     ]
     for method, rs in sorted(by_method.items()):
         hits = sum(1 for r in rs if r.hit)
         lines.append(
-            f"| {method} | {hits} | {len(rs)} | {hits / len(rs):.2f} | "
+            f"| {method} | {hits} | {len(rs)} | {sum(not r.execution_ok for r in rs)} | {hits / len(rs):.2f} | "
             f"{sum(r.latency_s for r in rs) / len(rs):.4f} | "
             f"{sum(r.approx_tokens_estimate for r in rs) / len(rs):.0f} |"
         )
@@ -207,7 +259,7 @@ def main() -> None:
               "|---|---|---|---|---:|---:|---:|"]
     for r in all_results:
         lines.append(
-            f"| {r.category} | {r.method} | {r.query_id} | {'✓' if r.hit else '✗'} | "
+            f"| {r.category} | {r.method} | {r.query_id} | {'ERROR' if not r.execution_ok else '✓' if r.hit else '✗'} | "
             f"{r.latency_s} | {r.chars} | {r.rss_delta_kb} |"
         )
 
@@ -219,12 +271,9 @@ def main() -> None:
          "'CautionConfig' en archivos que existen). Es un criterio conservador que probablemente "
          "subestima el acierto real de rg/fts5 en esta categoría; no se relajó para no ajustar "
          "el benchmark en busca de resultados favorables."),
-        ("- **rg sin presupuesto**: en consultas genéricas ('callback', 'init') ripgrep "
-         "recorre TODO el repositorio (incluye analysis/, binarios de evidencia, logs) sin "
-         "ningún recorte, generando decenas de millones de caracteres. Esto es intencional "
-         "(mide el costo real de 'sin motor'), no un error de medición; infla fuertemente el "
-         "promedio de tokens estimados de la fila 'rg' en la tabla de Precision@1 — leer esa "
-         "fila junto con la tabla por categoría, no aislada."),
+        ("- **Límite de salida y tiempo**: las consultas que exceden 1 MiB o 30 s se marcan "
+         "ERROR, no se consideran aciertos y sus resultados quedan incompletos; esta versión "
+         "no es directamente comparable con mediciones anteriores sin esos límites."),
         ("- **memoria (RSS Δ)**: aproximada por diferencia de "
          "resource.getrusage(RUSAGE_CHILDREN).ru_maxrss entre llamadas sucesivas; es un pico "
          "ACUMULADO entre procesos hijo del mismo padre, puede mostrar 0 si una llamada previa "
