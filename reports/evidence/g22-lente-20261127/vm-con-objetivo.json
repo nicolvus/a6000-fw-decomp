@@ -1,0 +1,54 @@
+{
+  "t_virtual_ms": 24443.5,
+  "lente_inyectada": false,
+  "espera_cam_info2_entradas": 540,
+  "set_flg_de_av_cam": 64,
+  "espera_resultado": {
+    "E_OK": 21,
+    "E_TMOUT": 175,
+    "otro": 0
+  },
+  "timeout_flag_escrituras": 677,
+  "errcnt_escrituras": 176,
+  "contador_espera_escrituras": 392,
+  "cnt_final": 6,
+  "cam_info2_flag_final": 4,
+  "errcnt_final": 0,
+  "log_montura": [
+    "  13251.8 tsk0x42: LOG [MOUNT_ERROR]: [BL]DETACH RETRY count:1 debug:0"
+  ],
+  "respuestas_avcam": {
+    "0x4049": [
+      "104:00f00000",
+      "108:00f00000",
+      "112:00f00000",
+      "116:00f00000",
+      "122:00f00000",
+      "126:00f00000",
+      "5:00f00000"
+    ],
+    "0x4036": [
+      "0:00f0000000020143",
+      "11:00f0000000020100"
+    ],
+    "0x302a": [
+      "13:00f00000"
+    ],
+    "0x401b": [
+      "0:00f00000",
+      "14:00f00000"
+    ],
+    "0x3003": [
+      "15:00f000000000000000000000"
+    ]
+  },
+  "secuenciador_43ede338": 59,
+  "montura_43e81240": 241,
+  "relmgr_mascara": "0xfbffffff",
+  "relmgr_ranuras": [
+    0,
+    0,
+    0
+  ],
+  "objetivo_tramas": 487
+}
