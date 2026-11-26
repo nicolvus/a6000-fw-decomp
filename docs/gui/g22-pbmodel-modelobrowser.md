@@ -341,3 +341,22 @@ ningún `bl` ni puntero** fuera de su propia clase: se instancia por la fábrica
 que tampoco llama nadie de forma directa — es el registro de conversores de `ux::wgtsys`. Por eso la fila 10
 de [G22-FUNCIONES](g22-funciones-identicas.md) sigue `PARCIAL`: en este firmware el icono no lo crea una
 lista de widgets del layout, y ninguna vista de las cargadas lo pide.
+
+## Lo que dibuja la vista cuando la reproducción queda en blanco (perfil `pb14`, 27-11-2026)
+
+Para descartar que el blanco fuese del rasterizador del arnés se midió **qué listas de GPU pide la vista** con
+`GPUDRAWLOG=1` (cambio en caliente, sin reiniciar) y el arranque limpio (`PLAYVIEW=1`, sin `PBFILL`). Medido:
+
+- `openView(view/INDEX_PLAYBACK,0) -> 28549352` (aceptado) y, justo después, **14 listas** de GPU y ninguna más:
+  `202=0x90000004` (`n=4`), formato `0x58f=4` (RGBA4444, el que el shim dibuja), texturas de **32×24, 80×40,
+  80×64 y 96×48** en el espacio de imágenes de la UI (`0x1001xxxx`), salvo la última (`0x178154c0`).
+- En toda la sesión hay **32** listas con `gpu_draw` y la OSD previa funciona con el mismo formato: el
+  rasterizador **no** es el problema.
+- Después no hay ni una lista más (el hilo de UI sigue vivo: `snd_sync_msg qid=0x720018` cada ~100 ms) y el
+  fotograma queda en `opacos 0,0000`. Es decir: la vista **no compone rejilla** — no hay un solo cuadro de
+  miniatura, solo cromo pequeño. Eso confirma que la puerta es el contenido del modelo (`@M010` código 1) y no
+  el dibujo.
+
+Evidencia: [`reports/evidence/g22-pbgrid-20261127/gpu-formatos.txt`](../../reports/evidence/g22-pbgrid-20261127/gpu-formatos.txt)
+(`GPUDRAWLOG` de las 32 listas + la línea de `PLAYVIEW`). Herramienta: `tools/g22i/gpu_formatos.py` resume un
+volcado `GPUDUMP`/registro de listas por primitiva y formato, para volver a hacer esta cuenta en otra sesión.
