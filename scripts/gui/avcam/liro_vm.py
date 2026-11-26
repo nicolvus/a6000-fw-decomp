@@ -409,16 +409,7 @@ def _api(vm: Vm, i: int) -> int | None:
         vm.flgs[fid] = vm.rd(pk + 4)
         return fid if n == "acre_flg" else E_OK
     if n == "set_flg":
-        vm.flgs[a(0)] = vm.flgs.get(a(0), 0) | a(1)
-        for x in list(vm.tasks.values()):
-            if x.estado == "espera" and x.espera[:2] == ("flg", a(0)):
-                patron, modo, p_ret = x.espera[2:]
-                if cumple(vm.flgs[a(0)], patron, modo):
-                    vm.wr(p_ret, vm.flgs[a(0)])
-                    if modo & 4:  # TWF_CLR
-                        vm.flgs[a(0)] = 0
-                    despierta(vm, x, E_OK)
-        return E_OK
+        return senal_flg(vm, a(0), a(1))
     if n == "clr_flg":
         vm.flgs[a(0)] = vm.flgs.get(a(0), 0) & a(1)
         return E_OK
@@ -706,6 +697,21 @@ def cumple(v: int, patron: int, modo: int) -> bool:
 
 def despierta(vm: Vm, x: Task, ret: int) -> None:
     x.estado, x.espera, x.despertar, x.ret = "lista", (), None, ret
+
+
+def senal_flg(vm: Vm, fid: int, patron: int) -> int:
+    """`set_flg`: enciende los bits `patron` del objeto de evento `fid` y despierta a las tareas cuya espera `twai_flg` casa
+    (TWF_ORW/ANDW y TWF_CLR como en μITRON). La usan la trampa `set_flg` y, con `AVCAM_LENTE=1`, la inyección del puente (G22-LENTE)."""
+    vm.flgs[fid] = vm.flgs.get(fid, 0) | patron
+    for x in list(vm.tasks.values()):
+        if x.estado == "espera" and x.espera[:2] == ("flg", fid):
+            patron_e, modo, p_ret = x.espera[2:]
+            if cumple(vm.flgs[fid], patron_e, modo):
+                vm.wr(p_ret, vm.flgs[fid])
+                if modo & 4:  # TWF_CLR
+                    vm.flgs[fid] = 0
+                despierta(vm, x, E_OK)
+    return E_OK
 
 
 def vm_reset(vm: Vm, t: Task, r0: int) -> Task:
