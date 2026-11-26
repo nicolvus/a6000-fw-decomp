@@ -285,3 +285,21 @@ La orden `G <modelo>` del shim (sondeo de `getModelInfo` por códigos 0…0x17) 
 código** devuelve 1 y con qué parámetros; en `pb9` no pudo usarse porque el invitado se había arrancado con
 el `sonyshim.so` anterior al merge (la trampa de §4 del informe de reproducción: hay que reconstruir el
 **directorio de trabajo** después de cada merge).
+
+## Los códigos de `getModelInfo`, medidos (perfiles `pb11` y `pb12`, 27-11-2026)
+
+La orden `G <modelo>` del shim sondea `viewManagerIf::getModelInfo(nombre, código, lista, filtro)` con todos
+los códigos del 0 al 0x17 y cuenta los parámetros que devuelve. Con el medio aceptado y la OSD pintada:
+
+| Modelo | Códigos que contestan 1 | Parámetros |
+|---|---|---|
+| `model/MEDIA` | **0, 1, 2 y 0x3…0xd** | 6 en el 0, 12 en el 1, 1 en el 2 (0 en 0xe…0x17) |
+| `@M010` (`ModelBrowser`) | **solo 3, 4 y 5** | 1 en el 3 (`[1/402/…]`), 1 en el 4 (`[1/401/…]`), 2 en el 5 (`[1/12000001/…]`, `[1/100/…]`) |
+
+**El navegador contesta estado (3/4/5) y no contenido (0/1/2)**, y la vista pide exactamente el **código 1**:
+de ahí el `getModelInfo(@M010, 1) -> 0` y el fotograma vacío. El contenido del medio sí está
+(`model/MEDIA` lleva 6/12/1 parámetros), así que lo que falta es el paso que lo empuja al navegador.
+
+Se probó también el campo `+0x38` (códec) del registro del índice con un interruptor temporal: **no influye**
+(mismos 6/12/1 parámetros con códec 0 y con códec 1), y el interruptor se retiró. Evidencia y la corrección
+de la primera lectura, en `reports/evidence/g22-pbcodigos-20261127/medida.txt`.
