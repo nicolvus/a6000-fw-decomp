@@ -265,3 +265,23 @@ curl -s -X POST http://127.0.0.1:8697/salir
 
 Tests sin QEMU: `tests/test_g22_pbmodel.py` (8 casos) — la regla `@Mxxx` = id, la entrada `@M010` de la tabla,
 las tres coincidencias con ids medidos, la clase y la fábrica, y que la orden `G` es inerte.
+
+## Medido en el invitado (perfil `pb9`, puerto 8689, 27-11-2026)
+
+Con `PLAYVIEW=1`, `SD_MEDIA=1 SD_MEDIA_CAB=0`, `INSHORT=1`, `GMILOG=1`, `WLALL=1` y el índice AV ya válido
+(`model/MEDIA -> 1`):
+
+| Paso | Medida |
+|---|---|
+| Pulsar Reproducción | `PLAYVIEW convertViewEventToAB(0x150100f2) -> 1 accion=4` y `openView(view/INDEX_PLAYBACK,0) -> 2146079848`; la vista se abre (fotograma de 0 listas) |
+| La vista pide el navegador | `getModelInfo(@M010, 1) -> 0` (doce veces en el mismo instante) |
+| ¿Se crea el navegador? | **No**: nadie lo crea. Con la orden `M @M010` del shim → `PRECREATE id=0x10 -> 0` (se crea) |
+| Con el navegador ya creado | `getModelInfo(@M010, 1) -> 0` **sigue devolviendo 0** |
+| ¿Se pide el índice a libmpr? | `TRACEFN2=7203c0,13e474` armadas en `libmpr` (base `0xacbb0000`): **0 disparos**, ni `GetAVIndexContentInfoList` ni `Fsys_FindFirst` |
+
+Es decir: el eslabón que falta **no** es que nadie cree el `ModelBrowser` (se crea y sigue devolviendo 0), sino
+que el modelo asíncrono no recibe su petición de contenidos: sin `ObjMsg` al servidor, MPR no lee el índice.
+La orden `G <modelo>` del shim (sondeo de `getModelInfo` por códigos 0…0x17) queda lista para medir **qué
+código** devuelve 1 y con qué parámetros; en `pb9` no pudo usarse porque el invitado se había arrancado con
+el `sonyshim.so` anterior al merge (la trampa de §4 del informe de reproducción: hay que reconstruir el
+**directorio de trabajo** después de cada merge).
