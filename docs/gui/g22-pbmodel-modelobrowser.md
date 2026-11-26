@@ -303,3 +303,41 @@ de ahí el `getModelInfo(@M010, 1) -> 0` y el fotograma vacío. El contenido del
 Se probó también el campo `+0x38` (códec) del registro del índice con un interruptor temporal: **no influye**
 (mismos 6/12/1 parámetros con códec 0 y con códec 1), y el interruptor se retiró. Evidencia y la corrección
 de la primera lectura, en `reports/evidence/g22-pbcodigos-20261127/medida.txt`.
+
+## Servir la lista de `model/MEDIA` en `@M010` código 1 tumba la vista (perfil `pb13`, 27-11-2026)
+
+La hipótesis «el contenido ya está en `model/MEDIA`, basta con servírselo al navegador» se probó y **se
+descarta**: el consumidor de `@M010` no acepta el `ParamList` de `model/MEDIA`.
+
+Interruptor `PBFILL=1` del shim (apagado por omisión): en el gancho de `ViewBase::getModelInfo`, si el nombre
+es `@M010`, el código es 1 y la respuesta real es 0, se llama a
+`viewManagerIf::getModelInfo("model/MEDIA", 1, lista, filtro)` y se devuelve su resultado. Medido en un
+arranque en frío (309 s, 47 fotogramas, OSD poblada antes de la prueba):
+
+```
+668.34 276.61 PBFILL: @M010 codigo 1 servido como model/MEDIA codigo 1 -> 1
+668.34 276.61 getModelInfo(@M010, 1) -> 1
+668.34 [shim] --- pila (sig 11 tid 312 Appframework) pc/lr:
+668.34 [shim]   raw pc=401ab72c lr=401d36e1 addr=0000000c r0=00000000 r1=0000000b r2=403fffd8
+```
+
+El hilo `Appframework` muere con **SIGSEGV** en el mismo instante (`r0=0`, falta de dirección `0xc`, es decir
+un nulo con desplazamiento) y la pantalla queda en negro: `opacos 0,0514` antes → `0,0000` después, con
+**319 de 480 filas** distintas. La firma de la pila (`libObj+0x122867`, `+0x131677`, `+0x7efc53…`) es la del
+desmontaje del paquete de vista, así que el fallo es del consumidor al leer el `ParamList` ajeno, no del
+relleno.
+
+Consecuencia para el arnés: **no hay atajo por el lado de la consulta**. El relleno correcto tiene que ser el
+que produce el propio `ModelBrowser` (`StsContentInfoReady`, `+0x110`), y ese dato solo llega si algo llama a
+`MprIf::GetAVIndexContentInfoList` (`libmpr+0x7203c0`) como en la cámara. El interruptor se retiró del shim
+tras la medida; la evidencia queda en
+[`reports/evidence/g22-pbfill-20261127/medida.txt`](../../reports/evidence/g22-pbfill-20261127/medida.txt).
+
+Herramientas estáticas nuevas (sin QEMU) para seguir la cadena del widget y del proveedor:
+`tools/g22i/xref_iconbateria.py` (quién llama por `bl` a una ventana de direcciones, desensamblando `.text`
+en secuencia con capstone) y `tools/g22i/donde_esta.py` (dónde está un puntero a una función, con y sin bit
+Thumb). Con ellas queda medido que el constructor de `ACT_IconBattery` (`viewUnified2+0x275508`) **no tiene
+ningún `bl` ni puntero** fuera de su propia clase: se instancia por la fábrica `viewUnified2+0x2c9110`, a la
+que tampoco llama nadie de forma directa — es el registro de conversores de `ux::wgtsys`. Por eso la fila 10
+de [G22-FUNCIONES](g22-funciones-identicas.md) sigue `PARCIAL`: en este firmware el icono no lo crea una
+lista de widgets del layout, y ninguna vista de las cargadas lo pide.
