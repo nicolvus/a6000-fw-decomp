@@ -145,6 +145,7 @@ def main() -> int:
         "montura_43e81240": VM.rd(0x43E81240, 1),
         "relmgr_mascara": hex(VM.rd(rel + 4)),
         "relmgr_ranuras": [VM.rd(rel + o) for o in (0x48, 0x4C, 0x50)],
+        "relmgr_d1": VM.rd(0x43E95950 + 0xD1, 1),
         "objetivo_tramas": len(getattr(VM, "objetivo", None).tramas) if getattr(VM, "objetivo", None) else 0,
     }
     print(json.dumps(out, indent=2, ensure_ascii=False))

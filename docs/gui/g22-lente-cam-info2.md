@@ -161,6 +161,8 @@ Camino del arnés: **EE_START (14 órdenes) + S1 (8) + S2 (`0x4044`)** de `tests
 | `AVCAM_LENTE=1` (inyección) | 542 | 23 | 17 / 181 | `15: 00f000000…` | `0xf1` | 59 |
 | **sin `objetivo.py`** | 581 | 0 | 0 / 0 | **ninguna** | `0xff` | 59 |
 
+(`[RelMgr+0xbe8]` = `0xfbffffff` y ranuras 0–2 = `0, 0, 0` en las tres: ver §5.1.)
+
 Lectura:
 
 1. **El disparo se acepta hoy.** `0x3003` sale con resultado 0 (`00 f000 …`) y le acompañan `0x302a`,
@@ -175,7 +177,23 @@ Lectura:
 
 ### 5.1 El eslabón que sí queda (no es la lente)
 
-Al final del camino `[0x43ede338]` = **59 (`0x3b`)** en las tres variantes. La tabla de pasos
+Dos eslabones, los dos ajenos a la montura:
+
+**(1) La petición de captura de S2 se deniega en RelMgr.** Medido al final del camino
+(`reports/evidence/g22-lente-20261127/vm-con-objetivo.json`):
+
+| Dato | Valor medido | Qué significa |
+|---|---|---|
+| `[RelMgr+0xbe8]` (`0x43ea03ec`) | `0xfbffffff` | factores de bloqueo 6 (`0x40`) y 26 (`0x4000000`) **liberados** (permitir exige `0xffffffff`) |
+| ranuras 0–2 (`+0x48/+0x4c/+0x50`) | `0, 0, 0` | **bloquean**: `0x4381d088` (RelLock) niega la petición |
+| `[0x43e95950+0xd1]` | `0` | idem (aviso «You may forget to hold down the LOCK key») |
+| emisor de `0x3011` (`0x4379eba0`) | no ejecutado | la cadena de captura no arranca |
+
+Es decir: **con `0x3003` ya contestada**, lo que impide que el firmware complete la captura es la puerta de
+RelMgr (ranuras y `d1`), que en la cámara real rellena el camino de acceso a la imagen — no `CAM_INFO2`.
+
+**(2) El secuenciador se queda en el paso 59.** Al final del camino `[0x43ede338]` = **59 (`0x3b`)** en las
+tres variantes. La tabla de pasos
 `0x43ffdd28` (271 entradas de 16 B, reconocida por `0x437fc310`) solo admite:
 
 * `0x3000` con el paso en **8** (y el guion 2→8 sin completar),
