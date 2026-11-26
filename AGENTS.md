@@ -29,10 +29,13 @@ vigente. Norma: `ORDEN.md` §12.
 
 Restricciones del proyecto: sin firmware ejecutado, sin cámara, sin flasheo salvo autorización
 expresa del usuario para ese caso concreto.
-Al terminar cada cambio versionable: validar, crear un commit convencional y subirlo
-a `origin/main` con la cuenta `nicolvus`, sin pedir nueva confirmación. La instrucción
-del usuario del 23-10-2026 autoriza esta publicación habitual; no incluir firmware
-ni archivos ignorados. Detalle completo en `docs/STATE.md`.
+Al terminar cada cambio versionable: validar y crear un commit convencional. **Destino vigente (instrucción
+del usuario, 26-11-2026): las mejoras del arnés van a `nicolvus/a6000-handoff-context`, rama
+`harness/arnes-completo`, y la entrega se deja además en `/home/nicolas/harness-coordination/`**
+(commits + evidencia). **Prohibido publicar mejoras del arnés en `a6000-fw-decomp`, `main` o `master`**: esa
+autorización histórica del 23-10-2026 queda sustituida. La integración privada la coordina Codex en
+`/home/nicolas/h-handoff-harness` (no tocar ese worktree ni el del instalador). No incluir firmware ni
+archivos ignorados. Detalle: `/home/nicolas/harness-coordination/DESTINO-HARNESS.md` y `docs/STATE.md`.
 
 Ingeniería inversa del firmware: **REA primero** (MCP `rea`: funciones, xrefs, llamadas, decompilación,
 `trace_native_values`) y Ghidra histórico `silent-liro.gpr` (readOnly) como respaldo cuando REA no
