@@ -240,10 +240,12 @@ $V tools/g22l/lente_diag.py --sin-objetivo --salida /tmp/sinobj.json
 # 3) traza de la primera entrada en la espera (registros + trampas)
 $V tools/g22l/lente_traza.py
 
-# 4) desensamblado y tablas usadas en este documento
-$V tools/g22l/lente_diag.py --ayuda 2>/dev/null || true
-python3 analysis/s58/tdis.py A6000 0x436e2cf8 0x436e2e32      # (repo principal)
+# 4) desensamblado con literales PIC usado en este documento (en el repo principal)
+python3 analysis/s58/tdis.py A6000 0x436e2cf8 0x436e2e32
 ```
+
+Las tres variantes del punto 2 son el mismo camino (EE_START + S1 + S2) con y sin `objetivo.py`; el
+`--salida` deja el JSON con los contadores, las respuestas de av-cam y el estado del secuenciador.
 
 Evidencia: `reports/evidence/g22-lente-20261127/` (`vm-con-objetivo.json`,
 `vm-con-objetivo-y-lente.json`, `vm-sin-objetivo.json`, `traza-primera-espera.json`,
