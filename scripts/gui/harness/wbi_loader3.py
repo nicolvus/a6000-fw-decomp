@@ -53,7 +53,7 @@ PARTITION_SIZE = 0x3C00000
 SECTOR = 512
 PAGE = 4096
 MAX_LZ77_BLOCK = PAGE + PAGE // 8 + 4
-MAX_RESUME_STEPS = 100_000
+MAX_RESUME_STEPS = 1_000_000
 LINEAR_OFFSET = 0x40000000
 MMU_SWITCH = 0x80052484
 AFTER_MMU = 0x400524A0
@@ -168,7 +168,9 @@ class _Loader:
         return 0
 
     def restored_at(self, address: int, size: int) -> bool:
-        return any(start <= address <= end - size for start, end in self.ranges)
+        return DRAM <= address <= DRAM_END - size and any(
+            start <= address <= end - size for start, end in self.ranges
+        )
 
     def bridge_mmu(self, exc: UcError) -> bool:
         if exc.errno != UC_ERR_EXCEPTION or self.uc.reg_read(UC_ARM_REG_PC) != MMU_SWITCH:
@@ -310,6 +312,7 @@ def probe(
             "next_pc": emu.uc.reg_read(UC_ARM_REG_PC) if emu.resume_instruction is not None else None,
             "stop_reason": stop,
             "soc_accesses": emu.soc.accesses if emu.soc is not None else [],
+            "soc_state": emu.soc.snapshot() if emu.soc is not None else None,
             "unsupported_soc_access": emu.soc.unsupported if emu.soc is not None else None,
             "mmu_bridge": emu.mmu_bridge,
             "kernel_resume": emu.kernel_resume,

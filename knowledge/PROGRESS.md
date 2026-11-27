@@ -1253,3 +1253,15 @@ instrucciones precargadas vuelve a `0x40052234` y se detiene al leer
 el WBI de fábrica por la reanudación del kernel. Queda integrar una sesión Sony
 real en el arnés, capturarla al suspender y verificar el espacio de usuario
 restaurado. [Informe](../docs/gui/g22-wbi-loader3.md).
+
+## 27-11-2026 — WBI de fábrica, syscore y solicitud de CPU1
+
+El modelo ejecuta la reanudación del kernel Sony más allá de temporizador 1,
+watchdogs, puertas PCIe/AVB, restauración del GIC y reinicio del tick. A las
+756 480 instrucciones se observa SGI 1 hacia CPU1 (`0xf8001f00`,
+`0x00020001`). El límite ahora es la ejecución secundaria.
+
+**Próximo paso WBI:** ejecutar el arranque de CPU1 al recibir SGI 1, con
+RAM compartida, GIC CPU I/F y el acuse nativo de `pen_release`. Verificar que
+el núcleo principal sale de `boot_secondary` y que continúa la reanudación.
+[Informe](../docs/gui/g22-wbi-loader3.md).

@@ -4,8 +4,9 @@
 nativo, escribe una imagen WBI nueva, la carga con Loader3 y vuelve al
 llamador del kernel con la MMU activa. Este recorrido usa un llamador de
 prueba. El WBI de fábrica también llega al llamador de su contexto guardado
-con un puente experimental de la MMU en Unicorn. Quedan recuperar una sesión
-Sony completa y comparar los casos con la cámara.
+con un puente experimental de la MMU en Unicorn. Pasa por `syscore_resume` y
+llega al arranque de CPU1. Quedan recuperar una sesión Sony completa y
+comparar los casos con la cámara.
 
 ## Qué ejecuta la prueba
 
@@ -34,8 +35,11 @@ ejecutar `cxd90014_cpu_suspend` (`0x4037bea0`) hasta su llamada al escritor
 (`0x4037bf10`). La pila y la tabla de páginas que usa el WBI salen de ese
 banco. El escritor sectorial corre en una VM separada sobre el estado capturado.
 El lector conserva su RAM cuando continúa al código de reanudación. El modelo
-PL310/SCU cubre los registros usados por ese tramo, con un sondeo ocupado al
-invalidar PL310. Un acceso a otro registro detiene la traza.
+del SoC cubre los registros usados por ese tramo y por la reanudación
+temprana de placa. Los temporizadores tienen estado de control, comparación
+y conteo lógico. El GIC conserva las máscaras devueltas por el kernel de su
+propio estado guardado. El banco todavía no entrega interrupciones ni
+ejecuta un segundo núcleo. Un acceso fuera del modelo detiene la traza.
 
 ## Evidencia
 
@@ -86,10 +90,21 @@ invalidar PL310. Un acceso a otro registro detiene la traza.
   y reproduce el salto a `0x400524a0` sin tocar la tabla de páginas. Eso
   explora la hipótesis de instrucciones precargadas en la CPU de la cámara.
   El kernel de fábrica vuelve nativamente a `0x40052234` con `r0=0` y
-  alcanza la lectura del contador del temporizador 1 en `0xf240310c`,
-  todavía sin emular.
+  alcanza la lectura del contador del temporizador 1 en `0xf240310c`. Esa
+  medición corresponde al control previo al modelo de temporización.
   [Control sin puente](../../reports/evidence/g22-wbi-suspend-20261127/stock-mmu-exception.json) ·
   [Traza con puente](../../reports/evidence/g22-wbi-suspend-20261127/stock-mmu-bridge.json).
+
+- **Reanudación de placa y arranque SMP.** Con el WBI Sony y el mismo
+  puente, el kernel reconfigura el contador de perfil y ambos watchdogs,
+  aplica las puertas de reloj PCIe/AVB, restaura las ocho palabras de
+  habilitación del GIC y activa la interfaz CPU con prioridad `0xf0`.
+  Rearma el temporizador 0 con comparación `10000` y limpia líneas PL310
+  por dirección física. Tras **756 480 instrucciones observadas**, en
+  `0x4004ac18` intenta escribir `0x00020001` en `GIC_DIST_SOFTINT`
+  (`0xf8001f00`): SGI 1 con máscara para CPU1. El banco se detiene en
+  ese intento, antes de que la CPU secundaria pueda contestar.
+  [Traza de syscore y SMP](../../reports/evidence/g22-wbi-syscore-20261127/stock-syscore.json).
 
 ## Reproducción y pendiente
 
@@ -97,13 +112,15 @@ invalidar PL310. Un acceso a otro registro detiene la traza.
 .venv/bin/python scripts/gui/harness/wbi_loader3.py /ruta/bootloader.bin /ruta/nflasha5
 .venv/bin/python -m scripts.gui.harness.wbi_writer /ruta/bootloader.bin /ruta/vmlinux.bin --resume-steps 5000
 .venv/bin/python -m scripts.gui.harness.wbi_suspend /ruta/bootloader.bin /ruta/vmlinux.bin
-.venv/bin/python -m scripts.gui.harness.wbi_loader3 /ruta/bootloader.bin /ruta/nflasha5 --resume-steps 5000 --soc-mmio --mmu-bridge
+.venv/bin/python -m scripts.gui.harness.wbi_loader3 /ruta/bootloader.bin /ruta/nflasha5 --resume-steps 1000000 --soc-mmio --mmu-bridge
 A6000_WBI_BOOTLOADER=/ruta/bootloader.bin A6000_WBI_KERNEL=/ruta/vmlinux.bin A6000_WBI_STOCK=/ruta/nflasha5 \
   .venv/bin/python -m pytest tests/test_g22_wbi_loader3.py tests/test_g22_wbi_writer.py -q
 ```
 
 El G22 interactivo carga el kernel Debian directamente en QEMU. El banco WBI
 aún requiere un invitado Sony que suspenda con sus páginas reales y recupere
-el espacio de usuario. El siguiente tramo del WBI de fábrica parte de la lectura del
-temporizador 1. Falta la comparación física de cada caso, incluida la
-regeneración, con la misma versión de firmware y el mismo estado inicial.
+el espacio de usuario. El siguiente tramo del WBI de fábrica requiere
+entregar la SGI 1 a CPU1, ejecutar el código secundario con RAM compartida
+y observar el acuse real al escribir `pen_release = -1`. Falta la comparación
+física de cada caso, incluida la regeneración, con la misma versión de
+firmware y el mismo estado inicial.

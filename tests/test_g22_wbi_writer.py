@@ -106,11 +106,29 @@ def test_stock_resume_returns_to_native_kernel_after_explicit_mmu_bridge(firmwar
         ("write", 0xF800000C, 0xFFFF), ("read", 0xF8000000, 0), ("write", 0xF8000000, 1),
     ]
 
-    advanced = wbi_loader3.probe(loader, image, resume_steps=5000, soc_mmio=True, mmu_bridge=True)["resume_probe"]
+    advanced = wbi_loader3.probe(loader, image, resume_steps=10_000, soc_mmio=True, mmu_bridge=True)["resume_probe"]
     assert advanced["mmu_bridge"]["identity_descriptor"] == 0x80011452
     assert advanced["kernel_resume"]["return_pc"] == 0x40052234
-    assert advanced["next_pc"] == 0x4004EE48
-    assert advanced["memory_fault"]["address"] == 0xF240310C
+    assert advanced["instructions_reached"] == 10_000
+    assert advanced["memory_fault"] is None
+    assert advanced["stop_reason"] == "instruction_limit"
+
+    writes = [(a["address"], a["value"]) for a in advanced["soc_accesses"] if a["operation"] == "write"]
+    assert (0xF2915044, 0x10) in writes
+    assert [(addr, value) for addr, value in writes if addr == 0xF8000634] == [
+        (0xF8000634, 0x12345678), (0xF8000634, 0x87654321),
+    ]
+    assert [value for addr, value in writes if addr == 0xF2403100] == [0, 0x1031]
+    assert [value for addr, value in writes if 0xF8001100 <= addr < 0xF8001120] == [
+        0xFFFF, 0, 0x1000, 0x20000000, 0xFA3C0002, 0xE0000403, 0xFF, 0xC0000300,
+    ]
+    assert [(addr, value) for addr, value in writes if addr in (0xF8001000, 0xF8000104, 0xF8000100)] == [
+        (0xF8001000, 1), (0xF8000104, 0xF0), (0xF8000100, 1),
+    ]
+    assert writes.index((0xF8000100, 1)) < writes.index((0xF2403000, 0x1102))
+    assert advanced["soc_state"]["gic_distributor_enabled"]
+    assert advanced["soc_state"]["gic_priority_mask"] == 0xF0
+    assert advanced["soc_state"]["timer_control"] == [0x1102, 0x1031]
 
 
 def test_kernel_suspend_frame_is_written_restored_and_returns_to_caller(firmware: tuple[bytes, bytes]) -> None:
