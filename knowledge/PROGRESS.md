@@ -1265,3 +1265,16 @@ watchdogs, puertas PCIe/AVB, restauración del GIC y reinicio del tick. A las
 RAM compartida, GIC CPU I/F y el acuse nativo de `pen_release`. Verificar que
 el núcleo principal sale de `boot_secondary` y que continúa la reanudación.
 [Informe](../docs/gui/g22-wbi-loader3.md).
+
+## 27-11-2026 — WBI de fábrica, acuse de CPU1 y máscara online
+
+Dos Cortex-A9 comparten el mismo respaldo de RAM. CPU1 recibe la SGI de
+arranque, ejecuta el almacenamiento `pen_release=-1` y CPU0 retorna desde
+`boot_secondary` con r0=0. CPU1 ejecuta `set_cpu_online` y la máscara llega
+a 3. El banco detiene CPU1 ahí. CPU0 continúa hasta `IPI_RESCHEDULE`
+(`0x00020003` a `0xf8001f00`).
+
+**Próximo paso WBI:** continuar CPU1 al estado activo e implementar la
+entrega de la SGI 3 al manejador IRQ nativo. Seguir CPU0 hacia la reanudación
+del espacio de usuario y mantener la verificación de los casos de cámara.
+[Informe](../docs/gui/g22-wbi-loader3.md).

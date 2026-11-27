@@ -35,6 +35,7 @@ ROOT = Path(__file__).resolve().parents[3]
 if not __package__:
     sys.path.insert(0, str(ROOT))
 from scripts.gui.harness.wbi_resume_soc import ResumeSoc
+from scripts.gui.harness.wbi_smp import SharedRam, start_secondary
 
 sys.path.insert(0, str(ROOT / "references/fwtool"))
 from fwtool.lz77 import inflateLz77  # type: ignore[import-not-found]
@@ -69,7 +70,7 @@ def extract_loader(dump: bytes) -> bytes:
 
 
 class _Loader:
-    def __init__(self, code: bytes, image: bytes, resume_steps: int, soc_mmio: bool) -> None:
+    def __init__(self, code: bytes, image: bytes, resume_steps: int, soc_mmio: bool, smp_resume: bool) -> None:
         if len(image) > PARTITION_SIZE:
             raise ValueError("imagen mayor que nflasha5")
         if len(code) != LOADER_SIZE:
@@ -95,8 +96,14 @@ class _Loader:
             self.uc.ctl_set_cpu_model(UC_CPU_ARM_CORTEX_A9)
             self.uc.hook_add(UC_HOOK_MEM_INVALID, self.memory_fault)
         self.uc.mem_map(0xC0000000, 0x300000)
-        self.uc.mem_map(DRAM, DRAM_END - DRAM)
-        self.soc = ResumeSoc(self.uc) if soc_mmio else None
+        self.shared_ram = SharedRam(DRAM, DRAM_END - DRAM) if smp_resume else None
+        if self.shared_ram is None:
+            self.uc.mem_map(DRAM, DRAM_END - DRAM)
+        else:
+            self.shared_ram.map(self.uc)
+        self.soc = ResumeSoc(self.uc, allow_cpu1=smp_resume) if soc_mmio else None
+        self.smp: dict[str, int] | None = None
+        self.smp_error: str | None = None
         self.uc.mem_write(LOADER, code)
         self.uc.mem_write(DEVICE_GLOBAL + 8, struct.pack("<I", DEVICE))
         self.uc.mem_write(DEVICE + 0x2C, struct.pack("<I", 0x40000))
@@ -264,13 +271,16 @@ class _Loader:
 
 
 def probe(
-    loader: bytes, image: bytes, *, resume_steps: int = 0, soc_mmio: bool = False, mmu_bridge: bool = False,
+    loader: bytes, image: bytes, *, resume_steps: int = 0, soc_mmio: bool = False,
+    mmu_bridge: bool = False, smp_resume: bool = False,
 ) -> dict[str, object]:
     if not 0 <= resume_steps <= MAX_RESUME_STEPS:
         raise ValueError(f"límite de reanudación fuera de rango (0–{MAX_RESUME_STEPS})")
     if (soc_mmio and not resume_steps) or (mmu_bridge and not soc_mmio):
         raise ValueError("la prueba MMIO requiere pasos y el puente MMU requiere MMIO")
-    emu = _Loader(loader, image, resume_steps, soc_mmio)
+    if smp_resume and not soc_mmio:
+        raise ValueError("la reanudación SMP requiere el modelo MMIO")
+    emu = _Loader(loader, image, resume_steps, soc_mmio, smp_resume)
     candidate = emu.call(0xC01F2BC6) != 0 or emu.call(0xC01F2BE6) != 0
     rc = None
     decision = "cold_candidate"
@@ -289,6 +299,19 @@ def probe(
                         emu.resume_stop = str(exc)
                 except UcError as after_mmu:
                     emu.resume_stop = str(after_mmu)
+            if emu.shared_ram is not None and emu.soc is not None and emu.soc.cpu1_sgi is not None:
+                try:
+                    emu.smp = start_secondary(emu.uc, emu.shared_ram, emu.restored_at, emu.soc.cpu1_sgi)
+                except (RuntimeError, UcError) as exc:
+                    emu.smp_error = str(exc)
+                    emu.resume_stop = "secondary_startup_failed"
+                else:
+                    # CPU1 queda en su punto online. CPU0 sigue hasta la siguiente dependencia.
+                    pc = emu.uc.reg_read(UC_ARM_REG_PC)
+                    try:
+                        emu.uc.emu_start(pc, STOP, count=resume_steps - emu.resume_count + 1)
+                    except UcError as after_cpu1:
+                        emu.resume_stop = str(after_cpu1)
             decision = "null_vector" if emu.null_vector else "handoff_attempted"
     result: dict[str, object] = {
         "decision": decision,
@@ -316,6 +339,8 @@ def probe(
             "unsupported_soc_access": emu.soc.unsupported if emu.soc is not None else None,
             "mmu_bridge": emu.mmu_bridge,
             "kernel_resume": emu.kernel_resume,
+            "smp": emu.smp,
+            "smp_error": emu.smp_error,
             "memory_fault": emu.resume_fault,
         }
     return result
@@ -323,7 +348,8 @@ def probe(
 
 def add_resume_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--resume-steps", type=int, default=0)
-    parser.add_argument("--soc-mmio", action="store_true", help="modelar los registros PL310 y SCU")
+    parser.add_argument("--soc-mmio", action="store_true", help="modelar los registros del SoC usados en la reanudación")
+    parser.add_argument("--smp-resume", action="store_true", help="ejecutar el arranque de CPU1 con RAM compartida")
     parser.add_argument("--mmu-bridge", action="store_true", help="probar el salto precargado después de activar la MMU")
 
 
@@ -331,10 +357,14 @@ class ResumeOptions(TypedDict):
     resume_steps: int
     soc_mmio: bool
     mmu_bridge: bool
+    smp_resume: bool
 
 
 def resume_options(args: argparse.Namespace) -> ResumeOptions:
-    return {"resume_steps": args.resume_steps, "soc_mmio": args.soc_mmio, "mmu_bridge": args.mmu_bridge}
+    return {
+        "resume_steps": args.resume_steps, "soc_mmio": args.soc_mmio,
+        "mmu_bridge": args.mmu_bridge, "smp_resume": args.smp_resume,
+    }
 
 
 def main() -> None:

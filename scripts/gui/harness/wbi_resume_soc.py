@@ -15,7 +15,13 @@ SCU_INVALIDATE = 0x0C
 
 GIC_CPU_CTRL = 0x100
 GIC_CPU_PRIMASK = 0x104
+GIC_CPU_INTACK = 0x10C
+GIC_CPU_EOI = 0x110
 GIC_DIST = 0xF8001000
+GIC_SOFTINT = 0xF00
+CPU1_WAKE_SGI = 0x00020001
+GIC_BANK0_DISABLE = 0x180
+GIC_BANK0_PRI = frozenset(range(0x400, 0x420, 4))
 GIC_ENABLE = frozenset(range(0x100, 0x120, 4))  # NR_IRQS=256
 TWD_DISABLE = 0x634
 TWD_MAGIC_FIRST = 0x12345678
@@ -34,8 +40,13 @@ AVB_CLOCK = 0xF2800000
 
 
 class ResumeSoc:
-    def __init__(self, uc: Uc) -> None:
+    def __init__(self, uc: Uc, *, allow_cpu1: bool = False, cpu1: bool = False) -> None:
         self.uc = uc
+        self.allow_cpu1 = allow_cpu1
+        self.cpu1 = cpu1
+        self.cpu1_sgi: int | None = None
+        self.irq_ack: int | None = None
+        self.irq_eoi: int | None = None
         self.pl310 = {PL310_AUX: 0, PL310_INV_WAY: 0}
         self.scu_control = 0
         self.twd_key_armed = False
@@ -95,6 +106,12 @@ class ResumeSoc:
         self.access("write", PL310 + offset, size, value)
 
     def read_scu(self, _uc: Uc, offset: int, size: int, _data: object) -> int:
+        if self.cpu1 and size == 4 and offset == GIC_CPU_INTACK:
+            value = 1 if self.irq_ack is None else 0x3FF
+            if value == 1:
+                self.irq_ack = value
+            self.access("read", SCU + offset, size, value)
+            return value
         if size != 4 or (offset != SCU_CTRL and offset not in self.private_regs):
             self.reject("read", SCU + offset, size)
             return 0
@@ -106,7 +123,9 @@ class ResumeSoc:
         if size != 4:
             self.reject("write", SCU + offset, size, value)
             return
-        if offset == SCU_CTRL:
+        if self.cpu1 and offset == GIC_CPU_EOI and value == self.irq_ack:
+            self.irq_eoi = value
+        elif offset == SCU_CTRL:
             self.scu_control = value
         elif offset == TWD_DISABLE and value == TWD_MAGIC_FIRST:
             self.twd_key_armed = True
@@ -132,7 +151,8 @@ class ResumeSoc:
                 timer[TIMER_READ] = (value + 1) & 0xFFFFFFFF
         elif size == 4 and base == AVB_CLOCK and offset in self.avb:
             value = self.avb[offset]
-        elif size == 4 and base == GIC_DIST and offset in self.gic:
+        elif (size == 4 and base == GIC_DIST and offset in self.gic
+              and (not self.cpu1 or offset == 0x100 or offset in GIC_BANK0_PRI)):
             value = self.gic[offset]
         elif size == 4 and base == EXT_WATCHDOG and offset in self.watchdog:
             value = self.watchdog[offset]
@@ -163,8 +183,16 @@ class ResumeSoc:
             self.pcie_clock_disabled[offset] |= value
         elif base == AVB_CLOCK and offset in self.avb:
             self.avb[offset] = value
-        elif base == GIC_DIST and offset in self.gic:
+        elif base == GIC_DIST and offset in self.gic and (not self.cpu1 or offset == 0x100):
             self.gic[offset] = self.gic[offset] | value if offset in GIC_ENABLE else value
+        elif base == GIC_DIST and self.cpu1 and offset == GIC_BANK0_DISABLE:
+            self.gic[0x100] &= ~value
+        elif base == GIC_DIST and self.cpu1 and offset in GIC_BANK0_PRI:
+            self.gic[offset] = value
+        elif (base == GIC_DIST and offset == GIC_SOFTINT and value == CPU1_WAKE_SGI
+              and self.allow_cpu1 and self.cpu1_sgi is None):
+            self.cpu1_sgi = value
+            self.uc.emu_stop()
         else:
             self.reject("write", address, size, value)
             return

@@ -167,3 +167,25 @@ def test_soc_does_not_fabricate_reads_outside_its_register_model() -> None:
     uc.emu_start(0x1000, 0x1008, count=2)
     assert soc.unsupported == {"operation": "read", "address": 0xF8002004, "size": 4, "value": 0}
     assert not soc.accesses
+
+
+def test_stock_resume_cpu1_acknowledges_and_goes_online(firmware: tuple[bytes, bytes]) -> None:
+    stock = os.environ.get("A6000_WBI_STOCK")
+    if stock is None:
+        pytest.skip("requiere A6000_WBI_STOCK local")
+    loader, _kernel = firmware
+    result = wbi_loader3.probe(
+        loader, Path(stock).read_bytes(), resume_steps=1_000_000,
+        soc_mmio=True, mmu_bridge=True, smp_resume=True,
+    )["resume_probe"]
+    assert result["stop_reason"] == "unsupported_soc_register"
+    assert result["smp_error"] is None
+    assert result["unsupported_soc_access"] == {
+        "operation": "write", "address": 0xF8001F00, "size": 4, "value": 0x00020003,
+    }
+    assert result["smp"]["sgi"] == 0x00020001
+    assert result["smp"]["pen_release_before"] == 1
+    assert result["smp"]["irq_ack"] == result["smp"]["irq_eoi"] == 1
+    assert result["smp"]["pen_release_after"] == -1
+    assert result["smp"]["primary_boot_secondary_rc"] == 0
+    assert result["smp"]["cpu_online_mask"] & 3 == 3

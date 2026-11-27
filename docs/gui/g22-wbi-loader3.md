@@ -5,7 +5,7 @@ nativo, escribe una imagen WBI nueva, la carga con Loader3 y vuelve al
 llamador del kernel con la MMU activa. Este recorrido usa un llamador de
 prueba. El WBI de fábrica también llega al llamador de su contexto guardado
 con un puente experimental de la MMU en Unicorn. Pasa por `syscore_resume` y
-llega al arranque de CPU1. Quedan recuperar una sesión Sony completa y
+activa CPU1. Quedan recuperar una sesión Sony completa y
 comparar los casos con la cámara.
 
 ## Qué ejecuta la prueba
@@ -38,8 +38,8 @@ El lector conserva su RAM cuando continúa al código de reanudación. El modelo
 del SoC cubre los registros usados por ese tramo y por la reanudación
 temprana de placa. Los temporizadores tienen estado de control, comparación
 y conteo lógico. El GIC conserva las máscaras devueltas por el kernel de su
-propio estado guardado. El banco todavía no entrega interrupciones ni
-ejecuta un segundo núcleo. Un acceso fuera del modelo detiene la traza.
+propio estado guardado. En modo SMP, entrega la SGI de arranque a un segundo
+Cortex-A9. Un acceso fuera del modelo detiene la traza.
 
 ## Evidencia
 
@@ -103,8 +103,19 @@ ejecuta un segundo núcleo. Un acceso fuera del modelo detiene la traza.
   por dirección física. Tras **756 480 instrucciones observadas**, en
   `0x4004ac18` intenta escribir `0x00020001` en `GIC_DIST_SOFTINT`
   (`0xf8001f00`): SGI 1 con máscara para CPU1. El banco se detiene en
-  ese intento, antes de que la CPU secundaria pueda contestar.
+  ese intento cuando la opción SMP está desactivada.
   [Traza de syscore y SMP](../../reports/evidence/g22-wbi-syscore-20261127/stock-syscore.json).
+
+- **Arranque efectivo de CPU1.** Con `--smp-resume` el segundo núcleo usa
+  la misma RAM que CPU0. El banco proporciona afinidad MPIDR 1 y la SGI 1
+  pendiente al salir de WFI. El código Sony lee INTACK y escribe EOI con
+  valor 1. CPU1 cambia de tablas y efectúa el almacenamiento nativo
+  `pen_release = -1` en la dirección física `0x803798f4`. CPU0 observa
+  ese valor y `boot_secondary` retorna con `r0=0`. CPU1 ejecuta
+  `set_cpu_online` y la máscara en RAM queda en `0x3`. El banco deja
+  CPU1 detenida al retornar de esa función y sigue CPU0 hasta la SGI 3
+  (`0x00020003` en `0xf8001f00`, `IPI_RESCHEDULE`).
+  [Traza con dos núcleos](../../reports/evidence/g22-wbi-smp-20261127/stock-cpu1-online.json).
 
 ## Reproducción y pendiente
 
@@ -112,7 +123,7 @@ ejecuta un segundo núcleo. Un acceso fuera del modelo detiene la traza.
 .venv/bin/python scripts/gui/harness/wbi_loader3.py /ruta/bootloader.bin /ruta/nflasha5
 .venv/bin/python -m scripts.gui.harness.wbi_writer /ruta/bootloader.bin /ruta/vmlinux.bin --resume-steps 5000
 .venv/bin/python -m scripts.gui.harness.wbi_suspend /ruta/bootloader.bin /ruta/vmlinux.bin
-.venv/bin/python -m scripts.gui.harness.wbi_loader3 /ruta/bootloader.bin /ruta/nflasha5 --resume-steps 1000000 --soc-mmio --mmu-bridge
+.venv/bin/python -m scripts.gui.harness.wbi_loader3 /ruta/bootloader.bin /ruta/nflasha5 --resume-steps 1000000 --soc-mmio --mmu-bridge --smp-resume
 A6000_WBI_BOOTLOADER=/ruta/bootloader.bin A6000_WBI_KERNEL=/ruta/vmlinux.bin A6000_WBI_STOCK=/ruta/nflasha5 \
   .venv/bin/python -m pytest tests/test_g22_wbi_loader3.py tests/test_g22_wbi_writer.py -q
 ```
@@ -120,7 +131,7 @@ A6000_WBI_BOOTLOADER=/ruta/bootloader.bin A6000_WBI_KERNEL=/ruta/vmlinux.bin A60
 El G22 interactivo carga el kernel Debian directamente en QEMU. El banco WBI
 aún requiere un invitado Sony que suspenda con sus páginas reales y recupere
 el espacio de usuario. El siguiente tramo del WBI de fábrica requiere
-entregar la SGI 1 a CPU1, ejecutar el código secundario con RAM compartida
-y observar el acuse real al escribir `pen_release = -1`. Falta la comparación
+reanudar CPU1 desde `set_cpu_online`, dejar que el kernel la marque
+activa y entregar la SGI 3 al manejador IRQ de ese núcleo. Falta la comparación
 física de cada caso, incluida la regeneración, con la misma versión de
 firmware y el mismo estado inicial.
