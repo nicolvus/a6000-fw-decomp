@@ -1,5 +1,22 @@
 # Progreso — sistema de conocimiento Sony A6000
 
+## Arnés G22 — cierre de la VM medido en QEMU (26-11-2026)
+
+El cierre dejaba de terminar tras `/salir` (2 ciclos medidos, 180 s agotados) por una fase sin tope
+(el drenado de AVQ avanzaba 20 M de instrucciones por mensaje: 0,602 s medidos con el av-cam real) y
+cuatro esperas sin plazo (`wait` de QEMU, `join` del consumidor, `puente_listo` y `cierra`). Ahora el
+cierre escribe una línea por fase con segundos y `qsize`, pone tope a todas las esperas (guardar 90 s,
+QEMU 30 s→SIGKILL, consumidor 8 s, puente 8 s), para el reloj antes de drenar y no avanza por mensaje;
+un tope agotado imprime `cierre: FALLO` y sale con rc 1. `lanzador.parar()` ya no lanza: escala a
+SIGKILL y devuelve qué pasó. Medido en QEMU con perfiles propios: **5 de 5 ciclos con rc=0 y cierre de
+8,0 s (7,4 s en `guardar`)**, estado de ~123 MB íntegro, sin QEMU del perfil ni `core`; ciclo extra por
+el lanzador con `parar()` sin excepción. Límites: `qsize=0` en los seis cierres (no se midió el drenado
+con backlog AVQ en QEMU) y el `-11`/245 de G22-ARR3 no se reprodujo ni se descartó. Además, el paquete
+privado ya transporta el código: `artefactos/codigo-harness.patch` (3c26da40..b5dbe1b8) con su fila en
+`SHA256SUMS`, base fijada en `MANIFIESTO.md`, instalación limpia verificada (74 pasan, 7 saltan) y
+publicado en `nicolvus/a6000-handoff-context`, rama `harness/arnes-completo`.
+
+
 ## FILM-PB-1 — causa raíz FBM y arreglo identificado (26-11-2026)
 
 ### FILM-PB-1 — arreglo del sector FBM `0x31` (26-11-2026, verificado en arnés)
@@ -1178,3 +1195,9 @@ fallido con la OSD a medio componer (1,14 % de píxeles opacos) y en él ninguna
 (qué instala `[View+0x20]`). Arreglado de paso un bug del helper de tests: `tests/test_g22_dispatch.py::_bl_target`
 no alineaba la base en `blx` (T2). Tests: `tests/test_g22_accion4.py` (11 casos) + 32 en verde con `test_g22_dispatch.py`.
 Evidencia: `reports/evidence/g22-accion4-20261126/`.
+
+
+**26-11-2026 — tanda Codex/Vibe aislada del coordinador activo.** Cinco worktrees: cierre del consumidor del puente y contratos offline de USB a PC, visor, CAM_INFO y MR/panorámica. La integración conserva abiertos los criterios de equivalencia en QEMU; no se usó cámara ni se publicó. Informes: [cierre](../docs/gui/g22-cierre-seguro.md), [USB](../docs/gui/g22-usb-pc-contrato.md), [visor](../docs/gui/g22-visor-contrato.md), [captura](../docs/gui/g22-captura-barrera-contrato.md), [dial](../docs/gui/g22-dial-mr-panoramica-contrato.md). IDs y criterios en PENDIENTES; las comprobaciones estáticas no demuestran captura ni equivalencia física.
+
+
+26-11-2026: integración HTTP/FIFO revisada para entrega en a6000-handoff-context, harness/arnes-completo. Tres fugas de arranque corregidas y orden/backpressure LIVE probado en C. Las medidas reales detectan bloqueo de cierre después de guardar; no se declara resuelto G22-ARR3. EVF queda pendiente de corrección ABI antes de medir.

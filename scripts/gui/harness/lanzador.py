@@ -341,20 +341,37 @@ class Emulador:
             raise ValueError("live.py no abrió el puerto en 120 s")
 
     def parar(self) -> str:
+        """`/salir` y espera al proceso: 180 s para que guarde, SIGTERM si no cierra y SIGKILL si tampoco.
+        No lanza nunca: la página necesita una respuesta y `t0`/`self.p` quedan limpios siempre. Los plazos del
+        cierre de live.py suman 136 s en el peor caso (ESPERA_GUARDADO + ESPERA_QEMU + 2 × ESPERA_CIERRE), así que
+        180 s deja margen para el guardado; agotado, se dice que hubo que matar en vez de devolver «detenida»."""
         with self.lock:
             if not self.corriendo() or self.p is None:
                 return "no estaba en marcha"
+            p, t0, hechos = self.p, time.monotonic(), []
             try:
                 urllib.request.urlopen(urllib.request.Request(self.url_vm + "salir", data=b"", method="POST"), timeout=5).read()
+                hechos.append("salir")
             except OSError:
-                self.p.terminate()
-            try:
-                self.p.wait(180)  # guarda el estado de la VM antes de salir
-            except subprocess.TimeoutExpired:
-                self.p.terminate()
-                self.p.wait(30)
-            self.t0 = None
-            return "detenida"
+                p.terminate()
+                hechos.append("SIGTERM (no contestaba /salir)")
+            codigo: int | None = None
+            for tope, escalada in ((180, "SIGTERM"), (30, "SIGKILL")):
+                try:
+                    codigo = p.wait(tope)
+                    break
+                except subprocess.TimeoutExpired:
+                    hechos.append(f"{escalada} tras {tope} s")
+                    if escalada == "SIGKILL":
+                        p.kill()
+                    else:
+                        p.terminate()
+            if codigo is None:
+                codigo = p.poll()  # ni `wait` con plazo: el código real que quede (None si sigue vivo)
+            if codigo != 0:  # incluido None: no se sabe si murió, y eso no es «detenida»
+                print(f"lanzador: live.py no cerró limpio ({', '.join(hechos)}, rc {codigo})", file=sys.stderr, flush=True)
+            self.t0, self.p = None, None
+            return f"{'detenida' if codigo == 0 else 'detenida a la fuerza'}: {', '.join(hechos)} (rc {codigo}, {time.monotonic() - t0:.1f} s)"
 
 
 PAGINA = r"""<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">

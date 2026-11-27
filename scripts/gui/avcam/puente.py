@@ -149,10 +149,20 @@ class Puente:
             with self.registro.open("a") as f:
                 f.write(json.dumps({"t": round(self.vm.t, 2), "origen": "av-cam", **kw}) + "\n")
 
-    def cierra(self) -> None:
-        """Para el hilo del reloj antes de salir: un hilo daemon dentro de Unicorn durante el cierre del intérprete aborta el proceso («dumped core»)."""
+    def para_reloj(self, tope: float = 8.0) -> bool:
+        """Para el reloj de la LIRO VM (repetible) y espera como mucho `tope` s; False si el hilo sigue dentro de Unicorn.
+        El cierre lo llama ANTES de drenar la cola del invitado: cada avance son 20 M instrucciones (≈0,6 s medidos) y,
+        con el reloj vivo, compite por el cerrojo del consumidor; el drenado pagaba eso por mensaje y la cola no tiene
+        tope (con 220 AVQ el cierre medía 117 s de reloj y el lanzador mataba a los 180 s)."""
         self.fin.set()
-        self.hilo.join()
+        if self.hilo.is_alive():
+            self.hilo.join(tope)
+        return not self.hilo.is_alive()
+
+    def cierra(self) -> bool:
+        """Para el hilo del reloj antes de salir: un hilo daemon dentro de Unicorn durante el cierre del intérprete aborta el proceso («dumped core»).
+        Devuelve si el reloj llegó a salir (False: el proceso debe salir con rc ≠ 0, no dar el cierre por bueno)."""
+        return self.para_reloj()
 
     def _reloj(self) -> None:
         while not self.fin.wait(0.02):
@@ -160,6 +170,8 @@ class Puente:
                 self._avanza()
 
     def _avanza(self) -> None:
+        if self.fin.is_set():  # cerrando: el mensaje ya está entregado y no hay reloj virtual que avanzar (el drenado no paga 20 M por orden)
+            return
         if time.monotonic() >= self.t_heap:  # E2E-16: evidencia de sesión larga (MiB asignados y en uso del montón de 240 MiB), cada 30 s reales
             self.t_heap = time.monotonic() + 30
             self._anota(heap_mib=round((self.vm.heap - L.HEAP) / 2**20, 1), en_uso_mib=round(sum(self.vm.bloques.values()) / 2**20, 1))
@@ -206,7 +218,10 @@ class Puente:
 
     def desde_invitado(self, linea: str) -> None:
         """«qid tam cabecera cuerpo» → mensaje a una cola de av-cam."""
-        qs, tams, cab, cuerpo = linea.split()
+        campos = linea.split()
+        if len(campos) == 3 and int(campos[1], 16) == 0:
+            campos.append("")  # AVQ de tamaño cero no lleva el cuarto campo en el log del shim.
+        qs, tams, cab, cuerpo = campos
         q, tam = int(qs, 16), int(tams, 16)
         with self.cerrojo:
             vm = self.vm

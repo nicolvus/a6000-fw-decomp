@@ -172,11 +172,16 @@ static void bk_load(void) {
     bklen = sz; syscall(SYS_close, fd); LOG("bk.tbl %ld B", bklen);
 }
 static unsigned long hexv(const char *s, const char **end);
+/* USBPC=<0..4>, por omisión apagado (0 = apagado): lo lee usbpc_init() y lo consulta bk_find() para sintetizar el Backup
+ * 0x107001f; el resto del estado (lista, acción, marca pendiente e hilo dueño) vive en el bloque del control, más abajo. */
+static volatile int usbpc_m;
 /* T93: BOOTINFO=real usa el g_bf de upm.ko (palabras 1–5 = 0,8,2,0x170001,1; VERIFICADO en 46 volcados RAM de la cámara ya arrancada/reanudada,
  * NO_VERIFICADO para el arranque en frío). Opt-in: contestarlo por omisión recorta el arranque (libObj→av-cam 0x30001: 44→0–14 órdenes, E2E-3 T93). */
 static const char *bootinfo_env(void) { const char *e = getenv("BOOTINFO"); return e && !strcmp(e, "real") ? "0,8,2,170001,1" : e; }
 static unsigned *bk_find(unsigned id, unsigned *len) {
     bk_load();
+    /* USBPC=<1..4> (bloque del hilo, más abajo): ajuste «conexión USB» sintetizado; 0 = apagado y no se toca nada */
+    if (usbpc_m && id == 0x0107001f) { static unsigned v; v = (unsigned)usbpc_m; *len = 1; return &v; }
     { const char *e = getenv("BKSET");  /* BKSET=id_hex=valor_hex[,…]: fuerza un registro de 1–4 bytes (p. ej. 1070140=1: reloj «asentado» para ModelRoot) */
       static unsigned ov[8][2]; static int nov = -1;
       if (nov < 0) { nov = 0; while (e && *e && nov < 8) { const char *q; ov[nov][0] = hexv(e, &q); if (*q != '=') break; ov[nov][1] = hexv(q + 1, &q); nov++; e = *q == ',' ? q + 1 : q; } }
@@ -274,7 +279,8 @@ static int direct_service(unsigned qid, unsigned *m) {
 }
 
 /* Buzones de colas dinámicas de kernel (dynamic_id tipo 0x2a): el servicio 0xd9016e (registro de puerto de vídeo/OSD) se responde copiando la petición. */
-static struct { unsigned q; void *msg; } mbx[16];
+static struct { unsigned q; void *msg; unsigned long long order; } mbx[16];
+static unsigned long long mbx_next;
 static unsigned long tron_base; static void trace_fns(unsigned long base);
 static unsigned dynq[256]; static int ndynq;  /* colas creadas por dynamic_id tipo 0x2a (solo ellas tienen buzón) */
 static pthread_mutex_t mbx_m = PTHREAD_MUTEX_INITIALIZER;
@@ -294,7 +300,7 @@ static void mbx_post(unsigned q, const unsigned *req, int req_id0) {  /* req_id0
     }
     pthread_mutex_lock(&mbx_m);
     for (k = 0; k < 16 && mbx[k].msg; k++);
-    if (k < 16) { mbx[k].q = q; mbx[k].msg = body; } else { LOG("mbx lleno: respuesta a %#x perdida", q); free(b); }
+    if (k < 16) { mbx[k].q = q; mbx[k].msg = body; mbx[k].order = ++mbx_next; } else { LOG("mbx lleno: respuesta a %#x perdida", q); free(b); }
     pthread_cond_broadcast(&mbx_c); pthread_mutex_unlock(&mbx_m);
 }
 /* SYNCMBX=qid_hex[,…]: colas con callback síncrono (reg_sync_msg_queue_cb) a las que el propio proceso envía con snd_msg: en la cámara esos envíos
@@ -302,14 +308,21 @@ static void mbx_post(unsigned q, const unsigned *req, int req_id0) {  /* req_id0
 /* Colas de servicio de kernel que el shim atiende con acuse genérico (ACKQ, por defecto d9016e,7a0029,61003c): el receptor existe. */
 static int ackq_q(unsigned q) { const char *e = getenv("ACKQ"); if (!e) e = "d9016e,7a0029,61003c,7a0020,5700f9,5a0048,16f4010"; while (*e) { const char *n; unsigned v = hexv(e, &n); if (n == e) break; if (v == q) return 1; e = *n == ',' ? n + 1 : n; } return 0; }
 static int syncmbx_q(unsigned q) { const char *e = getenv("SYNCMBX"); while (e && *e) { const char *n; unsigned v = hexv(e, &n); if (n == e) break; if (v == q) return 1; e = *n == ',' ? n + 1 : n; } return 0; }
-static void mbx_post_raw(unsigned q, const unsigned *req) {
+static void mbx_post_raw_queued(unsigned q, const unsigned *req, int wait) {
     unsigned char *b = calloc(1, 0x300); unsigned *body = (unsigned *)(b + 0x20); int k;
     memcpy(body, req, 0x30);
     pthread_mutex_lock(&mbx_m);
-    for (k = 0; k < 16 && mbx[k].msg; k++);
-    if (k < 16) { mbx[k].q = q; mbx[k].msg = body; } else { LOG("mbx lleno: mensaje a %#x perdido", q); free(b); }
+    for (;;) {
+        for (k = 0; k < 16 && mbx[k].msg; k++) {}
+        if (k < 16 || !wait) break;
+        pthread_cond_wait(&mbx_c, &mbx_m);
+    }
+    if (k < 16) { mbx[k].q = q; mbx[k].msg = body; mbx[k].order = ++mbx_next; } else { LOG("mbx lleno: mensaje a %#x perdido", q); free(b); }
     pthread_cond_broadcast(&mbx_c); pthread_mutex_unlock(&mbx_m);
 }
+static void mbx_post_raw(unsigned q, const unsigned *req) { mbx_post_raw_queued(q, req, 0); }
+/* Solo live_keys espera espacio: los callbacks internos pueden necesitar consumir este mismo buzón. */
+static void mbx_post_input(const unsigned *req) { mbx_post_raw_queued(0x7a0020, req, 1); }
 /* Mensajes dataflow de libBizFw2 (DataFlowInfraCh::AddDataflowHeader): {cola_resp, 0xa0a0a0a0, u16 1, u16 total, desp=0x14, total} + carga
  * {u16 cate, u16 msg, u16 len, u16 ver, …}. El receptor (URendezvous::ReceiveInfraAckCompMsg) casa remitente (cabecera −1 = cola destino),
  * cate y msg^0x8000 con lo registrado en el envío (AdfCh::SendMsgWithSeqId: 0x58003f); err en carga+8 = 0, resto a cero (p. ej. ADF GetFunc). */
@@ -321,7 +334,7 @@ static void dataflow_reply(unsigned src, unsigned q, const unsigned char *req, i
     p = (unsigned char *)body + 0x14; ((unsigned short *)p)[0] = rp[0]; ((unsigned short *)p)[1] = rp[1] ^ 0x8000; ((unsigned short *)p)[2] = 0x20; ((unsigned short *)p)[3] = rp[3]; if (echo) memcpy(p + 8, rp + 4, 12);
     pthread_mutex_lock(&mbx_m);
     for (k = 0; k < 16 && mbx[k].msg; k++);
-    if (k < 16) { mbx[k].q = q; mbx[k].msg = body; } else { LOG("mbx lleno: dataflow a %#x perdido", q); free(b); }
+    if (k < 16) { mbx[k].q = q; mbx[k].msg = body; mbx[k].order = ++mbx_next; } else { LOG("mbx lleno: dataflow a %#x perdido", q); free(b); }
     pthread_cond_broadcast(&mbx_c); pthread_mutex_unlock(&mbx_m);
     LOG("snd_msg %#x dataflow cate=%#x msg=%#x -> comp a %#x", src, rp[0], rp[1], q);
 }
@@ -334,7 +347,7 @@ static void vdf_reply(unsigned q, const unsigned char *req) {
     memcpy(body, req + (off < 0x100 ? off : 0x14), 8);
     pthread_mutex_lock(&mbx_m);
     for (k = 0; k < 16 && mbx[k].msg; k++);
-    if (k < 16) { mbx[k].q = q; mbx[k].msg = body; } else { LOG("mbx lleno: VDF a %#x perdido", q); free(b); }
+    if (k < 16) { mbx[k].q = q; mbx[k].msg = body; mbx[k].order = ++mbx_next; } else { LOG("mbx lleno: VDF a %#x perdido", q); free(b); }
     pthread_cond_broadcast(&mbx_c); pthread_mutex_unlock(&mbx_m);
     LOG("snd_msg 0x59000e VDF orden %#x -> respuesta tipo 2 a %#x", ((const unsigned short *)body)[1], q);
     { char hx[100]; const unsigned char *r = req + (off < 0x100 ? off : 0x14); int i; for (i = 0; i < 32; i++) sprintf(hx + 3 * i, "%02x ", r[i]); LOG("  cuerpo VDF: %s", hx); }
@@ -371,7 +384,13 @@ static int mbx_take(unsigned q, int tmo, void **out) {  /* 0 = recibido, 1 = col
         if (ts.tv_nsec >= 1000000000L) { ts.tv_sec++; ts.tv_nsec -= 1000000000L; } }
     pthread_mutex_lock(&mbx_m);
     for (;;) {
-        for (k = 0; k < 16; k++) if (mbx[k].msg && mbx[k].q == q) { *out = mbx[k].msg; mbx[k].msg = 0; r = 0; goto fin; }
+        int first = -1;
+        for (k = 0; k < 16; k++) if (mbx[k].msg && mbx[k].q == q &&
+            (first < 0 || mbx[k].order < mbx[first].order)) first = k;
+        if (first >= 0) {
+            *out = mbx[first].msg; mbx[first].msg = 0; r = 0;
+            pthread_cond_broadcast(&mbx_c); goto fin;
+        }
         if (tmo == 0 || (tmo > 0 && pthread_cond_timedwait(&mbx_c, &mbx_m, &ts))) { r = E_TMOUT; break; }
         if (tmo < 0) pthread_cond_wait(&mbx_c, &mbx_m);
     }
@@ -768,7 +787,7 @@ static int ioctl_in(int fd, unsigned long req, ...) {
             { const char *e = getenv("SELFQ"); if (!e) e = "630130,102021f"; int own = 0;  /* SELFQ=qid,…: colas estáticas que el propio im.elf lee con rcv_msg (InfraSelectorThread lee 0x630130 y CallSelector le envía; CAMUSER_CAM_CAP lee 0x102021f y ObjCamera le envía {0x10, serie} en EE_START): el kernel entrega el mensaje al lector, aquí se descartaba y EE_START esperaba para siempre la concesión del recurso */
               while (*e) { const char *n; unsigned v = hexv(e, &n); if (n == e) break; if (v == w[0]) own = 1; e = *n == ',' ? n + 1 : n; }
               if (own) { unsigned char *ob = calloc(1, 0x300); unsigned *ol = (unsigned *)(ob + 0x20); int ok;  /* la cabecera del emisor se conserva (ObjCamera pone en −1 la cola de respuesta de su espera síncrona); si viene a 0, el kernel pone la cola de destino: OsalIf::OsalRcvMsg la lee como OSAL_ID y con 0 rechaza el mensaje */
-                  memcpy(ol - 3, (unsigned *)m - 3, 12); memcpy(ol, m, 0x30); if (!ol[-1]) ol[-1] = w[0]; pthread_mutex_lock(&mbx_m); for (ok = 0; ok < 16 && mbx[ok].msg; ok++); if (ok < 16) { mbx[ok].q = w[0]; mbx[ok].msg = ol; } else free(ob); pthread_cond_broadcast(&mbx_c); pthread_mutex_unlock(&mbx_m);
+                  memcpy(ol - 3, (unsigned *)m - 3, 12); memcpy(ol, m, 0x30); if (!ol[-1]) ol[-1] = w[0]; pthread_mutex_lock(&mbx_m); for (ok = 0; ok < 16 && mbx[ok].msg; ok++); if (ok < 16) { mbx[ok].q = w[0]; mbx[ok].msg = ol; mbx[ok].order = ++mbx_next; } else free(ob); pthread_cond_broadcast(&mbx_c); pthread_mutex_unlock(&mbx_m);
                   LOG("snd_msg %#x -> buzón del lector propio w0=%#x w1=%#x", w[0], ((unsigned *)m)[0], ((unsigned *)m)[1]); return 0; } }
             { char rd[96]; wl_desc(uipc_ra, rd, sizeof rd); LOG("uipc snd_msg a la cola de kernel %#x (descartado) cab=%02x%02x%02x%02x datos=%08x %08x ra=%s", w[0], m[-12], m[-11], m[-10], m[-9],
                 ((unsigned *)m)[0], ((unsigned *)m)[1], rd); } return 0; }
@@ -1050,6 +1069,23 @@ static int modo_del_dial(void) {
     }
     int m = grv(inst()); LOG("OPENVIEWDIAL getRecViewFromDial() = %d", m); return m;
 }
+/* OPENVIEWNATIVE=1: el callback de ViewRootPowerSw elige la pareja vista/argumento, sin duplicar su tabla en el anfitrión. */
+static int vista_nativa_del_dial(const char **vista, int *modo) {
+    unsigned long b = lib_base("viewUnified2.so");
+    if (!b) { LOG("OPENVIEWNATIVE: viewUnified2.so no está mapeada"); return 0; }
+    if (memcmp((void *)(b + 0x1732ec), "\xf0\xb5\x85\xb0\x00\xaf\x06\x46", 8) ||
+        memcmp((void *)(b + 0x173338), "\x70\x68\x79\x68\x4d\xf0\x6c\xfe", 8) ||
+        memcmp((void *)(b + 0x1c1018), "\x80\xb5\x00\xaf\x80\xbd", 6)) {
+        LOG("OPENVIEWNATIVE: ABI del selector 3.21 distinta; se conserva la apertura anterior"); return 0;
+    }
+    struct { void *vtable, *vista; } contexto = {0, 0};
+    struct { const char *vista; int modo; } elegido = {0, 0};
+    /* El único uso de contexto.vista es la llamada al no-op 0x1c1018, verificado arriba y ejecutado en el test del firmware. */
+    int (*selecciona)(void *, void *) = (int (*)(void *, void *))(b + 0x1732ec + 1);
+    if (!selecciona(&contexto, &elegido) || !elegido.vista) return 0;
+    *vista = elegido.vista; *modo = elegido.modo;
+    LOG("OPENVIEWNATIVE selector ViewRootPowerSw -> %s %#x", *vista, *modo); return 1;
+}
 /* modo para la apertura EN CALIENTE de la vista de grabación: del firmware si OPENVIEWDIAL está puesto («O view/STLREC» sin argumento) */
 static int modo_caliente(const char *vista) {
     if (strcmp(vista, "view/STLREC") || !getenv("OPENVIEWDIAL")) return 0;
@@ -1073,8 +1109,103 @@ static void espera_calma(unsigned max_s, const char *var) {  /* var = NULL: siem
     double t0 = wl_ts(); while (!calma_lista(wl_ts(), t0, log_ultimo, q, max_s)) usleep(100000);
     efp("[shim] CALMA %.1f s de %u\n", wl_ts() - t0, max_s);
 }
-/* PRECREATE=modelo o «M modelo» en caliente: publica el evento «solicitar modelo» (libObj+0x7eb9e8: mm, {?,?,id}) para que Appframework cree el modelo (p. ej. @M00F = ModelStillRec, el que atiende los ajustes de disparo) */
+/* USBPC=<0..4> (por omisión apagado; 0 = apagado): «conectarse a un PC». Sintetiza el ajuste de Backup 0x107001f (el byte
+ * que elige la vista USB) y ejecuta la acción del árbol raíz que lo lee, por la MISMA ruta medida en el firmware 3.21:
+ *   registro:  el Initialize del árbol raíz (viewUnified2+0x176ed6) llama addAction(3, new ActionOpenUSB): `movs r2,#3`
+ *              en +0x176efc → fábrica +0x176aee (new(8) + ctor +0x176794, que instala la vtable +0x4510e8 de
+ *              N11DefRootView13ActionOpenUSBE, y `b.w` al addAction@plt +0xe5f44);
+ *   ejecución: FirstViewExec::Exec (+0x176589) hace execAction(3) en +0x1765b4; el trámite de libObj+0xeabd0 llama a la
+ *              ranura +0x8 de la acción (vtable[+8] = +0x172cad), que lee el Backup (literal en +0x172ca8) y abre la vista
+ *              correspondiente: tbb en +0x172cc0 → 1=view/USBAUTO 2=view/USBMASSSTORAGE 3=view/USBMTP 4=view/USBREMOTEPC.
+ * NO se usa DispatchEvent: su argumento es ViewBase::GetEventId() (+0x17e02e: valor de ejecución, no un id fijo) y la
+ * implementación del árbol (+0x176550) solo distingue los ids 2 y 4; el 3 cae en el camino por omisión (+0x17657c) y no
+ * ejecuta la acción.
+ *
+ * Política de concurrencia (C2): el ejecutor de acciones recorre el mapa del árbol, que es del hilo de la UI, así que NO
+ * se llama desde el hilo del shim. El hilo sólo arma `usbpc_pend`; `issue_cmd()` lo consume y llama a `usbpc_hazlo()`, y
+ * éste exige además estar en el MISMO hilo que registró el árbol (`usbpc_tid`, el dueño del mapa): si no, la marca se
+ * queda pendiente para la siguiente orden de ese hilo. `espera_calma` es sólo una espera, no exclusión.
+ * Vida de los punteros (C1): se revalidan en `usbpc_vivo()` (lectura legible + vptr 0x4515c8 del árbol y 0x4510e8 de la
+ * acción) justo antes de resolver y llamar; una captura posterior reemplaza a la anterior (el árbol se puede reconstruir).
+ * Orden (C0): el símbolo `execAction` se resuelve al ejecutar (en `usbpc_hazlo`, con libObj ya cargada, `RTLD_DEFAULT`),
+ * nunca al crear el hilo: en el constructor el handle de libObj todavía no existe.
+ * Fail-closed y desarme (C8): sin `viewUnified2` mapeada, sin el registro del id 3, sin `execAction` o con los punteros
+ * ya inválidos se llama a `usbpc_desarma()`: apaga `usbpc_m` (así `bk_find` deja de sintetizar el Backup y el invitado no
+ * ve un ajuste que nadie ejecuta) y lo registra. C3: el envoltorio de `addAction` no se puede desinstalar en caliente
+ * (es una definición del .so), pero con `USBPC` apagado sólo reenvía a la implementación real, y si `nextsym` falla lo
+ * dice en vez de tragarse el registro del firmware.
+ * USBPCW=s (plazo para ver el registro, 120) y USBPCAT=s (espera antes de armar, 5). */
+static void *volatile usbpc_lista, *volatile usbpc_accion;
+static volatile int usbpc_pend;
+static volatile long usbpc_tid;   /* hilo que registró el árbol: el mapa de acciones es suyo */
+static pthread_mutex_t usbpc_pm = PTHREAD_MUTEX_INITIALIZER;
+/* los punteros capturados siguen siendo los del registro: legibles y con las vtable medidas (C1) */
+static int usbpc_vivo(void) {
+    unsigned long base = lib_base("viewUnified2.so");
+    void *lista = usbpc_lista, *accion = usbpc_accion;
+    if (!base || !lista || !accion) return 0;
+    if (!readable(lista) || *(unsigned long *)lista != base + 0x4515c8) return 0;    /* vtable de 13FirstViewExec */
+    if (!readable(accion) || *(unsigned long *)accion != base + 0x4510e8) return 0;  /* vtable de ActionOpenUSB */
+    return 1;
+}
+/* se apaga solo: deja de sintetizar el Backup (bk_find) y no vuelve a intentar ejecutar nada */
+static void usbpc_desarma(const char *por) {
+    usbpc_m = 0; usbpc_pend = 0; usbpc_lista = usbpc_accion = 0;
+    efp("[shim] USBPC: desarmado (%s): el Backup 0x107001f vuelve al de la tabla y no se emite nada\n", por);
+}
+static void usbpc_captura(void *lista, void *accion) {
+    unsigned long base = lib_base("viewUnified2.so"), vptr = 0;
+    if (!base) { usbpc_desarma("viewUnified2.so no está mapeada"); return; }
+    if (accion && readable(accion)) vptr = *(unsigned long *)accion;
+    if (vptr != base + 0x4510e8) { usbpc_desarma("addAction(id=3) con otra vtable: ABI no verificada"); return; }
+    usbpc_lista = lista; usbpc_accion = accion; usbpc_tid = syscall(224);   /* la última captura manda: el árbol se puede reconstruir */
+    LOG("USBPC %d: capturada ActionOpenUSB (vptr %#lx, %p) en la lista %p, id 3", usbpc_m, vptr, accion, lista);
+}
+/* el registro del árbol pasa por aquí: se reenvía tal cual y, si es el id 3 de ActionOpenUSB, se guardan lista y acción */
+void _ZN11DefRootView21ActionCheckerListBase9addActionEiPNS_10ActionBaseE(void *lista, int id, void *accion) {
+    static void (*real)(void *, int, void *);
+    if (!real) real = nextsym("_ZN11DefRootView21ActionCheckerListBase9addActionEiPNS_10ActionBaseE");
+    if (!real) { static int una; if (!una++) efp("[shim] addAction: nextsym no encuentra la implementación real: se pierde el registro de acciones del firmware\n"); return; }
+    real(lista, id, accion);
+    if (usbpc_m && id == 3 && accion) usbpc_captura(lista, accion);
+}
+/* arma la marca cuando el árbol ya está registrado; la ejecución la hace el hilo de la UI (ver usbpc_hazlo) */
+static void *usbpc_hilo(void *a) {
+    (void)a;
+    unsigned w = getenv("USBPCW") ? (unsigned)num(getenv("USBPCW")) : 120;
+    for (unsigned k = 0; !usbpc_lista && k < w * 10; k++) usleep(100000);
+    if (!usbpc_lista) { usbpc_desarma("no se vio el registro de ActionOpenUSB (addAction id 3)"); return 0; }
+    espera_calma(getenv("USBPCAT") ? (unsigned)num(getenv("USBPCAT")) : 5, "CALMA");
+    if (!usbpc_vivo()) { usbpc_desarma("la lista o la acción ya no son las del registro"); return 0; }
+    pthread_mutex_lock(&usbpc_pm); usbpc_pend = 1; pthread_mutex_unlock(&usbpc_pm);
+    LOG("USBPC %d: pendiente: execAction(3) sale con la próxima orden de la UI (hilo de la UI, como «Z»)", usbpc_m);
+    return 0;
+}
+/* lo llama issue_cmd() en el hilo de la UI: aquí se resuelve el símbolo (C0), se revalida (C1) y se ejecuta (C2) */
+static void usbpc_hazlo(void) {
+    if (!usbpc_m) return;
+    void *lista = usbpc_lista;
+    if (usbpc_tid && syscall(224) != usbpc_tid) {   /* no es el hilo dueño del mapa: se queda pendiente, sin llamar */
+        static int avisado; pthread_mutex_lock(&usbpc_pm); usbpc_pend = 1; pthread_mutex_unlock(&usbpc_pm);
+        if (!avisado++) efp("[shim] USBPC: esta orden viene de otro hilo (%ld, el árbol es del %ld): sigue pendiente\n", (long)syscall(224), usbpc_tid);
+        return;
+    }
+    int (*ex)(void *, int) = (int (*)(void *, int))dlsym(RTLD_DEFAULT, "_ZN11DefRootView21ActionCheckerListBase10execActionEi");
+    if (!ex && lobj_h) ex = (int (*)(void *, int))dlsym(lobj_h, "_ZN11DefRootView21ActionCheckerListBase10execActionEi");
+    if (!ex) { usbpc_desarma("sin ActionCheckerListBase::execAction"); return; }
+    if (!usbpc_vivo()) { usbpc_desarma("la lista o la acción ya no son las del registro"); return; }
+    int r = ex(lista, 3);
+    LOG("USBPC %d: execAction(3) en %p -> %d (la acción lee el Backup 0x107001f = %d)", usbpc_m, lista, r, usbpc_m);
+}
+static void usbpc_init(void) {
+    const char *e = getenv("USBPC");
+    usbpc_m = e ? (int)hexv(e, 0) : 0;
+    if (usbpc_m < 1 || usbpc_m > 4) { if (usbpc_m) LOG("USBPC=%s fuera de 1..4: apagado", e ? e : ""); usbpc_m = 0; return; }
+    pthread_t th; pthread_create(&th, 0, usbpc_hilo, 0); pthread_detach(th);
+    LOG("USBPC %d: Backup 0x107001f sintetizado; esperando el registro de la acción (id 3)", usbpc_m);
+}
 /* PREACQST=i,j,… o «A i» en caliente: ModelManager::acquireStatus(i) (índice de estado; libObj+0x7eb0a2) */
+/* PRECREATE=modelo o «M modelo» en caliente: publica el evento «solicitar modelo» (libObj+0x7eb9e8: mm, {?,?,id}) para que Appframework cree el modelo (p. ej. @M00F = ModelStillRec, el que atiende los ajustes de disparo) */
 static void acquire_status(int i) {
     void **pvm = dlsym(lobj_h, "pViewManager"); unsigned char *base = (unsigned char *)dlsym(lobj_h, "_ZN13viewManagerIf8openViewEPKci") - 0x1251fd;
     if (pvm && *pvm) { void *mm = *(void **)((char *)*pvm + 0x18); int (*aq)(void *, int) = (int (*)(void *, int))(base + 0x7eb0a2 + 1); int rr = aq(mm, i); efp("[shim] PREACQST acquireStatus(%d) -> %d\n", i, rr); }
@@ -1147,7 +1278,7 @@ static void presignal(void) {
     const char *e = getenv("SEMSIG"), *p = e ? e : "83037a,83037a,83037a,83037a";
     while (*p) { const char *q; unsigned id = hexv(p, &q); if (q == p) break; sem_sig(id); p = *q == ',' ? q + 1 : q; }
 }
-__attribute__((constructor)) static void shim_init(void) { for (unsigned i = 0; i < sizeof nx_names / sizeof *nx_names; i++) nx_ptr[i] = dlsym(RTLD_NEXT, nx_names[i]); if (getenv("CPUWATCH")) { pthread_t tw; pthread_create(&tw, 0, cpu_watch, 0); } presignal(); keyq_init(); live_init(); if (getenv("INJECT")) { pthread_t th; pthread_create(&th, 0, injector, 0); } if (getenv("OPENVIEW")) { pthread_t th; pthread_create(&th, 0, openviewer, 0); } if (getenv("PLAYVIEW")) { pthread_t th; pthread_create(&th, 0, playviewer, 0); } if (getenv("DUMPAT")) { pthread_t th; pthread_create(&th, 0, dumper, 0); } struct sigaction sa; memset(&sa, 0, sizeof sa); sa.sa_sigaction = on_usr1; sa.sa_flags = SA_SIGINFO; sigaction(SIGUSR1, &sa, 0);
+__attribute__((constructor)) static void shim_init(void) { for (unsigned i = 0; i < sizeof nx_names / sizeof *nx_names; i++) nx_ptr[i] = dlsym(RTLD_NEXT, nx_names[i]); if (getenv("CPUWATCH")) { pthread_t tw; pthread_create(&tw, 0, cpu_watch, 0); } presignal(); keyq_init(); live_init(); if (getenv("INJECT")) { pthread_t th; pthread_create(&th, 0, injector, 0); } if (getenv("OPENVIEW")) { pthread_t th; pthread_create(&th, 0, openviewer, 0); } if (getenv("PLAYVIEW")) { pthread_t th; pthread_create(&th, 0, playviewer, 0); } if (getenv("USBPC")) usbpc_init(); if (getenv("DUMPAT")) { pthread_t th; pthread_create(&th, 0, dumper, 0); } struct sigaction sa; memset(&sa, 0, sizeof sa); sa.sa_sigaction = on_usr1; sa.sa_flags = SA_SIGINFO; sigaction(SIGUSR1, &sa, 0);
     if (getenv("ALTSTK")) { stack_t ss; ss.ss_size = 65536; ss.ss_sp = malloc(ss.ss_size); ss.ss_flags = 0; if (ss.ss_sp) sigaltstack(&ss, 0); }
     sa.sa_flags = SA_SIGINFO | (getenv("ALTSTK") ? SA_ONSTACK : 0) | ((getenv("NULLMWF") || getenv("TABLE0")) ? 0 : SA_RESETHAND); sigaction(SIGSEGV, &sa, 0);  /* con NULLMWF el manejador sobrevive a las recuperaciones (antes SA_RESETHAND lo quitaba y el siguiente SEGV mataba im.elf: EXIT=139); on_usr1 lo restablece solo si el fallo no es recuperable */ sigaction(SIGBUS, &sa, 0); sigaction(SIGILL, &sa, 0); sigaction(SIGABRT, &sa, 0); }  /* un fallo imprime la pila y se reintenta por defecto (core) */
 
@@ -1611,8 +1742,11 @@ static void *salvage_reply(void *a) {
 /* MWF::ObjIf::IssueCommandAsync(objeto, ObjMsg*): la UI emite así los cambios de ajustes (p. ej. EFCS = ObjMsg(0x3100, 0x75fa) + param 0x9776); IMCMDLOG=1 registra destino, cabecera del mensaje y retorno */
 /* El envoltorio desnudo pasa r4/r5 del llamante (callee-saved): en pvt_SetFrontEShutterMode (libObj 0x6896ac) r4 = ModelStillRec, r5 = valor 1/2 */
 static char *msg_pend; static pthread_mutex_t msg_pm = PTHREAD_MUTEX_INITIALIZER; static void msg_send(char *);  /* «Z», ver msghot */
+#include "objmsgdump.h"  /* IMCMDLOG: volcado acotado al tamaño real del ObjMsg (8 B + 0x38 B) */
+#include "evfdiag.h"  /* G22 fila 14: diagnóstico de la orden panel/visor, sin emitir (ver el fichero) */
 __attribute__((used, noinline)) static int issue_cmd(void *h, void *msg, unsigned long r4, unsigned long r5) {
     static int (*real)(void *, void *); if (!real) real = nextsym("_ZN3MWF5ObjIf17IssueCommandAsyncEPvPNS_6ObjMsgE");
+    evf_observa(msg);  /* antes de la llamada real: aquí el llamante del firmware aún es dueño del mensaje */
     void *ra = __builtin_return_address(0); int r = real(h, msg), r_raw = r;  /* r_raw: retorno de ObjCamera antes del efecto emulado de EFCS (E2E-17) */
     unsigned cat = 0, mid = 0;
     if (getenv("IMCMDLOG") && readable(msg)) {  /* categoría/id del ObjMsg (libMWF GetCategoryId/GetMessageId): identifica la orden en el registro */
@@ -1620,6 +1754,10 @@ __attribute__((used, noinline)) static int issue_cmd(void *h, void *msg, unsigne
         if (gc && gm) { cat = gc(msg); mid = gm(msg); } }
     { static __thread int dentro; char *p = 0; if (!dentro && msg_pend) { pthread_mutex_lock(&msg_pm); p = msg_pend; msg_pend = 0; pthread_mutex_unlock(&msg_pm); }
       if (p) { dentro = 1; msg_send(p); dentro = 0; } }  /* «Z» pendiente: en el hilo de la UI */
+    /* USBPC: la marca pendiente se consume AQUÍ, en el hilo de la UI, que es el dueño del mapa de acciones del árbol
+     * (misma política que «Z»: el shim no llama al ejecutor desde su propio hilo). */
+    { static __thread int dentro2; pthread_mutex_lock(&usbpc_pm); int pen = usbpc_pend; usbpc_pend = 0; pthread_mutex_unlock(&usbpc_pm);
+      if (pen && !dentro2) { dentro2 = 1; usbpc_hazlo(); dentro2 = 0; } }
     /* ZOOM — «Ajuste de zoom» (model/CAMERA). Especificación: docs/gui/g22-ajuste-zoom.md.
      * ModelCamera envía ObjMsg(0x3100, 0x7614) DIRECT_PRECISION_EZOOM_MODE con PARAMID 0x979b (valores 0x2dc/0x2dd)
      * desde libObj+0x4bf108, y ObjMsg(0x3100, 0x7612) DIRECT_SMART_EZOOM_MODE con 0x9798 (0x2d9/0x2da/0x2db) desde
@@ -1683,7 +1821,7 @@ __attribute__((used, noinline)) static int issue_cmd(void *h, void *msg, unsigne
         unsigned char bb = r5; unsigned bm[16] = {8, 0, 3, 0, 0, 0, 0x107, 0x107086e, (unsigned)&bb}; backup_service(bm);
         LOG("EFCS nativo: LRM 0x60→0x61 (0x7504), SetInit (0x68b4bc), EE_START 0x7500 (0x61→0x62), CMP/EVT 0x75fb/0x85a6, Backup 0x107086e=%lu", r5);
     }
-    if (getenv("IMCMDLOG")) { char t[400]; int o = 0; if (readable(msg)) for (int q = 0; q < 24; q++) o += snprintf(t + o, sizeof t - o, "%08x ", ((unsigned *)msg)[q]); t[o] = 0;
+    if (getenv("IMCMDLOG")) { char t[400]; objmsg_dump(msg, t, sizeof t);  /* acotado al objeto: 8 B de envoltorio + 0x38 B de cuerpo (§8.1) */
         Dl_info di = {0}; dladdr(ra, &di);  /* llamante como biblioteca+desplazamiento: identifica la rutina emisora (p. ej. libObj+0x6896ac = EFCS 0x75fa) */
         LOG("IssueCommandAsync cat=%#x id=%#x raw=%d obj=%p msg=%p -> %d r4=%#lx r5=%#lx ra=%s+%#lx : %s", cat, mid, r_raw, h, msg, r, r4, r5, di.dli_fname ? strrchr(di.dli_fname, '/') ? strrchr(di.dli_fname, '/') + 1 : di.dli_fname : "?", (unsigned long)ra - (unsigned long)di.dli_fbase, t); }
     return r;
@@ -2013,6 +2151,10 @@ void *dlsym(void *h, const char *n) {  /* DLSYMLOG=1: símbolos que pide la UI (
     if (lg < 0) lg = getenv("DLSYMLOG") != 0;
     void *r = d(h, n);
     if (lg && n && h != RTLD_NEXT) LOG("dlsym(%s) -> %p", n, r);
+    /* VISOR (G22 fila 14): la fábrica de ModelDisplay solo asigna otro objeto (0x51d834: operator new(0x20c) + ctor),
+     * así que el mango del modelo vivo solo puede venir de quien la llame. Esta línea dice si el firmware la pide
+     * por dlsym (como hace con <Vista>ToInstance); si aparece, el siguiente paso es capturar el puntero que devuelve. */
+    { const char *vq = n; if (vq && strstr(vq, "ModelDisplayToInstance")) LOG("VISOR: el firmware pide ModelDisplayToInstance por dlsym -> %p", r); }
     { const char *e = getenv("DLSYMSTACK"); if (e && n && strstr(n, e)) raise(SIGUSR1); }  /* pila del que pide ese símbolo */
     return r;
 }
@@ -2306,7 +2448,7 @@ static int avq_deliver(unsigned q, const char *hd, const char *h, unsigned n) { 
     for (k = 0; k < n; k++) body[k] = avq_hex2(h + 2 * k);
     if (!body[-8]) body[-8] = (n + 12 + 31) / 32;
     if (cb_deliver(q, body)) { LOG("AVQ ← respuesta a %#x (callback) %u B", q, n); return 1; }
-    pthread_mutex_lock(&mbx_m); for (k = 0; k < 16 && mbx[k].msg; k++); if (k < 16) { mbx[k].q = q; mbx[k].msg = body; } else { LOG("mbx lleno: AVQ a %#x perdida", q); free(b); }
+    pthread_mutex_lock(&mbx_m); for (k = 0; k < 16 && mbx[k].msg; k++); if (k < 16) { mbx[k].q = q; mbx[k].msg = body; mbx[k].order = ++mbx_next; } else { LOG("mbx lleno: AVQ a %#x perdida", q); free(b); }
     pthread_cond_broadcast(&mbx_c); pthread_mutex_unlock(&mbx_m); LOG("AVQ ← respuesta a %#x (buzón) %u B", q, n); return 1;
 }
 static void avq_inject(const char *ln) {  /* «Q qid cabecera_hex(12 B) cuerpo_hex»; sin receptor aún (cola que im.elf registrará después) queda pendiente, como en la cola del kernel */
@@ -2418,8 +2560,11 @@ static void *acqhot(void *a) { acquire_status((int)hexv(a, 0)); free(a); return 
 static void *modelhot(void *a) { model_create(a); free(a); return 0; }
 static void *openhot(void *a) {
     int (*ov)(const char *, int) = lobj_h ? dlsym(lobj_h, "_ZN13viewManagerIf8openViewEPKci") : 0;
-    char *nm = a, *sp = strchr(nm, ' '); int arg = 0; if (sp) { *sp = 0; arg = (int)hexv(sp + 1, 0); } else arg = modo_caliente(nm);  /* «O vista [modo_hex]»: el modo es el parámetro de apertura; sin él lo da el firmware (OPENVIEWDIAL) */
-    int r = ov ? ov(nm, arg) : -99; LOG("OPENHOT %s %#x -> %d", nm, arg, r); free(a); return 0;
+    char *nm = a, *sp = strchr(nm, ' '); int arg = 0; const char *vista = nm, *nativo = getenv("OPENVIEWNATIVE");
+    if (sp) { *sp = 0; arg = (int)hexv(sp + 1, 0); }
+    else if (!strcmp(nm, "view/STLREC") && nativo && *nativo != '0' && vista_nativa_del_dial(&vista, &arg)) { }
+    else arg = modo_caliente(nm);
+    int r = ov ? ov(vista, arg) : -99; LOG("OPENHOT %s %#x -> %d", vista, arg, r); free(a); return 0;
 }
 /* MENU con un solo interruptor (G22-MENU): abrir el menú lo hace el shim (openView «@V00E»), porque con la vista de disparo activa el
  * driver entrega la tecla y la UI no lo abre. Cerrar lo hacía la UI al recibir la tecla, pero eso dependía de a quién llegase la pulsación
@@ -2490,12 +2635,13 @@ static void *live_keys(void *a) {
             if (ln[0] == 'F' && ln[1] == ' ') { pthread_t th; char *nm = strdup(ln + 2); pthread_create(&th, 0, fnhot, nm); pthread_detach(th); }
             if (ln[0] == 'Z' && ln[1] == ' ') { pthread_t th; char *nm = strdup(ln + 2); pthread_create(&th, 0, msghot, nm); pthread_detach(th); }
             if (ln[0] == 'D' && !ln[1]) { pthread_t th; pthread_create(&th, 0, sddump, 0); pthread_detach(th); }
+            if (ln[0] == 'V' && (ln[1] == ' ' || !ln[1])) evf_informa();  /* «V [0|1]»: informa del diagnóstico del visor y NO conmuta (G22 fila 14: la orden no se emite) */
             if (ln[0] == 'R') live_force = 1;  /* el anfitrión se acaba de conectar (p. ej. tras restaurar el estado): reenviar el fotograma actual */
             if (ln[0] == 'N') menu_open = 0;  /* «N»: el menú no está abierto (el anfitrión lo manda al conectar o al restaurar) */
             if (ln[0] == 'K') { unsigned m[12] = {0}; static int swallow; m[0] = hexv(ln + 2, &e); m[2] = hexv(e + 1, &e); m[4] = hexv(e + 1, &e);
                 if (m[0] == 0x1ab && m[2] == 1) { swallow = 1; menu_open = !menu_open; pthread_t th; pthread_create(&th, 0, menuhot, menu_open ? (void *)1 : 0); pthread_detach(th); LOG("MENU: %s", menu_open ? "openView @V00E" : "cierra a la vista de disparo"); }
                 else if (m[0] == 0x1ab && swallow) { if (m[2] == 0) swallow = 0; }  /* la suelta de la pulsación del MENU no llega a la UI */
-                else { mbx_post_raw(0x7a0020, m); if (wl_on()) wl_key(m[0]);
+                else { mbx_post_input(m); if (wl_on()) wl_key(m[0]);
                     /* REDIAL: la tecla del dial de modo hace que el invitado repinte la vista de disparo con el modo del firmware (arriba) */
                     if (m[0] == 0x7025 && redial_on()) { pthread_t th; char *nm = strdup("view/STLREC"); pthread_create(&th, 0, redialhot, nm); pthread_detach(th); } } }
             /* «U <0|1>» (G22-E): estado del jack USB, como el driver de entrada de la cámara: mensaje {clave 0x7000001, 0, estado, 0, índice 0x177}

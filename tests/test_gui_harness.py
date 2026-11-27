@@ -114,12 +114,16 @@ def test_botones_y_diales_de_la_a6000_con_indices_del_driver() -> None:
     assert sent == [(0x10000015, 0xFFFFFFFF, 0x1E5), (0x70A1, 1, 0x95), (0x70A1, 0, 0x95)]  # el giro no tiene suelta
 
 
-def test_sensor_de_ojo_pasa_la_imagen_al_visor() -> None:
-    """Botón «Ojo en el visor» (V): como la A6000 con Visor/Monitor en automático, apaga el monitor y muestra la imagen en el visor pequeño.
-    Lo hace la ventana (anfitrión): la señal del sensor en el firmware está sin localizar (§5.18z¹³)."""
+def test_sensor_de_ojo_no_se_simula_en_el_anfitrion() -> None:
+    """Fila 14 sigue NO: el anfitrión no puede conmutar panel/visor, así que el botón queda deshabilitado y
+    no oscurece el lienzo ni envía nada (hacerlo «simulaba» el visor y tapaba el fotograma real).
+    Contrato: §8.3 de docs/gui/g22-visor-contrato.md y tests/test_g22_evf_replay.py."""
     live, _ = _live()
     p = live.PAGINA
-    assert 'id="evf"' in p and 'id="ojo"' in p and "KeyV" in p and "pinta0=pinta" in p
+    assert 'id="ojo"' in p and 'id="evf"' not in p, "el lienzo muerto se leía como «visor negro»"
+    assert 'class="evfno"' in p and "visor: no emulado (G22 fila 14)" in p
+    assert "ojoB.disabled=true" in p and "KeyV" not in p and "pinta0=pinta" not in p
+    assert "Monitor apagado: ojo en el visor" not in p
 
 
 def test_postrootev_crea_modelstillrec_tras_view_root() -> None:
