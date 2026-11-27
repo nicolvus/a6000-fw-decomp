@@ -453,9 +453,12 @@ Canónica para Codex y Claude Code; `AGENTS.md`/`CLAUDE.md` solo la resumen. No 
   (recuperación, 03-11-2026, por el actualizador oficial de Sony; R46–R49)**. Acceso físico por SWD autorizado para la recuperación
   (R46–R48), incluida la escritura transitoria de un registro de CPU durante el arranque (R48 P1) y la instalación del 3.26 (P3).
   Cualquier acceso físico o escritura posterior sigue necesitando autorización expresa para ese caso concreto.
-- **Git**: el usuario ha instruido explícitamente (21-10-2026) **subir cada hito terminado a
-  `origin/main`**; sigue vigente la prohibición de subir firmware y de tocar la cámara. La prohibición
-  de flashear solo se levanta con autorización expresa del usuario para un caso concreto (26-10-2026).
+- **Git (destino vigente, 26-11-2026)**: las mejoras del arnés se entregan en
+  `nicolvus/a6000-handoff-context`, rama `harness/arnes-completo`, y se dejan además los commits y la evidencia en
+  `/home/nicolas/harness-coordination/`. **No se publican** en `a6000-fw-decomp`, `main` ni `master`: la
+  autorización del 21-10-2026 para subir a `origin/main` queda sustituida (ver
+  `/home/nicolas/harness-coordination/DESTINO-HARNESS.md`). Sigue vigente la prohibición de subir firmware y de
+  tocar la cámara; la de flashear solo se levanta con autorización expresa para un caso concreto (26-10-2026).
   Los hitos se commitean **por ruta** (nunca `git add -A`) y el repositorio se compacta con
   `git gc` (`gc.auto=512`).
 - Ningún resultado estático se ha convertido en demostración física sin evidencia adicional explícita.

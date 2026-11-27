@@ -265,3 +265,98 @@ curl -s -X POST http://127.0.0.1:8697/salir
 
 Tests sin QEMU: `tests/test_g22_pbmodel.py` (8 casos) — la regla `@Mxxx` = id, la entrada `@M010` de la tabla,
 las tres coincidencias con ids medidos, la clase y la fábrica, y que la orden `G` es inerte.
+
+## Medido en el invitado (perfil `pb9`, puerto 8689, 27-11-2026)
+
+Con `PLAYVIEW=1`, `SD_MEDIA=1 SD_MEDIA_CAB=0`, `INSHORT=1`, `GMILOG=1`, `WLALL=1` y el índice AV ya válido
+(`model/MEDIA -> 1`):
+
+| Paso | Medida |
+|---|---|
+| Pulsar Reproducción | `PLAYVIEW convertViewEventToAB(0x150100f2) -> 1 accion=4` y `openView(view/INDEX_PLAYBACK,0) -> 2146079848`; la vista se abre (fotograma de 0 listas) |
+| La vista pide el navegador | `getModelInfo(@M010, 1) -> 0` (doce veces en el mismo instante) |
+| ¿Se crea el navegador? | **No**: nadie lo crea. Con la orden `M @M010` del shim → `PRECREATE id=0x10 -> 0` (se crea) |
+| Con el navegador ya creado | `getModelInfo(@M010, 1) -> 0` **sigue devolviendo 0** |
+| ¿Se pide el índice a libmpr? | `TRACEFN2=7203c0,13e474` armadas en `libmpr` (base `0xacbb0000`): **0 disparos**, ni `GetAVIndexContentInfoList` ni `Fsys_FindFirst` |
+
+Es decir: el eslabón que falta **no** es que nadie cree el `ModelBrowser` (se crea y sigue devolviendo 0), sino
+que el modelo asíncrono no recibe su petición de contenidos: sin `ObjMsg` al servidor, MPR no lee el índice.
+La orden `G <modelo>` del shim (sondeo de `getModelInfo` por códigos 0…0x17) queda lista para medir **qué
+código** devuelve 1 y con qué parámetros; en `pb9` no pudo usarse porque el invitado se había arrancado con
+el `sonyshim.so` anterior al merge (la trampa de §4 del informe de reproducción: hay que reconstruir el
+**directorio de trabajo** después de cada merge).
+
+## Los códigos de `getModelInfo`, medidos (perfiles `pb11` y `pb12`, 27-11-2026)
+
+La orden `G <modelo>` del shim sondea `viewManagerIf::getModelInfo(nombre, código, lista, filtro)` con todos
+los códigos del 0 al 0x17 y cuenta los parámetros que devuelve. Con el medio aceptado y la OSD pintada:
+
+| Modelo | Códigos que contestan 1 | Parámetros |
+|---|---|---|
+| `model/MEDIA` | **0, 1, 2 y 0x3…0xd** | 6 en el 0, 12 en el 1, 1 en el 2 (0 en 0xe…0x17) |
+| `@M010` (`ModelBrowser`) | **solo 3, 4 y 5** | 1 en el 3 (`[1/402/…]`), 1 en el 4 (`[1/401/…]`), 2 en el 5 (`[1/12000001/…]`, `[1/100/…]`) |
+
+**El navegador contesta estado (3/4/5) y no contenido (0/1/2)**, y la vista pide exactamente el **código 1**:
+de ahí el `getModelInfo(@M010, 1) -> 0` y el fotograma vacío. El contenido del medio sí está
+(`model/MEDIA` lleva 6/12/1 parámetros), así que lo que falta es el paso que lo empuja al navegador.
+
+Se probó también el campo `+0x38` (códec) del registro del índice con un interruptor temporal: **no influye**
+(mismos 6/12/1 parámetros con códec 0 y con códec 1), y el interruptor se retiró. Evidencia y la corrección
+de la primera lectura, en `reports/evidence/g22-pbcodigos-20261127/medida.txt`.
+
+## Servir la lista de `model/MEDIA` en `@M010` código 1 tumba la vista (perfil `pb13`, 27-11-2026)
+
+La hipótesis «el contenido ya está en `model/MEDIA`, basta con servírselo al navegador» se probó y **se
+descarta**: el consumidor de `@M010` no acepta el `ParamList` de `model/MEDIA`.
+
+Interruptor `PBFILL=1` del shim (apagado por omisión): en el gancho de `ViewBase::getModelInfo`, si el nombre
+es `@M010`, el código es 1 y la respuesta real es 0, se llama a
+`viewManagerIf::getModelInfo("model/MEDIA", 1, lista, filtro)` y se devuelve su resultado. Medido en un
+arranque en frío (309 s, 47 fotogramas, OSD poblada antes de la prueba):
+
+```
+668.34 276.61 PBFILL: @M010 codigo 1 servido como model/MEDIA codigo 1 -> 1
+668.34 276.61 getModelInfo(@M010, 1) -> 1
+668.34 [shim] --- pila (sig 11 tid 312 Appframework) pc/lr:
+668.34 [shim]   raw pc=401ab72c lr=401d36e1 addr=0000000c r0=00000000 r1=0000000b r2=403fffd8
+```
+
+El hilo `Appframework` muere con **SIGSEGV** en el mismo instante (`r0=0`, falta de dirección `0xc`, es decir
+un nulo con desplazamiento) y la pantalla queda en negro: `opacos 0,0514` antes → `0,0000` después, con
+**319 de 480 filas** distintas. La firma de la pila (`libObj+0x122867`, `+0x131677`, `+0x7efc53…`) es la del
+desmontaje del paquete de vista, así que el fallo es del consumidor al leer el `ParamList` ajeno, no del
+relleno.
+
+Consecuencia para el arnés: **no hay atajo por el lado de la consulta**. El relleno correcto tiene que ser el
+que produce el propio `ModelBrowser` (`StsContentInfoReady`, `+0x110`), y ese dato solo llega si algo llama a
+`MprIf::GetAVIndexContentInfoList` (`libmpr+0x7203c0`) como en la cámara. El interruptor se retiró del shim
+tras la medida; la evidencia queda en
+[`reports/evidence/g22-pbfill-20261127/medida.txt`](../../reports/evidence/g22-pbfill-20261127/medida.txt).
+
+Herramientas estáticas nuevas (sin QEMU) para seguir la cadena del widget y del proveedor:
+`tools/g22i/xref_iconbateria.py` (quién llama por `bl` a una ventana de direcciones, desensamblando `.text`
+en secuencia con capstone) y `tools/g22i/donde_esta.py` (dónde está un puntero a una función, con y sin bit
+Thumb). Con ellas queda medido que el constructor de `ACT_IconBattery` (`viewUnified2+0x275508`) **no tiene
+ningún `bl` ni puntero** fuera de su propia clase: se instancia por la fábrica `viewUnified2+0x2c9110`, a la
+que tampoco llama nadie de forma directa — es el registro de conversores de `ux::wgtsys`. Por eso la fila 10
+de [G22-FUNCIONES](g22-funciones-identicas.md) sigue `PARCIAL`: en este firmware el icono no lo crea una
+lista de widgets del layout, y ninguna vista de las cargadas lo pide.
+
+## Lo que dibuja la vista cuando la reproducción queda en blanco (perfil `pb14`, 27-11-2026)
+
+Para descartar que el blanco fuese del rasterizador del arnés se midió **qué listas de GPU pide la vista** con
+`GPUDRAWLOG=1` (cambio en caliente, sin reiniciar) y el arranque limpio (`PLAYVIEW=1`, sin `PBFILL`). Medido:
+
+- `openView(view/INDEX_PLAYBACK,0) -> 28549352` (aceptado) y, justo después, **14 listas** de GPU y ninguna más:
+  `202=0x90000004` (`n=4`), formato `0x58f=4` (RGBA4444, el que el shim dibuja), texturas de **32×24, 80×40,
+  80×64 y 96×48** en el espacio de imágenes de la UI (`0x1001xxxx`), salvo la última (`0x178154c0`).
+- En toda la sesión hay **32** listas con `gpu_draw` y la OSD previa funciona con el mismo formato: el
+  rasterizador **no** es el problema.
+- Después no hay ni una lista más (el hilo de UI sigue vivo: `snd_sync_msg qid=0x720018` cada ~100 ms) y el
+  fotograma queda en `opacos 0,0000`. Es decir: la vista **no compone rejilla** — no hay un solo cuadro de
+  miniatura, solo cromo pequeño. Eso confirma que la puerta es el contenido del modelo (`@M010` código 1) y no
+  el dibujo.
+
+Evidencia: [`reports/evidence/g22-pbgrid-20261127/gpu-formatos.txt`](../../reports/evidence/g22-pbgrid-20261127/gpu-formatos.txt)
+(`GPUDRAWLOG` de las 32 listas + la línea de `PLAYVIEW`). Herramienta: `tools/g22i/gpu_formatos.py` resume un
+volcado `GPUDUMP`/registro de listas por primitiva y formato, para volver a hacer esta cuenta en otra sesión.
