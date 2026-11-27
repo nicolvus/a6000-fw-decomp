@@ -44,6 +44,12 @@ Cómo se comprueba todo esto de una vez: `.venv/bin/python scripts/gui/harness/a
 --perfil-dir <perfil> --puerto <puerto> --config <config.json>` (15 pasos, PASS/FAIL con informe en
 Markdown y PNG por paso).
 
+## Funcionamiento interno del WBI
+
+Loader3 3.21 ya alcanza el vector del kernel con el WBI Sony restaurado en RAM.
+Quedan el apagado que escribe `nflasha5`, la reanudación de una sesión útil y la
+comparación de los casos de fallo con la cámara. [G22-WBI](g22-wbi-loader3.md).
+
 ## Cómo se mantiene esta tabla
 
 `tests/test_g22_funciones.py` comprueba, sin QEMU, que el documento sigue siendo auditable: que hay una fila

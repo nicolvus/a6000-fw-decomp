@@ -1213,3 +1213,14 @@ salida 245, snapshot anterior y snapshot vacío.
 **Próximo paso del arnés:** repetir el arranque, `POST /salir` y la restauración con
 av-cam activo y `PYTHONFAULTHANDLER=1`, y registrar el código de salida y si se
 reemplazó el snapshot en cada ciclo para evaluar el SIGSEGV intermitente.
+
+## 27-11-2026 — WBI del arnés, Loader3 hasta el vector del kernel
+
+El lector ejecuta las rutinas de Loader3 3.21 sobre `nflasha5` local, con el
+LDEC modelado por fwtool. Restauró el WBI Sony (1164 secciones) y alcanzó
+`0x800523bc`, cuyos bytes coinciden con el kernel original. Los 11 controles
+cubren aceptación, rechazo y salto. Sigue pendiente el ciclo integrado.
+
+**Próximo paso WBI:** conectar el escritor nativo de `cxd_create_warmbootimage`
+(`0x4004be04`) a una partición virtual y medir sus escrituras. Seguir desde
+`0x800523bc` conservando la RAM cargada. [Informe](../docs/gui/g22-wbi-loader3.md).
