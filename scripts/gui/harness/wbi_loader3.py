@@ -9,9 +9,11 @@ import json
 import struct
 import sys
 from pathlib import Path
+from typing import TypedDict
 
 from unicorn import (
     UC_ARCH_ARM,
+    UC_ERR_EXCEPTION,
     UC_HOOK_CODE,
     UC_HOOK_MEM_INVALID,
     UC_MODE_THUMB,
@@ -22,12 +24,18 @@ from unicorn.arm_const import (
     UC_ARM_REG_LR,
     UC_ARM_REG_PC,
     UC_ARM_REG_R0,
+    UC_ARM_REG_R1,
     UC_ARM_REG_R5,
     UC_ARM_REG_SP,
     UC_CPU_ARM_CORTEX_A9,
 )
+from unicorn.unicorn_py3.arch.arm import UcAArch32
 
 ROOT = Path(__file__).resolve().parents[3]
+if not __package__:
+    sys.path.insert(0, str(ROOT))
+from scripts.gui.harness.wbi_resume_soc import ResumeSoc
+
 sys.path.insert(0, str(ROOT / "references/fwtool"))
 from fwtool.lz77 import inflateLz77  # type: ignore[import-not-found]
 
@@ -46,6 +54,11 @@ SECTOR = 512
 PAGE = 4096
 MAX_LZ77_BLOCK = PAGE + PAGE // 8 + 4
 MAX_RESUME_STEPS = 100_000
+LINEAR_OFFSET = 0x40000000
+MMU_SWITCH = 0x80052484
+AFTER_MMU = 0x400524A0
+MMU_PREFETCH = bytes.fromhex("00f020e301f0a0e1")  # nop; mov pc, r1
+AFTER_MMU_CODE = bytes.fromhex("0000a0e3f09fbde8")  # mov r0, #0; pop {r4-r12, pc}
 DUMP_SHA256 = "eb420385120f2cd7c9b071f67ce5808721b7de44fb78e2884a856e3c438a327f"
 
 
@@ -56,7 +69,7 @@ def extract_loader(dump: bytes) -> bytes:
 
 
 class _Loader:
-    def __init__(self, code: bytes, image: bytes, resume_steps: int) -> None:
+    def __init__(self, code: bytes, image: bytes, resume_steps: int, soc_mmio: bool) -> None:
         if len(image) > PARTITION_SIZE:
             raise ValueError("imagen mayor que nflasha5")
         if len(code) != LOADER_SIZE:
@@ -72,15 +85,18 @@ class _Loader:
         self.resume_count = 0
         self.resume_stop: str | None = None
         self.resume_fault: dict[str, int] | None = None
+        self.mmu_bridge: dict[str, int] | None = None
+        self.kernel_resume: dict[str, int | None] | None = None
         self.unaligned = False
         self.null_vector = False
         self.error: str | None = None
-        self.uc = Uc(UC_ARCH_ARM, UC_MODE_THUMB)
+        self.uc = UcAArch32(UC_ARCH_ARM, UC_MODE_THUMB)
         if resume_steps:
             self.uc.ctl_set_cpu_model(UC_CPU_ARM_CORTEX_A9)
             self.uc.hook_add(UC_HOOK_MEM_INVALID, self.memory_fault)
         self.uc.mem_map(0xC0000000, 0x300000)
         self.uc.mem_map(DRAM, DRAM_END - DRAM)
+        self.soc = ResumeSoc(self.uc) if soc_mmio else None
         self.uc.mem_write(LOADER, code)
         self.uc.mem_write(DEVICE_GLOBAL + 8, struct.pack("<I", DEVICE))
         self.uc.mem_write(DEVICE + 0x2C, struct.pack("<I", 0x40000))
@@ -151,6 +167,52 @@ class _Loader:
         self.ranges.append((dest, dest + expected))
         return 0
 
+    def restored_at(self, address: int, size: int) -> bool:
+        return any(start <= address <= end - size for start, end in self.ranges)
+
+    def bridge_mmu(self, exc: UcError) -> bool:
+        if exc.errno != UC_ERR_EXCEPTION or self.uc.reg_read(UC_ARM_REG_PC) != MMU_SWITCH:
+            return False
+        destination = self.uc.reg_read(UC_ARM_REG_R1)
+        sctlr = self.uc.cpr_read(15, 0, 1, 0, 0, 0, False)
+        ttbcr = self.uc.cpr_read(15, 0, 2, 0, 2, 0, False)
+        if destination != AFTER_MMU or not sctlr & 1 or ttbcr & 7:
+            return False
+        if (not self.restored_at(MMU_SWITCH, 8)
+                or bytes(self.uc.mem_read(MMU_SWITCH, 8)) != MMU_PREFETCH):
+            return False
+        ttbr0 = self.uc.cpr_read(15, 0, 2, 0, 0, 0, False) & ~0x3FFF
+        entry_address = ttbr0 + 4 * (MMU_SWITCH >> 20)
+        if not self.restored_at(entry_address, 4) or self.saved_kernel_return() is None:
+            return False
+        entry, = struct.unpack("<I", self.uc.mem_read(entry_address, 4))
+        if entry & 0xFFF40013 != ((MMU_SWITCH & 0xFFF00000) | 0x12):
+            return False  # sección identidad marcada XN, sin supersección
+        self.mmu_bridge = {"identity_descriptor": entry, "from_pc": MMU_SWITCH, "to_pc": destination}
+        self.uc.emu_start(destination, STOP, count=MAX_RESUME_STEPS + 1)
+        return True
+
+    def saved_kernel_return(self) -> int | None:
+        stack_return = self.uc.reg_read(UC_ARM_REG_SP) + LINEAR_OFFSET + 36
+        if not self.restored_at(stack_return, 4):
+            return None
+        target, = struct.unpack("<I", self.uc.mem_read(stack_return, 4))
+        return target if self.restored_at(target + LINEAR_OFFSET, 4) else None
+
+    def observe_virtual_resume(self, address: int) -> None:
+        if self.kernel_resume is None and address == AFTER_MMU:
+            physical = address + LINEAR_OFFSET
+            if (self.restored_at(physical, len(AFTER_MMU_CODE))
+                    and self.uc.cpr_read(15, 0, 1, 0, 0, 0, False) & 1
+                    and bytes(self.uc.mem_read(physical, len(AFTER_MMU_CODE))) == AFTER_MMU_CODE):
+                self.kernel_resume = {
+                    "virtual_entry": address, "expected_return": self.saved_kernel_return(),
+                    "return_pc": None, "return_r0": None,
+                }
+        elif self.kernel_resume is not None and address == self.kernel_resume["expected_return"]:
+            self.kernel_resume["return_pc"] = address
+            self.kernel_resume["return_r0"] = self.r(0)
+
     def memory_fault(self, _uc: Uc, access: int, address: int, size: int, value: int, _data: object) -> bool:
         self.resume_fault = {"access": access, "address": address, "size": size, "value": value}
         return False
@@ -159,10 +221,13 @@ class _Loader:
         if self.handoff is not None and address == self.handoff and self.resume_instruction is None:
             self.resume_instruction = bytes(uc.mem_read(address, 4)).hex()
         if self.resume_instruction is not None:
+            self.observe_virtual_resume(address)
             if self.resume_count == self.resume_steps:
                 self.resume_stop = "instruction_limit"
                 uc.emu_stop()
-            elif not any(start <= address <= end - size for start, end in self.ranges):
+            elif not self.restored_at(address, size) and not (
+                self.kernel_resume is not None and self.restored_at(address + LINEAR_OFFSET, size)
+            ):
                 self.resume_stop = "instruction_outside_restored_ram"
                 uc.emu_stop()
             else:
@@ -172,7 +237,7 @@ class _Loader:
             self.unaligned = True
         if address == 0xC01F057A:
             self.handoff = self.r(0)
-            if self.handoff & 3 or not any(start <= self.handoff <= end - 4 for start, end in self.ranges):
+            if self.handoff & 3 or not self.restored_at(self.handoff, 4):
                 uc.emu_stop()
             return
         if address == 0xC01F0582:
@@ -196,10 +261,14 @@ class _Loader:
         return struct.unpack("<i", struct.pack("<I", self.r(0)))[0]
 
 
-def probe(loader: bytes, image: bytes, *, resume_steps: int = 0) -> dict[str, object]:
+def probe(
+    loader: bytes, image: bytes, *, resume_steps: int = 0, soc_mmio: bool = False, mmu_bridge: bool = False,
+) -> dict[str, object]:
     if not 0 <= resume_steps <= MAX_RESUME_STEPS:
         raise ValueError(f"límite de reanudación fuera de rango (0–{MAX_RESUME_STEPS})")
-    emu = _Loader(loader, image, resume_steps)
+    if (soc_mmio and not resume_steps) or (mmu_bridge and not soc_mmio):
+        raise ValueError("la prueba MMIO requiere pasos y el puente MMU requiere MMIO")
+    emu = _Loader(loader, image, resume_steps, soc_mmio)
     candidate = emu.call(0xC01F2BC6) != 0 or emu.call(0xC01F2BE6) != 0
     rc = None
     decision = "cold_candidate"
@@ -213,7 +282,11 @@ def probe(loader: bytes, image: bytes, *, resume_steps: int = 0) -> dict[str, ob
             except UcError as exc:
                 if not resume_steps or emu.resume_instruction is None:
                     raise
-                emu.resume_stop = str(exc)
+                try:
+                    if not (mmu_bridge and emu.bridge_mmu(exc)):
+                        emu.resume_stop = str(exc)
+                except UcError as after_mmu:
+                    emu.resume_stop = str(after_mmu)
             decision = "null_vector" if emu.null_vector else "handoff_attempted"
     result: dict[str, object] = {
         "decision": decision,
@@ -229,23 +302,46 @@ def probe(loader: bytes, image: bytes, *, resume_steps: int = 0) -> dict[str, ob
         "software_ldec_error": emu.error,
     }
     if resume_steps:
+        stop = emu.resume_stop or "handoff_not_entered"
+        if emu.soc is not None and emu.soc.unsupported is not None:
+            stop = "unsupported_soc_register"
         result["resume_probe"] = {
             "instructions_reached": emu.resume_count,
             "next_pc": emu.uc.reg_read(UC_ARM_REG_PC) if emu.resume_instruction is not None else None,
-            "stop_reason": emu.resume_stop or "handoff_not_entered",
+            "stop_reason": stop,
+            "soc_accesses": emu.soc.accesses if emu.soc is not None else [],
+            "unsupported_soc_access": emu.soc.unsupported if emu.soc is not None else None,
+            "mmu_bridge": emu.mmu_bridge,
+            "kernel_resume": emu.kernel_resume,
             "memory_fault": emu.resume_fault,
         }
     return result
+
+
+def add_resume_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--resume-steps", type=int, default=0)
+    parser.add_argument("--soc-mmio", action="store_true", help="modelar los registros PL310 y SCU")
+    parser.add_argument("--mmu-bridge", action="store_true", help="probar el salto precargado después de activar la MMU")
+
+
+class ResumeOptions(TypedDict):
+    resume_steps: int
+    soc_mmio: bool
+    mmu_bridge: bool
+
+
+def resume_options(args: argparse.Namespace) -> ResumeOptions:
+    return {"resume_steps": args.resume_steps, "soc_mmio": args.soc_mmio, "mmu_bridge": args.mmu_bridge}
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("bootloader", type=Path)
     parser.add_argument("nflasha5", type=Path)
-    parser.add_argument("--resume-steps", type=int, default=0)
+    add_resume_arguments(parser)
     args = parser.parse_args()
     loader = extract_loader(args.bootloader.read_bytes())
-    print(json.dumps(probe(loader, args.nflasha5.read_bytes(), resume_steps=args.resume_steps), indent=2))
+    print(json.dumps(probe(loader, args.nflasha5.read_bytes(), **resume_options(args)), indent=2))
 
 
 if __name__ == "__main__":

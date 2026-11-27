@@ -46,9 +46,9 @@ Markdown y PNG por paso).
 
 ## Funcionamiento interno del WBI
 
-El kernel Sony ya escribe un WBI de prueba en `nflasha5` virtual. Loader3 lo carga
-y la reanudación alcanza PL310, igual que con el WBI de fábrica. Quedan la
-suspensión desde una sesión viva y completar y comparar la reanudación. [G22-WBI](g22-wbi-loader3.md).
+El kernel Sony guarda un marco CPU y escribe su WBI de prueba en `nflasha5`
+virtual. Loader3 lo carga y el kernel retorna al llamador con MMU activa.
+Quedan la suspensión desde una sesión viva y completar y comparar la reanudación. [G22-WBI](g22-wbi-loader3.md).
 
 ## Cómo se mantiene esta tabla
 

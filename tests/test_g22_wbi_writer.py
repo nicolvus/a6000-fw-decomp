@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts.gui.harness import wbi_loader3, wbi_writer
+from scripts.gui.harness import wbi_loader3, wbi_suspend, wbi_writer
 
 
 @pytest.fixture(scope="module")
@@ -78,3 +78,74 @@ def test_generated_wbi_runs_kernel_resume_until_soc_register(firmware: tuple[byt
     assert resume["instructions_reached"] > 1000
     assert resume["next_pc"] == 0x8004FBFC
     assert resume["memory_fault"]["address"] == 0xF8002100
+
+
+def test_soc_mmio_moves_generated_image_to_missing_suspend_frame(firmware: tuple[bytes, bytes]) -> None:
+    loader, kernel = firmware
+    created = wbi_writer.create_image(kernel, wbi_writer.probe_pages(kernel), 2)
+    result = wbi_loader3.probe(loader, created.image, resume_steps=5000, soc_mmio=True)
+    resume = result["resume_probe"]
+    assert resume["next_pc"] == 0x8005240C
+    assert resume["memory_fault"]["address"] == 0
+    assert [(a["operation"], a["value"]) for a in resume["soc_accesses"] if a["address"] == 0xF800277C] == [
+        ("write", 0xFF), ("read", 0xFF), ("read", 0),
+    ]
+
+
+def test_stock_resume_returns_to_native_kernel_after_explicit_mmu_bridge(firmware: tuple[bytes, bytes]) -> None:
+    stock = os.environ.get("A6000_WBI_STOCK")
+    if stock is None:
+        pytest.skip("requiere A6000_WBI_STOCK local")
+    loader, _kernel = firmware
+    image = Path(stock).read_bytes()
+    trace = wbi_loader3.probe(loader, image, resume_steps=5000, soc_mmio=True)["resume_probe"]
+    assert trace["next_pc"] == 0x80052484
+    assert trace["mmu_bridge"] is None
+    assert trace["stop_reason"] == "Unhandled CPU exception (UC_ERR_EXCEPTION)"
+    assert [(a["operation"], a["address"], a["value"]) for a in trace["soc_accesses"][-3:]] == [
+        ("write", 0xF800000C, 0xFFFF), ("read", 0xF8000000, 0), ("write", 0xF8000000, 1),
+    ]
+
+    advanced = wbi_loader3.probe(loader, image, resume_steps=5000, soc_mmio=True, mmu_bridge=True)["resume_probe"]
+    assert advanced["mmu_bridge"]["identity_descriptor"] == 0x80011452
+    assert advanced["kernel_resume"]["return_pc"] == 0x40052234
+    assert advanced["next_pc"] == 0x4004EE48
+    assert advanced["memory_fault"]["address"] == 0xF240310C
+
+
+def test_kernel_suspend_frame_is_written_restored_and_returns_to_caller(firmware: tuple[bytes, bytes]) -> None:
+    loader, kernel = firmware
+    result = wbi_suspend.cycle(loader, kernel)
+    assert result["writer_entry"] == 0x4037BF10
+    assert result["saved_stack_physical"] == 0x807EDFA0
+    assert result["writer_rc"] == 0
+    assert result["writes"][-1]["magic"] == "WBI0"
+    assert result["loader"]["restored_sha256"] == result["captured_sha256"]
+    resume = result["loader"]["resume_probe"]
+    assert resume["mmu_bridge"] is None
+    assert resume["memory_fault"] is None
+    assert resume["next_pc"] == wbi_suspend.CALLER + 4
+    assert resume["kernel_resume"] == {
+        "virtual_entry": 0x400524A0,
+        "expected_return": wbi_suspend.CALLER,
+        "return_pc": wbi_suspend.CALLER,
+        "return_r0": 0,
+    }
+
+
+def test_soc_does_not_fabricate_reads_outside_its_register_model() -> None:
+    import struct
+
+    from unicorn import UC_ARCH_ARM, UC_MODE_ARM
+    from unicorn.unicorn_py3.arch.arm import UcAArch32
+
+    from scripts.gui.harness.wbi_resume_soc import ResumeSoc
+
+    uc = UcAArch32(UC_ARCH_ARM, UC_MODE_ARM)
+    uc.mem_map(0x1000, 4096)
+    # ldr r0,[pc]; ldr r1,[r0]; address of the unmodeled CACHE_TYPE register.
+    uc.mem_write(0x1000, struct.pack("<3I", 0xE59F0000, 0xE5901000, 0xF8002004))
+    soc = ResumeSoc(uc)
+    uc.emu_start(0x1000, 0x1008, count=2)
+    assert soc.unsupported == {"operation": "read", "address": 0xF8002004, "size": 4, "value": 0}
+    assert not soc.accesses

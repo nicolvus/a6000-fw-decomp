@@ -1238,3 +1238,18 @@ PL310 por `0xf8002100`.
 `mach-cxd90014/pl310.S` y continuar la traza desde esa instrucción, comparando
 la imagen de fábrica con la producida por el escritor. Falta suspender una
 sesión Sony real en el arnés y recuperarla. [Informe](../docs/gui/g22-wbi-loader3.md).
+
+## 27-11-2026 — WBI, retorno nativo del marco de suspensión
+
+El banco ejecuta `cxd90014_cpu_suspend` hasta la llamada al escritor. El WBI
+nuevo restaura las 15 páginas de prueba, conserva el SHA-256 del estado y el
+kernel retorna al llamador con MMU activa y r0=0. PL310 y SCU tienen un modelo
+de registros para este tramo. El WBI de fábrica encuentra una excepción en
+la transición MMU con identidad XN. Con el puente experimental de las dos
+instrucciones precargadas vuelve a `0x40052234` y se detiene al leer
+`0xf240310c` (temporizador 1).
+
+**Próximo paso WBI:** modelar el contador de ese temporizador y continuar
+el WBI de fábrica por la reanudación del kernel. Queda integrar una sesión Sony
+real en el arnés, capturarla al suspender y verificar el espacio de usuario
+restaurado. [Informe](../docs/gui/g22-wbi-loader3.md).

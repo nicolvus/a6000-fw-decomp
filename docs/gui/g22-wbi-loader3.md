@@ -1,10 +1,11 @@
 # G22-WBI — escritura, carga y comienzo de la reanudación en Sony 3.21
 
-**Estado: PARCIAL (27-11-2026).** Se ejecutó en Unicorn el lector WBI de
-Loader3 sobre el WBI de fábrica y sobre una imagen nueva escrita por el
-kernel Sony en una partición virtual. Ambas alcanzan la misma primera
-escritura MMIO durante la reanudación. Quedan la suspensión desde una sesión
-viva, el resto de la reanudación y la comparación por caso con la cámara.
+**Estado: PARCIAL (27-11-2026).** El banco guarda un marco de suspensión
+nativo, escribe una imagen WBI nueva, la carga con Loader3 y vuelve al
+llamador del kernel con la MMU activa. Este recorrido usa un llamador de
+prueba. El WBI de fábrica también llega al llamador de su contexto guardado
+con un puente experimental de la MMU en Unicorn. Quedan recuperar una sesión
+Sony completa y comparar los casos con la cámara.
 
 ## Qué ejecuta la prueba
 
@@ -22,11 +23,19 @@ Cortex-A9 hasta el límite de instrucciones o el primer acceso no emulado.
 `scripts.gui.harness.wbi_writer` ejecuta el despachador del SoC
 `cxd90014_create_warmbootimage` (`0x400522ec`), el escritor
 `cxd_create_warmbootimage` (`0x4004be04`) y el vaciado y reescritura de cabecera
-del kernel. El banco suministra ocho páginas, modela el planificador WBI y
+del kernel. El banco suministra páginas de prueba, modela el planificador WBI y
 usa marcos LZ77 literales. Los callbacks de sector escriben en el mismo
 `nflasha5` virtual que se entrega a Loader3. Un segundo llamado aislado a
 `pm_finish` ejecuta la actualización nativa a WBI1 con la fase 3 preparada
-por el banco. La reanudación medida se detiene antes de alcanzar esa fase.
+por el banco. Esta llamada sigue aislada del recorrido de reanudación.
+
+`scripts.gui.harness.wbi_suspend` parte de una MMU y pila de prueba para
+ejecutar `cxd90014_cpu_suspend` (`0x4037bea0`) hasta su llamada al escritor
+(`0x4037bf10`). La pila y la tabla de páginas que usa el WBI salen de ese
+banco. El escritor sectorial corre en una VM separada sobre el estado capturado.
+El lector conserva su RAM cuando continúa al código de reanudación. El modelo
+PL310/SCU cubre los registros usados por ese tramo, con un sondeo ocupado al
+invalidar PL310. Un acceso a otro registro detiene la traza.
 
 ## Evidencia
 
@@ -43,7 +52,7 @@ por el banco. La reanudación medida se detiene antes de alcanzar esa fase.
   adaptador. Un vector nulo se rechaza. Un vector desalineado alcanza el
   intento de salto tras avisar, por lo que el banco lo detiene antes del salto.
 
-- **Imagen creada y cargada.** El kernel escribió 512 sectores desde el
+- **Primera prueba de escritura y carga.** El kernel escribió 512 sectores desde el
   sector 0 con `invl`, 512 desde el sector 512 con los datos y la tabla,
   y finalmente un sector en 0 con `WBI0`. Loader3 restauró los **32 KiB**
   con el mismo SHA-256 que las ocho páginas de entrada. La llamada aislada a
@@ -56,25 +65,45 @@ por el banco. La reanudación medida se detiene antes de alcanzar esa fase.
   regenerarla desde una cabecera a cero y deja intacta la cola de la partición.
   En fase 0 produce `prof` y en fase 4 deja `invl`.
   [Corte antes del sello](../../reports/evidence/g22-wbi-writer-20261127/interrupted.jsonl).
-- **Primera dependencia de la reanudación.** La imagen nueva y la de fábrica
+- **Control con PL310 todavía desactivado.** La imagen nueva y la de fábrica
   recorren **3001 instrucciones observadas**, incluida la última que falla.
   En `0x8004fbfc` el kernel intenta escribir **0** a `0xf8002100`
   (`CXD90014_PL310_BASE + L2X0_CTRL`) para deshabilitar la caché L2 antes de
   configurarla. El banco se detiene en ese registro sin emular.
   [Traza Sony](../../reports/evidence/g22-wbi-writer-20261127/stock-resume.json).
 
+- **Marco nativo y retorno, con una imagen recién escrita.** La suspensión
+  guarda la pila en `0x807edfa0`. El escritor sella `WBI0` y Loader3
+  restaura **15 páginas (60 KiB)** con el mismo SHA-256 que el estado
+  capturado. El código de reanudación configura PL310 y SCU, activa la MMU y
+  alcanza `resume_after_mmu` en `0x400524a0`. El `pop` nativo llega al
+  llamador de prueba `0x407d0000` con `r0=0`, sin el puente opcional.
+  [Ciclo de CPU](../../reports/evidence/g22-wbi-suspend-20261127/native-cycle.json).
+- **WBI de fábrica y transición a VA.** Tras configurar PL310 y SCU, Unicorn
+  detiene la captura al intentar ejecutar `0x80052484` con la MMU activa.
+  El descriptor identidad restaurado `0x80011452` tiene XN. El puente
+  experimental, activado por separado, verifica la secuencia `nop; mov pc,r1`
+  y reproduce el salto a `0x400524a0` sin tocar la tabla de páginas. Eso
+  explora la hipótesis de instrucciones precargadas en la CPU de la cámara.
+  El kernel de fábrica vuelve nativamente a `0x40052234` con `r0=0` y
+  alcanza la lectura del contador del temporizador 1 en `0xf240310c`,
+  todavía sin emular.
+  [Control sin puente](../../reports/evidence/g22-wbi-suspend-20261127/stock-mmu-exception.json) ·
+  [Traza con puente](../../reports/evidence/g22-wbi-suspend-20261127/stock-mmu-bridge.json).
+
 ## Reproducción y pendiente
 
 ```bash
 .venv/bin/python scripts/gui/harness/wbi_loader3.py /ruta/bootloader.bin /ruta/nflasha5
 .venv/bin/python -m scripts.gui.harness.wbi_writer /ruta/bootloader.bin /ruta/vmlinux.bin --resume-steps 5000
-A6000_WBI_BOOTLOADER=/ruta/bootloader.bin A6000_WBI_KERNEL=/ruta/vmlinux.bin \
+.venv/bin/python -m scripts.gui.harness.wbi_suspend /ruta/bootloader.bin /ruta/vmlinux.bin
+.venv/bin/python -m scripts.gui.harness.wbi_loader3 /ruta/bootloader.bin /ruta/nflasha5 --resume-steps 5000 --soc-mmio --mmu-bridge
+A6000_WBI_BOOTLOADER=/ruta/bootloader.bin A6000_WBI_KERNEL=/ruta/vmlinux.bin A6000_WBI_STOCK=/ruta/nflasha5 \
   .venv/bin/python -m pytest tests/test_g22_wbi_loader3.py tests/test_g22_wbi_writer.py -q
 ```
 
-El G22 interactivo carga el kernel Debian directamente en QEMU. Falta iniciar
-la escritura desde la suspensión del invitado Sony con sus páginas reales,
-completar la reanudación desde el PL310 hasta una sesión utilizable y
-contrastar cada caso con la cámara. El siguiente punto de prueba es modelar el
-PL310 con los registros y el protocolo de invalidación de `pl310.S`, repetir
-la comparación con ambas imágenes y registrar la siguiente transición del kernel.
+El G22 interactivo carga el kernel Debian directamente en QEMU. El banco WBI
+aún requiere un invitado Sony que suspenda con sus páginas reales y recupere
+el espacio de usuario. El siguiente tramo del WBI de fábrica parte de la lectura del
+temporizador 1. Falta la comparación física de cada caso, incluida la
+regeneración, con la misma versión de firmware y el mismo estado inicial.

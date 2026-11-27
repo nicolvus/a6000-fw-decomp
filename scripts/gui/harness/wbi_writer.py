@@ -42,6 +42,11 @@ PARTITION_SIZE = wbi_loader3.PARTITION_SIZE
 CHECKSUM_SEED = 0x0F0F0F0F
 
 
+def validate_kernel(kernel: bytes) -> None:
+    if hashlib.sha256(kernel).hexdigest() != KERNEL_SHA256:
+        raise ValueError("vmlinux.bin 3.21 desconocido")
+
+
 @dataclass(frozen=True)
 class SectorWrite:
     sector: int
@@ -62,8 +67,7 @@ class _Writer:
     def __init__(
         self, kernel: bytes, pages: Mapping[int, bytes], image: bytes, state: int, cut_after: int | None,
     ) -> None:
-        if hashlib.sha256(kernel).hexdigest() != KERNEL_SHA256:
-            raise ValueError("vmlinux.bin 3.21 desconocido")
+        validate_kernel(kernel)
         if len(image) > PARTITION_SIZE:
             raise ValueError("imagen mayor que nflasha5")
         if cut_after is not None and cut_after < 0:
@@ -234,7 +238,7 @@ class _Writer:
 
 def probe_pages(kernel: bytes) -> dict[int, bytes]:
     # Páginas originales de la entrada y funciones tempranas de reanudación, más un testigo de memoria.
-    addresses = (0x40047000, 0x40048000, 0x40049000, 0x4004A000, 0x4004F000, 0x40052000, 0x40053000)
+    addresses = (0x40047000, 0x40048000, 0x40049000, 0x4004A000, 0x4004E000, 0x4004F000, 0x40052000, 0x40053000)
     pages = {addr: kernel[addr - KERNEL_BASE:addr - KERNEL_BASE + PAGE] for addr in addresses}
     pages[0x40800000] = bytes(range(256)) * 16
     return pages
@@ -261,7 +265,7 @@ def main() -> None:
     parser.add_argument("--state", type=int, choices=(0, 2, 4), default=2)
     parser.add_argument("--prior", type=Path, help="imagen previa de la partición virtual")
     parser.add_argument("--cut-after", type=int, metavar="N")
-    parser.add_argument("--resume-steps", type=int, default=0)
+    wbi_loader3.add_resume_arguments(parser)
     args = parser.parse_args()
     loader = wbi_loader3.extract_loader(args.bootloader.read_bytes())
     kernel = args.kernel.read_bytes()
@@ -275,7 +279,7 @@ def main() -> None:
             "stage": name, "writer_rc": result.rc, "interrupted": result.interrupted, "reboot": result.reboot,
             "writes": [asdict(write) for write in result.writes],
             "nflasha5_sha256": hashlib.sha256(result.image).hexdigest(),
-            "loader": wbi_loader3.probe(loader, result.image, resume_steps=args.resume_steps),
+            "loader": wbi_loader3.probe(loader, result.image, **wbi_loader3.resume_options(args)),
         }))
 
 
