@@ -1201,3 +1201,15 @@ Evidencia: `reports/evidence/g22-accion4-20261126/`.
 
 
 26-11-2026: integración HTTP/FIFO revisada para entrega en a6000-handoff-context, harness/arnes-completo. Tres fugas de arranque corregidas y orden/backpressure LIVE probado en C. Las medidas reales detectan bloqueo de cierre después de guardar; no se declara resuelto G22-ARR3. EVF queda pendiente de corrección ABI antes de medir.
+
+## 27-11-2026 — integración del arnés y comprobación de cierre (G22-ARR3)
+
+Integrada la entrega Vibe `48e65505` con el árbol del paquete privado
+`37cbda5f`, que ya incluía el cierre acotado de QEMU y del consumidor AVQ.
+La autoprueba de `POST /salir` exige HTTP 200, salida 0 sin escalada, puerto
+cerrado y un snapshot sustituido y no vacío. La regresión simula fallo HTTP,
+salida 245, snapshot anterior y snapshot vacío.
+
+**Próximo paso del arnés:** repetir el arranque, `POST /salir` y la restauración con
+av-cam activo y `PYTHONFAULTHANDLER=1`, y registrar el código de salida y si se
+reemplazó el snapshot en cada ciclo para evaluar el SIGSEGV intermitente.

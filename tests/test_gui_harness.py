@@ -913,3 +913,39 @@ def test_autoprueba_cuenta_las_filas_que_cambian_entre_dos_fotogramas(tmp_path: 
     assert autoprueba._distintas(a, b) == 0
     assert autoprueba._distintas(a, c) == 1
     assert autoprueba._distintas(a, tmp_path / "no-existe.png") == 0  # sin fichero no revienta: cuenta 0
+
+
+@pytest.mark.parametrize(("estado_nuevo", "http", "rc", "ok"), [
+    (b"nuevo", 200, 0, True),
+    (None, 200, 0, False),
+    (b"", 200, 0, False),
+    (b"nuevo", 200, 245, False),
+    (b"nuevo", 500, 0, False),
+])
+def test_autoprueba_exige_un_cierre_limpio_y_un_snapshot_nuevo(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, estado_nuevo: bytes | None, http: int, rc: int, ok: bool,
+) -> None:
+    from unittest.mock import MagicMock
+
+    sys.path.insert(0, str(HARNESS))
+    import autoprueba
+
+    estado = tmp_path / "estado.zst"
+    estado.write_bytes(b"anterior")
+
+    def salir(url: str, **kwargs) -> tuple[int, bytes]:
+        assert url.endswith("/salir")
+        if estado_nuevo is not None:
+            temporal = estado.with_suffix(".tmp")
+            temporal.write_bytes(estado_nuevo)
+            temporal.replace(estado)
+        return http, b""
+
+    proceso = MagicMock()
+    proceso.wait.return_value = rc
+    conexion = MagicMock()
+    conexion.__enter__.return_value.connect_ex.return_value = 1
+    monkeypatch.setattr(autoprueba, "_post", salir)
+    monkeypatch.setattr(autoprueba.socket, "socket", lambda: conexion)
+
+    assert autoprueba._cierra_sesion("http://127.0.0.1:8695", proceso, estado, 8695)[0] is ok
