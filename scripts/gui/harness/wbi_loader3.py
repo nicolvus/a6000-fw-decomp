@@ -10,13 +10,21 @@ import struct
 import sys
 from pathlib import Path
 
-from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_THUMB, Uc
+from unicorn import (
+    UC_ARCH_ARM,
+    UC_HOOK_CODE,
+    UC_HOOK_MEM_INVALID,
+    UC_MODE_THUMB,
+    Uc,
+    UcError,
+)
 from unicorn.arm_const import (
     UC_ARM_REG_LR,
     UC_ARM_REG_PC,
     UC_ARM_REG_R0,
     UC_ARM_REG_R5,
     UC_ARM_REG_SP,
+    UC_CPU_ARM_CORTEX_A9,
 )
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -37,6 +45,7 @@ PARTITION_SIZE = 0x3C00000
 SECTOR = 512
 PAGE = 4096
 MAX_LZ77_BLOCK = PAGE + PAGE // 8 + 4
+MAX_RESUME_STEPS = 100_000
 DUMP_SHA256 = "eb420385120f2cd7c9b071f67ce5808721b7de44fb78e2884a856e3c438a327f"
 
 
@@ -47,7 +56,7 @@ def extract_loader(dump: bytes) -> bytes:
 
 
 class _Loader:
-    def __init__(self, code: bytes, image: bytes) -> None:
+    def __init__(self, code: bytes, image: bytes, resume_steps: int) -> None:
         if len(image) > PARTITION_SIZE:
             raise ValueError("imagen mayor que nflasha5")
         if len(code) != LOADER_SIZE:
@@ -59,10 +68,17 @@ class _Loader:
         self.digest = hashlib.sha256()
         self.handoff: int | None = None
         self.resume_instruction: str | None = None
+        self.resume_steps = resume_steps
+        self.resume_count = 0
+        self.resume_stop: str | None = None
+        self.resume_fault: dict[str, int] | None = None
         self.unaligned = False
         self.null_vector = False
         self.error: str | None = None
         self.uc = Uc(UC_ARCH_ARM, UC_MODE_THUMB)
+        if resume_steps:
+            self.uc.ctl_set_cpu_model(UC_CPU_ARM_CORTEX_A9)
+            self.uc.hook_add(UC_HOOK_MEM_INVALID, self.memory_fault)
         self.uc.mem_map(0xC0000000, 0x300000)
         self.uc.mem_map(DRAM, DRAM_END - DRAM)
         self.uc.mem_write(LOADER, code)
@@ -135,10 +151,22 @@ class _Loader:
         self.ranges.append((dest, dest + expected))
         return 0
 
-    def hook(self, uc: Uc, address: int, _size: int, _data: object) -> None:
-        if self.handoff is not None and address == self.handoff:
+    def memory_fault(self, _uc: Uc, access: int, address: int, size: int, value: int, _data: object) -> bool:
+        self.resume_fault = {"access": access, "address": address, "size": size, "value": value}
+        return False
+
+    def hook(self, uc: Uc, address: int, size: int, _data: object) -> None:
+        if self.handoff is not None and address == self.handoff and self.resume_instruction is None:
             self.resume_instruction = bytes(uc.mem_read(address, 4)).hex()
-            uc.emu_stop()
+        if self.resume_instruction is not None:
+            if self.resume_count == self.resume_steps:
+                self.resume_stop = "instruction_limit"
+                uc.emu_stop()
+            elif not any(start <= address <= end - size for start, end in self.ranges):
+                self.resume_stop = "instruction_outside_restored_ram"
+                uc.emu_stop()
+            else:
+                self.resume_count += 1
             return
         if address == 0xC01F056C:
             self.unaligned = True
@@ -168,8 +196,10 @@ class _Loader:
         return struct.unpack("<i", struct.pack("<I", self.r(0)))[0]
 
 
-def probe(loader: bytes, image: bytes) -> dict[str, object]:
-    emu = _Loader(loader, image)
+def probe(loader: bytes, image: bytes, *, resume_steps: int = 0) -> dict[str, object]:
+    if not 0 <= resume_steps <= MAX_RESUME_STEPS:
+        raise ValueError(f"límite de reanudación fuera de rango (0–{MAX_RESUME_STEPS})")
+    emu = _Loader(loader, image, resume_steps)
     candidate = emu.call(0xC01F2BC6) != 0 or emu.call(0xC01F2BE6) != 0
     rc = None
     decision = "cold_candidate"
@@ -178,9 +208,14 @@ def probe(loader: bytes, image: bytes) -> dict[str, object]:
         decision = "load_rejected"
         if rc == 0:
             emu.uc.reg_write(UC_ARM_REG_R5, VECTOR)
-            emu.call(0xC01F0564)
+            try:
+                emu.call(0xC01F0564)
+            except UcError as exc:
+                if not resume_steps or emu.resume_instruction is None:
+                    raise
+                emu.resume_stop = str(exc)
             decision = "null_vector" if emu.null_vector else "handoff_attempted"
-    return {
+    result: dict[str, object] = {
         "decision": decision,
         "loader_rc": rc,
         "handoff_vector": emu.handoff,
@@ -193,14 +228,24 @@ def probe(loader: bytes, image: bytes) -> dict[str, object]:
         "sector_reads": emu.reads,
         "software_ldec_error": emu.error,
     }
+    if resume_steps:
+        result["resume_probe"] = {
+            "instructions_reached": emu.resume_count,
+            "next_pc": emu.uc.reg_read(UC_ARM_REG_PC) if emu.resume_instruction is not None else None,
+            "stop_reason": emu.resume_stop or "handoff_not_entered",
+            "memory_fault": emu.resume_fault,
+        }
+    return result
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("bootloader", type=Path)
     parser.add_argument("nflasha5", type=Path)
+    parser.add_argument("--resume-steps", type=int, default=0)
     args = parser.parse_args()
-    print(json.dumps(probe(extract_loader(args.bootloader.read_bytes()), args.nflasha5.read_bytes()), indent=2))
+    loader = extract_loader(args.bootloader.read_bytes())
+    print(json.dumps(probe(loader, args.nflasha5.read_bytes(), resume_steps=args.resume_steps), indent=2))
 
 
 if __name__ == "__main__":

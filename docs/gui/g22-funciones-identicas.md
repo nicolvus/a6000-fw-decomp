@@ -46,9 +46,9 @@ Markdown y PNG por paso).
 
 ## Funcionamiento interno del WBI
 
-Loader3 3.21 ya alcanza el vector del kernel con el WBI Sony restaurado en RAM.
-Quedan el apagado que escribe `nflasha5`, la reanudación de una sesión útil y la
-comparación de los casos de fallo con la cámara. [G22-WBI](g22-wbi-loader3.md).
+El kernel Sony ya escribe un WBI de prueba en `nflasha5` virtual. Loader3 lo carga
+y la reanudación alcanza PL310, igual que con el WBI de fábrica. Quedan la
+suspensión desde una sesión viva y completar y comparar la reanudación. [G22-WBI](g22-wbi-loader3.md).
 
 ## Cómo se mantiene esta tabla
 

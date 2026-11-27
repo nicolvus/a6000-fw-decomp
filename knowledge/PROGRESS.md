@@ -1224,3 +1224,17 @@ cubren aceptación, rechazo y salto. Sigue pendiente el ciclo integrado.
 **Próximo paso WBI:** conectar el escritor nativo de `cxd_create_warmbootimage`
 (`0x4004be04`) a una partición virtual y medir sus escrituras. Seguir desde
 `0x800523bc` conservando la RAM cargada. [Informe](../docs/gui/g22-wbi-loader3.md).
+
+## 27-11-2026 — escritor WBI y primera escritura de reanudación en PL310
+
+El despachador y escritor nativos del kernel 3.21 escriben en un `nflasha5`
+virtual: `invl`, páginas y tabla, `WBI0`. Loader3 restaura las ocho páginas de
+prueba. `pm_finish` aislado cambia el sector 0 a `WBI1` con el mismo contenido.
+Los cortes intermedios dejan `invl`. Tanto la imagen creada como la de fábrica
+alcanzan en Cortex-A9 la instrucción `0x8004fbfc`, que intenta deshabilitar
+PL310 por `0xf8002100`.
+
+**Próximo paso WBI:** modelar el controlador PL310 con el protocolo de
+`mach-cxd90014/pl310.S` y continuar la traza desde esa instrucción, comparando
+la imagen de fábrica con la producida por el escritor. Falta suspender una
+sesión Sony real en el arnés y recuperarla. [Informe](../docs/gui/g22-wbi-loader3.md).

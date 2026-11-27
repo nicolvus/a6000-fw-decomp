@@ -1,0 +1,33 @@
+{
+  "decision": "handoff_attempted",
+  "loader_rc": 0,
+  "handoff_vector": 2147820476,
+  "handoff_entered": 2147820476,
+  "resume_instruction_bytes": "0410a0e3",
+  "unaligned_vector": false,
+  "sections_restored": 1164,
+  "restored_bytes": 172998656,
+  "restored_sha256": "756661f9479d4ad0e73a92e69f5f1467d4d3c2bd92373eb32a84af7c84de7eef",
+  "sector_reads": [
+    [
+      0,
+      1
+    ],
+    [
+      82531,
+      73
+    ]
+  ],
+  "software_ldec_error": null,
+  "resume_probe": {
+    "instructions_reached": 3001,
+    "next_pc": 2147810300,
+    "stop_reason": "Invalid memory write (UC_ERR_WRITE_UNMAPPED)",
+    "memory_fault": {
+      "access": 20,
+      "address": 4160758016,
+      "size": 4,
+      "value": 0
+    }
+  }
+}
