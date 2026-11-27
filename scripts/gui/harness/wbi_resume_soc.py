@@ -20,6 +20,7 @@ GIC_CPU_EOI = 0x110
 GIC_DIST = 0xF8001000
 GIC_SOFTINT = 0xF00
 CPU1_WAKE_SGI = 0x00020001
+CPU1_RESCHEDULE_SGI = 0x00020003
 GIC_BANK0_DISABLE = 0x180
 GIC_BANK0_PRI = frozenset(range(0x400, 0x420, 4))
 GIC_ENABLE = frozenset(range(0x100, 0x120, 4))  # NR_IRQS=256
@@ -45,6 +46,8 @@ class ResumeSoc:
         self.allow_cpu1 = allow_cpu1
         self.cpu1 = cpu1
         self.cpu1_sgi: int | None = None
+        self.reschedule_sgi: int | None = None
+        self.pending_irq: int | None = 1 if cpu1 else None
         self.irq_ack: int | None = None
         self.irq_eoi: int | None = None
         self.pl310 = {PL310_AUX: 0, PL310_INV_WAY: 0}
@@ -55,6 +58,8 @@ class ResumeSoc:
         # El contador de perfil arranca habilitado. El invitado configura su divisor.
         self.timers = [{TIMER_CTL: 0, TIMER_CMP: 0, TIMER_READ: 0},
                        {TIMER_CTL: 0x1030, TIMER_CMP: 0, TIMER_READ: 0}]
+        if allow_cpu1 or cpu1:
+            self.timers.append({TIMER_CTL: 0, TIMER_CMP: 0, TIMER_READ: 0})
         self.watchdog = {TIMER_CTL: 0, TIMER_CMP: 0}
         self.reset_request_enabled = False
         self.pcie_clock_disabled = {0x28: 0, 0x38: 0}
@@ -105,11 +110,18 @@ class ResumeSoc:
             self.pl310[offset] = value  # La RAM de Unicorn no tiene líneas L2 sucias que escribir.
         self.access("write", PL310 + offset, size, value)
 
+    def queue_reschedule(self) -> None:
+        if not self.cpu1 or self.pending_irq is not None or self.irq_ack != self.irq_eoi:
+            raise RuntimeError("CPU1 ya tiene una interrupción pendiente o activa")
+        self.irq_ack = self.irq_eoi = None
+        self.pending_irq = CPU1_RESCHEDULE_SGI & 0xF
+
     def read_scu(self, _uc: Uc, offset: int, size: int, _data: object) -> int:
         if self.cpu1 and size == 4 and offset == GIC_CPU_INTACK:
-            value = 1 if self.irq_ack is None else 0x3FF
-            if value == 1:
-                self.irq_ack = value
+            value = 0x3FF
+            if self.pending_irq is not None and self.private_regs[GIC_CPU_CTRL] & 1:
+                value = self.irq_ack = self.pending_irq
+                self.pending_irq = None
             self.access("read", SCU + offset, size, value)
             return value
         if size != 4 or (offset != SCU_CTRL and offset not in self.private_regs):
@@ -192,6 +204,10 @@ class ResumeSoc:
         elif (base == GIC_DIST and offset == GIC_SOFTINT and value == CPU1_WAKE_SGI
               and self.allow_cpu1 and self.cpu1_sgi is None):
             self.cpu1_sgi = value
+            self.uc.emu_stop()
+        elif (base == GIC_DIST and offset == GIC_SOFTINT and value == CPU1_RESCHEDULE_SGI
+              and self.allow_cpu1 and self.cpu1_sgi is not None and self.reschedule_sgi is None):
+            self.reschedule_sgi = value
             self.uc.emu_stop()
         else:
             self.reject("write", address, size, value)

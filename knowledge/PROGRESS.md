@@ -1278,3 +1278,15 @@ a 3. El banco detiene CPU1 ahí. CPU0 continúa hasta `IPI_RESCHEDULE`
 entrega de la SGI 3 al manejador IRQ nativo. Seguir CPU0 hacia la reanudación
 del espacio de usuario y mantener la verificación de los casos de cámara.
 [Informe](../docs/gui/g22-wbi-loader3.md).
+
+## 27-11-2026 — WBI de fábrica, IRQ de replanificación y espera de CPU0
+
+Dos SGI 3 de CPU0 entran en el vector `0xffff0018` de CPU1, con ACK y
+EOI de ID 3 y vuelta nativa a los contextos interrumpidos en `0x40283a08`
+y `0x40283a10`. Entre ambas, CPU1 configura el canal 2 del temporizador
+compartido con comparación 10000. CPU0 llega a `wfi` en `0x40049e98`
+con el canal 0 programado. [Traza](../reports/evidence/g22-wbi-reschedule-20261127/stock-reschedule.json).
+
+**Próximo paso WBI:** desencadenar la IRQ del temporizador según el reloj
+modelado y seguir el kernel hacia la recuperación de una sesión Sony.
+Aún queda cotejar en cámara las variantes del ciclo completo.

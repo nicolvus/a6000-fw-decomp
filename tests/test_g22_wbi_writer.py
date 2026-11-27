@@ -178,14 +178,29 @@ def test_stock_resume_cpu1_acknowledges_and_goes_online(firmware: tuple[bytes, b
         loader, Path(stock).read_bytes(), resume_steps=1_000_000,
         soc_mmio=True, mmu_bridge=True, smp_resume=True,
     )["resume_probe"]
-    assert result["stop_reason"] == "unsupported_soc_register"
+    assert result["stop_reason"] == "cpu0_wait_for_interrupt"
+    assert result["next_pc"] == 0x40049E9C
     assert result["smp_error"] is None
-    assert result["unsupported_soc_access"] == {
-        "operation": "write", "address": 0xF8001F00, "size": 4, "value": 0x00020003,
-    }
+    assert result["unsupported_soc_access"] is None
     assert result["smp"]["sgi"] == 0x00020001
     assert result["smp"]["pen_release_before"] == 1
     assert result["smp"]["irq_ack"] == result["smp"]["irq_eoi"] == 1
     assert result["smp"]["pen_release_after"] == -1
     assert result["smp"]["primary_boot_secondary_rc"] == 0
     assert result["smp"]["cpu_online_mask"] & 3 == 3
+    assert result["smp"]["reschedule_irq"] == {
+        "sgi": 0x00020003,
+        "vector": 0xFFFF0018,
+        "vector_page_physical": 0x80033000,
+        "ack": 3,
+        "eoi": 3,
+        "return_pc": 0x40283A08,
+        "cpsr_restored": 0x20000053,
+    }
+    assert result["smp"]["cpu1_timer_control"] == [0x1102, 0x1031, 0x1102]
+    assert result["smp"]["cpu1_timer_compare"] == [10000, 0, 10000]
+    assert result["smp"]["reschedule_irq_after_tick"] == {
+        **result["smp"]["reschedule_irq"],
+        "return_pc": 0x40283A10,
+        "cpsr_restored": 0x60000053,
+    }

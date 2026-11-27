@@ -5,8 +5,9 @@ nativo, escribe una imagen WBI nueva, la carga con Loader3 y vuelve al
 llamador del kernel con la MMU activa. Este recorrido usa un llamador de
 prueba. El WBI de fábrica también llega al llamador de su contexto guardado
 con un puente experimental de la MMU en Unicorn. Pasa por `syscore_resume` y
-activa CPU1. Quedan recuperar una sesión Sony completa y
-comparar los casos con la cámara.
+activa CPU1. CPU1 atiende dos interrupciones de replanificación y programa
+su temporizador. CPU0 alcanza la espera de interrupción. Quedan recuperar
+una sesión Sony completa y comparar los casos con la cámara.
 
 ## Qué ejecuta la prueba
 
@@ -112,10 +113,20 @@ Cortex-A9. Un acceso fuera del modelo detiene la traza.
   valor 1. CPU1 cambia de tablas y efectúa el almacenamiento nativo
   `pen_release = -1` en la dirección física `0x803798f4`. CPU0 observa
   ese valor y `boot_secondary` retorna con `r0=0`. CPU1 ejecuta
-  `set_cpu_online` y la máscara en RAM queda en `0x3`. El banco deja
-  CPU1 detenida al retornar de esa función y sigue CPU0 hasta la SGI 3
-  (`0x00020003` en `0xf8001f00`, `IPI_RESCHEDULE`).
+  `set_cpu_online` y la máscara en RAM queda en `0x3`. La traza inicial
+  terminaba al llegar a la primera SGI 3 (`IPI_RESCHEDULE`).
   [Traza con dos núcleos](../../reports/evidence/g22-wbi-smp-20261127/stock-cpu1-online.json).
+
+- **Replanificación y temporizador.** Cada escritura de CPU0 de
+  `0x00020003` a `0xf8001f00` desencadena una entrada IRQ modelada en CPU1.
+  La CPU ejecuta el vector nativo `0xffff0018`, cuya página restaurada está
+  en `0x80033000`. El manejador nativo confirma y finaliza ambas IRQ con
+  ID 3 y recupera PC y CPSR en `0x40283a08` y `0x40283a10`. Entre ambas,
+  el kernel programa el temporizador de CPU1 (canal 2 del banco
+  compartido, control `0x1102` y comparación `10000`). CPU0 sigue hasta
+  `wfi` en `0x40049e98`, tras 977 837 instrucciones observadas en el
+  recorrido principal.
+  [Traza de replanificación](../../reports/evidence/g22-wbi-reschedule-20261127/stock-reschedule.json).
 
 ## Reproducción y pendiente
 
@@ -131,7 +142,7 @@ A6000_WBI_BOOTLOADER=/ruta/bootloader.bin A6000_WBI_KERNEL=/ruta/vmlinux.bin A60
 El G22 interactivo carga el kernel Debian directamente en QEMU. El banco WBI
 aún requiere un invitado Sony que suspenda con sus páginas reales y recupere
 el espacio de usuario. El siguiente tramo del WBI de fábrica requiere
-reanudar CPU1 desde `set_cpu_online`, dejar que el kernel la marque
-activa y entregar la SGI 3 al manejador IRQ de ese núcleo. Falta la comparación
+modelar el vencimiento del temporizador y la entrega de su IRQ al GIC
+para avanzar desde la espera de CPU0. Falta la comparación
 física de cada caso, incluida la regeneración, con la misma versión de
 firmware y el mismo estado inicial.

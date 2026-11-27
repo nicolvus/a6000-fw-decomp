@@ -58,6 +58,8 @@ MAX_RESUME_STEPS = 1_000_000
 LINEAR_OFFSET = 0x40000000
 MMU_SWITCH = 0x80052484
 AFTER_MMU = 0x400524A0
+CPU0_WFI = 0x40049E98
+WFI_CODE = bytes.fromhex("03f020e3")
 MMU_PREFETCH = bytes.fromhex("00f020e301f0a0e1")  # nop; mov pc, r1
 AFTER_MMU_CODE = bytes.fromhex("0000a0e3f09fbde8")  # mov r0, #0; pop {r4-r12, pc}
 DUMP_SHA256 = "eb420385120f2cd7c9b071f67ce5808721b7de44fb78e2884a856e3c438a327f"
@@ -102,7 +104,7 @@ class _Loader:
         else:
             self.shared_ram.map(self.uc)
         self.soc = ResumeSoc(self.uc, allow_cpu1=smp_resume) if soc_mmio else None
-        self.smp: dict[str, int] | None = None
+        self.smp: dict[str, object] | None = None
         self.smp_error: str | None = None
         self.uc.mem_write(LOADER, code)
         self.uc.mem_write(DEVICE_GLOBAL + 8, struct.pack("<I", DEVICE))
@@ -269,6 +271,51 @@ class _Loader:
             raise RuntimeError(f"Loader3 no completó la llamada {entry:#x}")
         return struct.unpack("<i", struct.pack("<I", self.r(0)))[0]
 
+    def continue_primary(self, *, skip_sgi: bool = False) -> None:
+        assert self.soc is not None
+        pc = self.uc.reg_read(UC_ARM_REG_PC) + (4 if skip_sgi else 0)
+        try:
+            self.uc.emu_start(pc, STOP)
+        except UcError as exc:
+            self.resume_stop = str(exc)
+            return
+        if (self.resume_stop is None and self.soc.reschedule_sgi is None and self.soc.unsupported is None
+                and self.uc.reg_read(UC_ARM_REG_PC) == CPU0_WFI + 4
+                and self.restored_at(CPU0_WFI + LINEAR_OFFSET, 4)
+                and self.uc.mem_read(CPU0_WFI + LINEAR_OFFSET, 4) == WFI_CODE):
+            self.resume_stop = "cpu0_wait_for_interrupt"
+
+    def resume_smp(self) -> None:
+        if self.shared_ram is None or self.soc is None or self.soc.cpu1_sgi is None:
+            return
+        try:
+            secondary, self.smp = start_secondary(
+                self.uc, self.shared_ram, self.restored_at, self.soc, self.soc.cpu1_sgi,
+            )
+        except (RuntimeError, UcError) as exc:
+            self.smp_error = str(exc)
+            self.resume_stop = "secondary_startup_failed"
+            return
+        self.continue_primary()
+        if self.soc.reschedule_sgi is None:
+            return
+        try:
+            self.smp["reschedule_irq"] = secondary.reschedule(self.uc, self.soc.reschedule_sgi)
+            secondary.setup_tick()
+            self.smp["cpu1_timer_control"] = secondary.soc.snapshot()["timer_control"]
+            self.smp["cpu1_timer_compare"] = secondary.soc.snapshot()["timer_compare"]
+            self.soc.reschedule_sgi = None
+            self.continue_primary(skip_sgi=True)
+            if self.soc.reschedule_sgi is not None:
+                self.smp["reschedule_irq_after_tick"] = secondary.reschedule(self.uc, self.soc.reschedule_sgi)
+                self.soc.reschedule_sgi = None
+                self.continue_primary(skip_sgi=True)
+                if self.soc.reschedule_sgi is not None:
+                    self.resume_stop = "additional_reschedule_sgi"
+        except (RuntimeError, UcError) as exc:
+            self.smp_error = str(exc)
+            self.resume_stop = "secondary_irq_failed"
+
 
 def probe(
     loader: bytes, image: bytes, *, resume_steps: int = 0, soc_mmio: bool = False,
@@ -299,19 +346,7 @@ def probe(
                         emu.resume_stop = str(exc)
                 except UcError as after_mmu:
                     emu.resume_stop = str(after_mmu)
-            if emu.shared_ram is not None and emu.soc is not None and emu.soc.cpu1_sgi is not None:
-                try:
-                    emu.smp = start_secondary(emu.uc, emu.shared_ram, emu.restored_at, emu.soc.cpu1_sgi)
-                except (RuntimeError, UcError) as exc:
-                    emu.smp_error = str(exc)
-                    emu.resume_stop = "secondary_startup_failed"
-                else:
-                    # CPU1 queda en su punto online. CPU0 sigue hasta la siguiente dependencia.
-                    pc = emu.uc.reg_read(UC_ARM_REG_PC)
-                    try:
-                        emu.uc.emu_start(pc, STOP, count=resume_steps - emu.resume_count + 1)
-                    except UcError as after_cpu1:
-                        emu.resume_stop = str(after_cpu1)
+            emu.resume_smp()
             decision = "null_vector" if emu.null_vector else "handoff_attempted"
     result: dict[str, object] = {
         "decision": decision,
@@ -327,7 +362,7 @@ def probe(
         "software_ldec_error": emu.error,
     }
     if resume_steps:
-        stop = emu.resume_stop or "handoff_not_entered"
+        stop = emu.resume_stop or ("emulation_returned" if emu.resume_instruction else "handoff_not_entered")
         if emu.soc is not None and emu.soc.unsupported is not None:
             stop = "unsupported_soc_register"
         result["resume_probe"] = {
