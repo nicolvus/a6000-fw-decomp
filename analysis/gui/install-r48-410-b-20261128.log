@@ -1,0 +1,100 @@
+10:37:54 DAT /home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/build/wbi_propio/candidato-sellada-410/package-4.10/firmware_packed.dat sha256 3d5d697643e256cefda179d57ef1a072af659da81a0d689d224e8ee5a3b5d9e2
+10:37:54 intento 1: R48 armado; saca y pon la batería y enciende
+10:38:16   R48: FIN: actualizador en marcha; sonda en reposo
+No native drivers available
+Using drivers libusb-MSC, libusb-MTP, libusb-vendor-specific
+Looking for Sony devices
+
+Querying mass storage device
+Sony DSC is a camera in updater mode
+
+Initializing firmware update
+Updating from version 4.09 to version 4.10
+Writing firmware
+5%
+10%
+15%
+20%
+25%
+30%
+35%
+40%
+45%
+Traceback (most recent call last):
+  File "/home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/references/pmca/pmca-console.py", line 104, in <module>
+    main()
+    ~~~~^^
+  File "/home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/references/pmca/pmca-console.py", line 84, in main
+    firmwareUpdateCommand(args.datFile, args.driver)
+    ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/references/pmca/pmca/commands/usb.py", line 347, in firmwareUpdateCommand
+    firmwareUpdateCommandInternal(driver, device, file, offset, size)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/references/pmca/pmca/commands/usb.py", line 421, in firmwareUpdateCommandInternal
+    dev.writeFirmware(ProgressFile(file, size), size, complete)
+    ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/references/pmca/pmca/usb/sony.py", line 578, in writeFirmware
+    self._sendWriteCommands(self.CMD_WRITE_FIRM, file, size, complete)
+    ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/references/pmca/pmca/usb/sony.py", line 527, in _sendWriteCommands
+    windowSize, status = self._parseWriteResponse(self._sendCommand(command, writeParam + data))
+                                                  ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/references/pmca/pmca/usb/sony.py", line 514, in _sendCommand
+    raise Exception('Response error: 0x%x' % responseHeader.responseId)
+Exception: Response error: 0x1063
+10:40:08 intento 1 sin Done; saca y pon la batería para reintentar
+10:40:08 intento 2: R48 armado; saca y pon la batería y enciende
+10:40:36   R48: FIN: actualizador en marcha; sonda en reposo
+No native drivers available
+Using drivers libusb-MSC, libusb-MTP, libusb-vendor-specific
+Looking for Sony devices
+
+Querying mass storage device
+Sony DSC is a camera in updater mode
+
+Initializing firmware update
+Updating from version 4.09 to version 4.10
+Writing firmware
+5%
+10%
+15%
+20%
+25%
+30%
+35%
+40%
+45%
+50%
+55%
+60%
+65%
+70%
+75%
+80%
+85%
+90%
+95%
+Traceback (most recent call last):
+  File "/home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/references/pmca/pmca-console.py", line 104, in <module>
+    main()
+    ~~~~^^
+  File "/home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/references/pmca/pmca-console.py", line 84, in main
+    firmwareUpdateCommand(args.datFile, args.driver)
+    ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/references/pmca/pmca/commands/usb.py", line 347, in firmwareUpdateCommand
+    firmwareUpdateCommandInternal(driver, device, file, offset, size)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/references/pmca/pmca/commands/usb.py", line 421, in firmwareUpdateCommandInternal
+    dev.writeFirmware(ProgressFile(file, size), size, complete)
+    ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/references/pmca/pmca/usb/sony.py", line 578, in writeFirmware
+    self._sendWriteCommands(self.CMD_WRITE_FIRM, file, size, complete)
+    ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/references/pmca/pmca/usb/sony.py", line 527, in _sendWriteCommands
+    windowSize, status = self._parseWriteResponse(self._sendCommand(command, writeParam + data))
+                                                  ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/references/pmca/pmca/usb/sony.py", line 514, in _sendCommand
+    raise Exception('Response error: 0x%x' % responseHeader.responseId)
+Exception: Response error: 0x1043
+10:43:09 intento 2 sin Done; saca y pon la batería para reintentar
+10:43:09 intento 3: R48 armado; saca y pon la batería y enciende

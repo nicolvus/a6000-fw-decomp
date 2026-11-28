@@ -10,25 +10,30 @@ LOG=${2:-$R/analysis/gui/install-r48-$(date +%Y%m%d-%H%M).log}
 PY=$R/.venv/bin/python
 W=$(mktemp -d)
 log() { echo "$(date +%T) $*" | tee -a "$LOG"; }
-actualizador() { lsusb | grep -qi 054c:03e2; }
+# Tras R48 el actualizador puede enumerar como 054c:0994 (almacenamiento) o 054c:03e2: pmca acepta ambos.
+camara() { lsusb | grep -qiE '054c:(0994|03e2)'; }
 
 ( cd "$(dirname "$DAT")" && grep " $(basename "$DAT")$" SHA256SUMS | sha256sum -c --status ) || { log "el DAT no cuadra con su SHA256SUMS"; exit 1; }
 log "DAT $DAT sha256 $(sha256sum "$DAT" | cut -c1-64)"
 for intento in 1 2 3 4; do
-  if ! actualizador; then
-    log "intento $intento: R48 armado; saca y pon la batería y enciende"
-    # shortcut: sin USB del actualizador en 12 ciclos se rinde; volver a lanzar el script.
-    for n in $(seq 1 12); do
-      LOGF=$W/r48.log openocd -f "$R/analysis/e26-recovery/r48_updater_swd.cfg" 2>&1 | tail -c 200000 > "$W/openocd-$n.out"
-      log "  R48 ciclo $n: $(tail -1 "$W/r48.log" 2>/dev/null)"
-      for _ in $(seq 1 30); do actualizador && break 2; sleep 2; done
-    done
-    actualizador || { log "sin actualizador"; exit 1; }
+  rm -f "$W/r48.log"
+  log "intento $intento: R48 armado; saca y pon la batería y enciende"
+  LOGF=$W/r48.log openocd -f "$R/analysis/e26-recovery/r48_updater_swd.cfg" 2>&1 | tail -c 200000 > "$W/openocd-$intento.out"
+  log "  R48: $(tail -1 "$W/r48.log" 2>/dev/null)"
+  grep -q "FIN: actualizador en marcha" "$W/r48.log" || continue
+  for _ in $(seq 1 60); do camara && break; sleep 1; done
+  sleep 10
+  # 0x1043 al 95 % = /setting llena: borrar init_bk.bak con la shell del actualizador (LIMPIA_SETTING=1).
+  if [ "${LIMPIA_SETTING:-0}" = 1 ]; then
+    timeout 300 "$PY" -u "$R/scripts/cam/ushell.py" "$R" "ls -l /setting; busybox rm -f /setting/init_bk.bak; busybox sync; busybox df /setting" >> "$LOG" 2>&1
+    log "  /setting limpiada (rc $?)"; sleep 15
   fi
-  log "actualizador 054c:03e2 presente; espero 25 s"; sleep 25
-  ( cd "$R/references/pmca" && PYTHONPATH=. "$PY" -u pmca-console.py firmware -f "$DAT" ) >> "$LOG" 2>&1
-  tail -3 "$LOG" | grep -qx Done && { log "INSTALADO"; exit 0; }
-  log "intento $intento sin Done; ciclo de batería para reintentar"
-  for _ in $(seq 1 300); do actualizador || break; sleep 2; done  # hasta 10 min para el ciclo de batería
+  for _ in 1 2 3 4 5 6; do
+    ( cd "$R/references/pmca" && PYTHONPATH=. "$PY" -u pmca-console.py firmware -f "$DAT" ) >> "$LOG" 2>&1
+    tail -3 "$LOG" | grep -qx Done && { log "INSTALADO"; exit 0; }
+    tail -1 "$LOG" | grep -q "No devices found" || break
+    sleep 5
+  done
+  log "intento $intento sin Done; saca y pon la batería para reintentar"
 done
 log "AGOTADOS"; exit 1

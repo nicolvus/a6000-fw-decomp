@@ -1,0 +1,80 @@
+10:43:43 DAT /home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/build/wbi_propio/candidato-sellada-410/package-4.10/firmware_packed.dat sha256 3d5d697643e256cefda179d57ef1a072af659da81a0d689d224e8ee5a3b5d9e2
+10:43:43 intento 1: R48 armado; saca y pon la batería y enciende
+10:44:07   R48: FIN sin actualizador (ver PARADA)
+10:44:07 intento 2: R48 armado; saca y pon la batería y enciende
+10:44:09   R48: FIN: actualizador en marcha; sonda en reposo
+No native drivers available
+Using drivers libusb-MSC, libusb-MTP, libusb-vendor-specific
+Looking for Sony devices
+
+Querying mass storage device
+Sony DSC is a camera in updater mode
+
+Initializing firmware update
+Writing firmware
+100%
+[timeout leyendo]
+sh: can't access tty; job control turned off
+
+
+BusyBox v1.13.4 (2012-07-17 15:11:04 JST) built-in shell (ash)
+Enter 'help' for a list of built-in commands.
+
+/ # -rwxrwxrwx    1 0        0          852647 Jan  1 00:00 Backup.bak
+-rw-rw-rw-    1 0        0          852647 Jan  1  1980 Backup.bin
+-rw-rw-rw-    1 0        0           97544 Jan  1 00:00 DmmConfig.bin
+drwxr-xr-x    2 0        0           16384 Jan  1 00:00 appfw_infra
+-rw-r--r--    1 0        0           51200 Jan  1 00:02 facedmy.bin
+-rw-r--r--    1 0        0           57888 Jan  1  1980 facerec0.bin
+-rw-r--r--    1 0        0           57888 Jan  1  1980 facerec1.bin
+-rw-r--r--    1 0        0           57888 Jan  1  1980 facerec2.bin
+-rw-r--r--    1 0        0           57888 Jan  1  1980 facerec3.bin
+-rw-r--r--    1 0        0           57888 Jan  1  1980 facerec4.bin
+-rw-r--r--    1 0        0           57888 Jan  1  1980 facerec5.bin
+-rw-r--r--    1 0        0           57888 Jan  1  1980 facerec6.bin
+-rw-r--r--    1 0        0           57888 Jan  1  1980 facerec7.bin
+-rw-r--r--    1 0        0             120 Jan  1  1980 filter.bin
+-rw-r--r--    1 0        0               0 Jan  1 00:02 first_ssboot
+drwxrwxrwx    2 0        0           16384 Jan  1  1980 gps
+-rw-r--r--    1 0        0         6815744 Jan  1  1980 init_bk.bak
+-rw-r--r--    1 0        0            2516 Jan  1 00:02 kemco.txt
+drwxrwxrwx    2 0        0           16384 Jan  1  1980 mode
+-r--r--r--    1 0        0         4182016 Jan  1  1980 psd.bin
+-rw-rw-rw-    1 0        0            3236 Jan  1 00:00 ulogio.bin
+drwxr-xr-x    2 0        0           16384 Jan  1 00:00 updater
+df: applet not found
+__FIN__
+/ # Done
+10:45:59   /setting limpiada (rc 0)
+No native drivers available
+Using drivers libusb-MSC, libusb-MTP, libusb-vendor-specific
+Looking for Sony devices
+
+Querying mass storage device
+Sony DSC is a camera in updater mode
+
+Initializing firmware update
+Updating from version 4.09 to version 4.10
+Writing firmware
+5%
+10%
+15%
+20%
+25%
+30%
+35%
+40%
+45%
+50%
+55%
+60%
+65%
+70%
+75%
+80%
+85%
+90%
+95%
+100%
+Done
+10:48:40 INSTALADO
