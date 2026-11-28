@@ -1,0 +1,75 @@
+# FILM-PB-1 — Traspaso: escalera SSBI en la cámara (28-11-2026, 08:20–09:16)
+
+Continúa [escalera SSBI](film-pb-1-wbi-escalera-ssbi-20261128.md). Sesión física autorizada por el usuario
+(cámara + SWD). Etiquetas: **MEDIDO** (en la cámara, con evidencia), **INFERENCIA**, **PENDIENTE**.
+
+## 0. Estado en una línea
+
+`nflasha5` tiene una foto `prof` **correcta** del CFW (paso 0, las tres condiciones de fábrica OK). El paso 1 se
+atasca: la reanudación en perfilado deja la pantalla en negro y el apagado tipo 8 no termina porque `ObjCamera`
+no completa su suspensión, así que la cabecera no avanza. **La cámara ahora mismo** está encendida y colgada en
+ese apagado, con la pantalla en negro: hay que sacar la batería.
+
+## 1. Lo que se hizo y se midió
+
+| # | Hecho | Evidencia |
+|---|---|---|
+| 1 | **4.09 instalado** por R48: dos `0x1063` (al 60 % y al iniciar) y `Done` al tercero tras un ciclo de batería, como el precedente del 3.26 | `analysis/gui/install-memclr-409-{,b,c,d}-20261128.log` |
+| 2 | **`memclr` en frío confirmado**: 11 líneas `memclr:` en las regiones `wbimem=` (la `0x80021000` excluida) y 4 más en el segundo 0 | `analysis/camera-dumps/20261128-409-memclr/klog.txt` |
+| 3 | **El vídeo sigue sin reproducirse en frío** con `memclr` ⇒ la basura de las `wbimem=` **no** es la causa del frío sin vídeo (§2b del informe de la escalera queda refutado en esa parte). Silent aparece | usuario |
+| 4 | **Paso 0 hecho**: arranque en frío limpio (batería fuera), cfg `swd_upm_coldoff_0x27.cfg` armado, interruptor ⇒ `NATIVE_OFF factor=0x7 motivo=0x1a codigo=0x1f` → `CONVERTED 0x27/0x1c/0x20`, `FIN clean=1` | `scratchpad/coldoff/paso0.log` (copiado abajo en §4) |
+| 5 | **Foto `prof` del paso 0 verificada** (volcado por R48 + `ushell_pull_part.py`): `prof`, 1277 secciones, vector `_profile`, Loader3 OK, `/android/data` desmontado; `verifica_captura.py`: registro `upm` = fábrica, ventana `sa_dfdet` a cero, 0 páginas `0xFF` | `analysis/camera-dumps/20261128-paso0-prof/` (8 trozos, `SHA256SUMS`) |
+| 6 | **Paso 1, reanudación en perfilado**: `WARMBOOT`, LIRO, `ssboot: basic: start profiling...`, todos los `Ir *_res` terminan (también `SyncAndroid_res`, `Android Loaded file bk1`), `upm` llega a `go active(res)`. **Pantalla y EVF en negro.** La app registra `ActionCallEypieceDetectOn` y `Mia CallForceOut(OFF)`, y el APO llega a los 60 s (`OFF_BY_APO1`). El interruptor no genera ningún `UPM_CMD_OFF_FACTOR` | `analysis/camera-dumps/20261128-paso1-perfil/` |
+| 7 | **El hook convierte el mensaje del APO** (`factor 0x8, 0x1a, 0x21` → `0x27/0x1c/0x20`), dos veces; `upm` hace `stop profiling...done` y escribe el perfil (`fname_tbl num=157`, `event[0] num=4392`, `event[1] num=0`) | `20261128-paso1-perfil/klog5.bin`, `20261128-paso1-captura/c1-cfg.log` |
+| 8 | **El apagado tipo 8 se atasca**: `add_off_factor: 0x27` → `go inact_app(active) by off: 0x27` → `I_INV_CMP go inact_app2`. Todos los objetos terminan su `Os` **salvo `B Os 008_ObjCamera`**, que nunca cierra. No hay `Is *_sus`, ni `SyncAndroid_sus`, ni `warm` ⇒ la cabecera sigue en `_profile`. Capturado cada 4 s durante 2,5 min (18 lecturas) | `analysis/camera-dumps/20261128-paso1-captura/boottime-final.txt`, `c1-bt-*.bin` |
+| 9 | `upm.ko` está en la VA prevista en la cámara en marcha: `0x3f334fec` = `e5943004` (lectura por el AP de memoria con `swapper_pg_dir` en PA `0x80034000`) | sesión, §4 |
+
+## 2. Lectura
+
+- La foto del paso 0 es buena y está en NAND. Lo que falla es **la reanudación en modo perfilado** (stat 1) de
+  esta foto: la interfaz no saca imagen y `ObjCamera` no puede suspenderse. **INFERENCIA**: es el mismo negro del
+  4.07 (también stat 1). No está demostrado que una reanudación normal (stat 3/4) de esta foto falle igual: no se
+  ha probado nunca.
+- `ObjCamera` reanuda bien (`Or 008_ObjCamera` cierra en `onResuming`) pero no suspende. Junto con el negro, la
+  hipótesis más directa es que el canal con el core AV/sensor (av-cam, que en caliente carga Loader3 y LIRO restaura
+  con `cp_backup`) no responde en esta reanudación. **INFERENCIA**, sin medir.
+- El apagado manual con el interruptor no llega a `upm` en este estado; el APO sí. El hook no necesita al usuario
+  si se arma antes de los ~60 s.
+
+## 3. Siguiente paso recomendado (el más corto)
+
+Saltar los pasos 1-2 y probar **directamente una reanudación normal** de la foto buena:
+
+1. Sacar la batería (la cámara está colgada).
+2. `python3 scripts/wbi/escalera.py analysis/camera-dumps/20261128-paso0-prof/<concatenado> --paso pre --salida X`
+   ⇒ `WBI0` + vector `_ssboot_pre` (solo cambian 8 B del sector 0).
+3. Escribir **solo el sector 0** desde la shell del actualizador (R48 + `scripts/cam/ushell.py`): subir los 512 B y
+   `dd of=/dev/nflasha5 bs=512 count=1 conv=notrunc`. Es la misma escritura de 512 B que hace `ud_wbi_drop.elf`.
+   O un paquete con `build_package_wbi_propio.py`, que exige `WBI1`: habría que darle `--paso ssboot`
+   (`WBI1` + `_ssboot`), sin el sellado de la cámara.
+4. Encender: Loader3 modo 11 → stat 3 → `pm_finish` sella `WBI1` (`SSBI Create Completed!`). Mirar si hay imagen
+   en vivo y si reproduce vídeo. Imagen sin optimizar ⇒ primera carga más lenta, sin otra consecuencia.
+5. Si sale negro igual, el problema no es el perfilado sino la reanudación de esta foto, y hay que medir
+   `ObjCamera`/av-cam (log de `im.elf` en `0x83400000`, `scripts/wbi/logs_ram.py`).
+
+Alternativa: `--paso optimize` aprovechando el `/log/ssbi_prof.bin` real del paso 1. **Riesgo**: se escribió con la
+cámara después colgada; si no se sincronizó a NAND antes de sacar la batería puede no existir o estar truncado.
+
+Vuelta atrás en cualquier caso: R48 + paquete 4.09 (o 4.08), que borra `nflasha5`.
+
+## 4. Herramientas y ficheros nuevos
+
+| Fichero | Qué es |
+|---|---|
+| `scripts/cam/swd_leer_klog.cfg` | lee cualquier zona física por el AP de memoria sin detener la CPU (`OUT`, `ADDR`, `SIZE`) |
+| `scripts/cam/escalera_captura.sh` | bucle: espera enlace, arma el cfg del apagado, lee boottime+klog cada 4 s hasta perder el enlace |
+| `scripts/wbi/verifica_captura.py` | condición 2 cambiada a «ventana `sa_dfdet` `0x96800000` a cero» (`phys_memclr` es `__initdata`) |
+| `analysis/camera-dumps/20261128-paso0-prof/` | foto `prof` buena del CFW (8×8 MiB) |
+| `analysis/camera-dumps/20261128-paso1-perfil/`, `-paso1-captura/`, `-paso23/` | logs de las reanudaciones en perfilado y del apagado atascado |
+
+## 5. Pendientes que deja
+
+- Probar §3 (reanudación normal de la foto del paso 0).
+- Causa del negro y de `ObjCamera` sin suspender en la reanudación en perfilado.
+- Causa del frío sin vídeo: con `memclr` sigue igual; vuelve a [búsqueda del decodificador](film-pb-1-busqueda-decodificador-frio-20261128.md) C1/C3.
+- `0x1063` en la instalación (Darwin): dos veces hoy, `Done` al tercer intento.

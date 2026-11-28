@@ -1,0 +1,26 @@
+Open On-Chip Debugger 0.12.0-01004-g9ea7f3d64-dirty (2026-08-27-23:05)
+Licensed under GNU GPL v2
+For bug reports, read
+	http://openocd.org/doc/doxygen/bugs.html
+Info : Using CMSIS-DAPv2 interface with VID:PID=0x2e8a:0x000c, serial=E6698030DF5B3936
+Info : CMSIS-DAP: SWD supported
+Info : CMSIS-DAP: Atomic commands supported
+Info : CMSIS-DAP: Test domain timer supported
+Info : CMSIS-DAP: FW Version = 2.0.0
+Info : CMSIS-DAP: Interface Initialised (SWD)
+Info : SWCLK/TCK = 0 SWDIO/TMS = 0 TDI = 0 TDO = 0 nTRST = 0 nRESET = 1
+Info : CMSIS-DAP: Interface ready
+Info : clock speed 1000 kHz
+Info : SWD DPIDR 0x3ba02477
+Info : gdb port disabled
+ARMED kernel=0x3f334fec (upm.ko .text 0x3f326000 + 0xefec) arm control=0x1e3 cores=4 time=1795867901210
+HIT time=1795867959374 core=80110000
+NATIVE_OFF factor=0x8 motivo=0x1a codigo=0x21 time=1795867959397
+CONVERTED -> factor=0x27 motivo=0x1c codigo=0x20 (mensaje de fábrica)
+RESUME core=80110000 MATCH
+CLEAN 80110000 pc_halted=0 bp_enabled=0
+CLEAN 80112000 pc_halted=0 bp_enabled=0
+CLEAN 80114000 pc_halted=0 bp_enabled=0
+CLEAN 80116000 pc_halted=0 bp_enabled=0
+FIN clean=1 diagnostic_error=0
+shutdown command invoked
