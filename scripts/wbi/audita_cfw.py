@@ -4,6 +4,7 @@ Uso desde la raíz: .venv/bin/python scripts/wbi/audita_cfw.py PAQUETE.dat VOLCA
 El volcado puede ser un binario o un directorio con part00.bin ... part07.bin.
 """
 import argparse
+import contextlib
 import hashlib
 import json
 import sys
@@ -18,6 +19,7 @@ from escalera import entradas, valida_loader3
 from gui.build_package_wbi_propio import N, wbi_member
 from gui.harness.audita_cfw import etapa_contenedor
 from snapram import Ram
+from verifica_captura import comprueba
 
 
 def audita(dat: Path, volcado: Path) -> dict:
@@ -47,6 +49,9 @@ def audita(dat: Path, volcado: Path) -> dict:
         ram = Ram(local)
         if entradas(ram).get(info["vector"]) != 4:
             raise ValueError("las instrucciones del vector no seleccionan stat 4")
+        with contextlib.redirect_stdout(sys.stderr):  # el JSON va solo por stdout
+            if not comprueba(local):
+                raise ValueError("la instantánea no se tomó como la de fábrica (upm, memclr o wbimem)")
         tpzl = TpzlImage.parse(cont["n15"])
         toc = tpzl.data[tpzl.toc_offset:tpzl.toc_offset + 8 * len(tpzl.entries)]
         copias = list(ram.finds(toc)) if toc else []
@@ -58,6 +63,7 @@ def audita(dat: Path, volcado: Path) -> dict:
             "sha256_wbi": hashlib.sha256(imagen).hexdigest(), "bytes_wbi": len(imagen),
             "version": cont["version"], "checks_arnes": checks,
             "entradas_toc_n15": len(tpzl.entries), "copias_toc_completo_en_ram_lineal": [hex(a) for a in copias],
+            "instantanea_como_fabrica": True,
             "funcionamiento_fisico": "no evaluado", "secciones": info["secciones"], "vector": hex(info["vector"])}
 
 

@@ -5,13 +5,13 @@ En el directorio, guardar boottime.txt y klog.txt del mismo encendido.
 Aportar --lcd MP4 --zona ANCHO:ALTO:X:Y y las actas .txt de ese encendido. Primera línea OK o FALLO;
 después, describir la observación y su evidencia:
   instalacion.txt: SHA-256 completo del DAT instalado y versión observada;
-  imagen.txt (opcional): observación en vivo en el LCD durante al menos 65 s tras aparecer,
-    sin reiniciar ni reactivar el equipo. Añadir la línea LCD_CONTINUO_S=75
-    con los segundos realmente observados;
+  imagen.txt (opcional): observación en vivo en el LCD durante al menos 45 s tras aparecer,
+    sin reiniciar ni reactivar el equipo (a los 60 s apaga el ahorro de energía). Añadir la línea
+    LCD_CONTINUO_S=50 con los segundos realmente observados;
   silent.txt: foto guardada con Silent activo y obturador mecánico inactivo;
   video.txt: reproducción en cámara de un clip, con avance de fotogramas.
 El operador atribuye las actas y los registros a la misma sesión.
-Devuelve JSON: 0 = directo, registro y patrón óptico de al menos 65 s, y tres actas OK, 1 = fallo o paquete
+Devuelve JSON: 0 = directo, registro y patrón óptico de al menos 45 s, y tres actas OK, 1 = fallo o paquete
 distinto, 2 = evidencia incompleta, ambigua o de otro modo de arranque.
 """
 import argparse
@@ -23,6 +23,10 @@ from pathlib import Path
 
 DAT = "3d5d697643e256cefda179d57ef1a072af659da81a0d689d224e8ee5a3b5d9e2"
 ACTAS = ("instalacion", "imagen", "silent", "video")
+# La instantánea apaga por ahorro de energía (OFF_BY_APO1, PARAMID_APO_TIMER_SECOND) a los 60 s sin
+# tocarla, igual que el 3.21 sano (mem-20261020-log: APO1 59,7 s tras el último evento): pedir menos.
+MIN_LCD_S = 45
+MIN_INVERSIONES = 20
 
 
 def arranque(boottime: bytes, klog: bytes) -> str:
@@ -42,7 +46,8 @@ def arranque(boottime: bytes, klog: bytes) -> str:
 
 
 def ventana_lcd(anillo: bytes) -> tuple[float | None, float]:
-    """Firma del registro de aplicación: orden de salida OFF seguida de APO1 a ~60 s."""
+    """Salida OFF seguida de APO1 a ~60 s. Solo informativo: la salida OFF la da el sensor de ojo
+    (ActionCallEypieceDetectOn, paso al visor) y APO1 el ahorro de energía; una cámara sana repite ambos."""
     inicio = anterior = ultimo_off = None
     cobertura = 0.0
     # Los dos mensajes llevan etiquetas entre corchetes. Delimitar cada registro por su reloj.
@@ -82,19 +87,22 @@ def prueba_optica(clip: Path, zona: str) -> dict:
                                         *src, "-map", "0:v:0", "-t", "121", "-vf", filtro,
                                         "-f", "rawvideo", "-pix_fmt", "gray", "pipe:1"])
     inicio = ultimo = signo = cambios = 0
-    perdida = False
+    perdida = vista = False
     sin_contraste = 0
     n = len(muestras) // 2
     for i, (izq, der) in enumerate(zip(muestras[::2], muestras[1::2])):
         delta = izq - der
         actual = (1 if delta > 0 else -1) if abs(delta) >= 40 else 0
-        if signo and i - ultimo > 11:  # inversión cada 2 s; margen de 0,75 s
+        if signo and i - ultimo > 11:  # inversión cada 2 s; margen de 0,75 s. Con contraste: congelado
             perdida |= cambios >= 2
             signo = cambios = 0
         if not actual:
             sin_contraste += 1
             if sin_contraste > 2:
-                perdida |= cambios >= 2
+                # Panel apagado: tras MIN_LCD_S de imagen es el ahorro de energía de fábrica; antes, fallo.
+                cumple = signo and cambios >= MIN_INVERSIONES and (i - inicio) / 4 >= MIN_LCD_S
+                vista |= bool(cumple)
+                perdida |= cambios >= 2 and not cumple
                 signo = cambios = 0
             continue
         sin_contraste = 0
@@ -109,8 +117,9 @@ def prueba_optica(clip: Path, zona: str) -> dict:
             ultimo = i
         signo = actual
     duracion = (n - 1 - inicio) / 4 if signo else 0
-    valido = bool(signo and duracion >= 65 and cambios >= 30 and not perdida and n <= 480
+    vista |= bool(signo and duracion >= MIN_LCD_S and cambios >= MIN_INVERSIONES
                   and abs(muestras[-2] - muestras[-1]) >= 40)
+    valido = vista and not perdida and n <= 480
     resultado = "visible" if valido else "patrón perdido" if perdida else "sin evidencia suficiente"
     with clip.open("rb") as f:
         digest = hashlib.file_digest(f, "sha256").hexdigest()
@@ -146,15 +155,15 @@ def evaluar(paquete: Path, sesion: Path | None, esperado: str | None = None,
         intervalo, cobertura = ventana_lcd(raw)
     segundos = re.findall(rb"(?m)^LCD_CONTINUO_S=(\d{1,6})\r?$", datos.get("imagen", b""))
     duracion = int(segundos[0]) if len(segundos) == 1 else None
-    if actas["imagen"] == "OK" and (duracion is None or duracion < 65):
+    if actas["imagen"] == "OK" and (duracion is None or duracion < MIN_LCD_S):
         actas["imagen"] = "pendiente"
     if (clip is None) != (zona is None):
         raise ValueError("--lcd y --zona deben usarse juntos")
     optica = prueba_optica(clip, zona) if clip is not None and zona is not None else {"resultado": "sin grabación"}
     referencia = esperado or DAT
-    if digest != referencia or "FALLO" in actas.values() or intervalo is not None or optica["resultado"] == "patrón perdido":
+    if digest != referencia or "FALLO" in actas.values() or optica["resultado"] == "patrón perdido":
         estado, codigo = "fallo", 1
-    elif boot == "directo" and cobertura >= 65 and optica["resultado"] == "visible" and all(
+    elif boot == "directo" and cobertura >= MIN_LCD_S and optica["resultado"] == "visible" and all(
             actas[k] == "OK" for k in ("instalacion", "silent", "video")):
         estado, codigo = "directo con LCD verificado ópticamente y funciones declaradas por el operador", 0
     else:
