@@ -6,6 +6,7 @@ import sys
 import tempfile
 from collections import Counter
 from pathlib import Path
+from struct import unpack_from
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "references/pmca"), str(ROOT / "scripts")]
@@ -20,10 +21,45 @@ LOADER = VOLCADOS / "updater-20261020-175427/bootloader.bin"
 PART = "0700_part_image/dev/"
 SUM = "0701_part_image_sum/part_image.sum"
 PRESET = "0110_backup/SYSMUSASHI-DSLR/DM_UUD3/CX77500_ALLLANG.bin"
+SONY_LIB = ROOT / "firmware/extracted/fw321/firmware.tar_unpacked" / (PART + "nflasha15_unpacked_unpacked/lib")
 
 
 def propiedad(raw: bytes) -> bytes:
     return bytes(BackupFile(io.BytesIO(raw)).getProperty(0x510027).data)
+
+
+def verifica_apagado_bis(obj: bytes, vista: bytes) -> None:
+    """Comprueba la petición nativa de la vista y su traducción al mensaje UPM."""
+    for nombre, actual, rangos in (
+        ("viewUnified2.so", vista, ((0xEB60C, 0xEB61C), (0x16BA10, 0x16BCC8),
+                                   (0x21A72C, 0x243618), (0x38FB3F, 0x38FB45), (0x395A50, 0x395A69))),
+        ("libObj.so", obj, ((0x12106E, 0x1210A8), (0x41ACD4, 0x41AD28), (0x41B330, 0x41B3AC),
+                          (0x63C79C, 0x63C8EC), (0x63DD90, 0x63DE98), (0x63EC90, 0x63ED50),
+                          (0x7F0B0C, 0x7F0B78), (0xFCC1A0, 0xFCC350))),
+    ):
+        original = (SONY_LIB / nombre).read_bytes()
+        for inicio, fin in rangos:
+            assert actual[inicio:fin] == original[inicio:fin], (nombre, hex(inicio), hex(fin))
+
+    # El constructor toma la vtable del GOT. PT_LOAD RW: VA - 0x8000.
+    got = 0x16BA22 + unpack_from("<I", vista, 0x16BA44)[0]
+    entrada = got + unpack_from("<I", vista, 0x16BA48)[0]
+    vtable = unpack_from("<I", vista, entrada - 0x8000)[0]
+    assert unpack_from("<I", vista, vtable - 0x8000 + 0xF8)[0] == 0x16BC65
+    assert 0x16BC72 + 2 * vista[0x16BC72 + 4] == 0x16BC8A  # despachador de ViewSnapShotBoot
+    valores = tuple(vista[a] for a in (0x16BBCE, 0x16BBDC, 0x16BBEA))  # movs r1, #imm
+    assert valores == (0x21, 3, 1)
+    assert vista[0x38FB3F:0x38FB45] == b"@M001\0" and vista[0x16BC2C:0x16BC2E] == b"\x02\x22"
+    assert 0x63ECA0 + 2 * unpack_from("<H", obj, 0x63ECA0 + 2 * 0xB)[0] == 0x63ED44
+    fila = unpack_from("<3I", obj, 0xFCC32C)  # PT_LOAD RW: VA 0xfd432c → offset 0xfcc32c
+    factor, enum, texto = fila
+    assert enum == valores[0] and obj[texto:texto + 11] == b"OFF_BY_BIS\0"
+    assert obj[0x63C810:0x63C814] == bytes.fromhex("032915d0")  # tipo 3 -> 0x63c840
+    assert obj[0x63C8A6:0x63C8A8] == bytes.fromhex("1cd0")  # código 1 -> 0x63c8e2
+    motivo, codigo = obj[0x63C840], obj[0x63C8E2]
+    assert (factor, motivo, codigo) == (0x27, 0x1C, 0x20)
+    print("ViewSnapShotBoot: @M001 req 2, params 0x105/0x106/0x107 = 0x21/3/1"
+          " → ActionReqPowerOff → UPM 0x920141/0x27/0x1c/0x20. Ruta igual a Sony.")
 
 
 def main() -> None:
@@ -54,9 +90,11 @@ def main() -> None:
         cmd = ["debugfs", "-R"]
         upm = subprocess.check_output([*cmd, "cat /kmod/upm.ko", str(img)], stderr=subprocess.PIPE)
         obj = subprocess.check_output([*cmd, "cat /lib/libObj.so", str(img)], stderr=subprocess.PIPE)
+        vista = subprocess.check_output([*cmd, "cat /lib/viewUnified2.so", str(img)], stderr=subprocess.PIPE)
     assert upm[0x34 + 0xCAA0:0x34 + 0xCAB0].hex() == "0c0052e31200001a0230a0e3183087e5"
     assert obj[0x805966:0x80596C].hex() == "7b69022b21d1"
     print("Modo 12: upm publica AppBootBis=2 y SendEventInitData omite el reenvío inicial de teclas.")
+    verifica_apagado_bis(obj, vista)
 
     loader = LOADER.read_bytes()
 

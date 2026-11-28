@@ -1282,4 +1282,5 @@ DAT reproducible byte a byte. El actualizador escribe y verifica los `0x40000` B
 Los bytes de Loader3 verifican la selección condicional de BIS 1st. La auditoría estática distingue la WBI de Sony de la del 4.10.
 Próximo paso exacto, con autorización física: R48 e instalación sin SD, registrar `MODE#12` y `OFF_BY_BIS`, luego volcar la
 `WBI1` y auditarla contra el DAT antes de la prueba de arranque caliente y apagado. El auditor exige modo 12/AppBootBis 2
-en RAM y se comprobó que `k_upm_resume` actualiza ambos campos desde el modo del nuevo arranque. [Informe](../reports/film-pb-1-cfw411-bis-20261128.md).
+en RAM y se comprobó que `k_upm_resume` actualiza ambos campos desde el modo del nuevo arranque. La acción 4 de ViewSnapShotBoot
+solicita a ModelRoot el apagado BIS. La ruta hasta UPM coincide byte a byte con el 4.11. [Informe](../reports/film-pb-1-cfw411-bis-20261128.md).
