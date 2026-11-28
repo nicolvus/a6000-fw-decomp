@@ -26,6 +26,9 @@ Plan B: disparar Silent desde el ajuste de fábrica EFCS (`+0x210`) sin tocar `/
 
 ## FILM-PB-1 — la rotura es del arranque en frío, no del CFW (28-11-2026)
 
+La revisión posterior midió una discrepancia en el mapa DMM de `/setting` que impide
+crear el decodificador en 4.11. [Corrección](../reports/film-pb-1-video-dmm-20261128.md).
+
 Diez investigaciones estáticas (init del initrd, módulos, `av-cam`/`idt_cam`, ruta del decodificador
 en `libmpr`, WBI, diff fino A/B, historial de builds, alternativa «con WBI», memoria/DMA y un revisor
 adversario) cierran el encuadre: **A y B no difieren en ningún parche** (A es el tar de fábrica 3.21 sin
@@ -39,6 +42,15 @@ id del mensaje, no un código. Medición nueva: `sa_dfdet.bin` vive íntegro en 
 experimento de 4 bytes que la separa.
 [Informe](../reports/film-pb-1-busqueda-decodificador-frio-20261128.md) ·
 [evidencia](../reports/evidence/film-pb-1-busqueda-decodificador-frio-20261128/).
+
+## FILM-PB-1-VIDEO-DMM — tamaños AVC restaurados (28-11-2026)
+
+Se midieron los tamaños activos de Sony 2014 y del mapa 2013 del 4.11, se inventariaron
+los procesos archivados y los cambios de Silent, y se restauraron nueve palabras en
+el mapa externo. Ambos AV-CAM alcanzan la creación de instancia al recibir
+`0xAF000` en la réplica nativa. Próximo paso físico, con autorización para esta
+prueba: comprobar el SHA-256 del archivo actual, cargar el mapa corregido y capturar
+las reservas DMM durante Play en el mismo clip. [Informe](../reports/film-pb-1-video-dmm-20261128.md).
 
 ## FILM-PB-1 — base del control AV identificada (26-11-2026)
 

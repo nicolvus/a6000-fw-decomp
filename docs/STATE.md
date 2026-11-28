@@ -668,3 +668,11 @@ El escritor del actualizador y su verificador de CRC usan el tamaño declarado d
 si encuentra `invl`, Backup `0x510027` distinto de cero y la comprobación del PMIC a cero. El auditor pasa con la foto de Sony y
 rechaza la del 4.10 por POWER_ON anterior a OFF_BY_BIS, SD activa y modo fotografiado 1 en lugar de 12. La WBI del 4.10 guarda `stat=0/imgmode=1/opmode=0/resmode=0/state=0`; la de Sony `2/3/0/2/2`. El volcado del 4.10 y `20261128-paso0-prof` solo difieren en 5 B (`prof`→`WBI1` y vector `0xa4`→`0xbc`): es la foto del paso 0 con la cabecera promovida, no del peldaño OPTSSBI. ViewSnapShotBoot solicita el apagado BIS vía ModelRoot; su inicializador registra `@M001` en `EventFilter` y llama a `AttachModelPrepareAndTreeComp("@M0DC", 2)` (no es un evento); `ProductAction` despacha al slot `+0xF0`. Queda aislar cuál de los dos eventos dispara la acción 4, el sellado y la aparición
 del menú con el 4.11 en cámara. [Paquete, evidencia y criterio de cierre](../reports/film-pb-1-cfw411-bis-20261128.md).
+
+## Reproducción AVC y mapa DMM (28-11-2026)
+
+El mapa de 2013 de `/setting/DmmConfig.bin` asigna `0x70800` bytes a cada instancia
+de `0x92045`. Zima comprueba un mínimo de `0xAF000`, que el mapa de Sony de 2014 sí
+asigna. El parche recupera los dos tamaños y el de sus siete padres. El recorrido
+nativo de apertura acepta el tamaño corregido en PC. Falta verificar Play y el estado
+de las reservas activas en cámara. [Informe](../reports/film-pb-1-video-dmm-20261128.md).

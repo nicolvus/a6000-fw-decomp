@@ -14,6 +14,7 @@
 > `0xFF`, también en las del codec); paquete 4.09 sin WBI con `kemco.txt` corregido (`build/wbi_propio/memclr`), base de la
 > escalera y prueba de vídeo en frío. El empaquetador `build_package_wbi_propio.py` solo acepta `WBI1`+`_ssboot`. Pendiente `FILM-PB-1-WBI-ESCALERA`.
 > **CFW 4.11 en cámara (28-11-2026, noche): WBI sana.** Escalera BIS autónoma, `WBI1` sellada por la cámara, arranque desde la WBI con imagen, menú y Silent; apagado sin cuelgue. Vídeo: `DMM Memory shortage` → `PB_DATA_ERROR` (`FILM-PB-1-VIDEO-DMM`). [Informe](../reports/film-pb-1-cfw411-camara-20261128.md).
+> **DMM (28-11-2026):** el mapa 2013 de la cámara deja `0x92045` en `0x70800` bytes por instancia. Zima exige `0xAF000`, tamaño de Sony en 2014. Corrección probada en PC sobre el mapa externo. Falta validar carga y reproducción física. [Informe](../reports/film-pb-1-video-dmm-20261128.md).
 > **WBI + Silent: REABIERTO (27-11-2026, prueba física fallida).** Con `build/wbi_silent/pkg405` instalado (menú Silent visible) la receta
 > «apagar con el interruptor → encender → reproducir» **no reproduce vídeo**: la cámara no regenera el WBI. Lo dicho abajo como «RESUELTO»,
 > «garantizada» o «automática» queda **superado**; vale el análisis de `film-pb-1-warm-abort-20261126.md`: el interruptor da factor `0x7` → modo 0 →
