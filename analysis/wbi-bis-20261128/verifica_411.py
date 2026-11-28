@@ -24,8 +24,12 @@ PRESET = "0110_backup/SYSMUSASHI-DSLR/DM_UUD3/CX77500_ALLLANG.bin"
 SONY_LIB = ROOT / "firmware/extracted/fw321/firmware.tar_unpacked" / (PART + "nflasha15_unpacked_unpacked/lib")
 
 
+def propiedad_id(raw: bytes, ident: int) -> bytes:
+    return bytes(BackupFile(io.BytesIO(raw)).getProperty(ident).data)
+
+
 def propiedad(raw: bytes) -> bytes:
-    return bytes(BackupFile(io.BytesIO(raw)).getProperty(0x510027).data)
+    return propiedad_id(raw, 0x510027)
 
 
 def verifica_enganche_bis(vista: bytes) -> None:
@@ -39,6 +43,43 @@ def verifica_enganche_bis(vista: bytes) -> None:
     assert vista[0x198444:0x198450].hex() == "036880b500afd3f8f0309847"
     print("ViewSnapShotBoot: layout 0x7bbe3eef, EventFilter @M001(1,1) y "
           "AttachModelPrepareAndTreeComp(@M0DC,2); ProductAction → slot +0xF0.")
+
+
+def verifica_maquina_bis(vista: bytes, vptr: int) -> None:
+    """La acción 4 la dispara la propia vista, sin tecla ni temporizador: estado 1 + evento 2 (@M0DC preparado)."""
+    original = (SONY_LIB / "viewUnified2.so").read_bytes()
+    for inicio, fin in ((0xEE1B4, 0xEE1C4), (0x16B894, 0x16C00C)):
+        assert vista[inicio:fin] == original[inicio:fin], hex(inicio)
+    assert unpack_from("<I", vista, vptr - 0x8000 + 0xE4)[0] == 0x16BF45  # slot de la máquina de estados
+    assert vista[0x16BF64:0x16BF69] == bytes.fromhex("03081f303b")  # tbb por estado [this+4] (0..4)
+    # Estado 0 + 0x11012001 (evento de openView) -> estado 1, acción 3.
+    assert unpack_from("<I", vista, 0x16C008)[0] == 0x11012001
+    assert vista[0x16BF6A:0x16BF74] == bytes.fromhex("274b9e4249d101231ee0")
+    assert vista[0x16BFB2:0x16BFB8] == bytes.fromhex("2b60023319e0")  # str r3,[r5]; adds r3,#2 -> acción 3
+    # Estado 1 + evento 2 -> acción 4 (apagado OFF_BY_BIS).
+    assert vista[0x16BF74:0x16BF7E] == bytes.fromhex("012e02d0022e43d10fe0")
+    assert vista[0x16BF9E:0x16BFA2] == bytes.fromhex("042324e0") and vista[0x16BFEC:0x16BFF0] == bytes.fromhex("c8f80030")
+    # Acción 3 = requestModel("@T100") + ActivateModelPrepare(true, 2): arma el evento 2 de @M0DC.
+    assert vista[0x16BC72 + 2 * vista[0x16BC72 + 3]:][:4] == bytes.fromhex("2046bde8")  # índice 3 -> 0x16bc9e
+    assert vista[0x395A50:0x395A56] == b"@T100\0" and vista[0x16BBA4:0x16BBA6] == b"\x02\x21"
+    assert vista[0xEE1BA:0xEE1BC] == b"\x01\x21"
+    print("ViewSnapShotBoot: openView -> estado 1 + requestModel(@T100) + ActivateModelPrepare(2); "
+          "@M0DC preparado (evento 2) -> acción 4 -> OFF_BY_BIS, sin tecla ni temporizador.")
+
+
+def verifica_scalarboot(arranque: bytes) -> None:
+    """ViewScalarboot::Action(0) abre view/SNAP_SHOT_BOOT salvo que Backup 0x01070a4d valga 1 (entonces view/ROOT)."""
+    original = (SONY_LIB / "viewUnified8.so").read_bytes()
+    assert arranque == original  # el CFW no toca viewUnified8.so
+    assert arranque[0x15AC2:0x15ADA].hex() == "012980b500af07d0022909d000290bd1bde88040fff7b5bf"  # acción 0 -> 0x15a44
+    assert unpack_from("<I", arranque, 0x15A88)[0] == 0x01070A4D  # Bkup_Read(0x01070a4d, &b)
+    assert arranque[0x15A64:0x15A6A].hex() == "fb79012b03d1"  # ldrb; cmp #1; bne -> SNAP_SHOT_BOOT
+    # add r1,pc en 0x15a6e / 0x15a76: pc = +4.
+    assert arranque[0x15A72 + unpack_from("<I", arranque, 0x15A90)[0]:][:10] == b"view/ROOT\0"
+    assert arranque[0x15A7A + unpack_from("<I", arranque, 0x15A94)[0]:][:20] == b"view/SNAP_SHOT_BOOT\0"
+    bk = {propiedad_id(p.read_bytes(), 0x01070A4D) for p in VOLCADOS.rglob("backup_mem.bin")}
+    assert bk == {b"\x00"}, bk
+    print("ViewScalarboot acción 0: Backup 0x01070a4d = 0 en los volcados -> abre view/SNAP_SHOT_BOOT (no view/ROOT).")
 
 
 def verifica_apagado_bis(obj: bytes, vista: bytes) -> None:
@@ -69,6 +110,7 @@ def verifica_apagado_bis(obj: bytes, vista: bytes) -> None:
     factor, enum, texto = fila
     assert enum == valores[0] and obj[texto:texto + 11] == b"OFF_BY_BIS\0"
     assert obj[0x63C810:0x63C814] == bytes.fromhex("032915d0")  # tipo 3 -> 0x63c840
+    verifica_maquina_bis(vista, vptr)
     assert obj[0x63C8A6:0x63C8A8] == bytes.fromhex("1cd0")  # código 1 -> 0x63c8e2
     motivo, codigo = obj[0x63C840], obj[0x63C8E2]
     assert (factor, motivo, codigo) == (0x27, 0x1C, 0x20)
@@ -105,11 +147,13 @@ def main() -> None:
         upm = subprocess.check_output([*cmd, "cat /kmod/upm.ko", str(img)], stderr=subprocess.PIPE)
         obj = subprocess.check_output([*cmd, "cat /lib/libObj.so", str(img)], stderr=subprocess.PIPE)
         vista = subprocess.check_output([*cmd, "cat /lib/viewUnified2.so", str(img)], stderr=subprocess.PIPE)
+        arranque = subprocess.check_output([*cmd, "cat /lib/viewUnified8.so", str(img)], stderr=subprocess.PIPE)
     assert upm[0x34 + 0xCAA0:0x34 + 0xCAB0].hex() == "0c0052e31200001a0230a0e3183087e5"
     assert obj[0x805966:0x80596C].hex() == "7b69022b21d1"
     print("Modo 12: upm publica AppBootBis=2 y SendEventInitData omite el reenvío inicial de teclas.")
     verifica_enganche_bis(vista)
     verifica_apagado_bis(obj, vista)
+    verifica_scalarboot(arranque)
 
     loader = LOADER.read_bytes()
 

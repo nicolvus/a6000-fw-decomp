@@ -6,15 +6,67 @@
 
 ---
 
+## 0. Auditoría (28-11, tarde, Claude) — prevalece sobre el resto
+
+Revisado estáticamente y sin cámara.
+
+**Se confirma, con bytes:**
+- La WBI del 4.10 es la foto del paso 0 con 5 B cambiados. `cmp` de los 62 914 560 B: diferencias solo en `0x0-0x3` y `0xc`.
+  La causa está documentada en el [traspaso de la escalera](film-pb-1-traspaso-escalera-camara-20261128.md) §0 y §6: la
+  cabecera se cambió a mano a `WBI0` + `_ssboot_pre`, y el peldaño 2 nunca se ejecutó.
+- Hashes del 4.11 en disco: DAT `e71115c5…` y tar `36e33363…`.
+- `verifica_411.py` y `verifica_no_inicio.py` pasan (código 0).
+
+**Error corregido.** `boottime-mode12-reset.txt` **no** es la cronología de la foto de Sony:
+- las líneas 1-201 son una reanudación BIS 2nd de una foto del CFW del 26-11, abortada;
+- desde la línea 202 es el arranque en frío (`MODE#1`, con `telnetd`) que vino después.
+
+Por eso los «76 `F00_*` en Sony» y las filas `@M0DC`/`Tc 100` «Sony BIS» de `film-pb-1-cfw411-bis-20261128.md` corresponden
+a ese arranque en frío sano. Ya están corregidos aquí, en ese informe y en el traspaso operativo. La comparación sigue valiendo
+como referencia de un arranque sano (llega a `Tc 0E3`), pero no describe la sesión BIS de fábrica.
+
+**Resuelto: qué dispara la acción 4.** Es automática, sin tecla ni temporizador. **VERIFICADO** en `viewUnified2.so`, igual en
+Sony y en el 4.11; `verifica_411.py` → `verifica_maquina_bis`. El slot `+0xE4` de la vtable de `ViewSnapShotBoot` es la máquina
+de estados `0x16bf44`: estado `[this+4]` (`tbb` `03 08 1f 30 3b`) y evento `ViewBase::GetEventId()`.
+
+| Estado | Evento | Acción | Siguiente estado |
+|---|---|---|---|
+| 0 | `0x11012001` (lo publica `viewManagerIf::openView`) | 3: `requestModel("@T100")` + `ActivateModelPrepare(true, 2)` | 1 |
+| 1 | 2: `@M0DC` preparado (`AttachModelPrepareAndTreeComp("@M0DC", 2)`) | 4: `requestModelExecute("@M001", 2, {0x105:0x21, 0x106:3, 0x107:1})` → `OFF_BY_BIS` | 1 |
+| 1 | 1 (`@M001`, `EventFilter`) | 0 (`openView("@V06A")`) o 2 (`suspend`) | 1 / 2 |
+
+`GetEventId` (`libObj 0x121d58`) devuelve el número bajo de los eventos de vista `0x13000000 + (vista<<12) + n`. Por tanto el `2`
+**sí** es el identificador de evento que la vista recibe al preparar `@M0DC`. Lo que se retiró fue «evento 2 de `@M0DC`» como
+subtipo `Mi/Ma/Md/Mt`. La vista está registrada como `view/SNAP_SHOT_BOOT` → `viewSnapShotBoot.so` (`viewUnified2.so 0x3a2595`).
+
+**Consecuencia para la escalera BIS:** si en el modo 12 se abre `ViewSnapShotBoot`, la propia vista pide el apagado
+`OFF_BY_BIS` en cuanto `@T100`/`@M0DC` terminan de prepararse. Esto encaja con el anillo de fábrica: `OFF_BY_BIS` a los 31,02 s
+sin ninguna tecla.
+
+**Quién abre `view/SNAP_SHOT_BOOT` (VERIFICADO el salto; INFERENCIA el contexto).** Lo abre
+`ViewScalarboot::Action(0)` (`viewUnified8.so 0x15ac2` → `0x15a44`): `closeView`, luego `Bkup_Read(0x01070a4d)`.
+- Si vale 1, abre `view/ROOT`.
+- Si no, abre `view/SNAP_SHOT_BOOT`.
+
+`Backup 0x01070a4d` vale `0` en los 31 `backup_mem.bin` de esta cámara, así que se abriría la vista BIS. El CFW no toca
+`viewUnified8.so`; `verifica_411.py` → `verifica_scalarboot` lo comprueba.
+
+**INFERENCIA:** `ViewScalarboot` es la vista de arranque del modo BIS, porque en los arranques normales no se abre (se abre
+`view/ROOT`). No se ha localizado quién abre `view/SCALAR`/`ViewScalarboot` según `INFO_BOOT_BIS`. Si en la cámara no
+llegara el `OFF_BY_BIS`, el respaldo es el ya probado en el paso 0: `swd_upm_coldoff_0x27.cfg`, armado con el arranque
+terminado.
+
+---
+
 ## 1. Resumen ejecutivo
 
 1. La WBI sellada del CFW 4.10 **no es una captura nueva**: es la foto `20261128-paso0-prof` con solo **5 bytes** cambiados. El payload SSBI sigue siendo el del paso 0: `stat=0`, `imgmode=1`, `opmode=0`, `resmode=0`, `state=0`. La WBI de fábrica de Sony tiene `stat=2`, `imgmode=3`, `opmode=0`, `resmode=2`, `state=2`.
 2. El 4.10 solo promovió la cabecera `prof` a `WBI1` y cambió el vector `0xa4` a `0xbc`. No ejecutó el peldaño 2 (OPTSSBI) ni recapturó el payload. `SSBI Create Completed!` prueba el peldaño 3 (`pm_finish`), no el 2.
 3. El CFW 4.11 no instala una WBI sellada: escribe `invl` en los primeros `0x40000` B de `nflasha5`. Loader3 selecciona BIS 1st en frío; la escalera del kernel debe escribir un `WBI1` con `2/3/0/2/2`, como el de Sony.
-4. La traza de usuario del 4.10 lo confirma: solo llega a `Tc 100`; no hay `Tc 0E3` ni `Tc 0CE`, no se crean modelos `F00_*` (0 frente a 76 en Sony) y falta la activación `Vo 00000002` → `000_viewUnified8.so` + `088_viewUnified2.so` → `Vo 00000006`, previa a `Tc 0E3`.
+4. La traza de usuario del 4.10 lo confirma: solo llega a `Tc 100`; no hay `Tc 0E3` ni `Tc 0CE`, no se crean modelos `F00_*` (0 frente a 76 en el arranque en frío sano del CFW (`MODE#1`, 26-11, `boottime-mode12-reset.txt` desde la línea 202)) y falta la activación `Vo 00000002` → `000_viewUnified8.so` + `088_viewUnified2.so` → `Vo 00000006`, previa a `Tc 0E3`.
 5. El 4.11 está reconstruido y auditado: DAT reproducible byte a byte `e71115c5…`, solo cambian tres miembros, el ext2 solo difiere en los 4 B de `im.elf` y el actualizador acepta el miembro corto de `0x40000` B.
 6. Se corrigió una premisa anterior: `0x16b8c8` **no** es `attachEventId("@M0DC", 2, 1)`, sino `ViewBase::AttachModelPrepareAndTreeComp("@M0DC", 2)`. El `2` no es un subtipo `Mi/Ma/Md/Mt`. El `2` del `.uxc` es la versión menor `0.2.9`. La acción 4 está en el código (`0x16bc64`).
-7. Queda solo la prueba física del 4.11 y aislar el disparo exacto de la acción 4 en el framework. No hay más tareas estáticas pendientes para el arranque.
+7. Queda la prueba física del 4.11. El disparo de la acción 4 está resuelto (§0); queda localizar estáticamente quién abre `view/SNAP_SHOT_BOOT` en BIS.
 
 ---
 
@@ -288,7 +340,7 @@ En las cuatro reanudaciones del 4.10:
 
 - Solo se alcanza `Tc 100`.
 - No hay `Tc 0E3` ni `Tc 0CE`.
-- No se crea ningún modelo `F00_*`: 0 líneas frente a 76 en Sony.
+- No se crea ningún modelo `F00_*`: 0 líneas frente a 76 en el arranque en frío sano del CFW (`MODE#1`, 26-11, `boottime-mode12-reset.txt` desde la línea 202).
 - Falta la activación `Vo 00000002` → `000_viewUnified8.so` + `088_viewUnified2.so` → `Vo 00000006`, que en Sony ocurre antes de `Tc 0E3`.
 - El 4.10 se queda en la vista 040 (`Vo 00000025`).
 
@@ -459,7 +511,7 @@ Persisten dos fallos previos de `tests/knowledge/test_open_questions_triage.py` 
   1. Prueba física: R48, instalar el 4.11 sin SD, observar `MODE#12` y `OFF_BY_BIS` sin `POWER_ON`, esperar el sellado, volcar `nflasha5` y auditarlo.
   2. Arranque caliente: `MODE#10`, `Tc 0E3` o `Tc 0CE`, imagen en directo y menú.
   3. Repetir apagado/encendido y comprobar que no vuelve la espera de `ObjCamera`.
-  4. Aislar el disparo exacto de la acción 4 en el framework y el emisor exacto de `requestModel(0x0E3)`; la premisa de `@M0DC` evento 2 está retirada.
+  4. Acción 4 resuelta (§0). Falta quién abre `view/SNAP_SHOT_BOOT` en BIS y el emisor exacto de `requestModel(0x0E3)`; la premisa de `@M0DC` evento 2 como subtipo está retirada.
 - No hay más tareas estáticas pendientes para el arranque; el resto requiere cámara.
 
 ---
