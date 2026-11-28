@@ -1280,7 +1280,7 @@ Evidencia: `reports/evidence/g22-accion4-20261126/`.
 
 DAT reproducible byte a byte. El actualizador escribe y verifica los `0x40000` B declarados de `nflasha5`.
 Los bytes de Loader3 verifican la selección condicional de BIS 1st. La auditoría estática distingue la WBI de Sony de la del 4.10.
-Próximo paso exacto en estático: aislar qué evento activa la acción 4 de ViewSnapShotBoot. Con autorización física: R48 e instalación sin SD, registrar `MODE#12` y `OFF_BY_BIS`, luego volcar la
+Verificado el enganche del inicializador a `@M001` (evento 1) y `@M0DC` (evento 2) y el despacho de `ProductAction` al slot `+0xF0`. Próximo paso estático: aislar cuál de los dos eventos dispara la acción 4. Con autorización física: R48 e instalación sin SD, registrar `MODE#12` y `OFF_BY_BIS`, luego volcar la
 `WBI1` y auditarla contra el DAT antes de la prueba de arranque caliente y apagado. El auditor exige modo 12/AppBootBis 2
 en RAM y se comprobó que `k_upm_resume` actualiza ambos campos desde el modo del nuevo arranque. La acción 4 de ViewSnapShotBoot
 solicita a ModelRoot el apagado BIS. Los tramos hasta UPM del 4.11 coinciden con Sony. [Traspaso de la sesión en pausa](../reports/film-pb-1-traspaso-cfw411-bis-20261128.md).

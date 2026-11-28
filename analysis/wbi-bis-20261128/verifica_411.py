@@ -28,6 +28,18 @@ def propiedad(raw: bytes) -> bytes:
     return bytes(BackupFile(io.BytesIO(raw)).getProperty(0x510027).data)
 
 
+def verifica_enganche_bis(vista: bytes) -> None:
+    """Comprueba que la vista se engancha a los modelos y que ProductAction llega a su slot."""
+    assert vista[0x16B8A8:0x16B8AC] == bytes.fromhex("7af79aeb")  # setLayoutManagementInformation
+    assert unpack_from("<I", vista, 0x16B8CC)[0] == 0x7BBE3EEF  # id de layout de la vista
+    assert vista[0x16B8B8:0x16B8BC] == bytes.fromhex("7df742e9")  # attachEventId("@M001", 1, 1)
+    assert vista[0x16B8C8:0x16B8CC] == bytes.fromhex("7df794b9")  # attachEventId("@M0DC", 2, 1)
+    assert vista[0x38FB3F:0x38FB45] == b"@M001\0"
+    assert vista[0x395A44:0x395A4A] == b"@M0DC\0"
+    assert vista[0x198444:0x198450].hex() == "036880b500afd3f8f0309847"
+    print("ViewSnapShotBoot: layout 0x7bbe3eef, enganche a @M001/@M0DC y ProductAction → slot +0xF0.")
+
+
 def verifica_apagado_bis(obj: bytes, vista: bytes) -> None:
     """Comprueba la petición nativa de la vista y su traducción al mensaje UPM."""
     for nombre, actual, rangos in (
@@ -45,7 +57,8 @@ def verifica_apagado_bis(obj: bytes, vista: bytes) -> None:
     got = 0x16BA22 + unpack_from("<I", vista, 0x16BA44)[0]
     entrada = got + unpack_from("<I", vista, 0x16BA48)[0]
     vtable = unpack_from("<I", vista, entrada - 0x8000)[0]
-    assert unpack_from("<I", vista, vtable - 0x8000 + 0xF8)[0] == 0x16BC65
+    vptr = vtable + 8  # el constructor guarda en [objeto] la vtable de la base + 8
+    assert unpack_from("<I", vista, vptr - 0x8000 + 0xF0)[0] == 0x16BC65  # Action(int)
     assert 0x16BC72 + 2 * vista[0x16BC72 + 4] == 0x16BC8A  # despachador de ViewSnapShotBoot
     valores = tuple(vista[a] for a in (0x16BBCE, 0x16BBDC, 0x16BBEA))  # movs r1, #imm
     assert valores == (0x21, 3, 1)
@@ -94,6 +107,7 @@ def main() -> None:
     assert upm[0x34 + 0xCAA0:0x34 + 0xCAB0].hex() == "0c0052e31200001a0230a0e3183087e5"
     assert obj[0x805966:0x80596C].hex() == "7b69022b21d1"
     print("Modo 12: upm publica AppBootBis=2 y SendEventInitData omite el reenvío inicial de teclas.")
+    verifica_enganche_bis(vista)
     verifica_apagado_bis(obj, vista)
 
     loader = LOADER.read_bytes()
