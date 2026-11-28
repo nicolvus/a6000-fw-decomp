@@ -1,6 +1,7 @@
 # Sony A6000 — electronic shutter and CFW
 
 [![Versión en español](https://img.shields.io/badge/🇪🇸_Versión_en_español-blue?style=for-the-badge)](README.md)
+[![Sponsor](https://img.shields.io/badge/Sponsor-nicolvus-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/nicolvus)
 
 [![modules](https://img.shields.io/endpoint?url=https://nicolvus.github.io/a6000-fw-decomp/badge-modulos.json)](https://nicolvus.github.io/a6000-fw-decomp/progress/)
 [![sessions](https://img.shields.io/endpoint?url=https://nicolvus.github.io/a6000-fw-decomp/badge-sesiones.json)](https://nicolvus.github.io/a6000-fw-decomp/progress/)
