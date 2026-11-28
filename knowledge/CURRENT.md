@@ -1,5 +1,6 @@
 # Estado actual — léeme primero
 
+> **CFW con WBI lista en una pasada (28-11-2026, noche).** `build_package_wbi_propio.py --lista TAR|- SALIDA VERSION` adapta la `WBI1` sellada del 4.11 (base de los CFW) a un tar derivado (páginas por contenido, delta en páginas mapeadas, TOC TPZL), empaqueta y audita contra la base; sin volcar ni otra escalera. Se niega con kernel, módulos o cambios de tamaño. 4.12 = 4.11 + WBI, 0 fallos; falta instalarlo. [Informe](../reports/film-pb-1-wbi-lista-20261128.md).
 > **[28-11-2026, estático]** CFW 4.11 construido y auditado en el PC. Cabecera `invl` + `im.elf` de Sony.
 > El auditor exige modo 12 / AppBootBis 2 en la WBI y descarta el 4.10 (1 / 1). Último estado físico registrado: 4.10 en negro.
 > El apagado BIS sale de ViewSnapShotBoot vía ModelRoot y está conservado en 4.11; su inicializador registra `@M001` en `EventFilter` y `@M0DC` como model prepare (`AttachModelPrepareAndTreeComp`). **Causa del negro:** la WBI del 4.10 guarda `0/1/0/0/0` (stat/img/op/res/state) y es la foto del paso 0 con 5 B promovidos; la de Sony `2/3/0/2/2`. El 4.11 instala `invl` y fuerza BIS 1st. [Traspaso](../reports/film-pb-1-traspaso-cfw411-bis-20261128.md).

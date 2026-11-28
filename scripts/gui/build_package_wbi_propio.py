@@ -5,10 +5,14 @@ Antes, comprobar el volcado: scripts/wbi/escalera.py y scripts/wbi/upm_modulo.py
 Con `-` en lugar del volcado el paquete va sin `nflasha5` (arranque en frío). `--memclr` apunta `wbi_memclr=` de
 `kemco.txt` a una palabra del kernel que vale 1: el frío pone a cero las regiones `wbimem=` como el de fábrica (informe §2b).
 Con `--bis`, se restaura `im.elf` de Sony y se escribe solo el bloque de cabecera `invl`.
+Con `--lista` (una sola pasada, sin cámara): la WBI1 que la cámara selló con el 4.11 se adapta al tar ORIGEN
+(derivado del 4.11; `-` = el propio 4.11) con scripts/wbi/wbi_parche.py, se empaqueta y se audita contra la base 4.11.
 Uso: build_package_wbi_propio.py [--memclr] NFLASHA5_VOLCADO|- SALIDA VERSION
-     build_package_wbi_propio.py --bis BASE_410.tar SALIDA VERSION"""
+     build_package_wbi_propio.py --bis BASE_410.tar SALIDA VERSION
+     build_package_wbi_propio.py --lista TAR_DERIVADO_411|- SALIDA VERSION"""
 import argparse
 import hashlib
+import json
 import struct
 import subprocess
 import sys
@@ -17,6 +21,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT / "scripts/wbi"))
 from e25_05 import build_packages as B
 from e25_27 import build, sums, tarball, tpzl
 
@@ -125,6 +130,15 @@ def main(dump_path: Path | None, out: Path, version: str, memclr: bool = False, 
         kemco = kemco_memclr(repl.get(KEMCO) or s[KEMCO])
         asum, _ = sums.update((repl.get(APPLI_SUM) or s[APPLI_SUM]).decode("ascii"), "setting/kemco.txt", kemco)
         repl |= {KEMCO: kemco, APPLI_SUM: asum.encode("ascii")}
+    _empaqueta(base, repl, particiones, out, version, memclr)
+    print("wbi", len(wbi) if wbi else "sin", "memclr", memclr or bis, "reemplazados", sorted(repl))
+
+
+def _empaqueta(base: bytes, repl: dict[str, bytes | None], particiones: tuple[int, ...], out: Path, version: str,
+               memclr: bool = False) -> Path:
+    def mem(d: bytes) -> dict[str, bytes]:
+        return {e.name: e.data for e in tarball.parse(d)[0]}
+
     tar, _ = tarball.rebuild(base, repl)
     (out / "firmware.tar").write_bytes(tar)
     cfg = out / f"config-{version.replace('.', '')}.yaml"
@@ -140,16 +154,55 @@ def main(dump_path: Path | None, out: Path, version: str, memclr: bool = False, 
         if memclr:
             assert sums.verify(got[APPLI_SUM].decode("ascii"), "setting/kemco.txt", got[KEMCO])
     B.package_checksums(pkg)
-    print("OK", pkg / "firmware_packed.dat", hashlib.sha256((pkg / "firmware_packed.dat").read_bytes()).hexdigest(),
-          "wbi", len(wbi) if wbi else "sin", "memclr", memclr or bis, "reemplazados", sorted(repl))
+    dat = pkg / "firmware_packed.dat"
+    print("OK", dat, hashlib.sha256(dat.read_bytes()).hexdigest())
+    return dat
+
+
+def lista(origen: Path | None, out: Path, version: str) -> None:
+    """CFW con la WBI1 sellada por la cámara (4.11) adaptada a `origen` (tar derivado del 4.11; None = el propio 4.11),
+    empaquetado y auditado en una pasada: sin volver a la cámara para la escalera ni para volcar nflasha5."""
+    import audita_wbi as A
+    import wbi_parche as W
+
+    out.mkdir(parents=True, exist_ok=True)
+    base = W.BASE_TAR.read_bytes()
+    if W.sha256(base) != W.BASE_TAR_SHA:
+        raise ValueError(f"{W.BASE_TAR} no es el tar que fabricó la WBI sellada (SHA-256 distinto)")
+    nuevo = origen.read_bytes() if origen else base
+    sb, sn = ({e.name: e.data for e in tarball.parse(d)[0]} for d in (base, nuevo))
+    wbi_base = W.wbi_base()
+    wbi, resumen = W.wbi_lista(sb, sn, wbi_base)
+    psum, _ = sums.update(sn[build.PART_SUM].decode("ascii"), "dev/nflasha5", wbi)
+    for d in (3, 7, 15, 16):  # las demás sumas las puso el constructor del tar de origen
+        if not sums.verify(psum, f"dev/nflasha{d}", sn[f"0700_part_image/dev/nflasha{d}"]):
+            raise ValueError(f"part.sum del origen no cuadra con nflasha{d}")
+    repl: dict[str, bytes | None] = {N[5]: wbi, build.PART_SUM: psum.encode("ascii")}
+    dat = _empaqueta(nuevo, repl, (5,), out, version)
+    with tempfile.TemporaryDirectory() as t:
+        (Path(t) / "wbi").write_bytes(wbi_base)
+        a, ref = A.audita(dat), A.audita(W.BASE_DAT, Path(t) / "wbi")
+    informe = {"parche": resumen, "fallos": A.fallos(a, ref), "diferencias_con_base_411": A.comparar(a, ref)}
+    (out / "auditoria-lista.json").write_text(json.dumps(informe, indent=1, ensure_ascii=False, default=str))
+    print(A.resumen(a))
+    print("parche:", {k: v for k, v in resumen.items() if k != "pa"})
+    if informe["fallos"]:
+        raise ValueError("auditoría de la WBI lista: " + "; ".join(informe["fallos"]))
+    print("WBI lista auditada: 0 fallos", out / "auditoria-lista.json")
+
 
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     modos = cli.add_mutually_exclusive_group()
     modos.add_argument("--memclr", action="store_true")
     modos.add_argument("--bis", action="store_true")
+    modos.add_argument("--lista", action="store_true", help="WBI1 sellada del 4.11 adaptada al tar ORIGEN (- = el 4.11)")
     cli.add_argument("origen")
     cli.add_argument("salida", type=Path)
     cli.add_argument("version")
     args = cli.parse_args()
-    main(None if args.origen == "-" else Path(args.origen), args.salida, args.version, args.memclr, args.bis)
+    origen = None if args.origen == "-" else Path(args.origen)
+    if args.lista:
+        lista(origen, args.salida, args.version)
+    else:
+        main(origen, args.salida, args.version, args.memclr, args.bis)

@@ -91,8 +91,15 @@ Todo lo demás (menú Silent, `memclr` en `kemco.txt`) queda como en el 4.10. DA
 
 ## 6. Cómo repetirlo con un CFW nuevo
 
-Regla: **un CFW que cambie `/usr`, `nflasha3` o el kernel necesita su propia WBI**, fabricada por la cámara con esos mismos
-ficheros. La WBI de otra versión no vale.
+Regla: **un CFW que cambie `/usr`, `nflasha3` o el kernel necesita una WBI que coincida con esos mismos ficheros**. La WBI
+de otra versión, sin adaptar, no vale.
+
+**Camino corto (desde el 28-11, [informe](film-pb-1-wbi-lista-20261128.md)): CFW derivado del 4.11, una pasada, sin cámara.**
+`build_package_wbi_propio.py --lista TAR_DERIVADO SALIDA VERSION` toma la `WBI1` que selló la cámara con el 4.11. Le sustituye
+las páginas que cambian en la RAM de la foto y el TOC TPZL. Después empaqueta y audita el resultado contra la base 4.11. Vale
+para cambios del mismo tamaño en ficheros existentes, que es el caso de los parches de bytes. Si cambia el kernel, el initrd,
+un módulo, o algún fichero se crea, se borra o cambia de tamaño, el modo se niega a construir y hay que recorrer el camino
+largo (A–E) para fabricar una base nueva.
 
 **A. Construir el paquete BIS** (sin cámara)
 1. Tener el tar final del CFW (`/usr`, `nflasha3`, `kemco.txt` con `memclr` vía `--memclr`).
@@ -133,12 +140,12 @@ ficheros. La WBI de otra versión no vale.
    - `sesion_fotografiada` OK;
    - 0 fallos.
 
-**F. Empaquetar el CFW «con la WBI lista»**
-- El CFW que se distribuye debe llevar en `nflasha5` la `WBI1` sellada del paso E, recortada con `wbi_member()` de
-  `build_package_wbi_propio.py`, sobre **el mismo tar del paquete BIS**. Así quien lo instale arranca directamente en caliente,
-  sin recorrer la escalera.
-- **Pendiente** (`FILM-PB-1-WBI-LISTA`): el modo normal del empaquetador toma el `/usr` del pkg405, que trae el `im.elf`
-  parcheado. Hace falta un modo que monte la WBI sellada sobre el tar BIS.
+**F. Empaquetar el CFW «con la WBI lista»** (hecho: `--lista`, [informe](film-pb-1-wbi-lista-20261128.md))
+- El CFW que se distribuye lleva en `nflasha5` la `WBI1` sellada del paso E sobre **el mismo tar del paquete BIS**: el
+  `--lista` con `-` como origen produce exactamente eso, el 4.12, auditado con 0 fallos. Quien lo instale arranca
+  directamente en caliente, sin recorrer la escalera.
+- Una base nueva (otra escalera) se registra cambiando `BASE_TAR`/`BASE_TAR_SHA`/`BASE_DAT`/`VOLCADO` en
+  `scripts/wbi/wbi_parche.py`.
 - **INFERENCIA:** la WBI lleva el estado de la cámara que la fabricó (ajustes, fecha). Sony distribuye la suya igual.
 
 ## 7. Trampas y errores cometidos (para no repetirlos)
@@ -158,7 +165,8 @@ ficheros. La WBI de otra versión no vale.
 - `FILM-PB-1-VIDEO-DMM`: el vídeo no se reproduce, ni recién grabado. `[DMM] err: Memory shortage` y luego
   `PB_DATA_ERROR`, también en arranque hot. No depende de la WBI; el sospechoso es el CFW (parche Silent de `av-cam.bin` o
   `/usr`).
-- `FILM-PB-1-WBI-LISTA`: modo del empaquetador para distribuir el CFW con la WBI sellada (§6 F).
+- `FILM-PB-1-WBI-LISTA`: modo hecho y auditado (§6 F). Falta instalar el 4.12 en la cámara: debe arrancar en `MODE#11`
+  con imagen, sin escalera.
 
 ## 9. Evidencia y commits
 

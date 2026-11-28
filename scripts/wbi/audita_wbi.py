@@ -15,7 +15,8 @@ Reconstruye el sistema guardado en la instantánea y lo compara byte a byte con 
     frente al fichero del paquete en su ruta absoluta (/ = nflasha7, /usr = nflasha15, /android/system =
     nflasha16, /system = nflasha3). Una página de solo lectura distinta es un fallo: el kernel la reutiliza
     al reanudar sin volver a leerla de la flash.
-Con --referencia audita también otra WBI (Sony) y lista lo que solo aparece en una de las dos.
+Con --referencia audita también otra WBI (Sony) y lista lo que solo aparece en una de las dos; con --base-411 la
+referencia es la base de los CFW (el 4.11 con la WBI1 que selló la cámara).
 Sale con 1 si hay páginas de solo lectura, kernel o módulos distintos, ficheros ausentes o checks de fábrica fallidos.
 """
 from __future__ import annotations
@@ -450,20 +451,26 @@ def compara_pagina(pr: Proceso, ruta: str, real: bytes, datos: bytes, fo: int, v
     return res, {"cuenta": cuenta, "detalle": det}
 
 
-def procesos(r: Ram, fich: Ficheros) -> tuple[list[dict], dict, list[dict]]:
+def resolutor(r: Ram):
+    """(montajes, ruta absoluta de un struct file) de la foto."""
     ms = mounts(r)
     mp = {int(m["mnt"], 16): m["path"] for m in ms}
-
-    def montaje(ruta: str) -> str:
-        m = max((x for x in ms if ruta == x["path"] or ruta.startswith(x["path"].rstrip("/") + "/")),
-                key=lambda x: len(x["path"]), default=None)
-        return m["dev"] if m else "?"
 
     def ruta_de(fp: int) -> str | None:
         try:
             return (mp.get(r.u(fp + F_MNT), "?").rstrip("/") + dpath(r, r.u(fp + F_DENTRY))) or "/"
         except (Missing, ValueError, AssertionError):
             return None
+    return ms, ruta_de
+
+
+def procesos(r: Ram, fich: Ficheros) -> tuple[list[dict], dict, list[dict]]:
+    ms, ruta_de = resolutor(r)
+
+    def montaje(ruta: str) -> str:
+        m = max((x for x in ms if ruta == x["path"] or ruta.startswith(x["path"].rstrip("/") + "/")),
+                key=lambda x: len(x["path"]), default=None)
+        return m["dev"] if m else "?"
     ts = tareas(r)
     por_mm: dict[int, list[tuple[int, str]]] = collections.defaultdict(list)
     for t, comm, mm in ts:
@@ -832,6 +839,8 @@ def main() -> int:
     p.add_argument("paquete", type=Path)
     p.add_argument("--volcado", type=Path, help="WBI1 sellada, auditada contra los ficheros del paquete")
     p.add_argument("--referencia", type=Path, help="paquete de referencia (Sony) para comparar")
+    p.add_argument("--base-411", action="store_true",
+                   help="compara con la base de los CFW: el 4.11 y la WBI1 que selló la cámara (wbi_parche.py)")
     p.add_argument("--json", type=Path, help="informe completo")
     p.add_argument("--desensamblar", metavar="PROCESO:VA:BYTES[:thumb|arm]",
                    help="lista byte a byte la RAM de la foto (PROCESO = nombre o 'kernel') y termina")
@@ -848,6 +857,11 @@ def main() -> int:
         print(f"FALLO {e}", file=sys.stderr)
         return 1
     ref = audita(args.referencia) if args.referencia else None
+    if args.base_411:
+        import wbi_parche as W
+        with tempfile.TemporaryDirectory() as t:
+            (Path(t) / "wbi").write_bytes(W.wbi_base())
+            ref = audita(W.BASE_DAT, Path(t) / "wbi")
     informe = {"auditada": a, "fallos": fallos(a, ref)}
     print(resumen(a))
     if ref:

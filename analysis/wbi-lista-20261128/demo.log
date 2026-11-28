@@ -1,0 +1,33 @@
+/tmp/tmp0e6ihaz1/wbi:
+  upm último apagado 0x920141, 0x27, 0x1c, 0x20; ventana sa_dfdet a cero=True; wbimem 18552 páginas: 16076 a cero, 0 enteras a 0xFF; modo=12, AppBootBis=2
+  OK  registro upm = fábrica
+  OK  memclr actuó (ventana sa_dfdet a cero)
+  OK  wbimem sin páginas 0xFF
+  OK  modo 12 y AppBootBis 2
+/tmp/tmpfddbh583/wbi:
+  upm último apagado 0x920141, 0x27, 0x1c, 0x20; ventana sa_dfdet a cero=True; wbimem 18552 páginas: 16076 a cero, 0 enteras a 0xFF; modo=12, AppBootBis=2
+  OK  registro upm = fábrica
+  OK  memclr actuó (ventana sa_dfdet a cero)
+  OK  wbimem sin páginas 0xFF
+  OK  modo 12 y AppBootBis 2
+libmpr.so: bytes invertidos en ['0x120800', '0x121800', '0x122800', '0x123800', '0x124800', '0x125800', '0x126800', '0x127800']
+/tmp/tmpwjb6s40k/wbi:
+  upm último apagado 0x920141, 0x27, 0x1c, 0x20; ventana sa_dfdet a cero=True; wbimem 18552 páginas: 16076 a cero, 0 enteras a 0xFF; modo=12, AppBootBis=2
+  OK  registro upm = fábrica
+  OK  memclr actuó (ventana sa_dfdet a cero)
+  OK  wbimem sin páginas 0xFF
+  OK  modo 12 y AppBootBis 2
+OK build/wbi_propio/lista-demo/paquete/package-4.12/firmware_packed.dat d0e7ba0ff5c09eb05e79838126b50e80d160bdc13e7687e368bd7c3a6f0b2fe6
+/tmp/tmpfhgioyxs/wbi:
+  upm último apagado 0x920141, 0x27, 0x1c, 0x20; ventana sa_dfdet a cero=True; wbimem 18552 páginas: 16076 a cero, 0 enteras a 0xFF; modo=12, AppBootBis=2
+  OK  registro upm = fábrica
+  OK  memclr actuó (ventana sa_dfdet a cero)
+  OK  wbimem sin páginas 0xFF
+  OK  modo 12 y AppBootBis 2
+DAT 4.12: WBI1 970 secciones, vector 0x800523bc (stat 4), fábrica=True; kernel 763/849 páginas iguales, 2 distintas; módulos {'igual': 37}; 406 tareas, 17 procesos, 284 ficheros mapeados; páginas de solo lectura 1880 iguales / 0 distintas; escribibles modificadas 528
+parche: {'ficheros': ['/usr/bin/im.elf (1 páginas)', '/usr/lib/libmpr.so (8 páginas)'], 'miembros': [], 'toc': ['nflasha15'], 'paginas_distintas': 10, 'paginas_sustituidas': 10, 'secciones': 3, 'exactos': [1], 'paginas_mapeadas': 8}
+WBI lista auditada: 0 fallos build/wbi_propio/lista-demo/paquete/auditoria-lista.json
+control negativo: ['la WBI no contiene el TOC TPZL completo de /usr del paquete', '/usr/lib/libmpr.so: 8 páginas de solo lectura distintas del paquete']
+página 0 de im.elf (solo caché): vieja en [] nueva en ['0x4c51e000']
+DEMO OK
+EXIT 0

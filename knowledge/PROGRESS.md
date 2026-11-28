@@ -1284,3 +1284,18 @@ Verificado el `EventFilter` de `@M001` (evento 1), el `AttachModelPrepareAndTree
 `WBI1` y auditarla contra el DAT antes de la prueba de arranque caliente y apagado. El auditor exige modo 12/AppBootBis 2
 en RAM y se comprobó que `k_upm_resume` actualiza ambos campos desde el modo del nuevo arranque. La acción 4 de ViewSnapShotBoot
 solicita a ModelRoot el apagado BIS. Los tramos hasta UPM del 4.11 coinciden con Sony. [Traspaso de la sesión en pausa](../reports/film-pb-1-traspaso-cfw411-bis-20261128.md).
+
+## FILM-PB-1 — CFW con la WBI lista en una pasada (28-11-2026, noche)
+
+- `scripts/wbi/wbi_parche.py` y modo `--lista` del empaquetador: la WBI1 del 4.11 se adapta al tar derivado con estos pasos:
+  - páginas por contenido;
+  - delta por palabra en las páginas mapeadas, con reubicaciones aditivas;
+  - TOC TPZL;
+  - recompresión de las secciones tocadas.
+  Después se empaqueta y se audita contra la base (`audita_wbi --base-411`).
+- Medido: 970 secciones, registros de 4096 B, LZ77 y almacenados. 4.12 = 4.11 + WBI con 0 fallos y sin diferencias con la base.
+  Con un cambio real en `/usr` (libmpr.so TEXTREL + im.elf), el control negativo falla y el resultado da 0 fallos.
+- Incidencias:
+  - La primera prueba eligió páginas solo de caché, que el auditor no compara.
+  - La búsqueda por contenido no encuentra el texto reubicado; por eso se añadió el delta por palabra.
+  - `filecmp` trataba como «raros» los enlaces rotos iguales.

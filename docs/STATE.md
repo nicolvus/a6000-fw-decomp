@@ -1,5 +1,15 @@
 # Estado vigente — Sony A6000 reverse engineering
 
+## CFW con la WBI lista en una pasada: `--lista` (28-11-2026, noche, estático)
+
+La WBI1 que selló la cámara con el 4.11 es la **base de los CFW**: auditar y modificar parten de ella. El modo
+`build_package_wbi_propio.py --lista TAR|- SALIDA VERSION` (`scripts/wbi/wbi_parche.py`) la adapta al tar derivado y empaqueta.
+Sustituye por contenido las páginas que cambian en la RAM de la foto y aplica el delta por palabra en las páginas mapeadas
+(incluido el texto reubicado). Sustituye también el TOC TPZL y recomprime solo las secciones tocadas. Después audita contra la
+base. No hace falta volcar `nflasha5` ni recorrer otra escalera. Se niega con kernel, módulos o ficheros que cambian de tamaño.
+4.12 = 4.11 + WBI: 0 fallos y sin diferencias con la base. Con un cambio real en `/usr`, el control negativo falla y `--lista`
+da 0 fallos. Falta instalar el 4.12. [Informe](../reports/film-pb-1-wbi-lista-20261128.md).
+
 ## CFW 4.11 en la cámara: WBI sana con imagen, menú y Silent (28-11-2026, noche)
 
 > El 4.11 (cabecera `invl` + `im.elf` de Sony) hace sola la escalera BIS de fábrica y sella su `WBI1`; tras sacar la batería
