@@ -33,6 +33,23 @@ pasaba en frío con el 4.09.
 En esta cámara una `WBI1` se reanuda en `MODE#11`, como la del 4.10 (`chk_ssboot` `0xc01f20f2` acepta `WBI1` y `WBI0`).
 `MODE#10` no ha aparecido.
 
+## 1b. Auditoría del volcado de la WBI sellada (19:43–19:50)
+
+Volcado por R48 + `scripts/cam/ushell_pull_part.py` (una sola sesión): `analysis/camera-dumps/20261128-411-wbi1/`
+(8 trozos, 62 914 560 B, SHA-256 concatenado `5adc717e…ad13`). Resultado: **0 fallos** en `audita_wbi.audita(DAT 4.11, volcado)`.
+
+| Comprobación | 4.11 (cámara) | Sony 3.21 | 4.10 (negro) |
+|---|---|---|---|
+| Cabecera / vector | `WBI1`, `0x800523bc` (stat 4), Loader3 sin errores | igual | igual (promovida a mano) |
+| Secciones | 970 | 1164 | 1277 |
+| SSBI `stat/img/op/res/state` | **`2/3/0/2/2`** | `2/3/0/2/2` | `0/1/0/0/0` |
+| Sesión fotografiada | `OFF_BY_BIS` 21,83 s, **sin encendido previo**, SD 0 → **OK** | `OFF_BY_BIS` 31,02 s, sin encendido | tecla de encendido 19,40 s, SD 3 |
+| Condiciones de fábrica | registro `upm` `0x27/0x1c/0x20`, `memclr`, sin páginas `0xFF`, modo 12 y `AppBootBis` 2 | — | modo 1 |
+| Kernel / módulos / solo lectura | 763/849 páginas iguales, 37 módulos iguales, 1 880 páginas RO iguales | — | — |
+| `CamManager` | `0xb1` (listo) | `0xb1` | `0xb1` |
+
+La WBI del CFW es ahora una foto de fábrica auténtica: mismo estado SSBI que la de Sony y sesión BIS sin encendido.
+
 ## 2. Correcciones de esta sesión
 
 - **Lectura errónea corregida.** Durante la escalera la cámara se apagó y se reinició varias veces sola, y el LED rojo
@@ -59,5 +76,4 @@ En esta cámara una `WBI1` se reanuda en `MODE#11`, como la del 4.10 (`chk_ssboo
 
 1. `FILM-PB-1-VIDEO-DMM`: localizar por estático qué reduce el reparto de `DMM` en el CFW (parche Silent de `av-cam.bin`
    o el `/usr` modificado) para que el búfer de reproducción quepa.
-2. Volcar `nflasha5` por el actualizador y auditarlo (`audita_wbi`, `verifica_411.py`): se espera `WBI1`, vector `_ssboot`
-   y estado `2/3/0/2/2` como la de Sony.
+2. ~~Volcar y auditar `nflasha5`~~ **hecho** (§1b): 0 fallos, `2/3/0/2/2` como Sony.
