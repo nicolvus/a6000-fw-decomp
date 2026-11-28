@@ -25,6 +25,8 @@ for intento in 1 2 3 4; do
   sleep 10
   # 0x1043 al 95 % = /setting llena: borrar init_bk.bak con la shell del actualizador (LIMPIA_SETTING=1) y
   # comprobar el listado posterior (sin df en el actualizador). Si no queda limpia, no se instala.
+  # Una vez verificada no se repite: pmca tras la shell en el mismo arranque se cuelga en "Initializing
+  # firmware update" (28-11: 4.09 y dos veces el 4.11); R48 entra directo al actualizador y nada la vuelve a llenar.
   if [ "${LIMPIA_SETTING:-0}" = 1 ]; then
     limpia=0
     for _ in 1 2 3; do
@@ -34,6 +36,7 @@ for intento in 1 2 3 4; do
       sleep 15
     done
     [ $limpia = 1 ] || { log "/setting sin limpiar: no instalo (ver runbook-setting-llena.md)"; exit 2; }
+    LIMPIA_SETTING=0
     sleep 15
   fi
   for _ in 1 2 3 4 5 6; do

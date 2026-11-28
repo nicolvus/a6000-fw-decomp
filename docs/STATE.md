@@ -1,5 +1,11 @@
 # Estado vigente — Sony A6000 reverse engineering
 
+## CFW 4.11 en la cámara: WBI sana con imagen, menú y Silent (28-11-2026, noche)
+
+> El 4.11 (cabecera `invl` + `im.elf` de Sony) hace sola la escalera BIS de fábrica y sella su `WBI1`; tras sacar la batería
+> reanuda la WBI (`MODE#11`, `WARMBOOT`) con imagen en vivo, menú y Silent; el apagado no se cuelga. Queda el vídeo:
+> `DMM Memory shortage` → `PB_DATA_ERROR` (`FILM-PB-1-VIDEO-DMM`). [Informe](../reports/film-pb-1-cfw411-camara-20261128.md).
+
 ## Reproducción de vídeo + Silent: por qué el WBI no convive con Silent y cómo se arregla (28-11-2026)
 
 > **Silent son dos capas y solo una choca con el WBI.** El **comportamiento** (ShutMode 0, `r5`, tristate a

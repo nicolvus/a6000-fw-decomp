@@ -1,0 +1,487 @@
+klog
+[    2.927177] WARMBOOT
+[    2.927338] klog: initialize logging buffer: 0x00020000@0x834e0000, magic wrong nbit: 20(0x00000000)
+[    2.927380] Enabling non-boot CPUs ...
+[    2.930992] CPU1: Booted secondary processor
+[    2.932152] CPU1 is up
+[    2.935401] CPU2: Booted secondary processor
+[    2.936426] CPU2 is up
+[    2.939996] CPU3: Booted secondary processor
+[    2.941058] CPU3 is up
+[    2.941352] PM: early resume of devices complete after 0.267 msecs
+[    2.959869] freeing section_data: c3271000
+[    2.959948] UDIF: resume start: unified drivers
+[    2.959973] UDIF: resume start: gpio
+[    2.960022] UDIF: resume end: gpio
+[    2.960043] UDIF: resume start: hwtimer
+[    2.960078] UDIF: resume end: hwtimer
+[    2.960099] UDIF: resume start: fusb_otg
+[    2.977308] UDIF: resume end: fusb_otg
+[    2.977333] UDIF: resume start: dmac
+[    2.977359] UDIF: resume end: dmac
+[    2.977379] UDIF: resume start: ldec
+[    2.977400] UDIF: resume end: ldec
+[    2.977420] UDIF: resume start: lld
+[    2.977445] UDIF: resume end: lld
+[    2.977466] UDIF: resume start: mumindrv
+[    2.977767] UDIF: resume end: mumindrv
+[    2.977793] UDIF: resume start: b-252
+[    2.977867] invalidate b-252 partition 2
+[    3.001057] invalidate b-252 partition 10
+[    3.001385] invalidate b-252 partition 11
+[    3.001691] invalidate b-252 partition 18
+[    3.001731] UDIF: resume end: b-252
+[    3.001755] UDIF: resume start: b-252
+[    3.001792] UDIF: resume end: b-252
+[    3.001812] UDIF: resume start: b-252
+[    3.001848] UDIF: resume end: b-252
+[    3.001868] UDIF: resume start: b-252
+[    3.001904] UDIF: resume end: b-252
+[    3.001924] UDIF: resume start: b-252
+[    3.001960] UDIF: resume end: b-252
+[    3.001981] UDIF: resume start: utm
+[    3.002001] UDIF: resume end: utm
+[    3.002020] UDIF: resume start: uipc
+[    3.002041] UDIF: resume end: uipc
+[    3.002060] UDIF: resume start: utimer
+[    3.002226] UDIF: resume end: utimer
+[    3.002248] UDIF: resume start: backup
+[    3.004558] UDIF: resume end: backup
+[    3.004586] UDIF: resume start: ulogio
+[    3.006990] UDIF: resume end: ulogio
+[    3.007020] UDIF: resume start: input
+[    3.007070] UDIF: resume end: input
+[    3.007092] UDIF: resume start: udate
+[    3.007174] UDIF: resume end: udate
+[    3.007197] UDIF: resume start: indctr
+[    3.007222] UDIF: resume end: indctr
+[    3.007414] UDIF: resume start: i2c_uipc
+[    3.007454] UDIF: resume end: i2c_uipc
+[    3.007477] UDIF: resume start: sircs
+[    3.007497] UDIF: resume end: sircs
+[    3.007517] UDIF: resume start: stream
+[    3.007538] UDIF: resume end: stream
+[    3.007558] UDIF: resume start: stream2
+[    3.007579] UDIF: resume end: stream2
+[    3.007599] UDIF: resume start: usbprtm
+[    3.007639] UDIF: resume end: usbprtm
+[    3.007660] UDIF: resume start: kikilog
+[    3.007682] kikilog_resume_drv: queue cleanup
+[    3.007705] UDIF: resume end: kikilog
+[    3.007725] UDIF: resume start: dmm
+[    3.007824] UDIF: resume end: dmm
+[    3.007844] UDIF: resume start: UPM
+[    3.008200] UDIF: resume end: UPM
+[    3.008224] UDIF: resume start: nfc_rsrc
+[    3.008558] UDIF: resume end: nfc_rsrc
+[    3.008585] UDIF: resume start: grm_ma
+[    3.008606] UDIF: resume end: grm_ma
+[    3.008627] UDIF: resume start: hdmi
+[    3.009229] UDIF: resume end: hdmi
+[    3.009255] UDIF: resume start: cec
+[    3.009282] UDIF: resume end: cec
+[    3.009302] UDIF: resume start: accel
+[    3.009444] UDIF: resume end: accel
+[    3.009466] UDIF: resume start: mag
+[    3.009561] UDIF: resume end: mag
+[    3.009583] UDIF: resume start: compass_rsrc1.0
+[    3.009607] UDIF: resume end: compass_rsrc1.0
+[    3.009629] UDIF: resume start: mcmn_drv
+[    3.011596] p_reg c2804d00
+[    3.011625] UDIF: resume end: mcmn_drv
+[    3.011650] UDIF: resume start: ms_drv
+[    3.011914] UDIF: resume end: ms_drv
+[    3.011939] UDIF: resume start: mmc_drv
+[    3.011969] UDIF: resume end: mmc_drv
+[    3.011990] UDIF: resume start: sprop
+[    3.012010] UDIF: resume end: sprop
+[    3.012030] UDIF: resume start: liro
+[    3.012050] [LIRO]: liro resume
+[    3.012067] [LIRO]: liro resume (WBI)
+[    3.012088] ft_backup c2af7000 size:836 (435410d8-4354141c)
+[    3.012111] cp_backup c30ff000 size:1416487 (43f430d9-4409ce00)
+[    3.029640] [LIRO]: entry_resume:43541078(1) 
+[    3.042643] [LIRO]: liro resume complete
+[    3.042672] UDIF: resume end: liro
+[    3.042698] UDIF: resume end:   unified drivers
+[    3.045919] SSBI Create Completed!
+[    3.046684] PM: resume of devices complete after 0.717 msecs
+[    3.057034] Restarting tasks ... done.
+[   75.630614] PM: Syncing filesystems ... done.
+[   75.632026] Freezing user space processes ... (elapsed 0.02 seconds) done.
+[   75.657569] Freezing remaining freezable tasks ... (elapsed 0.01 seconds) done.
+[   75.677499] Suspending console(s) (use no_console_suspend to debug)
+41068(0)
+[   75.764433] [LIRO]: liro suspend complete!
+[   75.764462] UDIF: suspend end:   liro
+[   75.764492] UDIF: suspend start: sprop
+[   75.764514] UDIF: suspend end:   sprop
+[   75.764535] UDIF: suspend start: mmc_drv
+[   75.764562] UDIF: suspend end:   mmc_drv
+[   75.764583] UDIF: suspend start: ms_drv
+[   75.764780] UDIF: suspend end:   ms_drv
+[   75.764804] UDIF: suspend start: mcmn_drv
+[   75.764849] UDIF: suspend end:   mcmn_drv
+[   75.764871] UDIF: suspend start: compass_rsrc1.0
+[   75.764900] UDIF: suspend end:   compass_rsrc1.0
+[   75.764923] UDIF: suspend start: mag
+[   75.764980] UDIF: suspend end:   mag
+[   75.765002] UDIF: suspend start: accel
+[   75.765114] UDIF: suspend end:   accel
+[   75.765137] UDIF: suspend start: cec
+[   75.765164] UDIF: suspend end:   cec
+[   75.765184] UDIF: suspend start: hdmi
+[   75.805668] UDIF: suspend end:   hdmi
+[   75.805694] UDIF: suspend start: grm_ma
+[   75.805716] UDIF: suspend end:   grm_ma
+[   75.805737] UDIF: suspend start: nfc_rsrc
+[   75.806018] UDIF: suspend end:   nfc_rsrc
+[   75.806044] UDIF: suspend start: UPM
+[   75.806125] UDIF: suspend end:   UPM
+[   75.806147] UDIF: suspend start: dmm
+[   75.806282] UDIF: suspend end:   dmm
+[   75.806303] UDIF: suspend start: kikilog
+[   75.806324] UDIF: suspend end:   kikilog
+[   75.806345] UDIF: suspend start: usbprtm
+[   75.806380] UDIF: suspend end:   usbprtm
+[   75.806401] UDIF: suspend start: stream2
+[   75.806423] UDIF: suspend end:   stream2
+[   75.806443] UDIF: suspend start: stream
+[   75.806464] UDIF: suspend end:   stream
+[   75.806485] UDIF: suspend start: sircs
+[   75.806517] UDIF: suspend end:   sircs
+[   75.806538] UDIF: suspend start: i2c_uipc
+[   75.806571] UDIF: suspend end:   i2c_uipc
+[   75.806593] UDIF: suspend start: indctr
+[   75.806718] UDIF: suspend end:   indctr
+[   75.806743] UDIF: suspend start: udate
+[   75.806796] UDIF: suspend end:   udate
+[   75.806817] UDIF: suspend start: input
+[   75.806855] UDIF: suspend end:   input
+[   75.806876] UDIF: suspend start: ulogio
+[   75.806898] UDIF: suspend end:   ulogio
+[   75.806918] UDIF: suspend start: backup
+[   76.425279] UDIF: suspend end:   backup
+[   76.425317] UDIF: suspend start: utimer
+[   76.425435] UDIF: suspend end:   utimer
+[   76.425458] UDIF: suspend start: uipc
+[   76.425480] UDIF: suspend end:   uipc
+[   76.425501] UDIF: suspend start: utm
+[   76.425522] UDIF: suspend end:   utm
+[   76.425542] UDIF: suspend start: b-252
+[   76.425564] UDIF: suspend end:   b-252
+[   76.425585] UDIF: suspend start: b-252
+[   76.425605] UDIF: suspend end:   b-252
+[   76.425626] UDIF: suspend start: b-252
+[   76.425646] UDIF: suspend end:   b-252
+[   76.425667] UDIF: suspend start: b-252
+[   76.425688] UDIF: suspend end:   b-252
+[   76.425708] UDIF: suspend start: b-252
+[   76.425729] UDIF: suspend end:   b-252
+[   76.425749] UDIF: suspend start: mumindrv
+[   76.425783] UDIF: suspend end:   mumindrv
+[   76.425804] UDIF: suspend start: lld
+[   76.425832] UDIF: suspend end:   lld
+[   76.425853] UDIF: suspend start: ldec
+[   76.425880] UDIF: suspend end:   ldec
+[   76.425901] UDIF: suspend start: dmac
+[   76.425938] UDIF: suspend end:   dmac
+[   76.425959] UDIF: suspend start: fusb_otg
+[   76.425983] UDIF: suspend end:   fusb_otg
+[   76.426004] UDIF: suspend start: hwtimer
+[   76.426039] UDIF: suspend end:   hwtimer
+[   76.426060] UDIF: suspend start: gpio
+[   76.426121] UDIF: suspend end:   gpio
+[   76.426142] UDIF: suspend end:   unified drivers
+[   76.426659] PM: late suspend of devices complete after 0.482 msecs
+[   76.427086] Disabling non-boot CPUs ...
+[   76.448500] CPU1: shutdown
+[   76.448519] CPU1: shutdown
+[   76.468392] CPU2: shutdown
+[   76.468410] CPU2: shutdown
+[   76.471472] CPU3: shutdown
+[   76.471490] CPU3: shutdown
+[    0.040816] Enabling non-boot CPUs ...
+[    0.044404] CPU1: Booted secondary processor
+[    0.045788] CPU1 is up
+[    0.049033] CPU2: Booted secondary processor
+[    0.050286] CPU2 is up
+[    0.053927] CPU3: Booted secondary processor
+[    0.055237] CPU3 is up
+[    0.055531] PM: early resume of devices complete after 0.266 msecs
+[    0.055721] UDIF: resume start: unified drivers
+[    0.055747] UDIF: resume start: gpio
+[    0.055795] UDIF: resume end: gpio
+[    0.055817] UDIF: resume start: hwtimer
+[    0.055850] UDIF: resume end: hwtimer
+[    0.055870] UDIF: resume start: fusb_otg
+[    0.070787] UDIF: resume end: fusb_otg
+[    0.070813] UDIF: resume start: dmac
+[    0.070839] UDIF: resume end: dmac
+[    0.070859] UDIF: resume start: ldec
+[    0.070880] UDIF: resume end: ldec
+[    0.070900] UDIF: resume start: lld
+[    0.070925] UDIF: resume end: lld
+[    0.070946] UDIF: resume start: mumindrv
+[    0.071244] UDIF: resume end: mumindrv
+[    0.071268] UDIF: resume start: b-252
+[    0.071291] UDIF: resume end: b-252
+[    0.071310] UDIF: resume start: b-252
+[    0.071331] UDIF: resume end: b-252
+[    0.071351] UDIF: resume start: b-252
+[    0.071371] UDIF: resume end: b-252
+[    0.071391] UDIF: resume start: b-252
+[    0.071411] UDIF: resume end: b-252
+[    0.071431] UDIF: resume start: b-252
+[    0.071452] UDIF: resume end: b-252
+[    0.071471] UDIF: resume start: utm
+[    0.071492] UDIF: resume end: utm
+[    0.071511] UDIF: resume start: uipc
+[    0.071531] UDIF: resume end: uipc
+[    0.071551] UDIF: resume start: utimer
+[    0.071717] UDIF: resume end: utimer
+[    0.071739] UDIF: resume start: backup
+[    0.072068] UDIF: resume end: backup
+[    0.072094] UDIF: resume start: ulogio
+[    0.072116] UDIF: resume end: ulogio
+[    0.072136] UDIF: resume start: input
+[    0.072190] UDIF: resume end: input
+[    0.072210] UDIF: resume start: udate
+[    0.072299] UDIF: resume end: udate
+[    0.072322] UDIF: resume start: indctr
+[    0.072347] UDIF: resume end: indctr
+[    0.072367] UDIF: resume start: i2c_uipc
+[    0.072402] UDIF: resume end: i2c_uipc
+[    0.072424] UDIF: resume start: sircs
+[    0.072444] UDIF: resume end: sircs
+[    0.072463] UDIF: resume start: stream
+[    0.072484] UDIF: resume end: stream
+[    0.072504] UDIF: resume start: stream2
+[    0.072525] UDIF: resume end: stream2
+[    0.072545] UDIF: resume start: usbprtm
+[    0.072588] UDIF: resume end: usbprtm
+[    0.072610] UDIF: resume start: kikilog
+[    0.072633] UDIF: resume end: kikilog
+[    0.072653] UDIF: resume start: dmm
+[    0.072752] UDIF: resume end: dmm
+[    0.072772] UDIF: resume start: UPM
+[    0.073114] UDIF: resume end: UPM
+[    0.073137] UDIF: resume start: nfc_rsrc
+[    0.073529] UDIF: resume end: nfc_rsrc
+[    0.073556] UDIF: resume start: grm_ma
+[    0.073578] UDIF: resume end: grm_ma
+[    0.073598] UDIF: resume start: hdmi
+[    0.074220] UDIF: resume end: hdmi
+[    0.074246] UDIF: resume start: cec
+[    0.074273] UDIF: resume end: cec
+[    0.074293] UDIF: resume start: accel
+[    0.074432] UDIF: resume end: accel
+[    0.074454] UDIF: resume start: mag
+[    0.074542] UDIF: resume end: mag
+[    0.074563] UDIF: resume start: compass_rsrc1.0
+[    0.074588] UDIF: resume end: compass_rsrc1.0
+[    0.074610] UDIF: resume start: mcmn_drv
+[    0.074647] UDIF: resume end: mcmn_drv
+[    0.074669] UDIF: resume start: ms_drv
+[    0.075136] UDIF: resume end: ms_drv
+[    0.075161] UDIF: resume start: mmc_drv
+[    0.075190] UDIF: resume end: mmc_drv
+[    0.075211] UDIF: resume start: sprop
+[    0.075231] UDIF: resume end: sprop
+[    0.075251] UDIF: resume start: liro
+[    0.075270] [LIRO]: liro resume
+[    0.075291] [LIRO]: entry_resume:43541078(0) 
+[    0.088270] [LIRO]: liro resume complete
+[    0.088299] UDIF: resume end: liro
+[    0.088325] UDIF: resume end:   unified drivers
+[    0.089052] PM: resume of devices complete after 0.685 msecs
+[    0.107359] Restarting tasks ... done.
+ta/backup/bk1.bak
+[    6.509269] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.509602] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.509937] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.510269] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.510603] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.510935] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.511268] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.511601] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.511936] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.512268] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.512602] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.512935] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.513266] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.513956] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.514300] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.514631] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.514962] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.515293] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.515624] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.515953] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.516285] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.516618] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.516951] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.517280] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.517611] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.517944] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.518276] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.518607] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.518937] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.519270] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.519603] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.519935] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.520266] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.520600] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.520932] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.521265] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.521599] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.521936] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.522267] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.522598] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.522928] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.523260] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.523948] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.524291] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.524622] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.524954] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.525286] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.525616] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.525949] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.526284] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.526617] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.526948] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.527279] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.527611] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.527945] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.528276] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.528607] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.528941] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.529278] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.529609] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.529940] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.530272] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.530601] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.566710] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.567089] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.567438] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.567777] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.568116] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.568455] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.568791] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.569127] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.569466] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.569801] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.570138] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.570474] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.570808] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.571141] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.571474] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.571808] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.572143] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.572478] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.572809] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.573140] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.573472] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.574123] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.574457] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.574789] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.575121] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.575453] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.575787] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.576117] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.576450] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.576783] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.577113] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.577443] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.577778] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.578111] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.578442] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.578772] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.579104] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.579436] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.579763] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.580094] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.580427] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.580760] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.581092] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.581425] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.581758] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.582092] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.582425] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.582758] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.583094] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.583427] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.584130] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.584467] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.584799] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.585133] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.585462] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.585792] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.586125] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.586460] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.586789] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.587121] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.587450] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.587783] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.588114] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.588446] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.588779] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.589110] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.589439] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.589771] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.590102] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.590433] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.590766] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.591098] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.591428] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.591761] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.592094] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.592429] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.592760] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.593089] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.593422] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.594129] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.594465] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.594797] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.595128] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.595461] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.595792] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.596122] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.596456] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.596789] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.597121] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.597454] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.597785] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.598117] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.598447] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.598776] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.599108] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.599440] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.599769] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.600098] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.600430] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.600765] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.601096] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.601427] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.601762] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.602096] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.602427] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.602760] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.603091] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.603426] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.604121] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.604453] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.604785] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.605115] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.605445] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.605776] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.606106] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.606439] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.606769] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.607101] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.607436] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.607767] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.608099] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.960380] ssboot: optimizing image done
+[    7.960485] Stopping kernel tasks ... (elapsed 0.01 seconds) done.
+[   11.542489] count_sections_p1:1490, 42526
+[   11.542599] Suspending console(s) (use no_console_suspend to debug)

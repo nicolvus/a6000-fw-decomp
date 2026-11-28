@@ -6,7 +6,7 @@
 set -u
 R=$(cd "$(dirname "$0")/../.." && pwd)
 E=$(mkdir -p "$2" && realpath "$2")
-LIMPIA_SETTING=1 "$R/scripts/cam/r48_instalar.sh" "$1" "$E/install.log" || exit $?
+LIMPIA_SETTING=${LIMPIA_SETTING:-1} "$R/scripts/cam/r48_instalar.sh" "$1" "$E/install.log" || exit $?
 echo "$(date +%T) instalado; espero a que la cámara salga del actualizador" | tee -a "$E/install.log"
 while lsusb | grep -qiE '054c:(0994|03e2)'; do sleep 2; done
 echo "$(date +%T) fuera del actualizador; vigilancia SWD" | tee -a "$E/install.log"

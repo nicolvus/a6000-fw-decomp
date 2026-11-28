@@ -1,0 +1,408 @@
+klog
+[    2.927177] WARMBOOT
+[    2.927338] klog: initialize logging buffer: 0x00020000@0x834e0000, magic wrong nbit: 20(0x00000000)
+[    2.927380] Enabling non-boot CPUs ...
+[    2.930992] CPU1: Booted secondary processor
+[    2.932152] CPU1 is up
+[    2.935401] CPU2: Booted secondary processor
+[    2.936426] CPU2 is up
+[    2.939996] CPU3: Booted secondary processor
+[    2.941058] CPU3 is up
+[    2.941352] PM: early resume of devices complete after 0.267 msecs
+[    2.959869] freeing section_data: c3271000
+[    2.959948] UDIF: resume start: unified drivers
+[    2.959973] UDIF: resume start: gpio
+[    2.960022] UDIF: resume end: gpio
+[    2.960043] UDIF: resume start: hwtimer
+[    2.960078] UDIF: resume end: hwtimer
+[    2.960099] UDIF: resume start: fusb_otg
+[    2.977308] UDIF: resume end: fusb_otg
+[    2.977333] UDIF: resume start: dmac
+[    2.977359] UDIF: resume end: dmac
+[    2.977379] UDIF: resume start: ldec
+[    2.977400] UDIF: resume end: ldec
+[    2.977420] UDIF: resume start: lld
+[    2.977445] UDIF: resume end: lld
+[    2.977466] UDIF: resume start: mumindrv
+[    2.977767] UDIF: resume end: mumindrv
+[    2.977793] UDIF: resume start: b-252
+[    2.977867] invalidate b-252 partition 2
+[    3.001057] invalidate b-252 partition 10
+[    3.001385] invalidate b-252 partition 11
+[    3.001691] invalidate b-252 partition 18
+[    3.001731] UDIF: resume end: b-252
+[    3.001755] UDIF: resume start: b-252
+[    3.001792] UDIF: resume end: b-252
+[    3.001812] UDIF: resume start: b-252
+[    3.001848] UDIF: resume end: b-252
+[    3.001868] UDIF: resume start: b-252
+[    3.001904] UDIF: resume end: b-252
+[    3.001924] UDIF: resume start: b-252
+[    3.001960] UDIF: resume end: b-252
+[    3.001981] UDIF: resume start: utm
+[    3.002001] UDIF: resume end: utm
+[    3.002020] UDIF: resume start: uipc
+[    3.002041] UDIF: resume end: uipc
+[    3.002060] UDIF: resume start: utimer
+[    3.002226] UDIF: resume end: utimer
+[    3.002248] UDIF: resume start: backup
+[    3.004558] UDIF: resume end: backup
+[    3.004586] UDIF: resume start: ulogio
+[    3.006990] UDIF: resume end: ulogio
+[    3.007020] UDIF: resume start: input
+[    3.007070] UDIF: resume end: input
+[    3.007092] UDIF: resume start: udate
+[    3.007174] UDIF: resume end: udate
+[    3.007197] UDIF: resume start: indctr
+[    3.007222] UDIF: resume end: indctr
+[    3.007414] UDIF: resume start: i2c_uipc
+[    3.007454] UDIF: resume end: i2c_uipc
+[    3.007477] UDIF: resume start: sircs
+[    3.007497] UDIF: resume end: sircs
+[    3.007517] UDIF: resume start: stream
+[    3.007538] UDIF: resume end: stream
+[    3.007558] UDIF: resume start: stream2
+[    3.007579] UDIF: resume end: stream2
+[    3.007599] UDIF: resume start: usbprtm
+[    3.007639] UDIF: resume end: usbprtm
+[    3.007660] UDIF: resume start: kikilog
+[    3.007682] kikilog_resume_drv: queue cleanup
+[    3.007705] UDIF: resume end: kikilog
+[    3.007725] UDIF: resume start: dmm
+[    3.007824] UDIF: resume end: dmm
+[    3.007844] UDIF: resume start: UPM
+[    3.008200] UDIF: resume end: UPM
+[    3.008224] UDIF: resume start: nfc_rsrc
+[    3.008558] UDIF: resume end: nfc_rsrc
+[    3.008585] UDIF: resume start: grm_ma
+[    3.008606] UDIF: resume end: grm_ma
+[    3.008627] UDIF: resume start: hdmi
+[    3.009229] UDIF: resume end: hdmi
+[    3.009255] UDIF: resume start: cec
+[    3.009282] UDIF: resume end: cec
+[    3.009302] UDIF: resume start: accel
+[    3.009444] UDIF: resume end: accel
+[    3.009466] UDIF: resume start: mag
+[    3.009561] UDIF: resume end: mag
+[    3.009583] UDIF: resume start: compass_rsrc1.0
+[    3.009607] UDIF: resume end: compass_rsrc1.0
+[    3.009629] UDIF: resume start: mcmn_drv
+[    3.011596] p_reg c2804d00
+[    3.011625] UDIF: resume end: mcmn_drv
+[    3.011650] UDIF: resume start: ms_drv
+[    3.011914] UDIF: resume end: ms_drv
+[    3.011939] UDIF: resume start: mmc_drv
+[    3.011969] UDIF: resume end: mmc_drv
+[    3.011990] UDIF: resume start: sprop
+[    3.012010] UDIF: resume end: sprop
+[    3.012030] UDIF: resume start: liro
+[    3.012050] [LIRO]: liro resume
+[    3.012067] [LIRO]: liro resume (WBI)
+[    3.012088] ft_backup c2af7000 size:836 (435410d8-4354141c)
+[    3.012111] cp_backup c30ff000 size:1416487 (43f430d9-4409ce00)
+[    3.029640] [LIRO]: entry_resume:43541078(1) 
+[    3.042643] [LIRO]: liro resume complete
+[    3.042672] UDIF: resume end: liro
+[    3.042698] UDIF: resume end:   unified drivers
+[    3.045919] SSBI Create Completed!
+[    3.046684] PM: resume of devices complete after 0.717 msecs
+[    3.057034] Restarting tasks ... done.
+en file: ///android/data/backup/bk1.bak
+[    4.520770] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.521103] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.521437] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.521772] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.522108] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.522442] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.522774] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.523104] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.523437] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.524254] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.524588] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.524919] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.525246] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.525574] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.525903] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.526230] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.526558] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.526888] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.527216] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.527546] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.527875] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.528205] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.528534] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.528864] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.529193] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.529524] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.529854] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.530187] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.530519] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.530849] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.531180] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.531510] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.531841] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.532174] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.532502] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.532834] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.533163] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.533494] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.534157] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.534488] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.534819] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.535149] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.535481] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.535813] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.536143] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.536474] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.536809] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.537141] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.537473] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.537805] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.538138] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.538471] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.538802] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.539137] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.539468] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.539799] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.540129] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.540460] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.540790] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.541123] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.541454] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.541786] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.542119] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.542450] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.542781] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.543114] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.543445] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.544147] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.544478] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.544811] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.545143] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.545475] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.545805] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    4.917740] ssboot: cannot open file: /android/data/system/packages.xml
+[    4.917918] ssboot: cannot open file: /android/data/system/packages.xml
+[    4.988701] ssboot: cannot open file: /android/data/system/packages.xml
+[    4.988865] ssboot: cannot open file: /android/data/system/packages.xml
+[    5.006061] ssboot: cannot open file: /android/data/system/packages.xml
+[    5.006222] ssboot: cannot open file: /android/data/system/packages.xml
+[    5.010837] ssboot: cannot open file: /android/data/system/packages.xml
+[    5.010994] ssboot: cannot open file: /android/data/system/packages.xml
+[    6.484673] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.499700] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.500063] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.500399] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.500734] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.501071] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.501404] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.501738] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.502072] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.502406] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.502738] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.503070] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.503397] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.503927] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.504259] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.504590] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.504922] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.505255] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.505586] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.505918] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.506251] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.506586] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.506918] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.507266] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.507599] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.507932] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.508266] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.508601] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.508937] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.509269] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.509602] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.509937] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.510269] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.510603] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.510935] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.511268] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.511601] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.511936] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.512268] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.512602] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.512935] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.513266] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.513956] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.514300] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.514631] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.514962] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.515293] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.515624] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.515953] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.516285] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.516618] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.516951] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.517280] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.517611] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.517944] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.518276] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.518607] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.518937] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.519270] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.519603] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.519935] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.520266] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.520600] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.520932] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.521265] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.521599] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.521936] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.522267] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.522598] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.522928] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.523260] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.523948] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.524291] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.524622] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.524954] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.525286] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.525616] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.525949] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.526284] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.526617] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.526948] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.527279] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.527611] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.527945] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.528276] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.528607] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.528941] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.529278] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.529609] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.529940] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.530272] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    6.530601] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.566710] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.567089] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.567438] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.567777] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.568116] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.568455] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.568791] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.569127] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.569466] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.569801] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.570138] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.570474] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.570808] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.571141] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.571474] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.571808] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.572143] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.572478] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.572809] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.573140] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.573472] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.574123] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.574457] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.574789] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.575121] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.575453] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.575787] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.576117] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.576450] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.576783] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.577113] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.577443] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.577778] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.578111] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.578442] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.578772] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.579104] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.579436] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.579763] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.580094] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.580427] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.580760] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.581092] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.581425] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.581758] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.582092] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.582425] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.582758] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.583094] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.583427] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.584130] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.584467] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.584799] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.585133] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.585462] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.585792] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.586125] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.586460] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.586789] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.587121] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.587450] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.587783] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.588114] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.588446] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.588779] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.589110] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.589439] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.589771] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.590102] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.590433] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.590766] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.591098] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.591428] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.591761] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.592094] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.592429] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.592760] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.593089] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.593422] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.594129] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.594465] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.594797] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.595128] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.595461] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.595792] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.596122] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.596456] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.596789] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.597121] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.597454] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.597785] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.598117] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.598447] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.598776] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.599108] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.599440] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.599769] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.600098] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.600430] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.600765] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.601096] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.601427] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.601762] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.602096] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.602427] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.602760] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.603091] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.603426] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.604121] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.604453] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.604785] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.605115] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.605445] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.605776] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.606106] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.606439] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.606769] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.607101] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.607436] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.607767] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.608099] ssboot: cannot open file: ///android/data/backup/bk1.bak
+[    7.960380] ssboot: optimizing image done
+[    7.960485] Stopping kernel tasks ... (elapsed 0.01 seconds) done.
+[   11.542489] count_sections_p1:1490, 42526
+[   11.542599] Suspending console(s) (use no_console_suspend to debug)
