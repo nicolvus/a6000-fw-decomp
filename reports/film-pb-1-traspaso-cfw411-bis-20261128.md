@@ -4,6 +4,7 @@
 
 **Punto de partida:** [traspaso BIS en `35b9b2bb`](film-pb-1-traspaso-wbi-bis-20261128.md).  
 **Evidencia técnica:** [informe del 4.11](film-pb-1-cfw411-bis-20261128.md) y [verificador del paquete](../analysis/wbi-bis-20261128/verifica_411.py).
+**Informe detallado:** [traspaso final ultra detallado](film-pb-1-traspaso-final-detallado-20261128.md).
 
 ## Estado para retomar
 
@@ -27,6 +28,8 @@ El control negativo explica por qué sellar `WBI1` o convertir el factor a `0x27
 ## Cierre estático (28-11-2026)
 
 1. **Causa del no inicio cerrada con bytes.** La WBI sellada del 4.10 y la foto `20261128-paso0-prof` son idénticas salvo 5 B: `prof`→`WBI1` en `0x0–0x3` y el vector `0xa4`→`0xbc` en `0xc`. El payload SSBI es el mismo `0/1/0/0/0`; la de Sony es `2/3/0/2/2`. Es decir, el 4.10 solo promovió la cabecera de la foto `prof`; nunca recapturó el payload del peldaño OPTSSBI. `SSBI Create Completed!` prueba el peldaño 3 (`pm_finish`), no el 2. `verifica_no_inicio.py` lo comprueba con asserts.
+
+   **Cadena de usuario.** La traza del 4.10 solo llega a `Tc 100`; no hay `Tc 0E3` ni `Tc 0CE`, y no se crea ningún modelo `F00_*` (0 líneas frente a 76 en Sony). Falta la activación `Vo 00000002` → `000_viewUnified8.so` + `088_viewUnified2.so` → `Vo 00000006`, previa a `Tc 0E3`. `Tc` no es una constante estática: el binario imprime `[mm+0x34]`, fijado por el parámetro `0x18` del evento `0x11004002` (literal único en `libObj+0x7f2648`); en las dos fotos `[mm+0x34] = -1`. Al apagar, `ObjCamera::onSuspending` (`0x987ae2`) espera con `-1`; `CamManager` (`0xae7e4a`) solo atiende con `0xb1`; `SeqBase::Begin/End` (`0xa15ea4/0xa15f3c`) fijan `0xb0/0xb1`.
 2. **Premisa de `@M0DC` corregida.** La llamada de `0x16b8c8` no es `attachEventId("@M0DC", 2, 1)`: es `ViewBase::AttachModelPrepareAndTreeComp("@M0DC", 2)`. El `2` es un parámetro de preparación de modelo, no un subtipo `Mi/Ma/Md/Mt`. El `2` del `.uxc` es la versión menor `0.2.9`; la acción 4 está en el código (`0x16bc64`, tabla `0x16bc72`). La única llamada de evento es `EventFilter::attachEventId("@M001", 1, 1)`. La afirmación anterior sobre “evento 2 de @M0DC” queda retirada.
 3. **4.11 reauditado.** Una tercera construcción independiente da el mismo DAT `e71115c5…`; solo cambian `nflasha5`, `nflasha15` y `part_image.sum`; el ext2 solo difiere en los 4 B de `im.elf` (`0x1f44`: `01 20 70 47`→`06 4b 80 b5`). `audita_cfw` no tiene ningún FALLO nuevo y `audita_wbi` con la WBI del 4.10 da el mismo resultado. `viewUnified2.so` no es idéntico a Sony (54 B distintos), pero los tramos verificados del enganche, el despachador y `ProductAction` sí coinciden.
 4. **Lo que queda.** La prueba física del 4.11 (R48, sin SD, `MODE#12`, `OFF_BY_BIS`, sellado, volcado y arranque caliente con menú) y el disparo exacto de la acción 4 en el framework. La cámara no se ha tocado. Los informes de los subagentes están en `analysis/wbi-bis-20261128/subagente-*.md`.
@@ -36,7 +39,7 @@ El control negativo explica por qué sellar `WBI1` o convertir el factor a `0x27
 - DAT local `build/wbi_propio/candidato-bis-411/package-4.11/firmware_packed.dat`. SHA-256 `e71115c5ba3a5ac3e0681ce2773d8c10e30c53e6d603f3594179d885022d2e98`.
 - En `build/wbi_propio/candidato-bis-411/` quedan `firmware.tar`, `control-negativo-410.bin`, `auditoria-sony.json` y `auditoria-control-negativo.json`. La WBI de Sony está en la extracción local de 3.21, miembro `0700_part_image/dev/nflasha5`. Los binarios de firmware y los volcados permanecen locales.
 - `analysis/wbi-bis-20261128/verifica_no_inicio.py` compara la WBI del 4.10 con la de Sony y verifica `stat/imgmode/opmode/resmode/state` en `0x400523a0/0x4037e3b8/0x4037e3bc/0x4037e3c0/0x4037e3c4`: `0/1/0/0/0` frente a `2/3/0/2/2`. También demuestra que el volcado sellado del 4.10 es la foto `20261128-paso0-prof` con solo 5 B cambiados (`prof`→`WBI1` y vector `0xa4`→`0xbc`) y que el `nflasha5` del 4.11 es `invl` de `0x40000` B.
-- `analysis/wbi-bis-20261128/subagente-eventos.md`, `subagente-kernel.md`, `subagente-411.md` y `subagente-ssbi.md` recogen las auditorías independientes: layout UXC 0.2.9, escalera SSBI del kernel, reproducibilidad del DAT y cadena Loader3/actualizador. `subagente-negro.md` quedó sin cerrar al detener los subagentes; el diagnóstico de usuario sigue en este traspaso.
+- `analysis/wbi-bis-20261128/subagente-eventos.md`, `subagente-kernel.md`, `subagente-411.md`, `subagente-ssbi.md` y `subagente-negro.md` recogen las auditorías independientes: layout UXC 0.2.9, escalera SSBI del kernel, reproducibilidad del DAT, cadena Loader3/actualizador y cadena de usuario (`Tc`, `F00_*`, `onSuspending`).
 - `9e165907` incorpora el empaquetador BIS y el auditor de sesión. `a4cea0b1` añade los campos de modo fotografiado y refresco en reanudación. `a1671758` verifica el emisor nativo y sus bytes en el paquete. `5026ec68` verifica el `EventFilter` de `@M001` y el `AttachModelPrepareAndTreeComp("@M0DC", 2)`, además del despacho `ProductAction` → slot `+0xF0`. Los cuatro están publicados en `origin/main`.
 
 Desde la raíz del repo, reconstruir en otra carpeta si hace falta y comparar el DAT con el candidato.
@@ -68,6 +71,6 @@ En la última validación de la investigación hubo **37 pruebas relevantes apro
 
 ## Límites
 
-El código estático permite verificar la estructura del DAT, las ramas del cargador, la preparación de la vista, la causa SSBI (`0/1/0/0/0` frente a `2/3/0/2/2`) y la ruta que produce el apagado. Quedan por observar qué evento o preparación dispara la acción 4 en el primer BIS del 4.11, el valor del control del PMIC en ese inicio, el efecto de pulsar el interruptor durante BIS, el sellado de una nueva WBI 4.11 y la estabilidad tras reanudar.
+El código estático permite verificar la estructura del DAT, las ramas del cargador, la preparación de la vista, la causa SSBI (`0/1/0/0/0` frente a `2/3/0/2/2`) y la ruta que produce el apagado. Quedan por observar qué evento o preparación dispara la acción 4 en el primer BIS del 4.11, la activación de la vista raíz (`Vo 00000002` → `000_viewUnified8` + `088_viewUnified2` → `Vo 00000006`) y el emisor exacto de `requestModel(0x0E3)`, el valor del control del PMIC en ese inicio, el efecto de pulsar el interruptor durante BIS, el sellado de una nueva WBI 4.11 y la estabilidad tras reanudar.
 
 Guías operativas y evidencia adicional en el [informe 4.11](film-pb-1-cfw411-bis-20261128.md), [control del 4.10](film-pb-1-auditoria-estatica-wbi-20261128.md), [R48](../scripts/cam/r48_instalar.sh) y [lectura de partición](../scripts/cam/ushell_pull_part.py).
