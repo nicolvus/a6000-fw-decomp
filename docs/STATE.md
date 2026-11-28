@@ -644,3 +644,11 @@ Informe: [G116](gui/g116-lut-solo-sd-y-app-web.md).
 - **Cierre**: `LUT-C` cerrado en estático; `LUT-T-1` ya no está bloqueado (curva por ranura desde el blob); `LUT-INT-2` cerrado con el modelo
   conservador «ambos»; siguen abiertos `LUT-A` (M), `LUT-OPT-1` (necesita fotos), `LUT-DE-1` (métrica de ΔE, no cambia bytes), `LUT-2C-1`
   (segunda curva de 512 puntos) y las pruebas de cámara `LUT-SD-2`/`LUT-T-2`.
+
+## WBI del CFW 4.11 — arranque BIS (28-11-2026)
+
+El 4.11 conserva el menú del 4.10, instala el bloque `invl` en `nflasha5` y restaura los cuatro bytes de `im.elf` de Sony.
+El escritor del actualizador y su verificador de CRC usan el tamaño declarado del miembro. Loader3 toma la ruta fría en modo 12
+si encuentra `invl`, Backup `0x510027` distinto de cero y la comprobación del PMIC a cero. El auditor pasa con la foto de Sony y
+rechaza la del 4.10 por POWER_ON anterior a OFF_BY_BIS y SD activa. Queda medir el apagado BIS autónomo, el sellado y la aparición
+del menú con el 4.11 en cámara. [Paquete, evidencia y criterio de cierre](../reports/film-pb-1-cfw411-bis-20261128.md).

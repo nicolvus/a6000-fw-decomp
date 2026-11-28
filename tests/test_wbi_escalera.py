@@ -35,6 +35,33 @@ def test_acepta_wbi1_sellada_y_recorta():
     assert out == img[:0x40000 + 0x400 + 2 * 32]
 
 
+def test_bis_solo_escribe_el_bloque_de_cabecera():
+    mod = _builder()
+    img = _imagen(b"WBI1", 0x800523BC)
+    assert mod.bis_member(img) == (b"invl" + img[4:44]).ljust(0x40000, b"\0")
+    with pytest.raises(ValueError):
+        mod.bis_member(_imagen(b"prof", 0x800523A4))
+
+
+@pytest.mark.parametrize("nombre,sd,paginas_ausentes,pasa", [
+    ("sony", 0, 0, True),
+    ("cfw410", 3, 0, False),
+    ("cfw410", 0, 0, False),
+    ("sony", 3, 0, False),
+    ("sony", None, 0, False),
+    ("sony", 0, 1, False),
+])
+def test_sesion_bis(nombre, sd, paginas_ausentes, pasa):
+    sys.path.insert(0, str(ROOT / "scripts/wbi"))
+    from audita_wbi import sesion_bis
+
+    log = (ROOT / f"analysis/wbi-bis-20261128/anillo-{nombre}-claves.txt").read_bytes()
+    # El orden físico de las entradas puede cambiar al dar la vuelta al anillo.
+    log = b"\n".join(reversed(log.splitlines()))
+    assert sesion_bis(log, paginas_ausentes, sd)["ok"] == pasa
+    assert not sesion_bis(log.replace(b"OFF_BY_BIS", b"OFF_NORMAL"), 0, 0)["ok"]
+
+
 def test_kemco_memclr_misma_longitud():
     mod = _builder()
     txt = b"pm.resume=0x80021054 pm.sus_error=0x80021060\nwbi_memclr=0x800210e8\nwbimem=0x1000@0x80021000\n"

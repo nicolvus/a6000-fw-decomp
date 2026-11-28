@@ -270,6 +270,16 @@ def test_miembro_nflasha5_sin_magia_es_fallo(tmp_path: Path, monkeypatch: pytest
     assert checks[0]["ok"] is False and "WBI1/WBI0" in checks[0]["detalle"]
 
 
+@pytest.mark.parametrize("resto,ok", [(bytes(0x40000 - 44), True), (bytes(20), False),
+                                     (bytes(0x40000 - 45) + b"\xff", False)],
+                         ids=["cabecera", "truncada", "con_datos"])
+def test_cabecera_bis_no_contiene_instantanea(resto: bytes, ok: bool) -> None:
+    checks: list[dict] = []
+    miembros = {"0700_part_image/dev/nflasha5": b"invl" + bytes(40) + resto}
+    A.analiza_wbi(miembros, _Img(CFW_ENTRIES), _Img(SONY_ENTRIES), checks)
+    assert checks[0]["ok"] is ok
+
+
 def test_wbi_sin_referencia_de_sony_queda_no_verificado(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("AUDITA_SONY_NFLASHA5", str(tmp_path / "no-existe"))
     monkeypatch.setattr(A, "NFLASHA5_SONY", tmp_path / "tampoco-existe")

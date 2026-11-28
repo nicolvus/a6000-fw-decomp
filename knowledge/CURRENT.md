@@ -1,8 +1,8 @@
 # Estado actual — léeme primero
 
-> **[28-11-2026, cámara]** 4.09 instalado; `memclr` en frío medido pero el vídeo sigue sin reproducirse en frío. Paso 0 de la escalera
-> hecho y verificado; con `WBI0`+`_ssboot_pre` la cámara sella su `WBI1` (`SSBI Create Completed!`), pero toda reanudación de esa foto
-> (perfilado o normal) sale en negro y `ObjCamera` no suspende. Siguiente: misma prueba con Sony 3.21 sin parches. Cámara: recuperar con R48 + 4.09. [Traspaso](../reports/film-pb-1-traspaso-escalera-camara-20261128.md).
+> **[28-11-2026, estático]** CFW 4.11 construido y auditado en el PC. Cabecera `invl` + `im.elf` de Sony.
+> El auditor descarta la WBI del 4.10 y acepta la de Sony. Último estado físico registrado: 4.10 en negro.
+> Pendiente la prueba física con BIS 1st, volcado de WBI1, imagen, menú y apagado. [Informe](../reports/film-pb-1-cfw411-bis-20261128.md).
 > **WBI propia del CFW: diagnóstico y herramientas (28-11-2026, estático).** La WBI es una escalera de 4 arranques
 > (`prof` → perfilado → optimiza y escribe `WBI0` → sella `WBI1`, vectores `0x800523a4/ac/b4/bc`). La captura del 27-11
 > guarda en `upm.ko` el apagado `{7,0x1b,0x1f}` (`OFF_TYPE_SUSPEND` para `libObj` `GetInactiveFactor`) y la de Sony

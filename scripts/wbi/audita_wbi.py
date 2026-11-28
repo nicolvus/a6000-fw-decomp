@@ -1,8 +1,9 @@
 """Auditoría estática completa de la WBI (nflasha5) de un paquete contra los ficheros del mismo paquete.
 
-Uso (raíz del repo): .venv/bin/python scripts/wbi/audita_wbi.py PAQUETE [--referencia PAQUETE] [--json SALIDA] [--desensamblar PROCESO:VA:BYTES[:thumb]]
+Uso (raíz del repo): .venv/bin/python scripts/wbi/audita_wbi.py PAQUETE [--volcado NFLASHA5] [--referencia PAQUETE] [--json SALIDA]
 PAQUETE es un .dat (se descifra con el arnés) o un directorio de miembros del tar (p. ej. el 3.21 de Sony
-extraído en firmware/extracted/fw321/firmware.tar_unpacked). Solo lee ficheros del PC.
+extraído en firmware/extracted/fw321/firmware.tar_unpacked). Con --volcado compara una WBI sellada por la cámara
+con los ficheros del paquete que la generó. Solo lee ficheros del PC.
 
 Reconstruye el sistema guardado en la instantánea y lo compara byte a byte con lo que el paquete instala:
   - cabecera y escalera de Loader3, estado de fábrica (upm, memclr, wbimem), montajes;
@@ -44,6 +45,7 @@ from elf_wbi import esperado as elf_esperado
 from elftools.elf.elffile import ELFFile
 from escalera import entradas, valida_loader3
 from hilos_wbi import Kernel, hilo, mide_files, mide_pid
+from logs_ram import zona
 from montajes import dpath, mounts
 from snapram import Missing, Ram
 from verifica_captura import comprueba
@@ -522,6 +524,14 @@ def procesos(r: Ram, fich: Ficheros) -> tuple[list[dict], dict, list[dict]]:
     k = Kernel()
     off_pid = mide_pid(r, ts)
     im = next(t for t, c, _ in ts if c == "im.elf")
+    pr_im = prs[next(m for _, c, m in ts if c == "im.elf")]
+    bias_sd = pr_im.bias.get("/usr/lib/libInfraMediaCommon.so")
+    sd = None
+    if bias_sd is not None:
+        pa = pr_im.va(bias_sd + 0x4463C)
+        if pa is not None:
+            with contextlib.suppress(Missing):
+                sd = r.u(pa)
     off_files = mide_files(r, im, ruta_de)
     hilos = []
     for t, comm, mm in ts:
@@ -532,7 +542,26 @@ def procesos(r: Ram, fich: Ficheros) -> tuple[list[dict], dict, list[dict]]:
     return lista, {"tareas": len(ts), "nombres": collections.Counter(c for _, c, _ in ts), "ficheros": ficheros,
                    "rw_im_elf": rw_im,
                    "desplazamientos": {"pid": off_pid and hex(off_pid), "files": off_files and hex(off_files)},
-                   "camara": camara(r, prs[next(m for _, c, m in ts if c == "im.elf")])}, hilos
+                   "camara": camara(r, pr_im), "estado_sd": sd}, hilos
+
+
+def sesion_bis(log: bytes, paginas_ausentes: int, estado_sd: int | None) -> dict:
+    """Exige el apagado BIS y la traza de inicio de la app, sin encendido de la vista de disparo."""
+    entradas_log = sorted(
+        (float(m[1]), m[2]) for m in re.finditer(rb"\[ *(\d+\.\d{6})\]([^\r\n\x00\x1b]*)", log)
+    )
+    cierre = next((t for t, msg in entradas_log if b"OffFactor : OFF_BY_BIS" in msg), None)
+    inicio = cierre is not None and any(t < cierre and b"Stm waiting!!!" in msg for t, msg in entradas_log)
+    encendidos = [
+        t for t, msg in entradas_log
+        if (cierre is None or t <= cierre) and (
+            b"getCurrentLayout_POWER_ON" in msg
+            or re.search(rb"toActive.*insert key_code=0x0*2\b.*event_code=0x15010010\b", msg)
+        )
+    ]
+    return {"ok": inicio and not paginas_ausentes and not encendidos and estado_sd == 0,
+            "off_by_bis_s": cierre, "inicio_app_visible": inicio, "encendidos_antes_de_bis_s": encendidos,
+            "paginas_ausentes": paginas_ausentes, "estado_sd": estado_sd}
 
 
 def printk(r: Ram) -> list[str]:
@@ -607,11 +636,13 @@ def camara(r: Ram, pr: Proceso) -> dict:
             "va_seq_begin": hex(bias + SEQ_BEGIN), "va_seq_end": hex(bias + SEQ_END)}
 
 
-def audita(origen: Path) -> dict:
+def audita(origen: Path, volcado: Path | None = None) -> dict:
     with tempfile.TemporaryDirectory() as t:
         tmp = Path(t)
         ms, etiqueta = miembros(origen, tmp)
-        wbi = ms[PD + "nflasha5"]
+        wbi = volcado.read_bytes() if volcado else ms[PD + "nflasha5"]
+        if wbi.startswith(b"invl"):
+            raise ValueError("la cabecera invl inicia BIS, para auditar la captura usa --volcado con una WBI1 sellada")
         (tmp / "wbi").write_bytes(wbi)
         info, errores = valida_loader3(wbi)
         r = Ram(tmp / "wbi")
@@ -622,9 +653,14 @@ def audita(origen: Path) -> dict:
         base, _ = next(r.tasks(b"im.elf"))
         pgd = r.u(r.u(base + T_MM) + MM_PGD)
         lista, resumen, hilos = procesos(r, fich)
+        log, faltan = zona(r, 0x83400000, 0x80000)
+        usr = TpzlImage.parse(ms[PD + "nflasha15"])
+        toc = usr.data[usr.toc_offset:usr.toc_offset + 8 * len(usr.entries)]
         return {"paquete": etiqueta, "firma": wbi[:4].decode("latin1"), "secciones": info["secciones"],
                 "vector": hex(info["vector"]), "stat_vector": entradas(r).get(info["vector"]), "loader3_errores": errores,
                 "estado_fabrica": fabrica,
+                "sesion_fotografiada": sesion_bis(log, faltan, resumen["estado_sd"]),
+                "toc_usr_en_ram": [hex(va) for va in r.finds(toc)] if toc else [],
                 "montajes": sorted((m["path"], m["dev"], m["fs"], m["ro"]) for m in mounts(r)),
                 "kernel": kernel(r, vml, Kernel()) if vml else {"resultado": "vmlinux.bin no está en el paquete"},
                 "printk": printk(r), "liro": liro(r, ZonaModulos(r, pgd)),
@@ -637,6 +673,11 @@ def fallos(a: dict, ref: dict | None) -> list[str]:
         out.append(f"cabecera: {a['firma']} stat {a['stat_vector']} {a['loader3_errores']}")
     if not a["estado_fabrica"]:
         out.append("estado de fábrica (upm/memclr/wbimem) no cumple")
+    sesion = a["sesion_fotografiada"]
+    if not sesion["ok"]:
+        out.append(f"sesión fotografiada: {sesion}")
+    if not a["toc_usr_en_ram"]:
+        out.append("la WBI no contiene el TOC TPZL completo de /usr del paquete")
     k = a["kernel"]
     if "resultado" in k:
         out.append(k["resultado"])
@@ -789,16 +830,23 @@ def listado(origen: Path, proceso: str, va: int, n: int, modo: str) -> list[str]
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("paquete", type=Path)
+    p.add_argument("--volcado", type=Path, help="WBI1 sellada, auditada contra los ficheros del paquete")
     p.add_argument("--referencia", type=Path, help="paquete de referencia (Sony) para comparar")
     p.add_argument("--json", type=Path, help="informe completo")
     p.add_argument("--desensamblar", metavar="PROCESO:VA:BYTES[:thumb|arm]",
                    help="lista byte a byte la RAM de la foto (PROCESO = nombre o 'kernel') y termina")
     args = p.parse_args()
     if args.desensamblar:
+        if args.volcado:
+            p.error("--desensamblar requiere la WBI dentro del paquete")
         proc, va, n, *modo = args.desensamblar.split(":")
         print("\n".join(listado(args.paquete, proc, int(va, 16), int(n, 0), (modo or ["arm"])[0])))
         return 0
-    a = audita(args.paquete)
+    try:
+        a = audita(args.paquete, args.volcado)
+    except (KeyError, ValueError, struct.error) as e:
+        print(f"FALLO {e}", file=sys.stderr)
+        return 1
     ref = audita(args.referencia) if args.referencia else None
     informe = {"auditada": a, "fallos": fallos(a, ref)}
     print(resumen(a))

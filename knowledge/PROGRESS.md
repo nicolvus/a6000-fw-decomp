@@ -1275,3 +1275,10 @@ Evidencia: `reports/evidence/g22-accion4-20261126/`.
 - 28-11-2026: [Verificación del 4.10](../reports/film-pb-1-verificador-cfw-wbi-410-20261128.md). TOC TPZL del CFW presente en la WBI1; el registro disponible corresponde al sellado. Para aceptar el arranque directo se requieren registros y observaciones de la misma sesión.
 - 28-11-2026: [Auditoría del verificador 4.10](../reports/film-pb-1-verificador-cfw-wbi-410-20261128.md#auditoría-claude-28-11). DAT reproducible bit a bit; el APO a 60 s tras `CallForceOut(OFF)` es sensor de ojo + ahorro de energía de fábrica (3.21 sano: APO1 59,7 s), no regresión; prueba óptica rebajada a 45 s; `audita_cfw` exige upm/memclr/wbimem de fábrica.
 - 28-11-2026: [Auditoría estática completa de la WBI](../reports/film-pb-1-auditoria-estatica-wbi-20261128.md). `verifica_410.py` pasa a ser solo estático; nuevos `audita_wbi.py`, `elf_wbi.py` y `hilos_wbi.py` (reubicaciones ELF, EHABI, 402 hilos, módulos verificados contra kallsyms, printk de la foto, LIRO). El código de la WBI del 4.10 es idéntico al paquete; difieren el momento de la foto y una sesión de SD abierta.
+
+## FILM-PB-1 — CFW 4.11 construido para modo BIS (28-11-2026)
+
+DAT reproducible byte a byte. El actualizador escribe y verifica los `0x40000` B declarados de `nflasha5`.
+Los bytes de Loader3 verifican la selección condicional de BIS 1st. La auditoría estática distingue la WBI de Sony de la del 4.10.
+Próximo paso exacto, con autorización física: R48 e instalación sin SD, registrar `MODE#12` y `OFF_BY_BIS`, luego volcar la
+`WBI1` y auditarla contra el DAT antes de la prueba de arranque caliente y apagado. [Informe](../reports/film-pb-1-cfw411-bis-20261128.md).

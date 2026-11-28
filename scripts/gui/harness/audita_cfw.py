@@ -405,6 +405,13 @@ def analiza_wbi(miembros: dict[str, bytes], img: Any, sony_img: Any, checks: lis
             "no hay acoplamiento que romper", 1)
         return r
     datos = miembros[nombre]
+    if datos.startswith(b"invl"):
+        es_cabecera = len(datos) == 0x40000 and not any(datos[44:])
+        r["magic_ok"] = es_cabecera
+        add(checks, "contenedor.wbi_acoplamiento", es_cabecera,
+            f"`{nombre}` es el bloque de cabecera BIS sin instantánea" if es_cabecera
+            else f"`{nombre}` con invl debe contener solo la cabecera en un bloque de 0x40000 B", 1)
+        return r
     r["magic_ok"] = datos[:4] in WBI_MAGIC
     if not r["magic_ok"]:
         add(checks, "contenedor.wbi_acoplamiento", False,
