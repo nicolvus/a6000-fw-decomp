@@ -26,7 +26,7 @@ El control negativo explica por qué sellar `WBI1` o convertir el factor a `0x27
 
 - DAT local `build/wbi_propio/candidato-bis-411/package-4.11/firmware_packed.dat`. SHA-256 `e71115c5ba3a5ac3e0681ce2773d8c10e30c53e6d603f3594179d885022d2e98`.
 - En `build/wbi_propio/candidato-bis-411/` quedan `firmware.tar`, `control-negativo-410.bin`, `auditoria-sony.json` y `auditoria-control-negativo.json`. La WBI de Sony está en la extracción local de 3.21, miembro `0700_part_image/dev/nflasha5`. Los binarios de firmware y los volcados permanecen locales.
-- `9e165907` incorpora el empaquetador BIS y el auditor de sesión. `a4cea0b1` añade los campos de modo fotografiado y refresco en reanudación. `a1671758` verifica el emisor nativo y sus bytes en el paquete. Los tres están publicados en `origin/main`.
+- `9e165907` incorpora el empaquetador BIS y el auditor de sesión. `a4cea0b1` añade los campos de modo fotografiado y refresco en reanudación. `a1671758` verifica el emisor nativo y sus bytes en el paquete. `5026ec68` verifica el enganche `@M001`/`@M0DC` y el despacho `ProductAction` → slot `+0xF0`. Los cuatro están publicados en `origin/main`.
 
 Desde la raíz del repo, reconstruir en otra carpeta si hace falta y comparar el DAT con el candidato.
 
