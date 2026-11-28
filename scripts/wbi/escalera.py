@@ -94,7 +94,7 @@ def main():
           f' (stat {mapa.get(info["vector"], "?")}), stat guardado {stat} ({NOMBRE_STAT.get(stat, "?")})')
     print('  entradas:', ', '.join(f'{pa:#x}->stat {s} {ENTRADAS[s]}' for pa, s in sorted(mapa.items())))
     print('  Loader3:', 'OK' if not errores else 'FALLA ' + '; '.join(errores),
-          '| modo', {b'WBI1': '10 caliente', b'WBI0': '11 ssboot', b'prof': '12 perfil'}.get(info['firma'], 'frío'))
+          '| modo', {b'WBI1': '11 caliente', b'WBI0': '11 caliente', b'prof': '12 perfil'}.get(info['firma'], 'frío'))
     if errores:
         sys.exit(1)
     if a.paso:

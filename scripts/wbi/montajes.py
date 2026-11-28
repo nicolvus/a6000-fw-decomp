@@ -27,7 +27,7 @@ def dname(r, d):
 def dpath(r, d):
     parts = []
     for _ in range(32):
-        parent = r.u(d + 0x18)
+        parent = r.u(d + 0x2C)  # d_parent (medido: im.elf → bin → /)
         n = dname(r, d)
         if parent == d:
             break

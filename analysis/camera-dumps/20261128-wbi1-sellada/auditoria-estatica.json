@@ -1,0 +1,1053 @@
+{
+ "fallos": [],
+ "contenedor": {
+  "sha256_dat": "3d5d697643e256cefda179d57ef1a072af659da81a0d689d224e8ee5a3b5d9e2",
+  "sha256_volcado": "491de85cd227f37fdcd213d461d69960d5f6d6407aa46fb691f3a744ded7493b",
+  "sha256_wbi": "022a3f581c50cd2e512906e398618970738d51d1899225e7e998c448f27b0917",
+  "bytes_wbi": 35277728,
+  "version": "4.10",
+  "entradas_toc_n15": 2373,
+  "copias_toc_completo_en_ram_lineal": [
+   "0x4d3b8000"
+  ],
+  "instantanea_como_fabrica": true,
+  "funcionamiento_fisico": "no evaluado",
+  "secciones": 1277,
+  "vector": "0x800523bc"
+ },
+ "diferencias": {
+  "procesos_solo_aqui": [],
+  "procesos_solo_referencia": [],
+  "ficheros_solo_aqui": [
+   "/usr/lib/viewUnified6.so",
+   "?/dev/ashmem/4974ff8 com.sony.scalar.dlsys.scalaralauncher/com.sony.scalar.dlsys.scalaralauncher.ScalarALauncher",
+   "?/dev/ashmem/4988c30 com.android.internal.service.wallpaper.ImageWallpaper"
+  ],
+  "ficheros_solo_referencia": [
+   "?/dev/ashmem/4e52368 com.android.internal.service.wallpaper.ImageWallpaper",
+   "?/dev/ashmem/4e52840 com.sony.scalar.dlsys.scalaralauncher/com.sony.scalar.dlsys.scalaralauncher.ScalarALauncher"
+  ],
+  "modulos_solo_aqui": [],
+  "modulos_solo_referencia": [],
+  "montajes_solo_aqui": [],
+  "montajes_solo_referencia": [],
+  "tareas": [
+   402,
+   401
+  ],
+  "hilos_en_otro_punto": {
+   "IMCMN-DRV-CYCLE": {
+    "aqui": [
+     [
+      "D",
+      [
+       "__schedule+0x370",
+       "schedule+0x98",
+       "refrigerator+0x104",
+       "do_signal+0xc8"
+      ],
+      [
+       "libpthread-2.11.2.so:pthread_mutex_setprioceiling+0x19a",
+       "libpthread-2.11.2.so:pthread_cond_timedwait+0xfa",
+       "libInfraMediaCommon.so:mcmn_dmm_printinfo+0x2cc",
+       "libosal_utm.so:osal_set_cpu+0xd0",
+       "libpthread-2.11.2.so:__pthread_initialize_minimal+0x115a",
+       "libc-2.11.2.so:clone+0x84"
+      ]
+     ]
+    ],
+    "referencia": []
+   },
+   "ash": {
+    "aqui": [
+     [
+      "D",
+      [
+       "__schedule+0x370",
+       "schedule+0x98",
+       "refrigerator+0x104",
+       "do_signal+0xc8"
+      ],
+      [
+       "libc-2.11.2.so:gnu_get_libc_version+0x196",
+       "libc-2.11.2.so:__poll+0x16",
+       "busybox:0xd085",
+       "?:-0x1"
+      ]
+     ]
+    ],
+    "referencia": [
+     [
+      "D",
+      [
+       "__schedule+0x370",
+       "schedule+0x98",
+       "refrigerator+0x104",
+       "do_signal+0xc8"
+      ],
+      [
+       "libc-2.11.2.so:__read+0x18",
+       "busybox:0xcf55",
+       "[anónimo]:0x54eb8"
+      ]
+     ]
+    ]
+   },
+   "bdev_mmca": {
+    "aqui": [
+     [
+      "D",
+      [
+       "__schedule+0x370",
+       "schedule+0x98",
+       "udif_bdev_thread+0xc8",
+       "kthread+0x90"
+      ],
+      []
+     ]
+    ],
+    "referencia": []
+   },
+   "flush-252:0": {
+    "aqui": [
+     [
+      "S",
+      [
+       "__schedule+0x370",
+       "schedule+0x98",
+       "schedule_timeout+0x1c8",
+       "bdi_writeback_thread+0x108"
+      ],
+      []
+     ]
+    ],
+    "referencia": [
+     [
+      "S",
+      [
+       "__schedule+0x370",
+       "schedule+0x98",
+       "bdi_writeback_thread+0x110",
+       "kthread+0x90"
+      ],
+      []
+     ]
+    ]
+   },
+   "uipc_proxy_3": {
+    "aqui": [
+     [
+      "D",
+      [
+       "__schedule+0x370",
+       "schedule+0x98",
+       "refrigerator+0x104",
+       "do_signal+0xc8"
+      ],
+      [
+       "libc.so:__ioctl+0xc",
+       "libc.so:ioctl+0x12",
+       "libosal_uipc.so:u_uipc_exit+0x138",
+       "libc.so:__thread_entry+0x30",
+       "libc.so:pthread_create+0xb4"
+      ]
+     ]
+    ],
+    "referencia": [
+     [
+      "D",
+      [
+       "__schedule+0x370",
+       "schedule+0x98",
+       "refrigerator+0x104",
+       "do_signal+0xc8"
+      ],
+      [
+       "libc.so:__ioctl+0xc",
+       "libc.so:ioctl+0x12",
+       "libosal_uipc.so:u_uipc_exit+0x108",
+       "libc.so:__thread_entry+0x30",
+       "libc.so:pthread_create+0xb4"
+      ]
+     ]
+    ]
+   }
+  },
+  "dispositivos_solo_aqui": [
+   [
+    "im.elf",
+    "/dev/stream",
+    "0x82d91000",
+    104
+   ],
+   [
+    "scalaralauncher",
+    "/android/dev/stream",
+    "0x9224b000",
+    306
+   ],
+   [
+    "scalaralauncher",
+    "?/dev/ashmem/4974ff8 com.sony.scalar.dlsys.scalaralauncher/com.sony.scalar.dlsys.scalaralauncher.ScalarALauncher",
+    "0x0",
+    4
+   ],
+   [
+    "system_server",
+    "?/dev/ashmem/4974ff8 com.sony.scalar.dlsys.scalaralauncher/com.sony.scalar.dlsys.scalaralauncher.ScalarALauncher",
+    "0x0",
+    4
+   ],
+   [
+    "system_server",
+    "?/dev/ashmem/4988c30 com.android.internal.service.wallpaper.ImageWallpaper",
+    "0x0",
+    4
+   ],
+   [
+    "system_server",
+    "?/dev/ashmem/dalvik-LinearAlloc",
+    "0x1e1000",
+    152
+   ],
+   [
+    "system_server",
+    "?/dev/ashmem/dalvik-LinearAlloc",
+    "0x279000",
+    647
+   ],
+   [
+    "system_server",
+    "?/dev/ashmem/dalvik-heap",
+    "0x582000",
+    256
+   ],
+   [
+    "system_server",
+    "?/dev/ashmem/dalvik-heap",
+    "0x682000",
+    4478
+   ]
+  ],
+  "dispositivos_solo_referencia": [
+   [
+    "scalaralauncher",
+    "/android/dev/stream",
+    "0x9211a000",
+    306
+   ],
+   [
+    "scalaralauncher",
+    "/android/dev/stream",
+    "0x9237c000",
+    306
+   ],
+   [
+    "scalaralauncher",
+    "?/dev/ashmem/4e52840 com.sony.scalar.dlsys.scalaralauncher/com.sony.scalar.dlsys.scalaralauncher.ScalarALauncher",
+    "0x0",
+    4
+   ],
+   [
+    "system_server",
+    "?/dev/ashmem/4e52368 com.android.internal.service.wallpaper.ImageWallpaper",
+    "0x0",
+    4
+   ],
+   [
+    "system_server",
+    "?/dev/ashmem/4e52840 com.sony.scalar.dlsys.scalaralauncher/com.sony.scalar.dlsys.scalaralauncher.ScalarALauncher",
+    "0x0",
+    4
+   ],
+   [
+    "system_server",
+    "?/dev/ashmem/dalvik-LinearAlloc",
+    "0x1e1000",
+    162
+   ],
+   [
+    "system_server",
+    "?/dev/ashmem/dalvik-LinearAlloc",
+    "0x283000",
+    637
+   ],
+   [
+    "system_server",
+    "?/dev/ashmem/dalvik-heap",
+    "0x13a2000",
+    1118
+   ],
+   [
+    "system_server",
+    "?/dev/ashmem/dalvik-heap",
+    "0x582000",
+    3616
+   ]
+  ],
+  "im_elf_paginas_escribibles_distintas": [
+   [
+    "/usr/lib/viewUnified2.so",
+    120
+   ],
+   [
+    "/usr/lib/libObj.so",
+    116
+   ],
+   [
+    "/usr/lib/CautionConfig.so",
+    39
+   ],
+   [
+    "/usr/lib/libScalarDaemon.so",
+    29
+   ],
+   [
+    "/usr/lib/libcrypto.so.0.9.8",
+    20
+   ],
+   [
+    "/usr/lib/libmintx.so",
+    15
+   ],
+   [
+    "/usr/lib/libmpr.so",
+    10
+   ],
+   [
+    "/usr/lib/libNetService.so",
+    7
+   ],
+   [
+    "/usr/lib/viewUnified8.so",
+    5
+   ],
+   [
+    "/usr/lib/libmprctrl.so",
+    4
+   ],
+   [
+    "/usr/lib/libInfraMediaCommon.so",
+    4
+   ],
+   [
+    "/usr/lib/libssl.so.0.9.8",
+    4
+   ],
+   [
+    "/usr/lib/libInfraFsys.so",
+    3
+   ],
+   [
+    "/usr/lib/libInfraHdmi.so",
+    3
+   ],
+   [
+    "/usr/lib/CautionRsrcConfig.so",
+    3
+   ],
+   [
+    "/usr/lib/libusb.so",
+    3
+   ],
+   [
+    "/usr/lib/libptp.so",
+    3
+   ],
+   [
+    "/usr/lib/libBizFw.so",
+    3
+   ],
+   [
+    "/usr/lib/iw.so",
+    3
+   ],
+   [
+    "/usr/lib/libnl-route-3.so.200.17.0",
+    3
+   ]
+  ],
+  "liro": {
+   "ft_backup": {
+    "iguales": true,
+    "bytes_distintos": 0
+   },
+   "cp_backup": {
+    "iguales": false,
+    "bytes_distintos": 2431
+   }
+  },
+  "momento_de_la_foto": {
+   "aqui": {
+    "suspension": "74.869978",
+    "optimizada": false,
+    "drivers_suspendidos": 42,
+    "drivers_saltados": 0,
+    "liro": [
+     "ro) rev:4-MUSASHI",
+     "entry_suspend:43541068(1)",
+     "liro suspend (WBI)",
+     "p c2af8000 size:836 (435410d8-4354141c)",
+     "p c3013000 size:1416487 (43f430d9-4409ce00)",
+     "liro suspend complete!"
+    ]
+   },
+   "referencia": {
+    "suspension": "10.883229",
+    "optimizada": true,
+    "drivers_suspendidos": 13,
+    "drivers_saltados": 28,
+    "liro": []
+   }
+  },
+  "hilos_por_nombre_distintos": {
+   "bdev_mmca": [
+    1,
+    0
+   ],
+   "kworker/2:2": [
+    0,
+    1
+   ],
+   "IMCMN-DRV-CYCLE": [
+    1,
+    0
+   ],
+   "kworker/3:2": [
+    0,
+    1
+   ],
+   "kworker/1:1": [
+    1,
+    0
+   ],
+   "kworker/2:1": [
+    1,
+    0
+   ],
+   "kworker/3:1": [
+    1,
+    0
+   ],
+   "kworker/1:2": [
+    0,
+    1
+   ],
+   "kworker/u:2": [
+    0,
+    1
+   ]
+  }
+ },
+ "resumen": {
+  "auditada": {
+   "paquete": "DAT 4.10",
+   "firma": "WBI1",
+   "secciones": 1277,
+   "vector": "0x800523bc",
+   "stat_vector": 4,
+   "estado_fabrica": true,
+   "tareas": 402,
+   "desplazamientos": {
+    "pid": null,
+    "files": "0x214"
+   }
+  },
+  "referencia": {
+   "paquete": "firmware.tar_unpacked",
+   "firma": "WBI1",
+   "secciones": 1164,
+   "vector": "0x800523bc",
+   "stat_vector": 4,
+   "estado_fabrica": true,
+   "tareas": 401,
+   "desplazamientos": {
+    "pid": null,
+    "files": "0x214"
+   }
+  }
+ },
+ "kernel": {
+  "auditada": {
+   "texto": {
+    "iguales": 761,
+    "ausentes": 0,
+    "distintas": 2
+   },
+   "datos": {
+    "iguales": 2,
+    "ausentes": 26,
+    "distintas": 58
+   },
+   "offsets_distintos": [
+    "0x1a000",
+    "0x24b000"
+   ],
+   "simbolos": [
+    [
+     "sleep_save_sp_local"
+    ],
+    [
+     "__v7_setup_stack"
+    ]
+   ]
+  },
+  "referencia": {
+   "texto": {
+    "iguales": 761,
+    "ausentes": 0,
+    "distintas": 2
+   },
+   "datos": {
+    "iguales": 2,
+    "ausentes": 32,
+    "distintas": 52
+   },
+   "offsets_distintos": [
+    "0x1a000",
+    "0x24b000"
+   ],
+   "simbolos": [
+    [
+     "cxd90014_ssboot_stat",
+     "sleep_save_sp_local"
+    ],
+    [
+     "__v7_setup_stack"
+    ]
+   ]
+  }
+ },
+ "modulos": {
+  "upm": {
+   "resultado": "igual",
+   "ko": "nflasha15/kmod/upm.ko",
+   "palabras_iguales": 16891,
+   "reubicaciones_verificadas": 2116
+  },
+  "nfc": {
+   "resultado": "igual",
+   "ko": "nflasha15/kmod/nfc.ko",
+   "palabras_iguales": 1428,
+   "reubicaciones_verificadas": 265
+  },
+  "grm_ma": {
+   "resultado": "igual",
+   "ko": "nflasha15/kmod/grm_ma.ko",
+   "palabras_iguales": 4122,
+   "reubicaciones_verificadas": 162
+  },
+  "grm_gles": {
+   "resultado": "igual",
+   "ko": "nflasha15/kmod/grm_gles.ko",
+   "palabras_iguales": 1175,
+   "reubicaciones_verificadas": 202
+  },
+  "hdmi": {
+   "resultado": "igual",
+   "ko": "nflasha15/kmod/hdmi.ko",
+   "palabras_iguales": 14192,
+   "reubicaciones_verificadas": 1660
+  },
+  "cec": {
+   "resultado": "igual",
+   "ko": "nflasha15/kmod/cec.ko",
+   "palabras_iguales": 7502,
+   "reubicaciones_verificadas": 935
+  },
+  "accel": {
+   "resultado": "igual",
+   "ko": "nflasha15/kmod/accel.ko",
+   "palabras_iguales": 2099,
+   "reubicaciones_verificadas": 103
+  },
+  "mag": {
+   "resultado": "igual",
+   "ko": "nflasha15/kmod/mag.ko",
+   "palabras_iguales": 1552,
+   "reubicaciones_verificadas": 70
+  },
+  "compass": {
+   "resultado": "igual",
+   "ko": "nflasha15/kmod/compass.ko",
+   "palabras_iguales": 444,
+   "reubicaciones_verificadas": 36
+  },
+  "mcmn_drv": {
+   "resultado": "igual",
+   "ko": "nflasha15/kmod/mcmn_drv.ko",
+   "palabras_iguales": 10797,
+   "reubicaciones_verificadas": 983
+  },
+  "ms_drv": {
+   "resultado": "igual",
+   "ko": "nflasha15/kmod/ms_drv.ko",
+   "palabras_iguales": 28028,
+   "reubicaciones_verificadas": 3617
+  },
+  "mmc_drv": {
+   "resultado": "igual",
+   "ko": "nflasha15/kmod/mmc_drv.ko",
+   "palabras_iguales": 15783,
+   "reubicaciones_verificadas": 1622
+  },
+  "sprop": {
+   "resultado": "igual",
+   "ko": "nflasha15/kmod/sprop.ko",
+   "palabras_iguales": 189,
+   "reubicaciones_verificadas": 10
+  },
+  "liro": {
+   "resultado": "igual",
+   "ko": "nflasha15/kmod/liro.ko",
+   "palabras_iguales": 7470,
+   "reubicaciones_verificadas": 615
+  },
+  "wlanMemoryAllocator": {
+   "resultado": "igual",
+   "ko": "nflasha15/kmod/wlanMemoryAllocator.ko",
+   "palabras_iguales": 83,
+   "reubicaciones_verificadas": 10
+  },
+  "devno": {
+   "resultado": "igual",
+   "ko": "initrd/kmod/devno.ko",
+   "palabras_iguales": 0,
+   "reubicaciones_verificadas": 0
+  },
+  "dmac": {
+   "resultado": "igual",
+   "ko": "initrd/kmod/dmac.ko",
+   "palabras_iguales": 1419,
+   "reubicaciones_verificadas": 133
+  },
+  "ldec": {
+   "resultado": "igual",
+   "ko": "initrd/kmod/ldec.ko",
+   "palabras_iguales": 955,
+   "reubicaciones_verificadas": 104
+  },
+  "lld": {
+   "resultado": "igual",
+   "ko": "initrd/kmod/lld.ko",
+   "palabras_iguales": 7327,
+   "reubicaciones_verificadas": 954
+  },
+  "nand": {
+   "resultado": "igual",
+   "ko": "initrd/kmod/nand.ko",
+   "palabras_iguales": 22044,
+   "reubicaciones_verificadas": 2472
+  },
+  "osal_utm": {
+   "resultado": "igual",
+   "ko": "nflasha15/kmod/osal_utm.ko",
+   "palabras_iguales": 222,
+   "reubicaciones_verificadas": 23
+  },
+  "osal_uipc": {
+   "resultado": "igual",
+   "ko": "nflasha15/kmod/osal_uipc.ko",
+   "palabras_iguales": 4882,
+   "reubicaciones_verificadas": 358
+  },
+  "utimer": {
+   "resultado": "igual",
+   "ko": "nflasha15/kmod/utimer.ko",
+   "palabras_iguales": 1752,
+   "reubicaciones_verificadas": 252
+  },
+  "backup": {
+   "resultado": "igual",
+   "ko": "nflasha15/kmod/backup.ko",
+   "palabras_iguales": 11123,
+   "reubicaciones_verificadas": 1066
+  },
+  "osal_ulogio": {
+   "resultado": "igual",
+   "ko": "nflasha15/kmod/osal_ulogio.ko",
+   "palabras_iguales": 4646,
+   "reubicaciones_verificadas": 403
+  },
+  "input": {
+   "resultado": "igual",
+   "ko": "nflasha15/kmod/input.ko",
+   "palabras_iguales": 3283,
+   "reubicaciones_verificadas": 199
+  },
+  "udate": {
+   "resultado": "igual",
+   "ko": "nflasha15/kmod/udate.ko",
+   "palabras_iguales": 1578,
+   "reubicaciones_verificadas": 142
+  },
+  "indctr": {
+   "resultado": "igual",
+   "ko": "nflasha15/kmod/indctr.ko",
+   "palabras_iguales": 1221,
+   "reubicaciones_verificadas": 141
+  },
+  "i2c": {
+   "resultado": "igual",
+   "ko": "nflasha15/kmod/i2c.ko",
+   "palabras_iguales": 2256,
+   "reubicaciones_verificadas": 86
+  },
+  "sircs": {
+   "resultado": "igual",
+   "ko": "nflasha15/kmod/sircs.ko",
+   "palabras_iguales": 1264,
+   "reubicaciones_verificadas": 141
+  },
+  "stream": {
+   "resultado": "igual",
+   "ko": "nflasha15/kmod/stream.ko",
+   "palabras_iguales": 61,
+   "reubicaciones_verificadas": 2
+  },
+  "stream2": {
+   "resultado": "igual",
+   "ko": "nflasha15/kmod/stream2.ko",
+   "palabras_iguales": 143,
+   "reubicaciones_verificadas": 10
+  },
+  "usb_portMonitor": {
+   "resultado": "igual",
+   "ko": "nflasha15/kmod/usb_portMonitor.ko",
+   "palabras_iguales": 2074,
+   "reubicaciones_verificadas": 123
+  },
+  "usbg_sen": {
+   "resultado": "igual",
+   "ko": "nflasha15/kmod/usbg_sen.ko",
+   "palabras_iguales": 3954,
+   "reubicaciones_verificadas": 498
+  },
+  "usb_extcmd": {
+   "resultado": "igual",
+   "ko": "nflasha15/kmod/usb_extcmd.ko",
+   "palabras_iguales": 1544,
+   "reubicaciones_verificadas": 236
+  },
+  "kikilog": {
+   "resultado": "igual",
+   "ko": "nflasha15/kmod/kikilog.ko",
+   "palabras_iguales": 4931,
+   "reubicaciones_verificadas": 354
+  },
+  "dmm": {
+   "resultado": "igual",
+   "ko": "nflasha15/kmod/dmm.ko",
+   "palabras_iguales": 14680,
+   "reubicaciones_verificadas": 885
+  }
+ },
+ "printk_foto": {
+  "auditada": [
+   "    2.284905 <6>   nflasha0: p1 p2 p3 p4 p5 p6 p7 p10 p11 p15 p16 p17 p18 p23wb_default_device: sector_size=0x40000,phys_sector_size=0x200",
+   "    2.290264 <4>  WBI partition[5]: id=2, start_secor=0, num_sectors=121344",
+   "    2.541269 <4>  Set MinDrv: b-252",
+   "    2.711808 <6>  !!! GPE HW: async fix 0x00000500 0x00000010 -> disabled.",
+   "    2.711954 <4>  !!! GPE HW: bar remapped 0xf1000000->0xf1000000 size 4000",
+   "    2.768145 <4>  p_reg c2a40d00",
+   "    2.823310 <4>  init (1): /proc/1/oom_adj is deprecated, please use /proc/1/oom_score_adj instead.",
+   "    3.615616 <3>  init: cannot find '/system/etc/install-recovery.sh', disabling 'flash_recovery'",
+   "    3.617689 <3>  init: cannot find '/sbin/adbd', disabling 'adbd'",
+   "    5.368070 <4>  ----------------------------------------",
+   "    5.368181 <4>  LIRO (liro) rev:4-MUSASHI",
+   "    5.368253 <4>  Param:adrs=83541000, debug=0, delay=0",
+   "    5.368422 <4>  entry point:43541000",
+   "    5.368804 <4>  tsk_entry",
+   "    5.368871 <4>  tsk_entry - 48",
+   "    5.368925 <4>  API support list",
+   "    5.368981 <4>    OSAL",
+   "    5.369022 <4>    Backup 2",
+   "    5.369080 <4>  entry(pre)  - 43541044",
+   "    5.369147 <4>  entry(main) - 43541058",
+   "    5.369225 <4>  suspend     - 43541068",
+   "    5.369305 <4>  resume      - 43541078",
+   "    5.369381 <4>  exit        - 43541088",
+   "    5.369468 <4>  func1       - 43541098",
+   "    5.369546 <4>  func2       - 4354109c",
+   "    5.369611 <4>  func3       - 435410a0",
+   "    5.369680 <4>  ram 43fa8f00 + 00075fe4",
+   "    5.369756 <4>  bss 43cfe37f + 00244d5a",
+   "    5.369838 <4>  tail 4409ce00 + 00000004",
+   "    5.369911 <4>  limit 44140ffc + 00000004",
+   "    5.370002 <4>  start entry_pre(43541044)",
+   "    5.398769 <4>  end entry_pre",
+   "    5.398860 <4>  start entry_main(43541058)",
+   "    5.408633 <4>  end entry_main",
+   "    6.115611 <4>  wlanMemoryAllocator: Memory Allocated. g_pMemGfpKernel[0] = 4d3d8000, size = 32768",
+   "    6.115928 <4>  wlanMemoryAllocator: Memory Allocated. g_pMemGfpKernel[1] = 4cdc0000, size = 32768",
+   "    6.116173 <4>  wlanMemoryAllocator: Memory Allocated. g_pMemGfpKernelDma[0] = 4cdc8000, size = 32768",
+   "    6.359428 <6>  input: D keyboard as /devices/virtual/input/input0",
+   "    8.331557 <4>  [ulogio] get log addr: in",
+   "   15.555157 <6>  warning: `zygote' uses 32-bit capabilities (legacy support in use)",
+   "   15.930298 <3>  init: no such service 'bootanim'",
+   "   19.345266 <3>  init: no such service 'bootanim'",
+   "   20.444705 <4>  NG @response check",
+   "   20.444921 <4>  mmc_hwip_system_off START",
+   "   20.754907 <4>  err 0x0",
+   "   20.754980 <4>  mmc_hwip_system_off END",
+   "   21.689613 <6>   mmca10: p1",
+   "   66.465306 <6>  PM: Syncing filesystems ... done.",
+   "   66.466716 <4>  Freezing user space processes ... (elapsed 0.02 seconds) done.",
+   "   66.490397 <4>  Freezing remaining freezable tasks ... (elapsed 0.01 seconds) done.",
+   "   66.516051 <4>  Freeing memory(use swap parititon): (free_some_memory):Active(anon)10565 Inactive(anon)25",
+   "   67.213396 <4>  (free_some_memory):Active(anon)10565 Inactive(anon)25",
+   "   67.398072 <4>  (free_some_memory):Active(anon)10565 Inactive(anon)25",
+   "   67.520581 <4>  (free_some_memory):Active(anon)10565 Inactive(anon)25",
+   "   67.636491 <4>  (free_some_memory):Active(anon)10565 Inactive(anon)25",
+   "   67.741173 <4>  |",
+   "   67.894639 <3>  rmon:L",
+   "   74.869871 <4>  count_sections_p1:2308, 38854",
+   "   74.869978 <4>  Suspending console(s) (use no_console_suspend to debug)",
+   "   74.875939 <6>  PM: suspend of devices complete after 5.216 msecs",
+   "   74.875965 <6>  UDIF: suspend start: unified drivers",
+   "   74.875995 <6>  UDIF: suspend start: b-250",
+   "   74.876086 <6>  UDIF: suspend end:   b-250",
+   "   74.876109 <6>  UDIF: suspend start: liro",
+   "   74.876135 <4>  [LIRO]: entry_suspend:43541068(1)",
+   "   74.943596 <4>  [LIRO]: liro suspend (WBI)",
+   "   74.945124 <4>  ft_backup c2af8000 size:836 (435410d8-4354141c)",
+   "   74.945149 <4>  cp_backup c3013000 size:1416487 (43f430d9-4409ce00)",
+   "   74.950897 <4>  [LIRO]: liro suspend complete!",
+   "   74.950930 <6>  UDIF: suspend end:   liro",
+   "   74.950960 <6>  UDIF: suspend start: sprop",
+   "   74.950982 <6>  UDIF: suspend end:   sprop",
+   "   74.951002 <6>  UDIF: suspend start: mmc_drv",
+   "   74.951243 <4>  mmc_hwip_system_off START",
+   "   75.260257 <4>  err 0x0",
+   "   75.260274 <4>  mmc_hwip_system_off END",
+   "   75.260290 <6>  UDIF: suspend end:   mmc_drv",
+   "   75.260315 <6>  UDIF: suspend start: ms_drv",
+   "   75.260480 <6>  UDIF: suspend end:   ms_drv",
+   "   75.260504 <6>  UDIF: suspend start: mcmn_drv",
+   "   75.260548 <6>  UDIF: suspend end:   mcmn_drv",
+   "   75.260571 <6>  UDIF: suspend start: compass_rsrc1.0",
+   "   75.260599 <6>  UDIF: suspend end:   compass_rsrc1.0",
+   "   75.260621 <6>  UDIF: suspend start: mag",
+   "   75.260682 <6>  UDIF: suspend end:   mag",
+   "   75.260703 <6>  UDIF: suspend start: accel",
+   "   75.260811 <6>  UDIF: suspend end:   accel",
+   "   75.260834 <6>  UDIF: suspend start: cec",
+   "   75.260860 <6>  UDIF: suspend end:   cec",
+   "   75.260881 <6>  UDIF: suspend start: hdmi",
+   "   75.301280 <6>  UDIF: suspend end:   hdmi",
+   "   75.301306 <6>  UDIF: suspend start: grm_ma",
+   "   75.301329 <6>  UDIF: suspend end:   grm_ma",
+   "   75.301350 <6>  UDIF: suspend start: nfc_rsrc",
+   "   75.301512 <6>  UDIF: suspend end:   nfc_rsrc",
+   "   75.301539 <6>  UDIF: suspend start: UPM",
+   "   75.301639 <6>  UDIF: suspend end:   UPM",
+   "   75.301662 <6>  UDIF: suspend start: dmm",
+   "   75.301797 <6>  UDIF: suspend end:   dmm",
+   "   75.301818 <6>  UDIF: suspend start: kikilog",
+   "   75.301840 <6>  UDIF: suspend end:   kikilog",
+   "   75.301861 <6>  UDIF: suspend start: usbprtm",
+   "   75.301896 <6>  UDIF: suspend end:   usbprtm",
+   "   75.301918 <6>  UDIF: suspend start: stream2",
+   "   75.301939 <6>  UDIF: suspend end:   stream2",
+   "   75.301960 <6>  UDIF: suspend start: stream",
+   "   75.301981 <6>  UDIF: suspend end:   stream",
+   "   75.302001 <6>  UDIF: suspend start: sircs",
+   "   75.302034 <6>  UDIF: suspend end:   sircs",
+   "   75.302055 <6>  UDIF: suspend start: i2c_uipc",
+   "   75.302089 <6>  UDIF: suspend end:   i2c_uipc",
+   "   75.302111 <6>  UDIF: suspend start: indctr",
+   "   75.302245 <6>  UDIF: suspend end:   indctr",
+   "   75.302270 <6>  UDIF: suspend start: udate",
+   "   75.302299 <6>  UDIF: suspend end:   udate",
+   "   75.302320 <6>  UDIF: suspend start: input",
+   "   75.302357 <6>  UDIF: suspend end:   input",
+   "   75.302379 <6>  UDIF: suspend start: ulogio",
+   "   75.302511 <6>  UDIF: suspend end:   ulogio",
+   "   75.302535 <6>  UDIF: suspend start: backup",
+   "   76.205214 <6>  UDIF: suspend end:   backup",
+   "   76.205253 <6>  UDIF: suspend start: utimer",
+   "   76.205398 <6>  UDIF: suspend end:   utimer",
+   "   76.205421 <6>  UDIF: suspend start: uipc",
+   "   76.205444 <6>  UDIF: suspend end:   uipc",
+   "   76.205464 <6>  UDIF: suspend start: utm",
+   "   76.205485 <6>  UDIF: suspend end:   utm",
+   "   76.205505 <6>  UDIF: suspend start: b-252",
+   "   76.205563 <6>  UDIF: suspend end:   b-252",
+   "   76.205585 <6>  UDIF: suspend start: b-252",
+   "   76.205622 <6>  UDIF: suspend end:   b-252",
+   "   76.205643 <6>  UDIF: suspend start: b-252",
+   "   76.205680 <6>  UDIF: suspend end:   b-252",
+   "   76.205701 <6>  UDIF: suspend start: b-252",
+   "   76.205738 <6>  UDIF: suspend end:   b-252",
+   "   76.205758 <6>  UDIF: suspend start: b-252",
+   "   76.205827 <4>  sync b-252 partition 2",
+   "   76.206172 <4>  sync b-252 partition 10",
+   "   76.206322 <4>  sync b-252 partition 11",
+   "   76.206517 <4>  sync b-252 partition 18",
+   "   76.206658 <6>  UDIF: suspend end:   b-252",
+   "   76.206684 <6>  UDIF: suspend start: mumindrv",
+   "   76.206718 <6>  UDIF: suspend end:   mumindrv",
+   "   76.206739 <6>  UDIF: suspend start: lld",
+   "   76.206767 <6>  UDIF: suspend end:   lld",
+   "   76.206787 <6>  UDIF: suspend start: ldec",
+   "   76.206815 <6>  UDIF: suspend end:   ldec",
+   "   76.206835 <6>  UDIF: suspend start: dmac",
+   "   76.206873 <6>  UDIF: suspend end:   dmac",
+   "   76.206894 <6>  UDIF: suspend start: fusb_otg",
+   "   76.206917 <6>  UDIF: suspend end:   fusb_otg",
+   "   76.206939 <6>  UDIF: suspend start: hwtimer",
+   "   76.206974 <6>  UDIF: suspend end:   hwtimer",
+   "   76.206995 <6>  UDIF: suspend start: gpio",
+   "   76.207055 <6>  UDIF: suspend end:   gpio",
+   "   76.207076 <6>  UDIF: suspend end:   unified drivers",
+   "   76.207099 <4>  checking opened files",
+   "   76.210661 <6>  PM: late suspend of devices complete after 0.607 msecs",
+   "   76.211048 <4>  Disabling non-boot CPUs ...",
+   "   76.212638 <5>  CPU1: shutdown",
+   "   76.212656 <5>  CPU1: shutdown",
+   "   76.215427 <5>  CPU2: shutdown",
+   "   76.215447 <5>  CPU2: shutdown",
+   "   76.261056 <5>  CPU3: shutdown",
+   "   76.261075 <5>  CPU3: shutdown",
+   "   82.469770 <4>  count_sections_p2:1277, 39647, 09ae9200(01f03866)"
+  ],
+  "referencia": [
+   "    5.626131 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.626459 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.626787 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.627119 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.627447 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.627777 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.628107 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.628436 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.628766 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.629096 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.629427 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.629756 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.630084 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.630413 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.630741 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.631073 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.631408 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.631739 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.632070 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.632401 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.632733 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.633064 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.633804 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.634139 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.634467 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.634797 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.635132 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.635464 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.635798 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.636129 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.636461 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.636794 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.637124 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.637457 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.637790 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.638123 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.638454 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.638783 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.639115 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.639447 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.639776 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.640107 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.640436 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.640766 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.641098 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.641429 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.641759 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.642091 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.642422 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.642756 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.643087 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.643788 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.644123 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.644456 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.644785 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.645113 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.645442 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.645772 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.646104 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.646433 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.646764 <3>  ",
+   "    5.647096 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.647427 <3>  ssboot: cannot open file: ///android/data/backup/bk1.bak",
+   "    5.993620 <6>  ssboot: optimizing image done",
+   "    5.993725 <4>  Stopping kernel tasks ... (elapsed 0.01 seconds) done.",
+   "   10.883036 <4>  count_sections_p1:1826, 42251",
+   "   10.883229 <4>  Suspending console(s) (use no_console_suspend to debug)",
+   "   10.889836 <6>  PM: suspend of devices complete after 5.963 msecs",
+   "   10.889860 <6>  UDIF: suspend start: unified drivers",
+   "   10.889890 <6>  UDIF: suspend skipped: liro",
+   "   10.889911 <6>  UDIF: suspend skipped: sprop",
+   "   10.889932 <6>  UDIF: suspend skipped: mmc_drv",
+   "   10.889954 <6>  UDIF: suspend skipped: ms_drv",
+   "   10.889975 <6>  UDIF: suspend skipped: mcmn_drv",
+   "   10.889997 <6>  UDIF: suspend skipped: compass_rsrc1.0",
+   "   10.890019 <6>  UDIF: suspend skipped: mag",
+   "   10.890040 <6>  UDIF: suspend skipped: accel",
+   "   10.890060 <6>  UDIF: suspend skipped: cec",
+   "   10.890081 <6>  UDIF: suspend skipped: hdmi",
+   "   10.890102 <6>  UDIF: suspend skipped: grm_ma",
+   "   10.890123 <6>  UDIF: suspend skipped: nfc_rsrc",
+   "   10.890144 <6>  UDIF: suspend skipped: UPM",
+   "   10.890165 <6>  UDIF: suspend skipped: dmm",
+   "   10.890185 <6>  UDIF: suspend skipped: kikilog",
+   "   10.890206 <6>  UDIF: suspend skipped: usbprtm",
+   "   10.890227 <6>  UDIF: suspend skipped: stream2",
+   "   10.890249 <6>  UDIF: suspend skipped: stream",
+   "   10.890270 <6>  UDIF: suspend skipped: sircs",
+   "   10.890291 <6>  UDIF: suspend skipped: i2c_uipc",
+   "   10.890312 <6>  UDIF: suspend skipped: indctr",
+   "   10.890334 <6>  UDIF: suspend skipped: udate",
+   "   10.890354 <6>  UDIF: suspend skipped: input",
+   "   10.890375 <6>  UDIF: suspend skipped: ulogio",
+   "   10.890396 <6>  UDIF: suspend skipped: backup",
+   "   10.890417 <6>  UDIF: suspend skipped: utimer",
+   "   10.890438 <6>  UDIF: suspend skipped: uipc",
+   "   10.890459 <6>  UDIF: suspend skipped: utm",
+   "   10.890479 <6>  UDIF: suspend start: b-252",
+   "   10.890535 <6>  UDIF: suspend end:   b-252",
+   "   10.890557 <6>  UDIF: suspend start: b-252",
+   "   10.890595 <6>  UDIF: suspend end:   b-252",
+   "   10.890615 <6>  UDIF: suspend start: b-252",
+   "   10.890652 <6>  UDIF: suspend end:   b-252",
+   "   10.890673 <6>  UDIF: suspend start: b-252",
+   "   10.890709 <6>  UDIF: suspend end:   b-252",
+   "   10.890730 <6>  UDIF: suspend start: b-252",
+   "   10.890781 <4>  sync b-252 partition 2",
+   "   10.891002 <4>  sync b-252 partition 10",
+   "   10.891105 <4>  sync b-252 partition 11",
+   "   10.891227 <4>  sync b-252 partition 18",
+   "   10.891318 <6>  UDIF: suspend end:   b-252",
+   "   10.891342 <6>  UDIF: suspend start: mumindrv",
+   "   10.891374 <6>  UDIF: suspend end:   mumindrv",
+   "   10.891396 <6>  UDIF: suspend start: lld",
+   "   10.891424 <6>  UDIF: suspend end:   lld",
+   "   10.891444 <6>  UDIF: suspend start: ldec",
+   "   10.891471 <6>  UDIF: suspend end:   ldec",
+   "   10.891492 <6>  UDIF: suspend start: dmac",
+   "   10.891529 <6>  UDIF: suspend end:   dmac",
+   "   10.891550 <6>  UDIF: suspend start: fusb_otg",
+   "   10.891573 <6>  UDIF: suspend end:   fusb_otg",
+   "   10.891594 <6>  UDIF: suspend start: hwtimer",
+   "   10.891631 <6>  UDIF: suspend end:   hwtimer",
+   "   10.891652 <6>  UDIF: suspend start: gpio",
+   "   10.891712 <6>  UDIF: suspend end:   gpio",
+   "   10.891734 <6>  UDIF: suspend end:   unified drivers",
+   "   10.891756 <4>  checking opened files",
+   "   10.895273 <6>  PM: late suspend of devices complete after 0.437 msecs",
+   "   10.895638 <4>  Disabling non-boot CPUs ...",
+   "   10.897226 <5>  CPU1: shutdown",
+   "   10.897245 <5>  CPU1: shutdown",
+   "   10.899952 <5>  CPU2: shutdown",
+   "   10.899969 <5>  CPU2: shutdown",
+   "   10.902290 <5>  CPU3: shutdown",
+   "   10.902309 <5>  CPU3: shutdown",
+   "   15.741106 <4>  count_sections_p2:1164, 42236, 0a505400(02108733)"
+  ]
+ }
+}
