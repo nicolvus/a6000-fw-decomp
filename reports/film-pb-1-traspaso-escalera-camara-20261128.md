@@ -28,6 +28,18 @@ sobre un paquete **Sony 3.21 sin parches** (versión subida, sin `nflasha5`, `ke
 - Si arranca bien, el culpable son los parches del CFW. Los candidatos son `av-cam.bin` (`nflasha3`, Silent), que en
   caliente carga Loader3 y LIRO restaura con `cp_backup` (0x43f430d9-0x4409ce00), o el `/usr`.
 
+### 0a. Volcado de la WBI sellada por la cámara (09:44) — SIN ANALIZAR
+
+Por petición del usuario se volcó `nflasha5` tras el sellado, y **no se ha analizado** (tarea para el siguiente agente).
+- Ruta: `analysis/camera-dumps/20261128-wbi1-sellada/part00.bin … part07.bin` (8 trozos, 62 914 560 B en total;
+  R48 + `scripts/cam/ushell_pull_part.py`, `pull.log`).
+- SHA-256 del `nflasha5` concatenado: `491de85cd227f37fdcd213d461d69960d5f6d6407aa46fb691f3a744ded7493b`
+  (sumas por trozo en `SHA256SUMS`).
+- Qué cabe comprobar: que difiera de la foto del paso 0 (`20261128-paso0-prof`) solo en la cabecera
+  (`WBI1` + `0x800523bc`) con `scripts/wbi/escalera.py` y `cmp`, y compararla con la WBI de Sony
+  (`verifica_captura.py`, `fbm_tabla.py`, `montajes.py`).
+- La cámara queda en el actualizador tras el volcado; al apagar y encender volverá a reanudar esta `WBI1` (negro).
+
 ## 0b. Estado antes de la reanudación normal
 
 `nflasha5` tiene una foto `prof` **correcta** del CFW (paso 0, las tres condiciones de fábrica OK). El paso 1 se
