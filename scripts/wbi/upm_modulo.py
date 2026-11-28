@@ -18,6 +18,8 @@ from snapram import Missing, Ram
 KO = Path('analysis/camera-extract/usr/kmod/upm.ko')
 HANDLER, PUNTO, LDR_R3_R4_4 = 0xefb4, 0xefec, 0xe5943004
 TEXT_A_GOFF = 0x3f33af48 - 0x3f326000  # .data+0x608 respecto a .text, medido en Sony y CFW
+BOOTMODE_PTR = 0xD0C4  # literal reubicado de k_upm_setup_boot_factor: .bss+0xa4
+GOFF_A_APP_BOOT_BIS = -0x20 + 0x18  # g_bf = g_off_factor - 0x20
 
 
 def texto_ko():
@@ -58,6 +60,14 @@ def lee_va(r, pr, va, n):
     l1 = r.u(pr.pgd + 4 * (va >> 20))
     l2 = r.u((l1 & ~1023) - 0x40000000 + 4 * ((va >> 12) & 255))
     return r.read((l2 & ~4095) - 0x40000000 + (va & 4095), n)
+
+
+def estado_arranque(r: Ram, pr: Proceso, base: int) -> tuple[int, int]:
+    """Lee el modo del cargador y AppBootBis de la sesión fotografiada."""
+    modo_va = struct.unpack('<I', lee_va(r, pr, base + BOOTMODE_PTR, 4))[0]
+    modo = struct.unpack('<I', lee_va(r, pr, modo_va, 4))[0]
+    app_bis = struct.unpack('<I', lee_va(r, pr, base + TEXT_A_GOFF + GOFF_A_APP_BOOT_BIS, 4))[0]
+    return modo, app_bis
 
 
 if __name__ == '__main__':

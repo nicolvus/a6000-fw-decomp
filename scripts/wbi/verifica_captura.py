@@ -6,6 +6,7 @@ Sale con 1 si alguna condición no se cumple. Condiciones (reports/film-pb-1-wbi
   2. memclr actuó: la ventana 0x96800000+0x30000 (donde Loader3 deja sa_dfdet.bin en frío) está entera a cero.
      (phys_memclr es __initdata: tras el arranque su valor en la instantánea no es fiable.)
   3. Fondo de las 12 regiones wbimem= a 0x00 (ninguna página entera a 0xFF).
+  4. upm guarda modo 12 y AppBootBis 2 en la captura original.
 """
 import struct
 import sys
@@ -34,6 +35,7 @@ def comprueba(path):
     r = Ram(Path(path))
     base, pr = upm_modulo.localiza(r, upm_modulo.texto_ko())
     reg = struct.unpack('<4I', upm_modulo.lee_va(r, pr, base + upm_modulo.TEXT_A_GOFF + 4, 16))
+    modo, app_bis = upm_modulo.estado_arranque(r, pr, base)
     n, pa = SA_DFDET_VENTANA
     memclr = all(pg == bytes(4096) for pg in paginas(r, pa, n))
     ff = cero = total = 0
@@ -44,10 +46,11 @@ def comprueba(path):
             total += 1
             ff += pg == b'\xff' * 4096
             cero += pg == bytes(4096)
-    res = {'registro upm = fábrica': reg == FABRICA, 'memclr actuó (ventana sa_dfdet a cero)': memclr, 'wbimem sin páginas 0xFF': ff == 0}
+    res = {'registro upm = fábrica': reg == FABRICA, 'memclr actuó (ventana sa_dfdet a cero)': memclr,
+           'wbimem sin páginas 0xFF': ff == 0, 'modo 12 y AppBootBis 2': (modo, app_bis) == (12, 2)}
     print(f'{path}:')
     print(f'  upm último apagado {", ".join(hex(x) for x in reg)}; ventana sa_dfdet a cero={memclr}; '
-          f'wbimem {total} páginas: {cero} a cero, {ff} enteras a 0xFF')
+          f'wbimem {total} páginas: {cero} a cero, {ff} enteras a 0xFF; modo={modo}, AppBootBis={app_bis}')
     for k, v in res.items():
         print(f'  {"OK " if v else "NO "} {k}')
     return all(res.values())

@@ -104,3 +104,22 @@ def test_escalera_en_imagenes_reales():
         assert base == 0x3F326000
         reg = struct.unpack("<4I", upm_modulo.lee_va(r, pr, base + upm_modulo.TEXT_A_GOFF + 4, 16))
         assert reg == ((0x920141, 0x27, 0x1C, 0x20) if p == sony else (0x920141, 7, 0x1B, 0x1F))
+
+
+def test_distingue_bis_nativo_de_factor_forzado():
+    sony = ROOT / "firmware/extracted/fw321/firmware.tar_unpacked/0700_part_image/dev/nflasha5"
+    cfw = ROOT / "build/wbi_propio/candidato-bis-411/control-negativo-410.bin"
+    if not (sony.exists() and cfw.exists()):
+        pytest.skip("requiere firmware extraído y el control 4.10 local")
+    sys.path.insert(0, str(ROOT / "scripts/wbi"))
+    import upm_modulo
+    from snapram import Ram
+    from verifica_captura import comprueba
+
+    for p, modo in ((sony, (12, 2)), (cfw, (1, 1))):
+        r = Ram(p)
+        base, pr = upm_modulo.localiza(r, upm_modulo.texto_ko())
+        assert upm_modulo.estado_arranque(r, pr, base) == modo
+        reg = struct.unpack("<4I", upm_modulo.lee_va(r, pr, base + upm_modulo.TEXT_A_GOFF + 4, 16))
+        assert reg == (0x920141, 0x27, 0x1C, 0x20)
+        assert comprueba(p) is (p == sony)
