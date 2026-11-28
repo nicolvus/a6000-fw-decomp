@@ -33,7 +33,7 @@ def test_exige_paquete_sesion_y_observaciones(tmp_path, monkeypatch):
     assert v.evaluar(dat, tmp_path)[1] == 2
     ring = tmp_path / "anillo.bin"
     ring.write_bytes(b"[00003.000000] init\n[00068.000000] evento\n")
-    assert v.evaluar(dat, tmp_path, anillo=ring)[1] == 0
+    assert v.evaluar(dat, tmp_path, anillo=ring)[1] == 2
     ring.write_bytes(b"[00091.450330] Mia CallForceOut(OFF) OK! (0)\n"
                      b"[00151.534872] setCautionOffFactor() OffFactor : OFF_BY_APO1\n")
     informe, rc = v.evaluar(dat, tmp_path, anillo=ring)
@@ -62,3 +62,37 @@ def test_apo_aislado_y_salida_reactivada_no_son_la_regresion():
     assert ventana_lcd(apo) == (None, 0)
     assert ventana_lcd(off + on + apo) == (None, 60)
     assert ventana_lcd(off + b"[00001.000000] inicio\n" + apo)[0] is None
+
+
+def test_lcd_lee_pixeles_del_video_y_detecta_apagado_a_60s(tmp_path):
+    import subprocess
+
+    from scripts.wbi.verifica_410 import prueba_optica
+
+    escenarios = {"vivo": ("1", "visible"), "apagado": ("lt(T,60)", "patrón perdido"),
+                  "negro": ("0", "sin evidencia suficiente"), "congelado": ("1", "patrón perdido")}
+    for nombre, (encendido, esperado) in escenarios.items():
+        clip = tmp_path / f"{nombre}.mp4"
+        reloj = "min(T,60)" if nombre == "congelado" else "T"
+        lum = f"16+210*({encendido})*mod(lt(X,W/2)+floor({reloj}/2),2)"
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i",
+                        f"nullsrc=s=64x32:r=4:d=70,geq=lum='{lum}':cb=128:cr=128",
+                        "-c:v", "mpeg4", str(clip)], check=True)
+        assert prueba_optica(clip, "60:28:2:2")["resultado"] == esperado
+
+    import hashlib
+
+    from scripts.wbi.verifica_410 import evaluar
+
+    dat = tmp_path / "ensayo.dat"
+    dat.write_bytes(b"ensayo")
+    sha = hashlib.sha256(dat.read_bytes()).hexdigest()
+    (tmp_path / "instalacion.txt").write_text(f"OK\n{sha}\n")
+    for nombre in ("silent", "video"):
+        (tmp_path / f"{nombre}.txt").write_text("OK\nobservación simulada\n")
+    (tmp_path / "boottime.txt").write_text("L: Kernel Jump[MODE#10 NR_RES#0]\n")
+    (tmp_path / "klog.txt").write_text("[   2.10] WARMBOOT\n")
+    ring = tmp_path / "anillo"
+    ring.write_bytes(b"[00003.000000] inicio\n[00073.000000] evento\n")
+    for nombre, codigo in (("vivo", 0), ("apagado", 1), ("negro", 2), ("congelado", 1)):
+        assert evaluar(dat, tmp_path, sha, ring, tmp_path / f"{nombre}.mp4", "60:28:2:2")[1] == codigo

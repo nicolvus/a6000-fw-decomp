@@ -2,22 +2,23 @@
 
 Uso: python3 scripts/wbi/verifica_410.py PAQUETE.dat [--sesion DIRECTORIO]
 En el directorio, guardar boottime.txt y klog.txt del mismo encendido.
-Añadir cuatro actas .txt de ese encendido. Primera línea OK o FALLO;
+Aportar --lcd MP4 --zona ANCHO:ALTO:X:Y y las actas .txt de ese encendido. Primera línea OK o FALLO;
 después, describir la observación y su evidencia:
   instalacion.txt: SHA-256 completo del DAT instalado y versión observada;
-  imagen.txt: imagen en vivo en el LCD durante al menos 65 s tras aparecer,
+  imagen.txt (opcional): observación en vivo en el LCD durante al menos 65 s tras aparecer,
     sin reiniciar ni reactivar el equipo. Añadir la línea LCD_CONTINUO_S=75
     con los segundos realmente observados;
   silent.txt: foto guardada con Silent activo y obturador mecánico inactivo;
   video.txt: reproducción en cámara de un clip, con avance de fotogramas.
 El operador atribuye las actas y los registros a la misma sesión.
-Devuelve JSON: 0 = directo, registro de al menos 65 s y cuatro OK declarados, 1 = fallo o paquete
+Devuelve JSON: 0 = directo, registro y patrón óptico de al menos 65 s, y tres actas OK, 1 = fallo o paquete
 distinto, 2 = evidencia incompleta, ambigua o de otro modo de arranque.
 """
 import argparse
 import hashlib
 import json
 import re
+import subprocess
 from pathlib import Path
 
 DAT = "3d5d697643e256cefda179d57ef1a072af659da81a0d689d224e8ee5a3b5d9e2"
@@ -63,8 +64,62 @@ def ventana_lcd(anillo: bytes) -> tuple[float | None, float]:
     return None, cobertura
 
 
+def prueba_optica(clip: Path, zona: str) -> dict:
+    """Mide la inversión del patrón en una región interior del LCD a cuatro muestras/s."""
+    if not re.fullmatch(r"[1-9]\d*:[1-9]\d*:\d+:\d+", zona):
+        raise ValueError("zona esperada: ANCHO:ALTO:X:Y")
+    w, h, x, y = map(int, zona.split(":"))
+    if min(w, h) < 16:
+        raise ValueError("la región del LCD debe medir al menos 16 x 16 píxeles")
+    src = ["-protocol_whitelist", "file,pipe", "-f", "mov", "-i", str(clip.resolve())]
+    meta = subprocess.check_output(["ffprobe", "-v", "error", *src, "-select_streams", "v:0",
+                                    "-show_entries", "stream=width,height", "-of", "json"])
+    streams = json.loads(meta)["streams"]
+    if not streams or x+w > streams[0]["width"] or y+h > streams[0]["height"]:
+        raise ValueError("región fuera del fotograma original")
+    filtro = f"crop={zona}:exact=1,fps=4,scale=2:1:flags=area,format=gray"
+    muestras = subprocess.check_output(["ffmpeg", "-v", "error", "-xerror", "-nostdin", "-noautorotate",
+                                        *src, "-map", "0:v:0", "-t", "121", "-vf", filtro,
+                                        "-f", "rawvideo", "-pix_fmt", "gray", "pipe:1"])
+    inicio = ultimo = signo = cambios = 0
+    perdida = False
+    sin_contraste = 0
+    n = len(muestras) // 2
+    for i, (izq, der) in enumerate(zip(muestras[::2], muestras[1::2])):
+        delta = izq - der
+        actual = (1 if delta > 0 else -1) if abs(delta) >= 40 else 0
+        if signo and i - ultimo > 11:  # inversión cada 2 s; margen de 0,75 s
+            perdida |= cambios >= 2
+            signo = cambios = 0
+        if not actual:
+            sin_contraste += 1
+            if sin_contraste > 2:
+                perdida |= cambios >= 2
+                signo = cambios = 0
+            continue
+        sin_contraste = 0
+        if not signo:
+            inicio = ultimo = i
+        elif actual != signo:
+            if cambios and i - ultimo < 5:
+                perdida |= cambios >= 2
+                inicio, cambios = i, 0
+            else:
+                cambios += 1
+            ultimo = i
+        signo = actual
+    duracion = (n - 1 - inicio) / 4 if signo else 0
+    valido = bool(signo and duracion >= 65 and cambios >= 30 and not perdida and n <= 480
+                  and abs(muestras[-2] - muestras[-1]) >= 40)
+    resultado = "visible" if valido else "patrón perdido" if perdida else "sin evidencia suficiente"
+    with clip.open("rb") as f:
+        digest = hashlib.file_digest(f, "sha256").hexdigest()
+    return {"resultado": resultado, "sha256": digest, "zona": zona, "muestras": n,
+            "inversiones": cambios, "tramo_final_s": duracion}
+
+
 def evaluar(paquete: Path, sesion: Path | None, esperado: str | None = None,
-            anillo: Path | None = None) -> tuple[dict, int]:
+            anillo: Path | None = None, clip: Path | None = None, zona: str | None = None) -> tuple[dict, int]:
     with paquete.open("rb") as f:
         digest = hashlib.file_digest(f, "sha256").hexdigest()
     datos = {}
@@ -93,15 +148,19 @@ def evaluar(paquete: Path, sesion: Path | None, esperado: str | None = None,
     duracion = int(segundos[0]) if len(segundos) == 1 else None
     if actas["imagen"] == "OK" and (duracion is None or duracion < 65):
         actas["imagen"] = "pendiente"
+    if (clip is None) != (zona is None):
+        raise ValueError("--lcd y --zona deben usarse juntos")
+    optica = prueba_optica(clip, zona) if clip is not None and zona is not None else {"resultado": "sin grabación"}
     referencia = esperado or DAT
-    if digest != referencia or "FALLO" in actas.values() or intervalo is not None:
+    if digest != referencia or "FALLO" in actas.values() or intervalo is not None or optica["resultado"] == "patrón perdido":
         estado, codigo = "fallo", 1
-    elif boot == "directo" and cobertura >= 65 and all(v == "OK" for v in actas.values()):
-        estado, codigo = "directo con funciones confirmadas por el operador", 0
+    elif boot == "directo" and cobertura >= 65 and optica["resultado"] == "visible" and all(
+            actas[k] == "OK" for k in ("instalacion", "silent", "video")):
+        estado, codigo = "directo con LCD verificado ópticamente y funciones declaradas por el operador", 0
     else:
         estado, codigo = "sin verificar", 2
     return {"sha256_dat": digest, "candidato_auditado": digest == referencia,
-            "lcd_apo": {"intervalo_s": intervalo, "lcd_continuo_s_declarados": duracion,
+            "lcd_optico": optica, "lcd_apo": {"intervalo_s": intervalo, "lcd_continuo_s_declarados": duracion,
                         "anillo_aportado": anillo is not None, "tramo_registro_s": round(cobertura, 3)},
             "arranque_registrado": boot, "actas_del_operador": actas,
             "sha256_evidencias": huellas, "resultado": estado}, codigo
@@ -113,16 +172,19 @@ def main() -> int:
     p.add_argument("--sesion", type=Path)
     p.add_argument("--volcado", type=Path, help="para otros CFW, audita primero el DAT contra su WBI1 final")
     p.add_argument("--anillo", type=Path, help="registro de aplicación del mismo encendido, binario o texto")
+    p.add_argument("--lcd", type=Path, help="grabación externa MP4/MOV de la pantalla en esta sesión")
+    p.add_argument("--zona", help="región del patrón dentro del LCD, ANCHO:ALTO:X:Y (sin autorrotación)")
     args = p.parse_args()
     try:
         estatico = None
         if args.volcado:
             from audita_cfw import audita
             estatico = audita(args.paquete, args.volcado)
-        informe, codigo = evaluar(args.paquete, args.sesion, estatico["sha256_dat"] if estatico else None, args.anillo)
+        informe, codigo = evaluar(args.paquete, args.sesion, estatico["sha256_dat"] if estatico else None, args.anillo,
+                                  args.lcd, args.zona)
         if estatico:
             informe["auditoria_estatica"] = estatico
-    except (OSError, UnicodeError) as exc:
+    except (OSError, ValueError, subprocess.CalledProcessError) as exc:
         p.exit(2, f"Error de lectura: {exc}\n")
     print(json.dumps(informe, indent=2, ensure_ascii=False))
     return codigo
