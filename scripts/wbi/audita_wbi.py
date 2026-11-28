@@ -377,7 +377,7 @@ class Proceso:
     """Espacio de usuario de un mm: tablas de páginas, mapeos y objetos ELF cargados con su desplazamiento."""
 
     def __init__(self, r: Ram, mm: int, ruta_de, fich: Ficheros, elfs: dict):
-        self.r, self.pgd = r, r.u(mm + MM_PGD)
+        self.r, self.pgd, self.fich = r, r.u(mm + MM_PGD), fich
         self.mapas = []
         v = r.u(mm)
         while v:
@@ -531,7 +531,8 @@ def procesos(r: Ram, fich: Ficheros) -> tuple[list[dict], dict, list[dict]]:
             hilos.append({"task": hex(t), "comm": comm, "error": f"memoria ausente {e}"})
     return lista, {"tareas": len(ts), "nombres": collections.Counter(c for _, c, _ in ts), "ficheros": ficheros,
                    "rw_im_elf": rw_im,
-                   "desplazamientos": {"pid": off_pid and hex(off_pid), "files": off_files and hex(off_files)}}, hilos
+                   "desplazamientos": {"pid": off_pid and hex(off_pid), "files": off_files and hex(off_files)},
+                   "camara": camara(r, prs[next(m for _, c, m in ts if c == "im.elf")])}, hilos
 
 
 def printk(r: Ram) -> list[str]:
@@ -563,6 +564,47 @@ def liro(r: Ram, z: ZonaModulos) -> dict:
         out[nombre] = {"va": hex(va), "destino": f"{a:#x}-{b:#x}", "paginas_ausentes": ausentes,
                        "sha256": hashlib.sha256(datos).hexdigest(), "_datos": bytes(datos)}
     return out
+
+
+# libObj.so (3.21 y CFW 4.09/4.10, mismo código salvo el parche G22 en 0x686de6): cadena de apagado de la cámara.
+OBJCAMERA_VPTR = 0x1021078       # vtable de CamUser::ObjCamera (RTTI N7CamUser9ObjCameraE)
+ESPERA_SUSPENSION = 0x987AE2     # onSuspending: mov.w r2,#-1; blx osal_rcv_msg_tmo (espera sin límite a CamManager)
+PUERTA_CAMMANAGER = 0xAE7E4A     # CamManager: bl estado([this+0x60]); cmp r0,#0xb1; bne -> no atiende la cola
+SEQ_BEGIN, SEQ_END = 0xA15EA4, 0xA15F3C  # SeqBase: estado 0xb0 al empezar una secuencia, 0xb1 al terminar
+CAMARA_BYTES = {ESPERA_SUSPENSION: "4ff0ff325af7bccc", PUERTA_CAMMANAGER: "31f777feb12840f07f82"}
+
+
+def camara(r: Ram, pr: Proceso) -> dict:
+    """Estado de ObjCamera/CamManager guardado en la foto y direcciones de la cadena que puede dejarla colgada."""
+    lib = next((ru for ru in pr.elf if ru.endswith("/libObj.so")), None)
+    datos = pr.fich.lee(lib) if lib else None
+    if not datos or any(datos[o:o + len(h) // 2].hex() != h for o, h in CAMARA_BYTES.items()):
+        return {"resultado": "libObj.so distinto del analizado: direcciones no aplicables"}
+    bias = pr.bias[lib]
+
+    def u(va: int) -> int | None:
+        a = pr.va(va)
+        try:
+            return None if a is None else r.u(a)
+        except Missing:
+            return None
+    inst = None
+    for start, end, flags, _, ruta in pr.mapas:
+        if flags & VM_WRITE and inst is None:
+            for va in range(start, end, 4096):
+                pg = pagina(r, pr.va(va))
+                o = pg.find(struct.pack("<I", bias + OBJCAMERA_VPTR)) if pg else -1
+                if o >= 0 and o % 4 == 0:
+                    inst = va + o
+                    break
+    if inst is None:
+        return {"resultado": "instancia de ObjCamera no encontrada"}
+    cm = u(inst + 0x50)
+    est = u(cm + 0x60) if cm else None
+    return {"objcamera": hex(inst), "cammanager": hex(cm) if cm else None,
+            "estado_cammanager": hex(u(est)) if est else None, "estado_listo": "0xb1",
+            "va_espera_suspension": hex(bias + ESPERA_SUSPENSION + 4), "va_puerta_cammanager": hex(bias + PUERTA_CAMMANAGER),
+            "va_seq_begin": hex(bias + SEQ_BEGIN), "va_seq_end": hex(bias + SEQ_END)}
 
 
 def audita(origen: Path) -> dict:
@@ -719,8 +761,21 @@ def listado(origen: Path, proceso: str, va: int, n: int, modo: str) -> list[str]
                     return None
             mm = next(m for _, c, m in tareas(r) if c == proceso and m)
             pr = Proceso(r, mm, ruta_de, fich, {})
-            datos = b"".join(r.read(pr.va(x), min(4096 - (x & 4095), va + n - x))
-                             for x in [va] + list(range((va & ~4095) + 4096, va + n, 4096)))
+            trozos, origenes = [], []
+            for x in [va] + list(range((va & ~4095) + 4096, va + n, 4096)):
+                k = min(4096 - (x & 4095), va + n - x)
+                a = pr.va(x)
+                if a is not None:
+                    trozos.append(r.read(a, k))
+                    origenes.append(f"{x:#x}: RAM de la foto")
+                    continue
+                # página no residente: el kernel la leerá del fichero mapeado al tocarla
+                start, _, _, pgoff, ruta = next(m for m in pr.mapas if m[0] <= x < m[1])
+                fo = pgoff * 4096 + (x - start)
+                trozos.append((fich.lee(ruta) or b"")[fo:fo + k].ljust(k, b"\0"))
+                origenes.append(f"{x:#x}: no residente, {ruta}+{fo:#x}")
+            datos = b"".join(trozos)
+            print("; " + " | ".join(origenes))
 
             def sim(x: int) -> str:
                 o = pr.objeto(x)

@@ -75,3 +75,5 @@ def test_wbi_de_sony_cuadra_con_su_paquete():
     assert a["kernel"]["distintas"] == 2 and not fallos(a, None)
     assert a["tareas"] > 400 and not any("error" in h for h in a["hilos"])
     assert any("optimizing image done" in ln for ln in a["printk"])
+    c = a["camara"]
+    assert c["estado_cammanager"] == "0xb1" and c["va_espera_suspension"] == "0x62b0ae6"

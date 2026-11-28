@@ -74,20 +74,38 @@ Descartado con bytes: `CheckerUSBAndClockReady::execCheck` (`viewUnified2.so` `0
 CFW (`timeSettled=1`: reloj sin ajustar; `jack=1`) y 0 en el sano, pero su único llamador
 (`getCurrentLayout_POWER_ON`, `0x170a44`) solo distingue `retVal == 2`. Los dos van por el mismo camino.
 
-## 4. Dónde se queda apagada
+## 4. Dónde se queda apagada: la cadena en el código de la WBI
 
-La WBI no contiene ninguna instrucción distinta. Lo que la cámara reanuda es **otro estado**: una foto tomada a
-media sesión (74,87 s, todos los drivers suspendidos, LIRO en modo WBI y una sesión de SD abierta) en lugar del
-estado temprano y optimizado de fábrica. Los registros ya leídos de esa reanudación concuerdan:
+El código está en `/usr/lib/libObj.so`, mapeado en `im.elf` con desplazamiento `0x597a000`; en Sony el
+desplazamiento es `0x5929000`. Se desensambló byte a byte (`--desensamblar`). Las páginas no residentes en la
+foto salen del fichero que el kernel cargará, idéntico al paquete (§2). Las direcciones están medidas en la WBI
+del 4.10, y `audita_wbi.py` las saca en `camara` tras comprobar los bytes.
 
-- `20261128-410-arranque/boottime.txt`: `Or 008_ObjCamera` termina, pero al apagar `Os 008_ObjCamera` no termina nunca.
-- `ring.txt`: `[IMCMN][DRV] /dev/mmca : err` y `[ObjMedia][ERR]` en el apagado.
+| Paso | libObj | VA en la WBI | Bytes / instrucción | Qué hace |
+|---|---|---|---|---|
+| 1 | `0x987a2c` | `0x6301a2c` | vtable `0x1021078` ranura 25 (RTTI `N7CamUser9ObjCameraE`; ranura de `MWF::ObjActiveBase::onSuspending` en `libMWF`) | `CamUser::ObjCamera::onSuspending` |
+| 2 | `0x987a3c` | `0x6301a3c` | traza `B EV onSuspending` | aparece en `20261128-410-arranque/boottime.txt`; la `E` de `0x987ce6` **no** |
+| 3 | `0x987aa0`–`0x987ad8` | `0x6301aa0` | `ObjMsg(0x3130, 0xa043)` + cola de respuesta `0xa02e`, enviado a `[this+0x50]` | destino `CamUser::CamManager` (instancia `0x1dd38e50` en la foto, RTTI leída de su vptr) |
+| 4 | **`0x987ae6`** | **`0x6301ae6`** | `4ff0ff32` `mov.w r2,#-1` + `5af7bccc` `blx osal_rcv_msg_tmo` | **espera sin límite de tiempo** la respuesta `0xa045` |
+| 5 | `0xae7e4a` | `0x6461e4a` | `bl 0xa19b3c` (`*(estado)`); `cmp r0,#0xb1`; `bne.w 0xae8352` | `CamManager` solo saca de su cola `[this+0x18]` el `0xa043` si el estado de cámara (`[this+0x60]`, objeto `0x1dd39288`) vale `0xb1` |
+| 6 | `0xae7f80`–`0xae7fe6` | `0x6461f80` | `SetCateIdMsgId(0x3130, 0xa045)` + envío a la cola `0xa02e` | la única respuesta que libera el paso 4 |
+| 7 | `0xa15ea4` / `0xa15f3c` | `0x638fea4` / `0x638ff3c` | `SeqBase::Begin`: `estado = 0xb0` (`movs r1,#0xb0; bl 0xa19b56`); `SeqBase::End`: `estado = 0xb1` y aviso `0x9876bc` | la usan las 270 secuencias `CamUser::Sequence*`. Otros escritores de `0xb1`: `0x98961e` (`onResuming`) y `0xae7dcc` |
 
-**INFERENCIA** (encaja con los datos, sin prueba en cámara): el código que retiene la cámara es la reanudación del
-objeto de medios y cámara sobre la sesión de SD guardada. Ese estado son los bytes de §3.2 y los dos hilos que lo
-atienden. Es la única diferencia de estado que toca tarjeta, `ObjMedia` y `ObjCamera` a la vez, y Sony no la tiene.
-La prueba que lo separa es tomar la foto del paso 0 **sin tarjeta SD** y pasarla por *optimize* (stat 2) como hace
-fábrica. La herramienta comprueba entonces, sin cámara, que §3.1 y §3.2 coinciden con Sony antes de instalar nada.
+En la foto el estado vale `0xb1` tanto en el 4.10 como en Sony: al congelarse estaba listo. Al apagar tras reanudar,
+`onSuspending` entra (paso 2), pero nunca llega a `0x987ce6`. Por el código, eso solo puede ocurrir si no llega el `0xa045`:
+- o `CamManager` tiene el estado distinto de `0xb1` (paso 5): una secuencia empezó con `SeqBase::Begin` y no
+  terminó con `SeqBase::End`;
+- o el hilo `CAMUSER_CAMMANA` no vuelve a su bucle.
+
+En los dos casos, la cámara se queda colgada en **`0x6301ae6`** (`osal_rcv_msg_tmo(…, -1)`), con la orden de
+suspensión sin atender en la cola de `CamManager`. Una secuencia sin terminar también deja sin arrancar la imagen
+en directo tras reanudar. Que el estado sea `0xb0` en ese momento es una **inferencia**: la RAM viva no se ha
+leído, y la WBI solo contiene el estado anterior.
+
+Qué secuencia queda abierta lo determina lo que difiere en la foto (§3): una foto a media sesión, con 42 drivers
+suspendidos y una sesión de SD abierta, frente a la de fábrica, temprana y optimizada. La prueba que lo separa es
+tomar la foto del paso 0 sin tarjeta y con *optimize*, comprobarla aquí sin cámara y, ya en cámara, leer el estado
+de `CamManager`.
 
 ## 5. Límites
 
