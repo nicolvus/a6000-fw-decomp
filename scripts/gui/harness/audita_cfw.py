@@ -239,6 +239,10 @@ def verifica_sumas(miembros: dict[str, bytes], sums: Any) -> dict[str, Any]:
     return {"lineas": n, "fallidas": fallidas}
 
 
+def version_bcd(mayor: int, menor: int) -> bool:
+    return all(0 <= valor <= 0x99 and (valor & 0xF) <= 9 for valor in (mayor, menor))
+
+
 def etapa_contenedor(ruta: Path, checks: list[dict[str, Any]], tmp: Path) -> dict[str, Any]:
     """Etapa 1: contenedor `.dat`. Devuelve {version, miembros, n15} o {} si no es un .dat válido."""
     A, sums, tarball, tpzl = _deps()
@@ -282,7 +286,7 @@ def etapa_contenedor(ruta: Path, checks: list[dict[str, Any]], tmp: Path) -> dic
         f"{hdr['magic']} / {hdr['format']}", 1)
     add(checks, "contenedor.cabecera_crc", hdr["checksum_stored"] == hdr["checksum_computed"],
         f"CRC-32 [12,512): {hdr['checksum_stored']} / {hdr['checksum_computed']}", 1)
-    bcd = hdr["version_major"] == 3 and (hdr["version_minor"] >> 4) <= 9 and (hdr["version_minor"] & 0xF) <= 9
+    bcd = version_bcd(hdr["version_major"], hdr["version_minor"])
     add(checks, "contenedor.version_valida", bcd, f"versión {hdr['version']} (BCD)", 1)
     add(checks, "contenedor.modelo_a6000", hdr["model"] == 0x41030035, f"modelo 0x{hdr['model']:08x} (A6000 0x41030035)", 1)
     add(checks, "contenedor.region", hdr["region"] == 0, f"región {hdr['region']}", 1)
@@ -301,7 +305,7 @@ def etapa_contenedor(ruta: Path, checks: list[dict[str, Any]], tmp: Path) -> dic
     try:
         entradas, sobrante = tarball.parse(tar)
         miembros = {e.name: e.data for e in entradas}
-        add(checks, "contenedor.tar_valido", True, f"{len(miembros)} miembros, {len(sobrante)} B de cola", 1)
+        add(checks, "contenedor.tar_valido", len(entradas) == len(miembros), f"{len(miembros)} miembros, {len(sobrante)} B de cola", 1)
     except Exception as e:  # noqa: BLE001 - el tar puede fallar de muchas formas y queremos el mensaje
         add(checks, "contenedor.tar_valido", False, f"tar inválido: {e}", 1)
         return {"version": hdr["version"]}
