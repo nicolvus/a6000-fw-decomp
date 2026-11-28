@@ -32,12 +32,13 @@ def verifica_enganche_bis(vista: bytes) -> None:
     """Comprueba que la vista se engancha a los modelos y que ProductAction llega a su slot."""
     assert vista[0x16B8A8:0x16B8AC] == bytes.fromhex("7af79aeb")  # setLayoutManagementInformation
     assert unpack_from("<I", vista, 0x16B8CC)[0] == 0x7BBE3EEF  # id de layout de la vista
-    assert vista[0x16B8B8:0x16B8BC] == bytes.fromhex("7df742e9")  # attachEventId("@M001", 1, 1)
-    assert vista[0x16B8C8:0x16B8CC] == bytes.fromhex("7df794b9")  # attachEventId("@M0DC", 2, 1)
+    assert vista[0x16B8B8:0x16B8BC] == bytes.fromhex("7df742e9")  # EventFilter::attachEventId("@M001", 1, 1)
+    assert vista[0x16B8C8:0x16B8CC] == bytes.fromhex("7df794b9")  # b.w PLT AttachModelPrepareAndTreeComp("@M0DC", 2)
     assert vista[0x38FB3F:0x38FB45] == b"@M001\0"
     assert vista[0x395A44:0x395A4A] == b"@M0DC\0"
     assert vista[0x198444:0x198450].hex() == "036880b500afd3f8f0309847"
-    print("ViewSnapShotBoot: layout 0x7bbe3eef, enganche a @M001/@M0DC y ProductAction → slot +0xF0.")
+    print("ViewSnapShotBoot: layout 0x7bbe3eef, EventFilter @M001(1,1) y "
+          "AttachModelPrepareAndTreeComp(@M0DC,2); ProductAction → slot +0xF0.")
 
 
 def verifica_apagado_bis(obj: bytes, vista: bytes) -> None:
