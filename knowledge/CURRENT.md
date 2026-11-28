@@ -1,8 +1,8 @@
 # Estado actual — léeme primero
 
 > **[28-11-2026, cámara]** 4.09 instalado; `memclr` en frío medido pero el vídeo sigue sin reproducirse en frío. Paso 0 de la escalera
-> hecho y verificado (`analysis/camera-dumps/20261128-paso0-prof`); el paso 1 (perfilado) da pantalla negra y el apagado se atasca en
-> `ObjCamera`. Siguiente: reanudación normal (`escalera.py --paso pre`). [Traspaso](../reports/film-pb-1-traspaso-escalera-camara-20261128.md).
+> hecho y verificado; con `WBI0`+`_ssboot_pre` la cámara sella su `WBI1` (`SSBI Create Completed!`), pero toda reanudación de esa foto
+> (perfilado o normal) sale en negro y `ObjCamera` no suspende. Siguiente: misma prueba con Sony 3.21 sin parches. Cámara: recuperar con R48 + 4.09. [Traspaso](../reports/film-pb-1-traspaso-escalera-camara-20261128.md).
 > **WBI propia del CFW: diagnóstico y herramientas (28-11-2026, estático).** La WBI es una escalera de 4 arranques
 > (`prof` → perfilado → optimiza y escribe `WBI0` → sella `WBI1`, vectores `0x800523a4/ac/b4/bc`). La captura del 27-11
 > guarda en `upm.ko` el apagado `{7,0x1b,0x1f}` (`OFF_TYPE_SUSPEND` para `libObj` `GetInactiveFactor`) y la de Sony

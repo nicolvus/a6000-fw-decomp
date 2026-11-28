@@ -1,0 +1,74 @@
+No native drivers available
+Using drivers libusb-MSC, libusb-MTP, libusb-vendor-specific
+Looking for Sony devices
+
+Querying mass storage device
+Sony DSC is a camera in updater mode
+
+Initializing firmware update
+Traceback (most recent call last):
+  File "/home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/references/pmca/pmca/usb/driver/generic/libusb.py", line 79, in read
+    return self.dev.read(ep, length, timeout).tobytes()
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/claude-1000/-home-nicolas-Documents-a6000/fe0b7d92-e05d-4ac7-a8ea-9eece9d74ea8/scratchpad/venv/lib/python3.14/site-packages/usb/core.py", line 1043, in read
+    ret = fn(
+            self._ctx.handle,
+    ...<2 lines>...
+            buff,
+            self.__get_timeout(timeout))
+  File "/tmp/claude-1000/-home-nicolas-Documents-a6000/fe0b7d92-e05d-4ac7-a8ea-9eece9d74ea8/scratchpad/venv/lib/python3.14/site-packages/usb/backend/libusb1.py", line 850, in bulk_read
+    return self.__read(self.lib.libusb_bulk_transfer,
+           ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                       dev_handle,
+                       ^^^^^^^^^^^
+    ...<2 lines>...
+                       buff,
+                       ^^^^^
+                       timeout)
+                       ^^^^^^^^
+  File "/tmp/claude-1000/-home-nicolas-Documents-a6000/fe0b7d92-e05d-4ac7-a8ea-9eece9d74ea8/scratchpad/venv/lib/python3.14/site-packages/usb/backend/libusb1.py", line 958, in __read
+    _check(retval)
+    ~~~~~~^^^^^^^^
+  File "/tmp/claude-1000/-home-nicolas-Documents-a6000/fe0b7d92-e05d-4ac7-a8ea-9eece9d74ea8/scratchpad/venv/lib/python3.14/site-packages/usb/backend/libusb1.py", line 604, in _check
+    raise USBError(_strerror(ret), ret, _libusb_errno[ret])
+usb.core.USBError: [Errno 19] No such device (it may have been disconnected)
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/scripts/cam/ushell_push_exec.py", line 34, in <module>
+    U.updaterShellCommand(model='ILCE-6000', complete=complete)
+    ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/references/pmca/pmca/commands/usb.py", line 377, in updaterShellCommand
+    firmwareUpdateCommandInternal(driver, device, io.BytesIO(fdat), 0, len(fdat), complete)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/references/pmca/pmca/commands/usb.py", line 388, in firmwareUpdateCommandInternal
+    dev.init()
+    ~~~~~~~~^^
+  File "/home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/references/pmca/pmca/usb/sony.py", line 560, in init
+    self.InitResponse.unpack(self._sendCommand(self.CMD_INIT))
+                             ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^
+  File "/home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/references/pmca/pmca/usb/sony.py", line 506, in _sendCommand
+    response = self.dev.sendSonyExtCommand(self.SONY_CMD_Updater, commandHeader + data, bufferSize)
+  File "/home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/references/pmca/pmca/usb/sony.py", line 94, in sendSonyExtCommand
+    response = self.driver.sendWriteCommand(command, data)
+  File "/home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/references/pmca/pmca/usb/driver/generic/__init__.py", line 152, in sendWriteCommand
+    sense = self._readResponse(failOnError)
+  File "/home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/references/pmca/pmca/usb/driver/generic/__init__.py", line 129, in _readResponse
+    return self.requestSense()
+           ~~~~~~~~~~~~~~~~~^^
+  File "/home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/references/pmca/pmca/usb/driver/generic/__init__.py", line 134, in requestSense
+    response, data = self.sendReadCommand(dump8(self.MSC_OC_REQUEST_SENSE) + 3*b'\0' + dump8(size) + b'\0', size, failOnError=True)
+                     ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/references/pmca/pmca/usb/driver/generic/__init__.py", line 169, in sendReadCommand
+    sense = self._readResponse(failOnError)
+  File "/home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/references/pmca/pmca/usb/driver/generic/__init__.py", line 122, in _readResponse
+    response = MscCommandStatusWrapper.unpack(self.read(MscCommandStatusWrapper.size))
+                                              ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/references/pmca/pmca/usb/driver/generic/__init__.py", line 94, in read
+    return self.backend.read(self.epIn[ep], length, timeout)
+           ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/references/pmca/pmca/usb/driver/generic/libusb.py", line 81, in read
+    raise GenericUsbException()
+pmca.usb.driver.generic.GenericUsbException
+EXIT 1

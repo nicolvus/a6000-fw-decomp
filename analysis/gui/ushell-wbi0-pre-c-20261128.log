@@ -1,0 +1,43 @@
+No native drivers available
+Using drivers libusb-MSC, libusb-MTP, libusb-vendor-specific
+Looking for Sony devices
+
+Querying mass storage device
+Sony DSC is a camera in updater mode
+
+Initializing firmware update
+Writing firmware
+100%
+[push] /tmp/claude-1000/-home-nicolas-Documents-a6000/615e4646-ccd0-4048-b7b3-9c30da135075/scratchpad/h.bin -> /tmp_updater/h.bin
+[timeout leyendo]
+sh: can't access tty; job control turned off
+
+
+BusyBox v1.13.4 (2012-07-17 15:11:04 JST) built-in shell (ash)
+Enter 'help' for a list of built-in commands.
+
+/ # ACTUAL=c9598395d96240718857facfae41e620  -
+SUBIDO=82d59e5c4e1396454239d98a841d0a57  -
+BusyBox v1.13.4 (2012-07-17 15:11:04 JST) multi-call binary
+
+Usage: dd [if=FILE] [of=FILE] [bs=N] [count=N] [skip=N]
+	[seek=N]
+
+Copy a file with converting and formatting
+
+Options:
+	if=FILE		Read from FILE instead of stdin
+	of=FILE		Write to FILE instead of stdout
+	bs=N		Read and write N bytes at a time
+	count=N		Copy only N input blocks
+	skip=N		Skip N input blocks
+	seek=N		Skip N output blocks
+
+Numbers may be suffixed by c (x1), w (x2), b (x512), kD (x1000), k (x1024),
+MD (x1000000), M (x1048576), GD (x1000000000) or G (x1073741824)
+
+RELEIDO=c9598395d96240718857facfae41e620  -
+ESCRITO_MAL
+__FIN__
+/tmp_updater # Done
+EXIT 0

@@ -3,7 +3,32 @@
 Continúa [escalera SSBI](film-pb-1-wbi-escalera-ssbi-20261128.md). Sesión física autorizada por el usuario
 (cámara + SWD). Etiquetas: **MEDIDO** (en la cámara, con evidencia), **INFERENCIA**, **PENDIENTE**.
 
-## 0. Estado en una línea
+## 0. Resultado final (09:38, reanudación normal) — prevalece sobre el resto
+
+**La cámara completa la escalera y sella su `WBI1`, pero la reanudación de la foto del CFW sale en negro tanto en
+modo perfilado como en modo normal.** Con la cabecera del paso 0 cambiada a `WBI0` + `_ssboot_pre` (§6), el arranque
+siguiente dio `WARMBOOT` y `SSBI Create Completed!` (2,78 s, sin `start profiling`): la propia cámara reescribió
+`nflasha5` como `WBI1` + `_ssboot`. Después:
+- todos los `Ir *_res` terminan, `upm` llega a `go active(res)` y `ObjCamera` reanuda (`E Or 008_ObjCamera`);
+- el panel se enciende **en negro** (usuario: «la pantalla en sí encendió pero en negro, luego apagó»), con
+  `Mia CallForceOut(OFF)` y `execCheck retVal : 3`;
+- llega un apagado (`add_off_factor: 0x7`) y `B Os 008_ObjCamera` **no cierra**; hay `mmc_hwip_system_off START`
+  repetido desde los 15 s (intentos de suspensión).
+
+⇒ **El negro y el bloqueo de `ObjCamera` no los causa el perfilado**: son propios de reanudar esta foto. Los pasos
+2-3 de la escalera funcionan en esta cámara, y la `WBI1` resultante también arranca en negro. **MEDIDO**
+(`analysis/camera-dumps/20261128-reanudacion-normal/`, `analysis/gui/ushell-wbi0-pre-d-20261128.log`).
+
+**Estado en que queda la cámara:** `nflasha5` = `WBI1` del CFW sellada por la cámara ⇒ **cada encendido sale en
+negro**. Para volver a usarla: R48 + paquete 4.09 (borra `nflasha5`, arranque en frío con Silent, sin vídeo).
+
+**Siguiente experimento decisivo (aísla CFW frente a procedimiento):** repetir exactamente el paso 0 + `WBI0`
+sobre un paquete **Sony 3.21 sin parches** (versión subida, sin `nflasha5`, `kemco.txt` con `memclr`).
+- Si esa foto también sale en negro, el problema está en el procedimiento: las condiciones del frío o la conversión SWD.
+- Si arranca bien, el culpable son los parches del CFW. Los candidatos son `av-cam.bin` (`nflasha3`, Silent), que en
+  caliente carga Loader3 y LIRO restaura con `cp_backup` (0x43f430d9-0x4409ce00), o el `/usr`.
+
+## 0b. Estado antes de la reanudación normal
 
 `nflasha5` tiene una foto `prof` **correcta** del CFW (paso 0, las tres condiciones de fábrica OK). El paso 1 se
 atasca: la reanudación en perfilado deja la pantalla en negro y el apagado tipo 8 no termina porque `ObjCamera`
@@ -67,9 +92,22 @@ Vuelta atrás en cualquier caso: R48 + paquete 4.09 (o 4.08), que borra `nflasha
 | `analysis/camera-dumps/20261128-paso0-prof/` | foto `prof` buena del CFW (8×8 MiB) |
 | `analysis/camera-dumps/20261128-paso1-perfil/`, `-paso1-captura/`, `-paso23/` | logs de las reanudaciones en perfilado y del apagado atascado |
 
-## 5. Pendientes que deja
+## 6. Cómo se escribió el sector 0 (procedimiento probado)
 
-- Probar §3 (reanudación normal de la foto del paso 0).
+1. `python3 scripts/wbi/escalera.py <paso0 concatenado> --paso pre --salida X`; `head -c 512 X > h.bin`
+   (difieren 5 B: firma y byte bajo del vector).
+2. R48 → actualizador; `scripts/cam/ushell_push_exec.py <repo> h.bin /tmp_updater/h.bin "<orden>"`. La orden
+   compara la suma del sector actual con la del paso 0 y la de `h.bin` con la esperada, escribe con
+   `busybox dd if=h.bin of=/dev/nflasha5 bs=512 count=1` y relee.
+3. Trampas medidas: el `busybox printf` del actualizador no genera bien `\000` (hay que subir el fichero por `PUSH`);
+   su `dd` (BusyBox 1.13.4) no admite `conv=`; una segunda sesión en el mismo arranque del actualizador se cuelga en
+   `Initializing firmware update` (hace falta un ciclo de batería).
+
+## 7. Pendientes que deja
+
+- ~~Probar §3 (reanudación normal)~~ **hecho**: sella `WBI1` y sale en negro (§0).
+- Experimento Sony 3.21 sin parches con el mismo procedimiento (§0).
+- Devolver la cámara a un estado usable (R48 + 4.09).
 - Causa del negro y de `ObjCamera` sin suspender en la reanudación en perfilado.
 - Causa del frío sin vídeo: con `memclr` sigue igual; vuelve a [búsqueda del decodificador](film-pb-1-busqueda-decodificador-frio-20261128.md) C1/C3.
 - `0x1063` en la instalación (Darwin): dos veces hoy, `Done` al tercer intento.
