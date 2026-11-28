@@ -2,7 +2,7 @@
 
 > **[28-11-2026, estático]** CFW 4.11 construido y auditado en el PC. Cabecera `invl` + `im.elf` de Sony.
 > El auditor exige modo 12 / AppBootBis 2 en la WBI y descarta el 4.10 (1 / 1). Último estado físico registrado: 4.10 en negro.
-> El apagado BIS sale de ViewSnapShotBoot vía ModelRoot y está conservado en 4.11; su inicializador engancha `@M001` y `@M0DC`. Queda aislar cuál dispara la acción 4 y probar en cámara. [Traspaso](../reports/film-pb-1-traspaso-cfw411-bis-20261128.md).
+> El apagado BIS sale de ViewSnapShotBoot vía ModelRoot y está conservado en 4.11; su inicializador engancha `@M001` y `@M0DC`. **Causa del negro:** la WBI del 4.10 guarda `stat=0/resmode=0/state=0`; la de Sony `2/2/2`. El 4.11 instala `invl` y fuerza BIS 1st. [Traspaso](../reports/film-pb-1-traspaso-cfw411-bis-20261128.md).
 > **WBI propia del CFW: diagnóstico y herramientas (28-11-2026, estático).** La WBI es una escalera de 4 arranques
 > (`prof` → perfilado → optimiza y escribe `WBI0` → sella `WBI1`, vectores `0x800523a4/ac/b4/bc`). La captura del 27-11
 > guarda en `upm.ko` el apagado `{7,0x1b,0x1f}` (`OFF_TYPE_SUSPEND` para `libObj` `GetInactiveFactor`) y la de Sony
