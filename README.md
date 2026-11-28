@@ -1,6 +1,7 @@
 # Sony A6000 — obturador electrónico y CFW
 
 [![English version](https://img.shields.io/badge/🇬🇧_English_version-blue?style=for-the-badge)](README.en.md)
+[![Sponsor](https://img.shields.io/badge/Sponsor-nicolvus-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/nicolvus)
 
 [![módulos](https://img.shields.io/endpoint?url=https://nicolvus.github.io/a6000-fw-decomp/badge-modulos.json)](https://nicolvus.github.io/a6000-fw-decomp/progress/)
 [![sesiones](https://img.shields.io/endpoint?url=https://nicolvus.github.io/a6000-fw-decomp/badge-sesiones.json)](https://nicolvus.github.io/a6000-fw-decomp/progress/)
