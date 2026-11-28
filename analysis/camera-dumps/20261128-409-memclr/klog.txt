@@ -1,0 +1,220 @@
+kloge6
+ L310 cache controller enabled
+[    0.000000] l2x0: 16 ways, CACHE_ID 0x410000c8, AUX_CTRL 0x02450000, Cache size: 524288 B
+[    0.000000] L2 cache controller: enabled
+[    0.000000] 	Lockdown by master
+[    0.000000] 	Lockdown by line
+[    0.000000] 	Ignore shared
+[    0.000000] 	Way-size = 32KB
+[    0.000000] 	16-way
+[    0.000000] 	Tag RAM latency = 000
+[    0.000000] 	Data RAM latency = 000
+[    0.000000] 	Address Filter: 0x80000000-0xd0000000
+[    0.000000] bootmem_init: max_low=0x786432, max_high=0x786432
+[    0.000000] memclr: 0x80031000-0x80031fff
+[    0.000000] memclr: 0x803b8000-0x80627fff
+[    0.000000] memclr: 0x80e28000-0x82d8ffff
+[    0.000000] memclr: 0x84141000-0x8e67efff
+[    0.000000] high_memory: 80000000
+[    0.000000] Zone PFN ranges:
+[    0.000000]   Normal   0x00080000 -> 0x000c0000
+[    0.000000] Movable zone start PFN for each node
+[    0.000000] early_node_map[2] active PFN ranges
+[    0.000000]     0: 0x00080000 -> 0x00090000
+[    0.000000]     2: 0x0009c000 -> 0x000c0000
+[    0.000000]   Normal zone: 1296 pages exceeds realsize 0
+[    1.283281] PERCPU: Embedded 7 pages/cpu @41360000 s5376 r8192 d15104 u32768
+[    1.283443] Built 2 zonelists in Node order, mobility grouping on.  Total pages: 53351
+[    1.283464] Policy zone: Normal
+[    1.283556] Kernel command line:  ramdisk_size=8192 rw noatime noalign lpj=1671168 heap_profile.records=0 dma_mapping.l2th=0x80000 snsc_workqueue.kipid=130 manage.irqd=129 softirq.sirqd=128 exception.reboot=1 softlockup_panic=0 softlockup_thresh=30 cfg.uart=5 wdt.timeout=500 warm.mode=2 warm.tmo=50000 warm.resume_drop=0 warm.boot_drop=0 warm.ignore_drop=1 basic.prof_path=/log/ssbi_prof.bin cfg.poff=0,10 error.led=0,0 page_alloc.minkb=256 console=ttynull xrstreq=1 wdt.mode=1 stack_usage=n cxd90014.bam=N ip=off cmpr.path=/system/sabin/ssboot.bin cmpr.path2=/system/sabin/ssboot_any.bin tmonitor.addr=0x82000000 tmonitor.size=0x500000 tmonitor.mask=0 rootfstype=ext2 root=/dev/ram0 init=/sbin/init initrd=0x80628000,8M pm.resume=0x80021054 pm.sus_error=0x80021060 wbi_memclr=0x8029fdc8 wbimem=0x1000@0x80021000 wbimem=0xE5000@0x82D90000 wbimem=0x8000@0x82EAE000 wbimem=0x500000@0x82FC0000 wbimem=0x30000@0x96800000 wbimem=0x80000@0x8E680000 wbimem=0x384E000@0x8F708000 wbimem=0x1E000@0x9334F000 wbimem=0x2000@0x93383000 wbimem=0x
+[    1.284310] wbi: added region 0x00001000@80021000
+[    1.284352] wbi: added region 0x000e5000@82d90000
+[    1.284370] memclr: 0x82d90000-0x82e74fff
+[    1.285372] wbi: added region 0x00008000@82eae000
+[    1.285389] memclr: 0x82eae000-0x82eb5fff
+[    1.285459] wbi: added region 0x00500000@82fc0000
+[    1.285476] memclr: 0x82fc0000-0x834bffff
+[    1.290897] wbi: added region 0x00030000@96800000
+[    1.290914] memclr: 0x96800000-0x9682ffff
+[    1.291153] wbi: added region 0x00080000@8e680000
+[    1.291170] memclr: 0x8e680000-0x8e6fffff
+[    1.291746] wbi: added region 0x0384e000@8f708000
+[    1.291763] memclr: 0x8f708000-0x92f55fff
+[    1.352422] wbi: added region 0x0001e000@9334f000
+[    1.352439] memclr: 0x9334f000-0x9336cfff
+[    1.352602] wbi: added region 0x00002000@93383000
+[    1.352619] memclr: 0x93383000-0x93384fff
+[    1.352665] wbi: added region 0x00680000@933ad000
+[    1.352682] memclr: 0x933ad000-0x93a2cfff
+[    1.359718] wbi: added region 0x000ec000@96083000
+[    1.359734] memclr: 0x96083000-0x9616efff
+[    1.360765] wbi: added region 0x00200000@96600000
+[    1.360782] memclr: 0x96600000-0x967fffff
+[    1.363068] alog.addr is : 8345ffc0
+[    1.363115] alog.size is: 384K
+[    1.363161] logger: logger_clock_src is 'cpu'
+[    1.364202] PID hash table entries: 1024 (order: 0, 4096 bytes)
+[    1.364343] Dentry cache hash table entries: 32768 (order: 5, 131072 bytes)
+[    1.365076] Inode-cache hash table entries: 16384 (order: 4, 65536 bytes)
+[    1.449174] Memory: 256MB 576MB = 832MB total
+[    1.449207] Memory: 195764k/195764k available, 656204k reserved, 0K highmem
+[    1.449290] Virtual kernel memory layout:
+[    1.449300]     vector  : 0xffff0000 - 0xffff1000   (   4 kB)
+[    1.449313]     fixmap  : 0xfff00000 - 0xfffe0000   ( 896 kB)
+[    1.449325]     DMA     : 0xffc00000 - 0xffe00000   (   2 MB)
+[    1.449337]     vmalloc : 0xc2800000 - 0xef800000   ( 720 MB)
+[    1.449349]     lowmem  : 0x40000000 - 0x80000000   (1024 MB)
+[    1.449361]     modules : 0x3f000000 - 0x40000000   (  16 MB)
+[    1.449373]       .text : 0x40038000 - 0x40333024   (3053 kB)
+[    1.449386]       .init : 0x40334000 - 0x4035c500   ( 162 kB)
+[    1.449398]       .data : 0x4035e000 - 0x40389580   ( 174 kB)
+[    1.449410]        .bss : 0x40389580 - 0x403b5228   ( 176 kB)
+[    1.450108] NR_IRQS:256
+[    1.453949] sched_clock: 32 bits at 2000kHz, resolution 500ns, wraps every 2147483ms
+[    1.453989] cxd4115_clocksource_init: 4194304000 23 
+[    1.478189] allocated 4718592 bytes of page_cgroup
+[    1.478405] please try 'cgroup_disable=memory' option if you don't want memory cgroups
+[    1.478704] Calibrating delay loop (skipped) preset value.. 334.23 BogoMIPS (lpj=1671168)
+[    1.478744] pid_max: default: 4096 minimum: 301
+[    1.479961] Mount-cache hash table entries: 512
+[    1.481694] Initializing cgroup subsys memory
+[    1.481984] CPU: Testing write buffer coherency: ok
+[    1.634586] CPU1: Booted secondary processor
+[    1.696108] CPU2: Booted secondary processor
+[    1.698479] CPU3: Booted secondary processor
+[    1.698731] Brought up 4 CPUs
+[    1.698756] SMP: Total of 4 processors activated.
+[    1.729574] NET: Registered protocol family 16
+[    1.730403] resume vector: 0x80021054
+[    1.730422] resume entry:  0x800523cc
+[    1.730440] sus_error address: 0x80021060
+[    1.754686] bio: create slab <bio-0> at 0
+[    1.757550] Switching to clocksource cxd4105-freerun-timer
+[    1.760794] NET: Registered protocol family 2
+[    1.761323] IP route cache hash table entries: 2048 (order: 1, 8192 bytes)
+[    1.762416] TCP established hash table entries: 8192 (order: 4, 65536 bytes)
+[    1.762845] TCP bind hash table entries: 8192 (order: 6, 262144 bytes)
+[    1.763881] TCP: Hash tables configured (established 8192 bind 8192)
+[    1.763907] TCP reno registered
+[    1.765206] NET: Registered protocol family 1
+[    1.765931] Trying to unpack rootfs image as initramfs...
+[    1.766727] rootfs image is not initramfs (junk in compressed archive); looks like an initrd
+[    1.873531] Freeing initrd memory: 8192K
+[    1.873713] PMU: registered new PMU device of type 0
+[    1.874477] hwtimer cpu0 OK
+[    1.874575] hwtimer cpu1 OK
+[    1.874688] hwtimer cpu2 OK
+[    1.874758] hwtimer cpu3 OK
+[    1.874810] hwtimer jitter 0
+[    1.876999] klog: initialize logging buffer: 0x00020000@0x834e0000, magic wrong nbit: 20(0x00000000)
+[    1.885396] console [klog0] enabled
+[    1.887766] ashmem: initialized
+[    1.889800] fuse init (API version 7.16)
+[    1.890385] msgmni has been set to 398
+[    1.891382] io scheduler noop registered (default)
+[    1.892002] pci_hotplug: PCI Hot Plug PCI Core version: 0.5
+[    1.892265] pciehp: PCI Express Hot Plug Controller Driver version: 0.4
+[    1.892838] uart0: ttyAM0 at MMIO 0xf2000000 (irq = 150) is a AMBA/PL011
+[    1.893304] uart2: ttyAM1 at MMIO 0xf2002000 (irq = 152) is a AMBA/PL011
+[    1.894890] console [ttynull0] enabled
+[    1.894961] ttynull: NULL console driver $Revision: 1.1.2.1 $
+[    1.908511] brd: module loaded
+[    1.915845] loop: module loaded
+[    1.915923] CompSwap: num_devices not specified. Using default: 1
+[    1.916030] CompSwap: Creating 1 devices ...
+[    1.917210] Register CompSwap LZO compressor/decompressor
+[    1.934999] mousedev: PS/2 mouse device common for all mice
+[    1.936280] Logger@Get alog.addr: 8345ffc0 & alog.size: 384K
+[    1.936392] log_main start: 4345ffc0-trailer: 4349ffc0-nxt addr: 4349ffe0-magic: MAIN
+[    1.936533] log_events start: 4349ffe0-trailer: 434bffe0-nxt addr: 434c0000-magic: EVENTS
+[    1.936892] logger: created 256K log 'log_main'
+[    1.937142] logger: created 128K log 'log_events'
+[    1.937392] logger: created 64K log 'log_radio'
+[    1.937872] IPv4 over IPv4 tunneling driver
+[    1.939101] GRE over IPv4 demultiplexor driver
+[    1.939189] GRE over IPv4 tunneling driver
+[    1.940324] ip_tables: (C) 2000-2006 Netfilter Core Team
+[    1.940960] TCP cubic registered
+[    1.941038] NET: Registered protocol family 17
+[    1.941160] lib80211: common routines for IEEE802.11 drivers
+[    1.941305] VFP support v0.3: implementor 41 architecture 2 part 30 variant 5 rev 1
+[    1.942641] sony_usb_init: CXD4132
+[    1.942861] f_usb20hdc_udc f_usb20hdc_udc.0: F_USB20HDC UDC driver (version 1.0.5) is registered.
+[    1.943321] drivers/rtc/hctosys.c: unable to open rtc device (rtc0)
+[    1.944509] RAMDISK: ext2 filesystem found at block 0
+[    1.944631] RAMDISK: Loading 3984KiB [1 disk] into ram disk... |
+[    2.170203] VFS: Mounted root (ext2 filesystem) on device 1:0.
+[    2.171166] Freeing init memory: 160K
+[    2.173362] memplug: section group (id: 1, size: 800000, start: 90000000)added
+[    2.174511] memplug: section group (id: 1, size: 800000, start: 90800000)added
+[    2.175574] memplug: section group (id: 1, size: 800000, start: 91000000)added
+[    2.176667] memplug: section group (id: 1, size: 800000, start: 91800000)added
+[    2.177791] memplug: section group (id: 1, size: 800000, start: 92000000)added
+[    2.178946] memplug: section group (id: 1, size: 800000, start: 92800000)added
+[    2.180080] memplug: section group (id: 1, size: 800000, start: 93000000)added
+[    2.181202] memplug: section group (id: 1, size: 800000, start: 93800000)added
+[    2.182342] memplug: section group (id: 1, size: 800000, start: 94000000)added
+[    2.183463] memplug: section group (id: 1, size: 800000, start: 94800000)added
+[    2.184686] memplug: section group (id: 1, size: 800000, start: 95000000)added
+[    2.185818] memplug: section group (id: 1, size: 800000, start: 95800000)added
+[    2.186933] memplug: section group (id: 1, size: 800000, start: 96000000)added
+[    2.188067] memplug: section group (id: 1, size: 800000, start: 96800000)added
+[    2.189202] memplug: section group (id: 1, size: 800000, start: 97000000)added
+[    2.190332] memplug: section group (id: 1, size: 800000, start: 97800000)added
+[    2.191466] memplug: section group (id: 1, size: 800000, start: 98000000)added
+[    2.192631] memplug: section group (id: 1, size: 800000, start: 98800000)added
+[    2.193764] memplug: section group (id: 1, size: 800000, start: 99000000)added
+[    2.195024] memplug: section group (id: 1, size: 800000, start: 99800000)added
+[    2.196169] memplug: section group (id: 1, size: 800000, start: 9a000000)added
+[    2.197308] memplug: section group (id: 1, size: 800000, start: 9a800000)added
+[    2.198455] memplug: section group (id: 1, size: 800000, start: 9b000000)added
+[    2.199582] memplug: section group (id: 1, size: 800000, start: 9b800000)added
+[    2.199721] default_nodeorder is not valid. Force it to 0.
+[    2.246324] devno: module license 'unspecified' taints kernel.
+[    2.246447] Disabling lock debugging due to kernel taint
+[    2.269107] 
+[    2.269160]  nflasha0: p1 p2 p3 p4 p5 p6 p7 p10 p11 p15 p16 p17 p18 p23wb_default_device: sector_size=0x40000,phys_sector_size=0x200
+[    2.274525] WBI partition[5]: id=2, start_secor=0, num_sectors=121344
+[    2.526206] Set MinDrv: b-252
+[    2.698736] !!! GPE HW: async fix 0x00000500 0x00000010 -> disabled.
+[    2.698881] !!! GPE HW: bar remapped 0xf1000000->0xf1000000 size 4000
+[    2.753968] p_reg c2a40d00
+[    2.808622] init (1): /proc/1/oom_adj is deprecated, please use /proc/1/oom_score_adj instead.
+[    3.018353] [00003.018205] <155:: 1>/android/data/backup/bk2.bak fstat error: No such file or directory
+[    3.018442] 
+[    3.557017] init: cannot find '/system/etc/install-recovery.sh', disabling 'flash_recovery'
+[    3.558226] init: cannot find '/sbin/adbd', disabling 'adbd'
+[    5.281194] ----------------------------------------
+[    5.281305] LIRO (liro) rev:4-MUSASHI
+[    5.281376] Param:adrs=83541000, debug=0, delay=0
+[    5.281549] entry point:43541000
+[    5.282007] tsk_entry
+[    5.282093] tsk_entry - 48
+[    5.282166] API support list
+[    5.282259]   OSAL
+[    5.282319]   Backup 2
+[    5.282396] entry(pre)  - 43541044
+[    5.282480] entry(main) - 43541058
+[    5.282567] suspend     - 43541068
+[    5.282648] resume      - 43541078
+[    5.282731] exit        - 43541088
+[    5.282801] func1       - 43541098
+[    5.282868] func2       - 4354109c
+[    5.282936] func3       - 435410a0
+[    5.283005] ram 43fa8f00 + 00075fe4
+[    5.283073] bss 43cfe37f + 00244d5a
+[    5.283180] tail 4409ce00 + 00000004
+[    5.283255] limit 44140ffc + 00000004
+[    5.283328] start entry_pre(43541044)
+[    5.313276] end entry_pre
+[    5.313378] start entry_main(43541058)
+[    5.323479] end entry_main
+[    5.986093] wlanMemoryAllocator: Memory Allocated. g_pMemGfpKernel[0] = 4d3d8000, size = 32768
+[    5.986520] wlanMemoryAllocator: Memory Allocated. g_pMemGfpKernel[1] = 4cd68000, size = 32768
+[    5.986807] wlanMemoryAllocator: Memory Allocated. g_pMemGfpKernelDma[0] = 4cd70000, size = 32768
+[    6.309125] input: D keyboard as /devices/virtual/input/input0
+[    8.159106] [ulogio] get log addr: invalid area id 0x11 
+[   15.630208] warning: `zygote' uses 32-bit capabilities (legacy support in use)
+[   16.001763] init: no such service 'bootanim'
+[   19.363109] init: no such service 'bootanim'
+[   20.476864]  mmca10: p1
