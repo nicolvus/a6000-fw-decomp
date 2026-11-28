@@ -23,10 +23,18 @@ for intento in 1 2 3 4; do
   grep -q "FIN: actualizador en marcha" "$W/r48.log" || continue
   for _ in $(seq 1 60); do camara && break; sleep 1; done
   sleep 10
-  # 0x1043 al 95 % = /setting llena: borrar init_bk.bak con la shell del actualizador (LIMPIA_SETTING=1).
+  # 0x1043 al 95 % = /setting llena: borrar init_bk.bak con la shell del actualizador (LIMPIA_SETTING=1) y
+  # comprobar el listado posterior (sin df en el actualizador). Si no queda limpia, no se instala.
   if [ "${LIMPIA_SETTING:-0}" = 1 ]; then
-    timeout 300 "$PY" -u "$R/scripts/cam/ushell.py" "$R" "ls -l /setting; busybox rm -f /setting/init_bk.bak; busybox sync; busybox df /setting" >> "$LOG" 2>&1
-    log "  /setting limpiada (rc $?)"; sleep 15
+    limpia=0
+    for _ in 1 2 3; do
+      timeout 300 "$PY" -u "$R/scripts/cam/ushell.py" "$R" "ls -l /setting; rm -f /setting/init_bk.bak; sync; echo __TRAS__; ls -l /setting" > "$W/setting.out" 2>&1
+      cat "$W/setting.out" >> "$LOG"
+      if "$PY" "$R/scripts/cam/setting_ocupado.py" < "$W/setting.out" | tee -a "$LOG" | grep -q '^OK'; then limpia=1; break; fi
+      sleep 15
+    done
+    [ $limpia = 1 ] || { log "/setting sin limpiar: no instalo (ver runbook-setting-llena.md)"; exit 2; }
+    sleep 15
   fi
   for _ in 1 2 3 4 5 6; do
     ( cd "$R/references/pmca" && PYTHONPATH=. "$PY" -u pmca-console.py firmware -f "$DAT" ) >> "$LOG" 2>&1
