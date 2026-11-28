@@ -52,7 +52,10 @@ sin ninguna tecla.
 `viewUnified8.so`; `verifica_411.py` → `verifica_scalarboot` lo comprueba.
 
 **INFERENCIA:** `ViewScalarboot` es la vista de arranque del modo BIS, porque en los arranques normales no se abre (se abre
-`view/ROOT`). No se ha localizado quién abre `view/SCALAR`/`ViewScalarboot` según `INFO_BOOT_BIS`. Si en la cámara no
+`view/ROOT`). Lo que sí está localizado: `ViewConfig` (vtable `viewUnified2.so 0x466568`, typeinfo `10ViewConfig`) tiene dos métodos de arranque.
+El slot 11 (`0x2058f4`) construye el evento `openView` `0x11012001` con `IdGenerator::Get("view/SCALARBOOT")`; el slot 12
+(`0x1ec904`) hace lo mismo con `view/ROOT`. No se ha localizado quién elige entre los dos según `INFO_BOOT_BIS`: una
+búsqueda de llamadas a esos slots junto a `0x10d` en `libObj.so` y `viewUnified2.so` no dio resultados. Si en la cámara no
 llegara el `OFF_BY_BIS`, el respaldo es el ya probado en el paso 0: `swd_upm_coldoff_0x27.cfg`, armado con el arranque
 terminado.
 
