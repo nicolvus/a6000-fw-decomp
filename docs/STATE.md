@@ -1,16 +1,19 @@
 # Estado vigente — Sony A6000 reverse engineering
 
-## Descenso de versión al instalar un CFW: no directo; `dat4` o VERSKIP (29-11-2026, estático)
+## Descenso de versión al instalar un CFW: no directo; `--reflash`, `dat4` o VERSKIP (29-11-2026, estático)
 
 > **Un paquete USER con versión menor se rechaza antes de escribir** (guardas de `libupdaterufp` y `sauu`;
-> medido 3.20/3.21 rechazadas con 3.21 y emulado 4.12→3.21 con el `sauu` real). **Pero `dat4`
-> (`/setting/updater/dat4`, 2 B, `nflasha2` montado rw) es escribible desde el sistema normal con root**, y
-> Sony trae `up.sh modver 0320` (`ud_datcnv.elf`: `0320`↔`20 03`). Bajando `dat4` por debajo del paquete,
-> el USER normal lo acepta y `CompleteUpdate` deja la versión menor: es un descenso real, sin tocar la tabla
-> de particiones. Alternativa sin root: FDAT con `modeType='O'` (VERSKIP) → la guarda no compara versión y
-> `sauu -s` acepta cualquiera; pero reescribe la tabla (`edisx`), formatea completo (`uc_mkfs -m full`) y
-> `nflasha24`, y no está probado. Techo BCD 9.99. [Informe](capture/e26-r92-bajar-version-cfw.md) ·
-> [evidencia](../analysis/e26-r92/) · `tests/test_e26_r92_bajar_version.py` (11).
+> medido 3.20/3.21 rechazadas con 3.21 y emulado 4.12→3.21 con el `sauu` real). **La vía directa ya existe:**
+> `pmca-console firmware --reflash` (1.12.0) sube la versión declarada para pasar la guarda y restaura la
+> genuina de la imagen en `dat4` por modo servicio; medido 3.93↔3.94 y con las claves FDAT/servicio presentes.
+> **También `dat4`** (`/setting/updater/dat4`, 2 B, `nflasha2` montado rw) es escribible desde el sistema
+> normal con root, y Sony trae `up.sh modver 0320` (`ud_datcnv.elf`: `0320`↔`20 03`). Bajando `dat4` por
+> debajo del paquete, el USER normal lo acepta y `CompleteUpdate` deja la versión menor: es un descenso real,
+> sin tocar la tabla de particiones. Alternativa sin root ni claves: FDAT con `modeType='O'` (VERSKIP) → la
+> guarda no compara versión y `sauu -s` acepta cualquiera; pero reescribe la tabla (`edisx`), formatea
+> completo (`uc_mkfs -m full`) y `nflasha24`, y no está probado. Techo BCD 9.99.
+> [Informe](capture/e26-r92-bajar-version-cfw.md) · [evidencia](../analysis/e26-r92/) ·
+> `tests/test_e26_r92_bajar_version.py` (11).
 
 ## CFW con la WBI lista en una pasada: `--lista` (28-11-2026, noche, estático)
 

@@ -1,0 +1,49 @@
+$ pmca-console --version
+pmca-console 1.12.0
+
+$ pmca-console firmware --help
+Flash an official firmware image (`.dat`) onto the camera.
+
+This overwrites the camera's firmware. The image is validated non-destructively first; writing it requires both `--flash` and `--confirm`.
+
+Usage: pmca-console firmware [OPTIONS] [FILE]
+
+Arguments:
+  [FILE]
+          The firmware `.dat` file to flash (omit for --restore-version / --set-version)
+
+Options:
+      --flash
+          Perform the destructive switch-to-updater and firmware write
+
+      --lang <LANG>
+          UI language (BCP-47, e.g. `de-DE`). Defaults to the system locale
+
+      --confirm
+          Confirm that the camera's firmware may be overwritten
+
+      --reflash
+          Re-flash the same (or a lower) version in two steps: raise the image's declared version so the camera accepts it, then restore the genuine version over service mode. Needs the chip's FDAT key and the service-mode keys
+
+      --restore-version
+          Finish an interrupted re-flash: write the remembered genuine version back to a camera left reporting 9.99
+
+      --set-version <VERSION>
+          Set the reported firmware version by hand (e.g. 1.10) over service mode
+
+  -h, --help
+          Print help (see a summary with '-h')
+
+$ pmca-console keys status
+Service-mode keys (service shell, tweaks, analysis): present
+XPD checksum key (app installation): present
+SPK key material (app installation, apk2spk): present
+FDAT key material (updater-shell firmware): present
+All key material is present.
+
+--- install-3.93-exfine.log (extracto) ---
+3:Re-flash mode: the image version was raised so the camera accepts it; the reported firmware version stays unchanged.
+5:Updating firmware: 3.93 -> 3.94
+9:Restoring the genuine firmware version via service mode…
+12:Could not restore the genuine version — the camera still reports a raised version. Finish it later with “Restore the real version” (or `firmware --restore-version`).: The camera did not appear in service mode. It re-enumerates as a separate USB device (product id 0336), which needs its own WinUSB driver assignment; check the device manager for a Sony device without a driver. Power-cycle the camera to return it to normal mode. For tweaks, backups and the service shell, set the camera's USB connection mode to “Auto”, not permanently to mass storage. When the camera asks for the mode after a session, choose “Mass Storage (MSC)”. With mass storage set permanently, the camera often refuses the next switch to service mode. On macOS, set it to “MTP” instead.
+17:The camera reports its real version again: 3.93.

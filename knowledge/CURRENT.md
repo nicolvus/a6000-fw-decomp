@@ -2,10 +2,12 @@
 
 > **Descenso de versión (29-11-2026, auditoría offline).** Un paquete USER con versión menor se rechaza:
 > `libupdaterufp` (lee `dat4` en `udtr_ufp_init`) y `sauu` (`isVersionOK`) exigen versión mayor; medido
-> 3.20/3.21 rechazadas y emulado 4.12→3.21 con el `sauu` real (0). **Sí se puede** bajando antes
+> 3.20/3.21 rechazadas y emulado 4.12→3.21 con el `sauu` real (0). **La vía directa:** `pmca-console
+> firmware --reflash` (1.12.0) sube la declarada y restaura la genuina por modo servicio (medido 3.93↔3.94;
+> claves FDAT/servicio presentes). **También** bajando antes
 > `/setting/updater/dat4` (2 B, nflasha2 rw) con `up.sh modver 0320` (Sony; `ud_datcnv`: `0320`↔`20 03`),
 > reiniciando, e instalando el paquete menor en USER; `CompleteUpdate` deja `dat4` en la versión menor.
-> Sin root: FDAT `modeType='O'` (VERSKIP), que acepta cualquier versión pero reescribe particiones y
+> Sin root ni claves: FDAT `modeType='O'` (VERSKIP), que acepta cualquier versión pero reescribe particiones y
 > formatea completo (no probado). Techo 9.99. [Informe](../docs/capture/e26-r92-bajar-version-cfw.md) ·
 > [evidencia](../analysis/e26-r92/).
 

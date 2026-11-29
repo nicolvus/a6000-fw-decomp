@@ -9,6 +9,7 @@ volcado `analysis/camera-dumps/nand-20261020/dev_nflasha1.bin` (initrd → `sauu
 | `guard_matrix.txt` | Matriz de `UpdaterHandler::isVersionOK` de `sauu` ejecutada con Unicorn 2.1.4 |
 | `headers.txt` | Cabeceras FDAT del 3.21 oficial y del CFW 4.12 (modo, versión, modelo, región) |
 | `ud_datcnv.txt` | Ida y vuelta `0320` ↔ `20 03` con `ud_datcnv.elf` de Sony bajo `qemu-arm` |
+| `pmca_reflash.txt` | `pmca-console 1.12.0`: ayuda de `--reflash`/`--restore-version`, estado de claves y extracto del log medido 3.93↔3.94 |
 
 Reproducción:
 
