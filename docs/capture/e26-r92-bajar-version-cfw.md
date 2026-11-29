@@ -166,6 +166,14 @@ Las claves necesarias están presentes (`pmca-console keys status`: FDAT y servi
 material is present»). El caso **3.21 sobre 4.12** no se ha ejecutado, pero es el mismo flujo con
 una imagen de versión menor; el propio `--help` lo anuncia como «same (or a lower) version».
 
+Comando y recuperación:
+
+```
+pmca-console firmware <paquete>.dat --flash --confirm --reflash
+pmca-console firmware --restore-version      # si el modo servicio falló
+pmca-console firmware --set-version 3.21     # ajuste manual del reportado
+```
+
 ## 4. Mecanismo A — reescribir `dat4` a mano e instalar en USER (alternativa si no hay `--reflash`)
 
 **Requisitos:** cámara con CFW/root (telnet), `/setting` rw, batería > 50 %, cable directo, paquete
