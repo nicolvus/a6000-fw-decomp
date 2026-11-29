@@ -131,11 +131,18 @@ Procedimiento (para bajar de 4.12/4.11 a 3.21; sirve igual para un CFW 3.9x):
 1. En la cámara: `up.sh modver 0320` (o el valor inmediatamente inferior al paquete; p. ej. `0320`
    para instalar 3.21, `0392` para instalar 3.93). Verificar:
    `ud_datcnv.elf -d -i /setting/updater/dat4 -o /tmp/v -a && cat /tmp/v` → `0320`.
-2. **Reiniciar** la cámara (apagar/encender) para que `libupdaterufp` recargue `set_version`.
-3. En el PC: `pmca-console firmware -f <paquete>.dat`. Debe imprimir
-   `Updating from version 3.20 to version 3.21`; si no, abortar antes de «Writing firmware».
-4. La cámara reinicia al actualizador; `sauu` lee `dat4 = 3.20` y acepta 3.21. La instalación es
-   USER: no reescribe la tabla de particiones y no formatea `nflasha24`.
+2. Entrar al actualizador **saltando la guarda del sistema normal**, que cachea `set_version` en
+   `udtr_ufp_init`: `up.sh user` (crea `mode`+`mode1` y llama a `ud_send_lsi.elf 2`; la cámara
+   reinicia al actualizador). Es el mismo camino que usa PMCA para `switchMode`, pero ejecutado a
+   mano después de cambiar `dat4`. Si se prefiere el camino normal, reiniciar en frío y comprobar
+   que `pmca` no diga `Invalid version`; una reanudación desde la WBI puede conservar el
+   `set_version` viejo.
+3. En el PC, con la cámara ya en modo actualizador:
+   `pmca-console firmware -f <paquete>.dat` (PMCA detecta `SonyUpdaterDevice`, hace `checkGuard`
+   contra el `sauu` del actualizador y escribe). Debe imprimir `Updating from version 3.20 to
+   version 3.21`; si no, abortar antes de «Writing firmware».
+4. El actualizador instala en USER (`sauu` ya aceptó 3.21 > 3.20): no reescribe la tabla de
+   particiones y no formatea `nflasha24`.
 5. Al terminar, `CompleteUpdate` escribe `dat4 = 3.21`; el menú y `pmca` muestran 3.21.
 
 **Si se aborta** antes de instalar, la cámara sigue con el firmware 4.12 pero reporta 3.20; se
