@@ -12,9 +12,9 @@ tabla §1. Los clones viven en `references/external/` (ignorados por Git); se re
 |---|---|---|---|---|
 | RafalB82/sony-a6000-re | `c5b3687` (25-11-2026) | MIT | 83 funciones DFE/REGULUS con mapa de bloques, manual de servicio sintetizado, validación externa de obturador/EFCS/TPZL/SWD | **Aprovechable**: el DFE es nuevo para nosotros (G32 lo dejó sin analizar); el resto es síntesis de nuestros informes |
 | voxivoid/a6000-qemu | `62cf3bc` (27-11-2026) | GPL-2.0 | Emulador completo A6000, mapa ISP con gamma/matriz **verificados en hardware**, `gammamod`/`look.sh`, relabel de menú | **Alto valor para revelado**: confirma la SRAM `+0x15300` que G92 tenía como inferida; no copiar código al repo MIT |
-| Kagander/a6k-emulator | `28455f9` (29-11-2026) | GPL-2.0 | Emulador A6000 con captura real (DFE/JPEG/PPU/PRE/ZMA/SA), reproducción, audio, dial y port web | **Alto valor para el arnés**: compila en Linux, provisiona con nuestro volcado y llega a stage 2 + UI de primer arranque |
-| ivica00/bionz-x-research | `2dd26d4` (29-11-2026) | MIT | `emulators/a6000` con QEMU 11.1.3 y **NAND sintética sin cámara**, catálogo ISP, LUT converter, film sims, 2914 tests | **Alto valor**: es la vía más reproducible para un arnés completo sin volcado; 2914 tests con un solo error (`tkinter` ausente) |
-| Oein/a5000-cfw | `3154442` (22-11-2026) | sin licencia | Inyección ptrace de un `.so` en `im.elf`, RE de display/SDCom/WBI/recuperación, CFW A5000 | **Alto valor estratégico, solo ideas**: `__libc_dlopen_mode` coincide exactamente con nuestra libc; no se puede copiar |
+| Kagander/a6k-emulator | `28455f9` (29-11-2026) | GPL-2.0 | Emulador A6000 con captura real (DFE/JPEG/PPU/PRE/ZMA/SA), reproducción, audio, dial y port web | **Alto valor para el arnés**: compila en Linux, provisiona con nuestro volcado y llega a stage 2 + UI + captura JPEG 6000×4000 |
+| ivica00/bionz-x-research | `2dd26d4` (29-11-2026) | MIT | `emulators/a6000` con QEMU 11.1.3 y **NAND sintética sin cámara**, catálogo ISP, LUT converter, film sims, 2914 tests | **Alto valor**: compila, arranca 3.21 sin volcado hasta pantalla de disparo + MENÚ; 2914 tests con un solo error (`tkinter` ausente) |
+| Oein/a5000-cfw | `3154442` (22-11-2026) | sin licencia | Inyección ptrace de un `.so` en `im.elf`, RE de display/SDCom/WBI/recuperación, CFW A5000 | **Alto valor estratégico, solo ideas**: compila y renderiza en su simulador; `__libc_dlopen_mode` coincide exactamente con nuestra libc; no se puede copiar |
 | NCWU2017/sony-a6000-film-studio | `8f31965` (19-09-2026) | PolyForm NC | Pipeline de una app PMCA de 15 looks (10 Fuji + 5 Ricoh) con 4 intensidades | **Referencia, no código**: NC, sin fuente de la app y requiere APK base + LUTs Fuji |
 | bonyback1/sony-pmca-ricoh-mod | `f3b6645` (28-11-2026) | Apache-2.0 | App PMCA que usa `CameraEx` (gamma 1024, matriz 3×3, WB LB/CC) con 5 looks Ricoh | **Aprovechable con cuidado**: la API existe en la 3.21; reemplaza la app de Sony y el APK es derivado |
 
@@ -103,18 +103,23 @@ CFW/WBI sin cámara. El DFE de RafalB82 es el único análisis nuevo de un bloqu
   - Primer arranque: el `a6kcopy` que compilé con `clang` incluía `vmov.i8 q4, #0x5c` (NEON) y el Cortex-A5 emulado
     levantó **illegal instruction en `0x10978`**. No es un fallo del repo: su receta usa `arm-none-eabi-gcc`; con
     clang hay que añadir **`-mfpu=none`**. Recompilado así, el arranque pasó de stage 1 a **stage 2**
-    (`kernel 3478912 B, initrd 4079616 B from NAND`, `wbimem`, `sub-micro`, RTC), y a la **UI de primer arranque**:
-    un `screendump` tras enviar MENU da media 210/255 y muestra el aviso de PlayMemories Home
-    ([PNG](../../reports/evidence/e26-r90-repos-externos/a6k-ui.png)). No se llegó a la pantalla de disparo ni a
-    una captura; el aviso es de primer arranque, no un fallo del motor.
+    (`kernel 3478912 B, initrd 4079616 B from NAND`, `wbimem`, `sub-micro`, RTC), y a la **UI de primer arranque**
+    ([PNG](../../reports/evidence/e26-r90-repos-externos/a6k-ui.png)).
+  - **Captura real (28-11-2026):** con `lens=ekit` y una SD de 4 GB, tras completar área/fecha/hora y crear la base
+    de datos de imagen, un disparador (`s` + `spc`) produjo `DCIM/10061128/DSC03046.JPG`, **6000×4000, 819 200 B**,
+    Exif `SONY`/`ILCE-6000`/`ILCE-6000 v3.21`; el log muestra el pipeline ZIMA/SA (`JPEG 1616x1080`, `160x120`,
+    `125 strips`). La escena es la carta de barras del emulador (no hay sensor), pero el JPEG y el Exif los produce
+    el firmware. Evidencia: [`a6k-capture.txt`](../../reports/evidence/e26-r90-repos-externos/a6k-capture.txt),
+    [`a6k-capture.jpg`](../../reports/evidence/e26-r90-repos-externos/a6k-capture.jpg),
+    [`a6k-shooting.png`](../../reports/evidence/e26-r90-repos-externos/a6k-shooting.png).
   - El motor es Linux-portable; la app SwiftUI no. `WebOnly` está escrito para Linux pero el propio README dice que
     no se ha probado allí.
 - **Valor:** el emulador de A6000 con el pipeline de captura más completo que existe. Sus documentos
   `RE_STILL_CAPTURE.md`, `RE_SENSOR_ISP.md`, `RE_COLD_BOOT_MODE.md` y `AGENTS.md` explican el handshake CAIF, el
   mensaje mínimo, el pool de mensajes, el DFE, la captura y la reproducción con direcciones de 3.21. Es la mejor
   referencia para un arnés de sistema completo que valide CFW/WBI/particiones, no solo `im.elf`.
-- **Límites:** GPL-2.0; app macOS; la captura necesita una NAND propia; no se ha llegado a la UI en esta prueba
-  (stage 2 sí); los modelos tienen pocos `SPDX` por archivo (licencia global GPL, pero conviene revisarlo antes de
+- **Límites:** GPL-2.0; app macOS; la captura necesita una NAND propia y `lens=ekit` o los ajustes de menú
+  equivalentes; los modelos tienen pocos `SPDX` por archivo (licencia global GPL, pero conviene revisarlo antes de
   reutilizar código).
 
 ### 3.4 `ivica00/bionz-x-research` — emuladores, ISP y mods BIONZ X
@@ -128,6 +133,13 @@ CFW/WBI sin cámara. El DFE de RafalB82 es el único análisis nuevo de un bloqu
     `ImportError: libtk8.6.so` al importar `tkinter` en `test_camera_gui_window`; no es un fallo del código.
   - Tests estructurales del CI: **63/63 OK** (`test_repository_layout`, `test_target_profiles`,
     `test_research_status_sync`).
+  - **Prueba de extremo a extremo (28-11-2026):** `emulators/a6000/setup-qemu.sh` preparó QEMU 11.1.3 y
+    `ninja qemu-system-arm qemu-img` terminó con **`BUILD=0`**; `tools/mknand_synth.py` construyó una NAND
+    **sin volcado** (`state/synth.bin`, 443 MB), `provision.sh` la escribió (`state/a6000.nand`, 514 MB) y `run.sh`
+    llegó a **stage 2 + pantalla de disparo** (P, NO CARD, 24M FINE) y abrió el **MENÚ** con `sendkey m`.
+    Evidencia: [`bionz-boot.txt`](../../reports/evidence/e26-r90-repos-externos/bionz-boot.txt),
+    [`bionz-shot1.png`](../../reports/evidence/e26-r90-repos-externos/bionz-shot1.png),
+    [`bionz-menu.png`](../../reports/evidence/e26-r90-repos-externos/bionz-menu.png).
   - `emulators/a6000` incluye `tools/mknand_synth.py`: construye una NAND lógica **sin volcado de cámara**, solo con
     el actualizador 3.21, y `still-capture=on` simula la foto. Es la vía más reproducible para arrancar 3.21 sin
     depender de una NAND personal.
@@ -137,8 +149,8 @@ CFW/WBI sin cámara. El DFE de RafalB82 es el único análisis nuevo de un bloqu
   y `docs/ISP_TRANSFORM_CATALOG.md` son la mejor referencia para ajustar matrices/gammas y entender el orden
   EC/FC gamma → matriz → LUT 5×9×9 → encoder. Los mods de CXD90045 no se trasladan a A6000, pero su metodología
   (Mod Loader v2, verificación Unicorn, receipts) sí.
-- **Límites:** no se ha compilado QEMU 11.1.3 ni arrancado `emulators/a6000` en esta auditoría; la parte A6000 es
-  derivada de voxivoid; los archivos QEMU derivados son GPL-2.0 aunque el repo sea MIT.
+- **Límites:** la parte A6000 es derivada de voxivoid; los archivos QEMU derivados son GPL-2.0 aunque el repo sea MIT.
+  No se probó `still-capture=on`; el arranque y el menú sí.
 
 ### 3.5 `Oein/a5000-cfw` — CFW A5000, inyección en `im.elf` y RE de plataforma
 
@@ -162,11 +174,17 @@ CFW/WBI sin cámara. El DFE de RafalB82 es el único análisis nuevo de un bloqu
     o generar un WBI propio.
   - Mapa de recuperación: `nflasha1` (updater core) y `nflasha2` (`/setting`) son la lifeline; el flag
     `/setting/updater/mode` permite entrar al updater sin tocar el firmware principal. Coincide con E24/E26.
+  - **Build y prueba real (28-11-2026):** `packages/custom-binary-app/build.sh host` compiló `libuicore`,
+    `a5kui_host` y `a5kctl` (**`EXIT=0`**); el simulador headless `a5kui_host --seconds 3` renderizó 10 fotogramas
+    y salió con código 0, mostrando la pantalla de disparo (P, 1/640, F1.8, ISO AUTO).
+    Evidencia: [`a5000-host.txt`](../../reports/evidence/e26-r90-repos-externos/a5000-host.txt),
+    [`a5000-host.png`](../../reports/evidence/e26-r90-repos-externos/a5000-host.png).
 - **Valor:** alto como **ideas** para evitar `/usr`/WBI y para inyectar módulos en `im.elf`; el offset de libc es una
   coincidencia muy fuerte. También aporta el mapa de display/SDCom/menú de una plataforma hermana.
 - **Límites:** sin licencia → **no se puede copiar ni reutilizar código**; direcciones de A5000 1.10; su propio
   `STATUS.md` reporta que el ptrace rompe la entrada `event0` y que el menú de 7.º tab no es inyectable RAM-only;
-  nada probado en A6000.
+  nada probado en A6000. El emulador completo A5000 no se arrancó: exige firmware/NAND de A5000 que no tenemos; la
+  prueba disponible es el simulador de UI.
 
 ### 3.6 `bonyback1/sony-pmca-ricoh-mod` — app PMCA con `CameraEx`
 
@@ -177,7 +195,10 @@ CFW/WBI sin cámara. El DFE de RafalB82 es el único análisis nuevo de un bloqu
 - **Auditoría real:**
   - APK v2.2.0: paquete **`com.sony.imaging.app.pictureeffectplus`** (el de Sony), versión 1.31, `minSdk 10`, firma V1
     válida, 683 entradas, SHA-256 `2e5f1838c320f25831e0301eef6e527178da04211a7468d919938aee51ae45ec`.
-  - Testbench: tiers 1–3 **PASS**; tier 4 (packaging/firma) **5/5 PASS**; tier 5 no ejecutado (falta `apktool`).
+  - Testbench: tiers 1–3 **PASS**; tier 4 (packaging/firma) **5/5 PASS**; **tier 5 (bytecode del APK parcheado)
+    `9/9 PASS`** con `apktool 2.12.1` + JRE 21. Evidencia:
+    [`ricoh-tier4.txt`](../../reports/evidence/e26-r90-repos-externos/ricoh-tier4.txt),
+    [`ricoh-tier5.txt`](../../reports/evidence/e26-r90-repos-externos/ricoh-tier5.txt).
   - La API que usa está **presente en la 3.21 del A6000**: `sony.cameraex.odex` y `libcameraex_jni.so` contienen
     `createGammaTable`, `setExtendedGammaTable`, `setRGBMatrix`, `setPictureEffectGammaForceOff`,
     `setLightBalanceForWhiteBalance`, `setColorCompensationForWhiteBalance`.
@@ -209,7 +230,7 @@ CFW/WBI sin cámara. El DFE de RafalB82 es el único análisis nuevo de un bloqu
 
 | Prioridad | Acción | Por qué | Criterio de cierre |
 |---|---|---|---|
-| P0 | **Arnés de sistema completo** con `bionz/emulators/a6000` (NAND sintética) o el motor de `a6k` | Permite validar CFW, WBI, `/usr` y particiones sin cámara; a6k ya llegó a stage 2 con nuestro volcado | Arranca 3.21, llega a pantalla de disparo, abre MENU y reproduce una foto; con un CFW, arranca y deja `/usr` coherente |
+| P0 | **Arnés de sistema completo** con `bionz/emulators/a6000` (NAND sintética) o el motor de `a6k` | Permite validar CFW, WBI, `/usr` y particiones sin cámara; a6k ya llegó a stage 2 y capturó con nuestro volcado | Arranca 3.21, llega a pantalla de disparo, abre MENU y reproduce una foto; con un CFW, arranca y deja `/usr` coherente |
 | P1 | **Prototipo de app PMCA con `CameraEx`** (`createGammaTable` + `setExtendedGammaTable` + `setRGBMatrix` + WB) | Vía oficial, reversible y sin WBI; la API está en la 3.21 y ya hay dos apps que la usan | App mínima aplica un look, se ve en vivo y lo restaura al salir; o decisión de descartar |
 | P1 | **Inyección RAM en `im.elf`** con `ptrace` + `dlopen` (`0xc37cc`) | Evita tocar `/usr` y el conflicto con WBI; el offset coincide con A5000 | Un `.so` inocuo carga en `im.elf`, la UI sigue viva y `event0` responde; o decisión de descartar |
 | P1 | **DFE/REGULUS**: importar los 83 nombres y verificar el mapa de bloques | G32-B llevaba tiempo bloqueado por no analizar el front-end; RafalB82 da el punto de partida | Nombres aplicados en Ghidra/REA y bases ZPD/SSG/DFECAM/DFELINK contrastadas con bytes |
@@ -233,11 +254,13 @@ CFW/WBI sin cámara. El DFE de RafalB82 es el único análisis nuevo de un bloqu
 
 - No se ha usado la cámara física ni se ha escrito RAM/MMIO/NVRAM/firmware. Las pruebas de escritura del look ISP
   quedan pendientes de autorización expresa.
-- El arranque de a6k llegó a **stage 2 y a la UI de primer arranque**; no se llegó a la pantalla de disparo ni a la
-  captura en esta sesión.
-- `bionz/emulators/a6000` no se compiló (QEMU 11.1.3); solo se ejecutaron sus tests.
-- `a5000-cfw` no se compiló (requiere Docker y datos Sony); solo se auditó el código y la libc.
-- Ricoh tier 5 no se ejecutó (falta `apktool`); los APK no se instalaron.
+- El arranque de a6k llegó a **stage 2**, a la UI de primer arranque y a la **captura real** (JPEG 6000×4000 con
+  Exif); el primer arranque exige área/fecha/hora y base de datos de imagen antes de la pantalla de disparo.
+- `bionz/emulators/a6000` **sí** se compiló (QEMU 11.1.3) y arrancó con NAND sintética hasta la pantalla de disparo
+  y el MENÚ; no se probó `still-capture=on`.
+- `a5000-cfw` **sí** se compiló y ejecutó en su simulador de UI (`a5kui_host`); el emulador completo A5000 no se
+  arrancó porque exige firmware/NAND de A5000 que no tenemos.
+- Ricoh tier 5 **sí** se ejecutó (9/9 PASS con `apktool 2.12.1` + JRE 21); los APK no se instalaron.
 - Los APK, firmware y NAND no se versionan; los clones externos están ignorados por Git.
 - Las licencias impiden copiar código de a6k/voxivoid (GPL), a5000 (sin licencia) y film-studio (NC). Este repo sigue
   siendo MIT; las herramientas externas se usan como ejecutables o se reimplementan.
@@ -249,6 +272,8 @@ CFW/WBI sin cámara. El DFE de RafalB82 es el único análisis nuevo de un bloqu
 qemu/build: [2088/2088] Linking target qemu-system-arm -> EXIT=0
 provision.sh ... dev_nflasha.bin state/a6000.nand -> EXIT=0, 514M
 run.sh ... -> "stage 2 — kernel 3478912 B, initrd 4079616 B from NAND"
+# captura
+DSC03046.JPG 819200 B; 6000x4000; Exif SONY/ILCE-6000/ILCE-6000 v3.21
 
 # bionz
 python3 -m unittest discover -s tests -q
@@ -256,6 +281,22 @@ Ran 2914 tests in 184.790s
 FAILED (errors=1, skipped=357)   # único error: libtk8.6.so (tkinter)
 python3 -m unittest tests.test_repository_layout tests.test_target_profiles tests.test_research_status_sync -q
 Ran 63 tests ... OK
+
+# bionz emulador: build + NAND sintética + arranque
+emulators/a6000/setup-qemu.sh -> SETUP=0
+ninja qemu-system-arm qemu-img -> BUILD=0
+tools/mknand_synth.py state/synth.bin -> 443M
+./provision.sh state/synth.bin state/a6000.nand -> PROV=0, 514M
+./run.sh ... -> stage 2 + shooting screen (P, NO CARD, 24M FINE) + MENÚ
+
+# a5000-cfw host
+./build.sh host -> EXIT=0
+./platform/host/build/a5kui_host --seconds 3 -> 10 frames, exit 0, shooting OSD
+
+# ricoh tier 5
+apktool 2.12.1 + JRE 21
+python3 tools/testbench/run_testbench.py --apk ricoh.apk --tier 5
+Tier 5 ... 9/9 PASS
 
 # ricoh
 python3 tools/testbench/run_testbench.py --apk ricoh.apk --tier 4

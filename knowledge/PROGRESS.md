@@ -1325,6 +1325,8 @@ solicita a ModelRoot el apagado BIS. Los tramos hasta UPM del 4.11 coinciden con
   (ignorados) e índice versionado. Evidencia en `reports/evidence/e26-r90-repos-externos/`.
 - Aportes: DFE/REGULUS con 83 nombres (RafalB82); gamma `0xF3215300` y matriz `0xF321550C` verificadas en
   hardware (voxivoid); `CameraEx` de la 3.21 con gamma/matriz/WB para apps; `__libc_dlopen_mode` en `0xc37cc`
-  (mismo offset que A5000) para inyección RAM en `im.elf`; a6k compila en Linux, provisiona con nuestro volcado
-  y llega a stage 2 + UI; bionz 2914 tests y NAND sintética sin cámara. Sin cambios en obturador/recuperación.
+  (mismo offset que A5000) para inyección RAM en `im.elf`. Pruebas de extremo a extremo: bionz compila QEMU
+  11.1.3, arranca 3.21 con NAND sintética hasta pantalla de disparo + MENÚ; a6k compila, provisiona con nuestro
+  volcado y captura `DSC03046.JPG` (6000×4000, Exif ILCE-6000); a5000-cfw compila y renderiza su UI en el host;
+  Ricoh tier 5 9/9. Sin cambios en obturador/recuperación.
 - 28-11 21:08, en cámara: 4.12 instalado por USB tras limpiar `/setting` (`0x1043`, `init_bk.bak` de 6,8 MB). Arranca en `MODE#11` con `WARMBOOT`, sin escalera, con `Tc 0E3` y `CamReady`. El usuario lo confirma. El volcado de `nflasha5` es byte a byte la WBI del paquete. FILM-PB-1-WBI-LISTA cerrado.

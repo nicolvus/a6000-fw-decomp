@@ -1,0 +1,15 @@
+bionz emulators/a6000
+setup: ./emulators/a6000/setup-qemu.sh -> SETUP=0
+QEMU tree with sony-a6000 ready at: /tmp/opencode/bionz-qemu
+build: ninja qemu-system-arm qemu-img -> BUILD=0
+[2255/2256] Linking target qemu-img
+[2256/2256] Linking target qemu-system-arm
+synthetic NAND: tools/mknand_synth.py state/synth.bin -> 443M
+-rw-r--r-- 1 nicolas nicolas 443M nov 28 21:14 references/external/bionz-x-research/emulators/a6000/state/synth.bin
+provision: ./provision.sh state/synth.bin state/a6000.nand -> PROV=0
+wrote state/a6000.nand
+boot: stage 2 + shooting screen (P, NO CARD, 24M FINE)
+qemu-system-arm: info: sony-a6000: mode dial P (position 3)
+qemu-system-arm: info: sony-a6000: stage 2 — kernel 3478912 B, initrd 4079616 B from NAND
+qemu-system-arm: info: sony-a6000: stage 2 — wbi_memclr = 0, other wbimem regions cleared by the board
+screenshot mean 9.24 max 221 (bionz-shot1.ppm, 640x480)

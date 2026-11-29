@@ -1,0 +1,6 @@
+a5000-cfw host simulator
+build: ./build.sh host -> EXIT=0 (libuicore + a5kui_host + a5kctl)
+run: ./platform/host/build/a5kui_host --seconds 3 --shot ... --log ...
+21:12:51.349 app: init done display=stub camera=connected bindings=23
+21:12:54.353 display(stub): 10 frames
+21:12:54.353 a5kui(host): exit 0

@@ -693,6 +693,6 @@ Siete repos clonados y auditados; informe [E26-R90](capture/e26-r90-repos-extern
   vía para módulos RAM-only sin tocar `/usr`/WBI, pendiente de prototipo y de comprobar el `event0`.
 - **DFE/REGULUS:** `RafalB82/sony-a6000-re` aporta 83 nombres y el mapa de bloques del `dfe.bin`
   (`fc4e314d…`), justo lo que G32-B dejaba sin analizar.
-- **Arnés completo:** `a6k-emulator` compila en Linux y provisiona con nuestro volcado; llega a stage 2 y a la UI
-  de primer arranque. `bionz-x-research` añade NAND sintética sin volcado y 2914 tests. No se copia su código
-  (GPL); se usan como herramientas externas.
+- **Arnés completo:** `a6k-emulator` compila en Linux, provisiona con nuestro volcado y captura un JPEG 6000×4000
+  con Exif (stage 2 + UI + captura). `bionz-x-research` compila QEMU 11.1.3, arranca con NAND sintética sin volcado
+  hasta pantalla de disparo + MENÚ y pasa 2914 tests. No se copia su código (GPL); se usan como herramientas externas.
