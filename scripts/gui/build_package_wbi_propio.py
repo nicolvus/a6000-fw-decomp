@@ -9,7 +9,8 @@ Con `--lista` (una sola pasada, sin cámara): la WBI1 que la cámara selló con 
 (derivado del 4.11; `-` = el propio 4.11) con scripts/wbi/wbi_parche.py, se empaqueta y se audita contra la base 4.11.
 Uso: build_package_wbi_propio.py [--memclr] NFLASHA5_VOLCADO|- SALIDA VERSION
      build_package_wbi_propio.py --bis BASE_410.tar SALIDA VERSION
-     build_package_wbi_propio.py --lista TAR_DERIVADO_411|- SALIDA VERSION"""
+     build_package_wbi_propio.py --lista TAR_DERIVADO_411|- SALIDA VERSION
+     build_package_wbi_propio.py --bis-cfw TAR_CFW SALIDA VERSION   (cuando --lista se niega: paquete para la escalera)"""
 import argparse
 import hashlib
 import json
@@ -159,6 +160,42 @@ def _empaqueta(base: bytes, repl: dict[str, bytes | None], particiones: tuple[in
     return dat
 
 
+DARWIN, DARWIN_SUM = "0640_darwin/darwin_core.bin", "0641_darwin_sum/darwin.sum"
+
+
+def im_elf(particion: bytes) -> bytes:
+    with tempfile.TemporaryDirectory() as t:
+        img = Path(t) / "usr.img"
+        img.write_bytes(tpzl.TpzlImage.parse(particion).decompressed())
+        return subprocess.check_output(["debugfs", "-R", "cat /bin/im.elf", str(img)], stderr=subprocess.PIPE)
+
+
+def bis_cfw(cfw: Path, out: Path, version: str) -> Path:
+    """Paquete BIS para un CFW cuyo /usr no admite `--lista` (ficheros que cambian de tamaño): el tar BIS del 4.11
+    (cabecera `invl`, `memclr`, `im.elf` de Sony) con `nflasha3`, `nflasha15` y Darwin del CFW. La escalera de la
+    cámara sella la WBI con ese /usr y con el DmmConfig.bin que haya en /setting."""
+    import wbi_parche as W
+
+    out.mkdir(parents=True, exist_ok=True)
+    base = W.BASE_TAR.read_bytes()
+    if W.sha256(base) != W.BASE_TAR_SHA:
+        raise ValueError(f"{W.BASE_TAR} no es el tar BIS del 4.11")
+    s, c = ({e.name: e.data for e in tarball.parse(d)[0]} for d in (base, cfw.read_bytes()))
+    if s[N[5]][:4] != b"invl" or b"wbi_memclr=0x%08x" % MEMCLR_UNO not in s[KEMCO]:
+        raise ValueError("la base no es BIS (sin invl o sin memclr)")
+    sony = (FW / "firmware.tar_unpacked" / (N[15] + "_unpacked_unpacked/bin/im.elf")).read_bytes()
+    if im_elf(c[N[15]]) != sony:
+        raise ValueError("el CFW debe llevar /bin/im.elf de Sony: con el parche 0x9F44 el interruptor reabre la escalera")
+    if not sums.verify(c[DARWIN_SUM].decode("ascii"), "darwin_core.bin", c[DARWIN]):
+        raise ValueError("darwin.sum del CFW no cuadra con su darwin_core.bin")
+    repl: dict[str, bytes | None] = {k: c[k] for k in (N[3], N[15], DARWIN, DARWIN_SUM) if c[k] != s[k]}
+    psum = s[build.PART_SUM].decode("ascii")
+    for dev in (3, 15):
+        psum, _ = sums.update(psum, f"dev/nflasha{dev}", c[N[dev]])
+    repl[build.PART_SUM] = psum.encode("ascii")
+    return _empaqueta(base, repl, (3, 5, 15), out, version, memclr=True)
+
+
 def lista(origen: Path | None, out: Path, version: str) -> None:
     """CFW con la WBI1 sellada por la cámara (4.11) adaptada a `origen` (tar derivado del 4.11; None = el propio 4.11),
     empaquetado y auditado en una pasada: sin volver a la cámara para la escalera ni para volcar nflasha5."""
@@ -197,6 +234,7 @@ if __name__ == "__main__":
     modos.add_argument("--memclr", action="store_true")
     modos.add_argument("--bis", action="store_true")
     modos.add_argument("--lista", action="store_true", help="WBI1 sellada del 4.11 adaptada al tar ORIGEN (- = el 4.11)")
+    modos.add_argument("--bis-cfw", action="store_true", help="tar BIS del 4.11 con nflasha3/15 y Darwin del tar ORIGEN (escalera)")
     cli.add_argument("origen")
     cli.add_argument("salida", type=Path)
     cli.add_argument("version")
@@ -204,5 +242,7 @@ if __name__ == "__main__":
     origen = None if args.origen == "-" else Path(args.origen)
     if args.lista:
         lista(origen, args.salida, args.version)
+    elif args.bis_cfw:
+        bis_cfw(Path(args.origen), args.salida, args.version)
     else:
         main(origen, args.salida, args.version, args.memclr, args.bis)

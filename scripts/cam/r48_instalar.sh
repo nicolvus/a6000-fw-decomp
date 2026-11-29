@@ -39,6 +39,19 @@ for intento in 1 2 3 4; do
     LIMPIA_SETTING=0
     sleep 15
   fi
+  # QUITA_APPS=1: antes de un paquete BIS, borra los .apk de /android/data/app (Tweak & co. retienen el montaje y el
+  # apagado BIS aborta con EBUSY) y deja el listado completo de /android/data en el log (CAM-SETTING-2).
+  if [ "${QUITA_APPS:-0}" = 1 ]; then
+    A=/tmp_updater/ad
+    timeout 300 "$PY" -u "$R/scripts/cam/ushell.py" "$R" "mkdir -p $A; mount -t vfat /dev/nflasha17 $A && { ls -lR $A; rm -f $A/app/*.apk; sync; echo __TRAS__; ls -l $A/app; umount $A; }" > "$W/apps.out" 2>&1
+    cat "$W/apps.out" >> "$LOG"
+    # tras la ÚLTIMA marca (la primera es el eco de la orden, seguido del ls -lR con los .apk)
+    tras=$(awk '/__TRAS__/{b=""; n=1; next} {b=b $0 "\n"} END{if (n) printf "%s", b; else print "SIN_MARCA.apk"}' "$W/apps.out")
+    echo "$tras" | grep -q '\.apk' && { log "no se pudieron quitar las apps: no instalo"; exit 3; }
+    log "apps quitadas de /android/data/app"
+    QUITA_APPS=0
+    sleep 15
+  fi
   for _ in 1 2 3 4 5 6; do
     ( cd "$R/references/pmca" && PYTHONPATH=. "$PY" -u pmca-console.py firmware -f "$DAT" ) >> "$LOG" 2>&1
     tail -3 "$LOG" | grep -qx Done && { log "INSTALADO"; exit 0; }
