@@ -10,7 +10,9 @@ Con `--lista` (una sola pasada, sin cámara): la WBI1 que la cámara selló con 
 Uso: build_package_wbi_propio.py [--memclr] NFLASHA5_VOLCADO|- SALIDA VERSION
      build_package_wbi_propio.py --bis BASE_410.tar SALIDA VERSION
      build_package_wbi_propio.py --lista TAR_DERIVADO_411|- SALIDA VERSION
-     build_package_wbi_propio.py --bis-cfw TAR_CFW SALIDA VERSION   (cuando --lista se niega: paquete para la escalera)"""
+     build_package_wbi_propio.py --bis-cfw TAR_CFW SALIDA VERSION   (cuando --lista se niega: paquete para la escalera)
+     build_package_wbi_propio.py --sellada-pc TAR_BIS NFLASHA5 SALIDA VERSION   (WBI1 sellada en el emulador sobre el
+         tar BIS que la fabricó: analysis/emu-escalera-20261129)"""
 import argparse
 import hashlib
 import json
@@ -229,6 +231,30 @@ def lista(origen: Path | None, out: Path, version: str) -> None:
     print("WBI lista auditada: 0 fallos", out / "auditoria-lista.json")
 
 
+def sellada_pc(bis_tar: Path, volcado: Path, out: Path, version: str) -> Path:
+    """El tar BIS con `nflasha5` = la WBI1 que selló la escalera del emulador con ese mismo tar (recortada como la de
+    Sony) y `part_image.sum` al día. Es lo que dejaría la cámara tras su escalera; se audita el paquete resultante."""
+    import audita_wbi as A
+
+    out.mkdir(parents=True, exist_ok=True)
+    base = bis_tar.read_bytes()
+    s = {e.name: e.data for e in tarball.parse(base)[0]}
+    if s[N[5]][:4] != b"invl":
+        raise ValueError("el tar no es BIS (nflasha5 sin cabecera invl)")
+    wbi = wbi_member(volcado.read_bytes())
+    psum, _ = sums.update(s[build.PART_SUM].decode("ascii"), "dev/nflasha5", wbi)
+    dat = _empaqueta(base, {N[5]: wbi, build.PART_SUM: psum.encode("ascii")}, (5,), out, version)
+    a = A.audita(dat)
+    fallos = A.fallos(a, None)
+    (out / "auditoria-sellada-pc.json").write_text(json.dumps({"fallos": fallos, "resumen": A.resumen(a)}, indent=1,
+                                                              ensure_ascii=False))
+    print(A.resumen(a))
+    if fallos:
+        raise ValueError("auditoría de la WBI sellada en el PC: " + "; ".join(fallos))
+    print("WBI sellada en el PC auditada: 0 fallos", out / "auditoria-sellada-pc.json")
+    return dat
+
+
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     modos = cli.add_mutually_exclusive_group()
@@ -236,13 +262,17 @@ if __name__ == "__main__":
     modos.add_argument("--bis", action="store_true")
     modos.add_argument("--lista", action="store_true", help="WBI1 sellada del 4.11 adaptada al tar ORIGEN (- = el 4.11)")
     modos.add_argument("--bis-cfw", action="store_true", help="tar BIS del 4.11 con nflasha3/15 y Darwin del tar ORIGEN (escalera)")
+    modos.add_argument("--sellada-pc", metavar="NFLASHA5", type=Path,
+                       help="WBI1 sellada en el emulador; ORIGEN = el tar BIS que la fabricó")
     cli.add_argument("--darwin-411", action="store_true", help="con --bis-cfw: conserva el Darwin del 4.11")
     cli.add_argument("origen")
     cli.add_argument("salida", type=Path)
     cli.add_argument("version")
     args = cli.parse_args()
     origen = None if args.origen == "-" else Path(args.origen)
-    if args.lista:
+    if args.sellada_pc:
+        sellada_pc(Path(args.origen), args.sellada_pc, args.salida, args.version)
+    elif args.lista:
         lista(origen, args.salida, args.version)
     elif args.bis_cfw:
         bis_cfw(Path(args.origen), args.salida, args.version, darwin=not args.darwin_411)

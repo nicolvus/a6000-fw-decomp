@@ -1,0 +1,749 @@
+diff --color -ruN a/escalera.sh b/escalera.sh
+--- a/escalera.sh	1969-12-31 21:00:00.000000000 -0300
++++ b/escalera.sh	2026-11-29 16:25:11.864806025 -0300
+@@ -0,0 +1,16 @@
++#!/bin/bash
++# Escalera BIS en el emulador: arranca la NAND dada y vigila sin tocar al invitado (log de QEMU, klog y pantalla
++# leídos por el monitor). Uso: ./escalera.sh <nand> <carpeta> <minutos> [args extra de qemu]
++NAND=$1 OUT=$2 MIN=$3; shift 3
++mkdir -p "$OUT"
++A6K_NAND="$NAND" A6K_AUDIO=none ./run.sh -display none -monitor unix:$OUT/mon.sock,server,nowait "$@" > "$OUT/qemu.log" 2>&1 < /dev/null &
++QP=$!
++end=$(( $(date +%s) + MIN * 60 )); n=0
++while [ "$(date +%s)" -lt "$end" ] && kill -0 $QP 2>/dev/null; do
++  sleep 30; n=$((n + 1))
++  python3 tools/mon.py "$OUT/mon.sock" "pmemsave 0x834E0000 0x20000 $OUT/klog-$n.bin" "screendump $OUT/s-$n.ppm" > /dev/null 2>&1
++  echo "$(date +%T) t=$((n * 30))s $(grep -c 'LD3\|power' "$OUT/qemu.log") eventos; $(strings -n 6 "$OUT/klog-$n.bin" 2>/dev/null | grep -a -E 'SSBI|optimiz|profil|WARMBOOT' | tail -1)" >> "$OUT/progreso.log"
++done
++python3 tools/mon.py "$OUT/mon.sock" quit > /dev/null 2>&1
++wait $QP 2>/dev/null
++echo FIN >> "$OUT/progreso.log"
+diff --color -ruN a/provision/a6kcopy.c b/provision/a6kcopy.c
+--- a/provision/a6kcopy.c	2026-11-29 16:25:11.854370514 -0300
++++ b/provision/a6kcopy.c	2026-11-29 16:25:11.855469720 -0300
+@@ -18,6 +18,8 @@
+  *        -backup placed at the PA in the file's header word 0 (file default
+  *        /mnt/setting/Backup.bin) and recompute the header checksum
+  *        (docs/reference/RE_STILL_CAPTURE.md section 6)
++ *   a6kcopy -bkget <prop-id> [Backup.bin]
++ *        print a fixed-size property of that RAM copy as hex
+  *   a6kcopy -loadtable <root> [Backup.bin]
+  *        bootloader load table (Backup prop 0xFA0080 in that RAM copy):
+  *        copy its \sabin\ rows from <root> to their PAs (see loadtable())
+@@ -291,6 +293,21 @@
+     punmap(k.b, k.ml);
+ }
+ 
++/* print one fixed-size property of the RAM copy as hex (Loader3 BIS check reads 0x510027) */
++static void bkget(ul id, const char *file)
++{
++    struct bk k;
++    bk_map(&k, file);
++    u32 ptr;
++    bk_find(&k, id, &ptr);
++    ul doffp = ptr & 0xffffff, sz = ptr >> 24;
++    if (sz == 0 || sz == 0xff) die("bkget: variable-size property not supported");
++    if (doffp < k.doff || doffp + sz > k.total) die("bkget: property data outside the data area");
++    putbytes(k.p + doffp, sz);
++    puts1("\n");
++    punmap(k.b, k.ml);
++}
++
+ /*
+  * Bootloader load table, Backup prop 0x00FA0080 (docs/reference/RE_RAW_DEVELOP.md
+  * 3.2).  Oversize property (size code 0xFF): u16 length at the data offset,
+@@ -381,6 +398,8 @@
+         puts1("a6kcopy: Backup "); puthex(n); puts1(" bytes at "); puthex(pa); puts1("\n");
+     } else if (argc >= 4 && streq(argv[1], "-bkset")) {
+         bkset(hex(argv[2]), argv[3], argc > 4 ? argv[4] : "/mnt/setting/Backup.bin");
++    } else if (argc >= 3 && streq(argv[1], "-bkget")) {
++        bkget(hex(argv[2]), argc > 3 ? argv[3] : "/mnt/setting/Backup.bin");
+     } else if (argc >= 3 && streq(argv[1], "-loadtable")) {
+         loadtable(argv[2], argc > 3 ? argv[3] : "/mnt/setting/Backup.bin");
+     } else if (argc >= 3 && streq(argv[1], "-mumin")) {
+diff --color -ruN a/provision/build-a6kcopy.sh b/provision/build-a6kcopy.sh
+--- a/provision/build-a6kcopy.sh	1969-12-31 21:00:00.000000000 -0300
++++ b/provision/build-a6kcopy.sh	2026-11-29 16:25:11.861411778 -0300
+@@ -0,0 +1,5 @@
++#!/bin/sh
++# a6kcopy con clang/lld (sin arm-none-eabi): soft-float y sin vectorizar (la CPU del stage 1 no tiene NEON activo)
++exec clang --target=armv7a-linux-gnueabi -march=armv7-a -marm -mfloat-abi=soft -mfpu=none -O2 -nostdlib -static \
++  -ffreestanding -fno-builtin -fno-stack-protector -fno-vectorize -fno-slp-vectorize -fuse-ld=lld \
++  -Wl,--image-base=0x10000 -o "$(dirname "$0")/a6kcopy" "$(dirname "$0")/a6kcopy.c"
+diff --color -ruN a/provision/loader.sh b/provision/loader.sh
+--- a/provision/loader.sh	2026-11-29 16:25:11.857805886 -0300
++++ b/provision/loader.sh	2026-11-29 16:25:11.859539791 -0300
+@@ -36,7 +36,8 @@
+ [ -n "$NBASE" ] && [ -n "$GOFF" ] || fail "nand.ko g_dev"
+ a6kcopy -mumin $NBASE $GOFF || fail mumin
+ mount -t vfat -o ro /dev/nflasha2 /mnt/setting || fail setting
+-a6kcopy -backup /mnt/setting/Backup.bin || fail backup
++BK=$(a6kcopy -backup /mnt/setting/Backup.bin) || fail backup
++echo "$BK"
+ # loader boot mode 1 = COLD (the file keeps the last real power-on's 2 = HOT).
+ # upm k_upm_setup_boot_factor maps it to g_bf+8 = 1, so av-cam's SA manager
+ # takes its cold branch (43AC9084) and frees boot unit 0x0400 (Backup
+@@ -44,7 +45,28 @@
+ # (docs/reference/RE_STILL_CAPTURE.md 6, docs/reference/RE_COLD_BOOT_MODE.md).
+ # hypothesis: the Sony bootloader writes this on its cold path (no code).
+ # A HOT resume bypasses this loader and keeps 2 (docs/reference/RE_WARM_RESUME.md).
+-a6kcopy -bkset 0x0051000f 01 || fail "boot mode"
++# Loader3 boot-mode decision (reports/film-pb-1-wbi-horneado-auditoria-20261129.md §2.4 of the
++# Sony A6000 RE repo): nflasha5 sector 0 "invl" + Backup 0x510027 != 0 -> MODE#12 cold (BIS 1st);
++# "prof" + 0x510027 != 0 -> MODE#12, load the image (BIS 2nd); "WBI0"/"WBI1" -> MODE#11, load the
++# image (Backup 0xfa0033 never allows the hot shortcut); anything else -> MODE#1 cold.  The mode is
++# what upm reads back from Backup 0x51000F.  [? the PMIC bit-6 check of 0xc01f1e56 is taken as 0]
++mknod /dev/nflasha5 b 252 5
++WBI=$(dd if=/dev/nflasha5 bs=4 count=1 2>/dev/null)
++BIS=$(a6kcopy -bkget 0x00510027) || fail "Backup 0x510027"
++case "$BIS" in *[1-9a-f]*) BIS=1 ;; *) BIS=0 ;; esac
++MODE=01; RESUME=0
++case "$WBI" in
++    invl) [ $BIS = 1 ] && MODE=0c ;;
++    prof) [ $BIS = 1 ] && { MODE=0c; RESUME=1; } ;;
++    WBI0|WBI1) MODE=0b; RESUME=1 ;;
++esac
++echo "a6k-loader: nflasha5 '$WBI', Backup 0x510027 set=$BIS -> MODE#$MODE, load image=$RESUME"
++a6kcopy -bkset 0x0051000f $MODE || fail "boot mode"
++# the kernel command line is /setting/kemco.txt, as on the camera (BIS packages carry their own)
++if [ -f /mnt/setting/kemco.txt ]; then
++    KL=$(a6kcopy -f2p /mnt/setting/kemco.txt 0x90800000 | sed -n 's/^a6kcopy: loaded \(0x[0-9a-f]*\) bytes.*/\1/p')
++    [ -n "$KL" ] && a6kcopy -w32 0x80027084 0x90800000 $KL && a6kcopy -w32 0x80027080 0x434b3641
++fi
+ if [ -f /mnt/setting/updater/mode ]; then
+     # updater core (nflasha1, plain FAT): "<kernel PA>,<initrd PA>"
+     echo "a6k-loader: /setting/updater/mode set -> updater core (nflasha1)"
+@@ -65,6 +87,20 @@
+     echo "a6k-loader: updater kernel $KLEN @$KDST, initrd $ILEN @$IDST"
+ else
+     mount -t vfat -o ro /dev/dnflasha3 /mnt/system || fail "system mount"
++  if [ $RESUME = 1 ]; then
++    # RAMCFG mode 0x4000000: idt_cam.bin and av-cam.bin only; then the image (A6KW for the board)
++    len() { sed -n 's/^a6kcopy: loaded \(0x[0-9a-f]*\) bytes.*/\1/p'; }
++    AVL=$(a6kcopy -f2p /mnt/system/av-cam.bin 0x83541000 | len)
++    IDL=$(a6kcopy -f2p /mnt/system/sabin/idt_cam.bin 0x83501000 | len)
++    WL=$(a6kcopy -f2p /dev/nflasha5 0x91000000 | len)
++    BKPA=$(echo "$BK" | sed -n 's/.* bytes at \(0x[0-9a-f]*\).*/\1/p')
++    BKL=$(echo "$BK" | sed -n 's/^a6kcopy: Backup \(0x[0-9a-f]*\) bytes.*/\1/p')
++    [ -n "$AVL" ] && [ -n "$IDL" ] && [ -n "$WL" ] && [ -n "$BKPA" ] && [ -n "$BKL" ] || fail "image stage"
++    a6kcopy -w32 0x80027104 0x91000000 $WL 0x$MODE 4 0x80000000 0x20000 $BKPA $BKL \
++        0x83541000 $AVL 0x83501000 $IDL || fail "A6KW"
++    a6kcopy -w32 0x80027100 0x574b3641 || fail "A6KW"
++    echo "a6k-loader: image $WL bytes staged, av-cam $AVL, idt_cam $IDL, Backup $BKL @$BKPA"
++  else
+     a6kcopy -f2p /mnt/system/av-cam.bin 0x83541000 || fail av-cam
+     # bootloader load table, Backup prop 0xFA0080 (docs/reference/RE_RAW_DEVELOP.md
+     # 3.2): its \sabin\ rows, i.e. idt_cam.bin -> 0x83501000 (IDT init
+@@ -75,6 +111,7 @@
+     # (docs/reference/RE_COLD_BOOT_MODE.md 5.4; hypothesis: the real cold-boot value).
+     a6kcopy -loadtable /mnt/system || fail "load table"
+     a6kcopy -stage2 /mnt/system/vmlinux.bin /mnt/system/initrd.img || fail stage2
++  fi
+ fi
+ # read-only mounts: no unmount needed (and umount of the LZPT device
+ # blocks); the reset discards stage 1 anyway
+diff --color -ruN a/provision/vuelca.sh b/provision/vuelca.sh
+--- a/provision/vuelca.sh	1969-12-31 21:00:00.000000000 -0300
++++ b/provision/vuelca.sh	2026-11-29 16:25:11.863523840 -0300
+@@ -0,0 +1,14 @@
++#!/bin/sh
++# Lee /dev/nflasha<N> (por defecto 5, la WBI) con la pila NAND de Sony y la deja en PA 0x91000000
++# para que el host la saque con pmemsave (tools: escalera/vuelca_wbi.sh).
++export PATH=/bin
++mount -t proc proc /proc
++insmod /kmod/devno.ko
++insmod /kmod/dmac.ko pri_mode_ch_0_3=1 pri_mode_ch_4_7=1
++insmod /kmod/ldec.ko
++insmod /kmod/lld.ko
++insmod /kmod/nand.ko boot_mode=1
++mknod /dev/nflasha5 b 252 5
++L=$(a6kcopy -f2p /dev/nflasha5 0x91000000 | sed -n 's/^a6kcopy: loaded \(0x[0-9a-f]*\) bytes.*/\1/p')
++echo "a6k-vuelca: OK $L"
++exec /bin/sh
+diff --color -ruN a/qemu/hw/arm/sony_a6000.c b/qemu/hw/arm/sony_a6000.c
+--- a/qemu/hw/arm/sony_a6000.c	2026-11-29 16:25:11.844805629 -0300
++++ b/qemu/hw/arm/sony_a6000.c	2026-11-29 16:25:11.845805649 -0300
+@@ -245,6 +245,11 @@
+     uint32_t hot_entry;             /* resume vector for the HOT reset */
+     uint8_t *handoff_pristine;      /* factory hand-off ROM blob copy */
+     bool handoff_live;              /* blob holds a live page copy */
++    /* Loader3 stand-in (WBI / BIS ladder): DDR as the bootloader found it */
++    uint8_t *ddr_keep;              /* NULL = DDR lost (RMEM#0) */
++    bool bis_retain;                /* -M bis-retain=on: OFF_BY_BIS keeps DDR */
++    char *ddr_dump;                 /* -M ddr-dump=PREFIX: write each bootloader-entry DDR to PREFIX.N */
++    int ddr_dumps;
+     char *cmdline;
+     uint8_t *kernel, *initrd;
+     size_t kernel_len, initrd_len;
+@@ -1609,6 +1614,7 @@
+     A6K_RESET_SOC = 0,
+     A6K_RESET_POWER,
+     A6K_RESET_HOT,      /* power-on after a warm off: DDR kept (RE_WARM_RESUME) */
++    A6K_RESET_RETAIN,   /* micro restart after OFF_BY_BIS (0x27): DDR kept, through the bootloader (RMEM#27) */
+ };
+ 
+ #define A6K_IRAM_BASE       0xC0000000ULL
+@@ -1654,7 +1660,9 @@
+ 
+     info_report("sony-a6000: sub-micro power cycle (factor %d)",
+                 a6k_off_factor(s));
+-    s->reset_kind = A6K_RESET_POWER;
++    /* OFF_BY_BIS (factor 0x27): the micro restarts the SoC with DDR in self-refresh, the bootloader
++     * reports RMEM#27 and resumes the image (reports/film-pb-1-wbi-horneado-auditoria-20261129.md §2.5) */
++    s->reset_kind = s->bis_retain && a6k_off_factor(s) == 0x27 ? A6K_RESET_RETAIN : A6K_RESET_POWER;
+     qemu_system_reset_request(SHUTDOWN_CAUSE_GUEST_RESET);
+ }
+ 
+@@ -1973,12 +1981,267 @@
+                 "regions cleared by the board");
+ }
+ 
++/*
++ * Loader3 stand-in for the warm-boot image (nflasha5): what the real bootloader does in
++ * MODE#11 (WBI0/WBI1) and MODE#12 + "prof" (reports/film-pb-1-wbi-horneado-auditoria-20261129.md
++ * §2.4, desensamblado 0xc01f0b32-0xc01f0cc2): it loads every section of the image into DDR
++ * (LZPT records 0xF0 LZ77 / 0x0F stored, the same as cmpr.c), loads idt_cam.bin and av-cam.bin
++ * (RAMCFG mode 0x4000000), writes the Backup copy with its boot mode, stores the header's
++ * resume vector at 0xC00E0000 and jumps to it.  DDR that the image does not cover keeps what
++ * the bootloader found: the retained content after OFF_BY_BIS / a SoC reset (RMEM#27, R_REQ#1)
++ * or zero after a power loss (RMEM#0).  Stage 1 stages the raw partition and the files it
++ * loaded, and leaves {"A6KW", stage pa, len, mode, n, {pa, len} x n} at A6K_WBI_DESC.
++ */
++/*
++ * /setting/kemco.txt staged by stage 1 ({"A6KC", pa, len} at A6K_KEMCO_DESC): the camera's
++ * bootloader loads it as the kernel command line (load-table row \kemco.txt); BIS packages carry
++ * their own (wbi_memclr=0x8029fdc8).  Converted like the board default: the "kemco" header line
++ * and the closing "*" line dropped, lines joined with spaces; the console token is replaced as
++ * for the built-in line.
++ */
++#define A6K_KEMCO_DESC      0x80027080ULL
++#define A6K_KEMCO_MAGIC     0x434b3641      /* "A6KC" */
++static const char *a6k_console_token(A6KMachineState *s);
++
++static char *a6k_kemco_from_setting(A6KMachineState *s)
++{
++    AddressSpace *as = &address_space_memory;
++    uint32_t d[3], zero = 0;
++
++    address_space_read(as, A6K_KEMCO_DESC, MEMTXATTRS_UNSPECIFIED, d, sizeof(d));
++    if (le32_to_cpu(d[0]) != A6K_KEMCO_MAGIC) {
++        return NULL;
++    }
++    address_space_write(as, A6K_KEMCO_DESC, MEMTXATTRS_UNSPECIFIED, &zero, 4);
++    uint32_t pa = le32_to_cpu(d[1]), len = le32_to_cpu(d[2]);
++    if (!a6k_ddr_range(pa, len) || !len || len > 0x1000) {
++        return NULL;
++    }
++    g_autofree char *txt = g_malloc0(len + 1);
++    address_space_read(as, pa, MEMTXATTRS_UNSPECIFIED, txt, len);
++    g_auto(GStrv) lines = g_strsplit_set(txt, "\r\n", -1);
++    GString *out = g_string_new(NULL);
++    const char *con = a6k_console_token(s);
++    for (int i = 0; lines[i]; i++) {
++        char *l = g_strstrip(lines[i]);
++        if (!*l || !strcmp(l, "kemco") || !strcmp(l, "*")) {
++            continue;
++        }
++        g_string_append_printf(out, "%s%s", out->len ? " " : "", l);
++    }
++    /* a6k_console_token returns the whole replacement (console=... [loglevel=...]) */
++    char *at = con ? strstr(out->str, "console=ttynull") : NULL;
++    if (at) {
++        gssize pos = at - out->str;
++        g_string_erase(out, pos, strlen("console=ttynull"));
++        g_string_insert(out, pos, con);
++    }
++    info_report("sony-a6000: stage 2 — command line from /setting/kemco.txt (%zu chars)", out->len);
++    return g_string_free(out, false);
++}
++
++#define A6K_WBI_DESC        0x80027100ULL
++#define A6K_WBI_MAGIC       0x574b3641      /* "A6KW" */
++#define A6K_WBI_KEEP_MAX    8
++#define A6K_LD3_VECTOR      0xC00E0000ULL
++
++static const uint8_t a6k_lz_len[16] = { 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 32, 64 };
++
++/* one LZPT record (scripts/e25_27/tpzl.py _inflate_segment); returns bytes consumed or -1 */
++static long a6k_lzpt_record(const uint8_t *in, size_t n, uint8_t *out, size_t cap, size_t *olen)
++{
++    size_t pos = 1, o = 0;
++
++    if (n < 1) {
++        return -1;
++    }
++    if (in[0] == 0x0F) {
++        if (n < 4) {
++            return -1;
++        }
++        size_t sz = in[2] | in[3] << 8;
++        if (4 + sz > n || sz > cap) {
++            return -1;
++        }
++        memcpy(out, in + 4, sz);
++        *olen = sz;
++        return 4 + sz;
++    }
++    if (in[0] != 0xF0) {
++        return -1;
++    }
++    for (;;) {
++        if (pos >= n) {
++            return -1;
++        }
++        uint8_t flags = in[pos++];
++        if (!flags) {
++            if (pos + 8 > n || o + 8 > cap) {
++                return -1;
++            }
++            memcpy(out + o, in + pos, 8);
++            o += 8;
++            pos += 8;
++            continue;
++        }
++        for (int bit = 0; bit < 8; bit++) {
++            if (!(flags >> bit & 1)) {
++                if (pos >= n || o >= cap) {
++                    return -1;
++                }
++                out[o++] = in[pos++];
++                continue;
++            }
++            if (pos + 2 > n) {
++                return -1;
++            }
++            uint8_t b0 = in[pos], b1 = in[pos + 1];
++            pos += 2;
++            size_t len = a6k_lz_len[b0 >> 4], dist = (size_t)(b0 & 0x0F) << 8 | b1;
++            if (!dist) {
++                *olen = o;
++                return pos;
++            }
++            if (dist > o || o + len > cap) {
++                return -1;
++            }
++            for (size_t i = 0; i < len; i++, o++) {
++                out[o] = out[o - dist];
++            }
++        }
++    }
++}
++
++/* DDR as the bootloader finds it, taken before stage 1 (a Linux) runs in it */
++static void a6k_ddr_snapshot(A6KMachineState *s, bool lost)
++{
++    g_free(s->ddr_keep);
++    s->ddr_keep = NULL;
++    if (lost) {
++        return;
++    }
++    s->ddr_keep = g_try_malloc(A6K_DDR_SIZE);
++    if (!s->ddr_keep) {
++        error_report("sony-a6000: no host memory for the retained DDR copy");
++        exit(1);
++    }
++    address_space_read(&address_space_memory, A6K_DDR_BASE, MEMTXATTRS_UNSPECIFIED,
++                       s->ddr_keep, A6K_DDR_SIZE);
++    if (s->ddr_dump) {
++        g_autofree char *f = g_strdup_printf("%s.%d", s->ddr_dump, s->ddr_dumps++);
++        if (!g_file_set_contents(f, (const char *)s->ddr_keep, A6K_DDR_SIZE, NULL)) {
++            error_report("sony-a6000: cannot write %s", f);
++        } else {
++            info_report("sony-a6000: retained DDR written to %s", f);
++        }
++    }
++}
++
++static bool a6k_wbi_boot(A6KMachineState *s)
++{
++    AddressSpace *as = &address_space_memory;
++    uint32_t d[5 + 2 * A6K_WBI_KEEP_MAX], zero = 0;
++    uint8_t *keep[A6K_WBI_KEEP_MAX] = { 0 };
++
++    address_space_read(as, A6K_WBI_DESC, MEMTXATTRS_UNSPECIFIED, d, sizeof(d));
++    for (int i = 0; i < ARRAY_SIZE(d); i++) {
++        d[i] = le32_to_cpu(d[i]);
++    }
++    if (d[0] != A6K_WBI_MAGIC) {
++        return false;
++    }
++    address_space_write(as, A6K_WBI_DESC, MEMTXATTRS_UNSPECIFIED, &zero, 4);
++    uint32_t spa = d[1], slen = d[2], mode = d[3], nk = d[4];
++    if (!a6k_ddr_range(spa, slen) || slen < 0x40000 || nk > A6K_WBI_KEEP_MAX) {
++        error_report("sony-a6000: bad A6KW descriptor");
++        exit(1);
++    }
++    g_autofree uint8_t *img = g_malloc(slen);
++    address_space_read(as, spa, MEMTXATTRS_UNSPECIFIED, img, slen);
++    for (uint32_t i = 0; i < nk; i++) {
++        if (!a6k_ddr_range(d[5 + 2 * i], d[6 + 2 * i])) {
++            error_report("sony-a6000: bad A6KW keep region");
++            exit(1);
++        }
++        keep[i] = g_malloc(d[6 + 2 * i]);
++        address_space_read(as, d[5 + 2 * i], MEMTXATTRS_UNSPECIFIED, keep[i], d[6 + 2 * i]);
++    }
++    uint32_t nsec = ldl_le_p(img + 4), vec = ldl_le_p(img + 12), rdata = ldl_le_p(img + 24);
++    uint64_t tbl = 0x40000ULL + rdata;
++    if ((memcmp(img, "prof", 4) && memcmp(img, "WBI0", 4) && memcmp(img, "WBI1", 4)) ||
++        tbl + 32ULL * nsec > slen || !a6k_ddr_range(vec, 4)) {
++        error_report("sony-a6000: LD3_E: Load Image (header %.4s, %u sections, r_data 0x%x)",
++                     (const char *)img, nsec, rdata);
++        exit(1);
++    }
++    /* DDR as the bootloader found it */
++    if (s->ddr_keep) {
++        address_space_write(as, A6K_DDR_BASE, MEMTXATTRS_UNSPECIFIED, s->ddr_keep, A6K_DDR_SIZE);
++    } else {
++        address_space_set(as, A6K_DDR_BASE, 0, A6K_DDR_SIZE, MEMTXATTRS_UNSPECIFIED);
++    }
++    bool retained = s->ddr_keep != NULL;
++    g_free(s->ddr_keep);
++    s->ddr_keep = NULL;
++    address_space_set(as, A6K_IRAM_BASE, 0, A6K_IRAM_SIZE, MEMTXATTRS_UNSPECIFIED);
++    uint64_t off = 0x40000, total = 0;
++    for (uint32_t i = 0; i < nsec; i++) {
++        const uint8_t *e = img + tbl + 32ULL * i;
++        uint32_t w[8];
++        for (int k = 0; k < 8; k++) {
++            w[k] = ldl_le_p(e + 4 * k);
++        }
++        uint32_t meta = 0x0F0F0F0F;
++        for (int k = 0; k < 7; k++) {
++            meta ^= w[k];
++        }
++        uint32_t addr = w[0], rlen = w[1], olen = w[4];
++        if (meta != w[7] || off + rlen > tbl || !a6k_ddr_range(addr, olen)) {
++            error_report("sony-a6000: LD3_E: Sync Ierr, section %u (0x%08x+0x%x)", i, addr, olen);
++            exit(1);
++        }
++        g_autofree uint8_t *out = g_malloc(olen + 4096);
++        size_t o = 0;
++        uint64_t p = off;
++        while (o < olen) {
++            size_t got;
++            long used = a6k_lzpt_record(img + p, off + rlen - p, out + o, olen + 4096 - o, &got);
++            if (used <= 0) {
++                error_report("sony-a6000: LD3_E: bad LZPT record, section %u at +0x%" PRIx64, i, p);
++                exit(1);
++            }
++            p += used;
++            o += got;
++        }
++        if (o != olen) {
++            error_report("sony-a6000: LD3_E: section %u is 0x%zx bytes, expected 0x%x", i, o, olen);
++            exit(1);
++        }
++        address_space_write(as, addr, MEMTXATTRS_UNSPECIFIED, out, olen);
++        off += rlen;
++        total += olen;
++    }
++    for (uint32_t i = 0; i < nk; i++) {
++        address_space_write(as, d[5 + 2 * i], MEMTXATTRS_UNSPECIFIED, keep[i], d[6 + 2 * i]);
++        g_free(keep[i]);
++    }
++    stl_le_phys(as, A6K_LD3_VECTOR, vec);
++    a6k_handoff_keep_live(s);           /* rom_reset must not put the factory page back */
++    s->hot_entry = vec;
++    s->off_info_valid = false;
++    info_report("sony-a6000: LD3: Load Image %.4s MODE#%u (RMEM %s): %u sections, 0x%" PRIx64
++                " bytes, resume vector 0x%08x", (const char *)img, mode,
++                retained ? "kept" : "lost", nsec, total, vec);
++    return true;
++}
++
+ static void a6k_boot_reset(void *opaque)
+ {
+     A6KMachineState *s = opaque;
+     AddressSpace *as = &address_space_memory;
+     uint32_t d[8];
+     bool ext;
++    g_autofree char *kemco = NULL;
+ 
+     bool hot = s->reset_kind == A6K_RESET_HOT;
+ 
+@@ -1998,6 +2261,20 @@
+     } else {
+         a6k_handoff_restore(s);             /* factory page for this boot */
+     }
++    if (!hot) {
++        uint32_t magic = ldl_le_phys(as, A6K_LOADER_DESC);
++        uint32_t whdr = ldl_le_phys(as, A6K_WBI_DESC);
++        bool lost = s->reset_kind == A6K_RESET_POWER;
++
++        if (whdr == A6K_WBI_MAGIC) {
++            if (a6k_wbi_boot(s)) {
++                hot = true;             /* enter the image like a HOT resume */
++            }
++        } else if (magic != A6K_DESC_MAGIC) {
++            /* entering the bootloader (stage 1): keep DDR as it is now */
++            a6k_ddr_snapshot(s, lost);
++        }
++    }
+     if (s->reset_kind == A6K_RESET_POWER) {
+         /* power loss: DDR and IRAM content gone, ROM blobs come back next */
+         address_space_set(as, A6K_DDR_BASE, 0, A6K_DDR_SIZE,
+@@ -2007,6 +2284,10 @@
+         info_report("sony-a6000: power-on (DDR and IRAM cleared)");
+         s->off_info_valid = false;          /* micro: off data consumed */
+     }
++    if (s->reset_kind == A6K_RESET_RETAIN) {
++        info_report("sony-a6000: power-on after OFF_BY_BIS (DDR kept, RMEM#27)");
++        s->off_info_valid = false;          /* micro: off data consumed */
++    }
+     s->reset_kind = A6K_RESET_SOC;
+     /* any reset powers the SoC: a host system_reset while off (not via the
+      * wakeup path) would otherwise leave powered_off set and a6k_off_key
+@@ -2085,7 +2366,15 @@
+         }
+         info_report("sony-a6000: stage 2 — kernel %u B, initrd %u B from NAND",
+                     d[2], d[4]);
+-        a6k_wbimem_preload(s);
++        kemco = a6k_kemco_from_setting(s);  /* staged in a wbimem window: before the clear */
++        if (kemco && !strstr(kemco, "wbi_memclr=0x800210e8")) {
++            /* the package moved wbi_memclr off the hand-off page (BIS CFW: 0x8029fdc8): the kernel
++             * clears the wbimem regions itself, as on the camera; no board stand-in */
++            stl_le_phys(as, A6K_PRELOAD_DESC, 0);
++            info_report("sony-a6000: stage 2 — package wbi_memclr, hand-off page as found");
++        } else {
++            a6k_wbimem_preload(s);
++        }
+     } else {
+         address_space_write(as, A6K_KERNEL_ADDR, MEMTXATTRS_UNSPECIFIED,
+                             s->kernel, s->kernel_len);
+@@ -2110,7 +2399,7 @@
+             info_report("sony-a6000: stage 1 (loader)");
+         }
+     }
+-    a6k_write_kemco(s->cmdline);
++    a6k_write_kemco(kemco ? kemco : s->cmdline);
+ out:
+     s->lens_pwr_req = false;
+     s->rtc_ack = 0;
+@@ -3004,6 +3293,27 @@
+     a6k_write_smp_stub();
+ }
+ 
++static char *a6k_get_ddrdump(Object *o, Error **errp)
++{
++    return g_strdup(A6K_MACHINE(o)->ddr_dump);
++}
++
++static void a6k_set_ddrdump(Object *o, const char *v, Error **errp)
++{
++    g_free(A6K_MACHINE(o)->ddr_dump);
++    A6K_MACHINE(o)->ddr_dump = g_strdup(v);
++}
++
++static bool a6k_get_bisretain(Object *o, Error **errp)
++{
++    return A6K_MACHINE(o)->bis_retain;
++}
++
++static void a6k_set_bisretain(Object *o, bool v, Error **errp)
++{
++    A6K_MACHINE(o)->bis_retain = v;
++}
++
+ static bool a6k_get_warmres(Object *o, Error **errp)
+ {
+     return A6K_MACHINE(o)->warm_resume;
+@@ -3350,6 +3660,13 @@
+         "area/date/time setup)");
+     object_class_property_add_bool(oc, "warm-resume", a6k_get_warmres,
+                                    a6k_set_warmres);
++    object_class_property_add_bool(oc, "bis-retain", a6k_get_bisretain,
++                                   a6k_set_bisretain);
++    object_class_property_add_str(oc, "ddr-dump", a6k_get_ddrdump, a6k_set_ddrdump);
++    object_class_property_set_description(oc, "ddr-dump",
++        "Diagnostics: write the DDR the bootloader finds (retained) to PREFIX.N at every bootloader entry");
++    object_class_property_set_description(oc, "bis-retain",
++        "Restart after OFF_BY_BIS (0x27) with DDR kept (RMEM#27, camera); off = as a power loss (RMEM#0)");
+     object_class_property_set_description(oc, "warm-resume",
+         "Resume a warm off (idle power save, power lever) from the kept DDR "
+         "image like the real camera (HOT boot); off = always cold power-on");
+@@ -3396,6 +3713,8 @@
+ 
+ static void a6k_instance_init(Object *o)
+ {
++    A6K_MACHINE(o)->bis_retain = true;      /* camera: OFF_BY_BIS keeps DDR (RMEM#27) */
++    A6K_MACHINE(o)->reset_kind = A6K_RESET_POWER;  /* first power-on: nothing retained (RMEM#0) */
+     A6K_MACHINE(o)->warm_resume = true;     /* stock: HOT resume */
+     A6K_MACHINE(o)->mode_dial = 3;          /* P: a real dial always rests somewhere */
+ }
+diff --color -ruN a/qemu/hw/misc/cxd90014_sa.c b/qemu/hw/misc/cxd90014_sa.c
+--- a/qemu/hw/misc/cxd90014_sa.c	2026-11-29 16:25:11.848805708 -0300
++++ b/qemu/hw/misc/cxd90014_sa.c	2026-11-29 16:25:11.851284533 -0300
+@@ -159,9 +159,158 @@
+     sa_update(s);
+ }
+ 
++/*
++ * Warm-boot-image compressor (HLE of /system/sabin/ssboot.bin on cores 0-2 as the kernel drives
++ * them: Sony OSS arch/arm/mach-cxd90014/cmpr.c + arch/arm/common/wbi_cmpr.c).  The kernel writes
++ * +0x000 = 1 (CKEN), +0x008 = 0x80000000 (IPC), +0x030 = program offset, mailbox A word 0 = the
++ * cmpr_parg bus address, word 1 = its 4-entry MMU table (ARG 0x0, SRC 0x01000000, DST 0x02000000,
++ * WRK 0x03000000), factor A = 0xFF (IMSR init), then GO (XRST).  It polls factor A for 0x01 (DONE)
++ * and reads at dst an LZPT container ("TPZL": signature, blkbits, toc offset 0x18, toc size,
++ * {off, sz} per 2^blkbits block) whose blocks are LZPT records of <= 4096 B of output (0xF0 LZ77 /
++ * 0x0F stored), the same records Loader3 and the LDEC decode.  The record bytes are not Sony's
++ * encoder's (its DSP ISA is unknown): each 4 KiB page is the smaller of a greedy LZ77 record and a
++ * stored one, so the decoded image is exact.  Bus addresses are DDR addresses with bit 31 clear.
++ */
++#define CMPR_BUS(a)     ((uint32_t)(a) | 0x80000000u)
++#define CMPR_PAGE       4096
++static const uint8_t cmpr_lens[16] = { 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 32, 64 };
++
++static size_t cmpr_lz_page(const uint8_t *in, size_t n, uint8_t *out)
++{
++    int16_t head[4096], prev[CMPR_PAGE];
++    size_t o = 1, flagpos = 0, i = 0;
++    int items = 8;
++
++    memset(head, 0xff, sizeof(head));
++    out[0] = 0xF0;
++    for (;;) {
++        bool end = i >= n;
++        size_t best = 0, bdist = 0;
++        if (!end && i + 3 <= n) {
++            unsigned h = (in[i] << 4 ^ in[i + 1] << 2 ^ in[i + 2]) & 4095;
++            int cand = head[h], tries = 64;
++            while (cand >= 0 && i - cand <= 4095 && tries--) {
++                size_t k = 0, lim = MIN((size_t)64, n - i);
++                while (k < lim && in[cand + k] == in[i + k]) {
++                    k++;
++                }
++                if (k > best) {
++                    best = k;
++                    bdist = i - cand;
++                    if (k == lim) {
++                        break;
++                    }
++                }
++                cand = prev[cand];
++            }
++        }
++        if (items == 8) {
++            flagpos = o++;
++            out[flagpos] = 0;
++            items = 0;
++        }
++        if (end) {
++            out[flagpos] |= 1 << items;         /* terminator: length index 0, distance 0 */
++            out[o++] = 0;
++            out[o++] = 0;
++            return o;
++        }
++        int li = -1;
++        for (int k = 15; k >= 0; k--) {
++            if (cmpr_lens[k] <= best) {
++                li = k;
++                break;
++            }
++        }
++        size_t step = 1;
++        if (li >= 0) {
++            out[flagpos] |= 1 << items;
++            out[o++] = li << 4 | bdist >> 8;
++            out[o++] = bdist & 0xFF;
++            step = cmpr_lens[li];
++        } else {
++            out[o++] = in[i];
++        }
++        items++;
++        for (size_t k = 0; k < step; k++, i++) {
++            if (i + 3 <= n) {
++                unsigned h = (in[i] << 4 ^ in[i + 1] << 2 ^ in[i + 2]) & 4095;
++                prev[i] = head[h];
++                head[h] = i;
++            }
++        }
++    }
++}
++
++static bool sa_cmpr_job(CxdSaState *s)
++{
++    AddressSpace *as = &address_space_memory;
++    uint32_t m[16], a[5];
++
++    if (R(SA_PROG) != 0x80000000u || !R(SA_MBOX_A) || !R(SA_MBOX_A + 4)) {
++        return false;
++    }
++    address_space_read(as, CMPR_BUS(R(SA_MBOX_A + 4)), MEMTXATTRS_UNSPECIFIED, m, sizeof(m));
++    for (int k = 0; k < 16; k++) {
++        m[k] = le32_to_cpu(m[k]);
++    }
++    if (m[0] != 1 || m[1] != 0 || m[4] != 1 || m[5] != 0x01000000 || m[8] != 1 ||
++        m[9] != 0x02000000 || m[12] != 1 || m[13] != 0x03000000) {
++        return false;
++    }
++    address_space_read(as, CMPR_BUS(R(SA_MBOX_A)), MEMTXATTRS_UNSPECIFIED, a, sizeof(a));
++    uint32_t src = CMPR_BUS(le32_to_cpu(a[0])), dst = CMPR_BUS(le32_to_cpu(a[1]));
++    uint32_t slen = le32_to_cpu(a[3]), bits = le32_to_cpu(a[4]) & 0xFFFF;
++    if (bits < 12 || bits > 20 || !slen || slen > 0x10000000) {
++        qemu_log_mask(LOG_GUEST_ERROR, "cxd90014-sa%u: cmpr: bad parg (len 0x%x, bits %u)\n",
++                      s->index, slen, bits);
++        return false;
++    }
++    uint32_t bsz = 1u << bits, nblk = DIV_ROUND_UP(slen, bsz);
++    g_autofree uint8_t *in = g_malloc(slen);
++    g_autofree uint8_t *out = g_malloc(0x18 + 8 * nblk + (size_t)nblk * (bsz / CMPR_PAGE + 1) * 4200);
++    g_autofree uint8_t *rec = g_malloc(2 * CMPR_PAGE);
++    address_space_read(as, src, MEMTXATTRS_UNSPECIFIED, in, slen);
++    size_t o = 0x18 + 8 * nblk;
++    for (uint32_t b = 0; b < nblk; b++) {
++        size_t start = o;
++        for (uint32_t p = b * bsz; p < MIN(slen, (b + 1) * bsz); p += CMPR_PAGE) {
++            size_t n = MIN((size_t)CMPR_PAGE, slen - p);
++            size_t lz = cmpr_lz_page(in + p, n, rec);
++            if (lz <= n + 4) {
++                memcpy(out + o, rec, lz);
++                o += lz;
++            } else {
++                out[o] = 0x0F;
++                out[o + 1] = 0;
++                stw_le_p(out + o + 2, n);
++                memcpy(out + o + 4, in + p, n);
++                o += n + 4;
++            }
++        }
++        stl_le_p(out + 0x18 + 8 * b, start);
++        stl_le_p(out + 0x1C + 8 * b, o - start);
++    }
++    stl_le_p(out, 0x4C5A5054);                 /* CMPR_LZPART_MAGIC, "TPZL" in memory */
++    stl_le_p(out + 4, bits);
++    stl_le_p(out + 8, 0x18);
++    stl_le_p(out + 12, 8 * nblk);
++    stl_le_p(out + 16, 0);
++    stl_le_p(out + 20, 0);
++    address_space_write(as, dst, MEMTXATTRS_UNSPECIFIED, out, o);
++    trace_cxd_sa_start(s->index, s->starts, src, dst, slen, (uint32_t)o, bits, nblk);
++    return true;
++}
++
+ static void sa_start(CxdSaState *s)
+ {
+     s->starts++;
++    if (sa_cmpr_job(s)) {
++        s->running = true;
++        timer_mod(s->done, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) +
++                  (int64_t)s->delay_us * SCALE_US);
++        return;
++    }
+     trace_cxd_sa_start(s->index, s->starts, R(SA_ENTRY), R(SA_PROG),
+                        R(SA_MBOX_A), R(SA_MBOX_A + 4), R(SA_MBOX_A + 8),
+                        R(SA_MBOX_A + 12));
+diff --color -ruN a/vuelca_wbi.sh b/vuelca_wbi.sh
+--- a/vuelca_wbi.sh	1969-12-31 21:00:00.000000000 -0300
++++ b/vuelca_wbi.sh	2026-11-29 16:25:11.867630120 -0300
+@@ -0,0 +1,10 @@
++#!/bin/bash
++# Saca nflasha5 de una NAND emulada (sobre una copia): ./vuelca_wbi.sh <nand> <salida.bin>
++set -e
++T=$(mktemp -d); cp --reflink=auto "$1" $T/n.nand
++A6K_NAND=$T/n.nand A6K_LOADER=$PWD/provision/vuelca.cpio A6K_AUDIO=none A6K_DEBUG_CONSOLE=1 \
++  ./run.sh -display none -monitor unix:$T/mon.sock,server,nowait > $T/q.log 2>&1 < /dev/null &
++for i in $(seq 1 120); do sleep 2; grep -q "a6k-vuelca: OK" $T/q.log && break; done
++L=$(sed -n 's/.*a6k-vuelca: OK \(0x[0-9a-f]*\).*/\1/p' $T/q.log)
++python3 tools/mon.py $T/mon.sock "pmemsave 0x91000000 $L $2" quit > /dev/null
++sleep 1; wait; rm -rf $T; ls -la "$2"
