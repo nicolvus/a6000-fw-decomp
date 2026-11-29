@@ -96,6 +96,17 @@ Es el mismo camino que en la cámara: `pmca-console firmware -f firmware_packed.
    pasa `audita_wbi` contra el paquete con 0 fallos: 406 tareas, 37 módulos iguales, 1880 páginas de solo lectura
    iguales.
 
+**De punta a punta con una sola orden (MEDIDO):**
+
+```sh
+completa.py escalera build/wbi_propio/candidato-bis-415/package-4.15/firmware_packed.dat SALIDA --usb \
+    --setting build/film-pb1-dmm/DmmConfig.bin
+```
+
+Hace todo sin intervención: USB → Darwin → 100 % → reinicio → `prof` (1365 secciones) → `_optimize` → `WBI0` → `WBI1`
+sellada. La WBI resultante lleva la tabla DMM corregida (`0xA00000` ×7 y `0xAF000` ×2) y pasa `audita_wbi` con 0
+fallos (407 tareas).
+
 Añadido además al sustituto del cargador: deja UART0 habilitada al entrar en el actualizador, como el cargador real.
 Aun así, la consola del actualizador no sale por UART0 (carencia 3).
 
