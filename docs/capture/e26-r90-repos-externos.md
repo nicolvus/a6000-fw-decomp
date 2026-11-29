@@ -238,6 +238,21 @@ CFW/WBI sin cámara. El DFE de RafalB82 es el único análisis nuevo de un bloqu
 | P2 | **LUT/fitting**: comparar `bionz/apps/lut-converter` y `ricoh/color_bench` con `scripts/lut` | Métodos de ajuste matriz+curva y métricas ΔE2000; pueden mejorar G114 | Un `.cube` de prueba ajustado con el método externo da ΔE igual o mejor que el actual |
 | P3 | **Recetas Film Studio/Ricoh** | Base de comparación de 15 looks y 4 intensidades | Solo referencia; no se incorpora código ni APK |
 
+## 4 bis. Pruebas ejecutadas (28-11-2026)
+
+| Prueba | Resultado |
+|---|---|
+| `compileall` de los siete repos | Sin errores de sintaxis |
+| bionz: suite completa | **2 914 tests, 184,8 s, 1 error** (`libtk8.6.so`), 357 skipped |
+| bionz: contratos de estructura | **63/63 OK** |
+| bionz: QEMU 11.1.3 + `emulators/a6000` | `SETUP=0`, `BUILD=0`; NAND sintética 443 MB; provisión 514 MB; **pantalla de disparo + MENÚ** |
+| a6k: QEMU 10.1 + provisión | `EXIT=0`; NAND 514 MB |
+| a6k: arranque y captura | stage 2 + UI + **DSC03046.JPG 6000×4000, 819 200 B, Exif ILCE-6000** |
+| a5000-cfw: host | `build.sh host` **EXIT=0**; `a5kui_host` 10 fotogramas y OSD de disparo |
+| Ricoh: testbench | tiers 1–3 PASS; tier 4 **5/5**; tier 5 **9/9** |
+| APK | Ricoh `2e5f18…` (`com.sony…`), Film Studio `88632d…` (`com.yuki…`), ambos V1/minSdk 10 |
+| `RafalB82/backup.py` | `BK4`, 403 subsistemas, 17 167 propiedades, checksum verificado |
+
 ## 5. Contradicciones y correcciones
 
 - **E26-R42** decía que `RafalB82/sony-a6000-re` no aportaba nada nuevo sobre arranque/recuperación. Sigue siendo
