@@ -112,8 +112,8 @@ CFW/WBI sin cámara. El DFE de RafalB82 es el único análisis nuevo de un bloqu
     el firmware. Evidencia: [`a6k-capture.txt`](../../reports/evidence/e26-r90-repos-externos/a6k-capture.txt),
     [`a6k-capture.jpg`](../../reports/evidence/e26-r90-repos-externos/a6k-capture.jpg),
     [`a6k-shooting.png`](../../reports/evidence/e26-r90-repos-externos/a6k-shooting.png).
-  - El motor es Linux-portable; la app SwiftUI no. `WebOnly` está escrito para Linux pero el propio README dice que
-    no se ha probado allí.
+  - El motor es Linux-portable; la app SwiftUI no. `WebOnly/build_pyz.py` construye `a6k-web.pyz` (**BUILD=0**) y el
+    ejecutable responde `--help`; el propio README avisa de que el port Linux no está probado en uso real.
 - **Valor:** el emulador de A6000 con el pipeline de captura más completo que existe. Sus documentos
   `RE_STILL_CAPTURE.md`, `RE_SENSOR_ISP.md`, `RE_COLD_BOOT_MODE.md` y `AGENTS.md` explican el handshake CAIF, el
   mensaje mínimo, el pool de mensajes, el DFE, la captura y la reproducción con direcciones de 3.21. Es la mejor
@@ -143,6 +143,7 @@ CFW/WBI sin cámara. El DFE de RafalB82 es el único análisis nuevo de un bloqu
   - `emulators/a6000` incluye `tools/mknand_synth.py`: construye una NAND lógica **sin volcado de cámara**, solo con
     el actualizador 3.21, y `still-capture=on` simula la foto. Es la vía más reproducible para arrancar 3.21 sin
     depender de una NAND personal.
+  - `apps/lut-converter/tests`: **18/18 OK**; el conversor es el oráculo numérico del catálogo ISP y del fitting de LUT.
   - `docs/a6000/` es una copia de voxivoid (mismo contenido, cabecera de procedencia); el valor A6000 directo está en
     voxivoid. El valor propio de bionz es el catálogo ISP genérico, el conversor LUT y los mods de CXD90045.
 - **Valor:** alto. `emulators/a6000` + `mknand_synth.py` permite un arnés completo sin volcado; `apps/lut-converter`
@@ -245,9 +246,11 @@ CFW/WBI sin cámara. El DFE de RafalB82 es el único análisis nuevo de un bloqu
 | `compileall` de los siete repos | Sin errores de sintaxis |
 | bionz: suite completa | **2 914 tests, 184,8 s, 1 error** (`libtk8.6.so`), 357 skipped |
 | bionz: contratos de estructura | **63/63 OK** |
+| bionz: `apps/lut-converter` | **18/18 tests OK** |
 | bionz: QEMU 11.1.3 + `emulators/a6000` | `SETUP=0`, `BUILD=0`; NAND sintética 443 MB; provisión 514 MB; **pantalla de disparo + MENÚ** |
 | a6k: QEMU 10.1 + provisión | `EXIT=0`; NAND 514 MB |
 | a6k: arranque y captura | stage 2 + UI + **DSC03046.JPG 6000×4000, 819 200 B, Exif ILCE-6000** |
+| a6k: port web | `WebOnly/build_pyz.py` **BUILD=0**, `a6k-web.pyz --help` OK |
 | a5000-cfw: host | `build.sh host` **EXIT=0**; `a5kui_host` 10 fotogramas y OSD de disparo |
 | Ricoh: testbench | tiers 1–3 PASS; tier 4 **5/5**; tier 5 **9/9** |
 | APK | Ricoh `2e5f18…` (`com.sony…`), Film Studio `88632d…` (`com.yuki…`), ambos V1/minSdk 10 |

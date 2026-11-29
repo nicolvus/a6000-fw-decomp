@@ -1,0 +1,11 @@
+a6k WebOnly
+python3 WebOnly/build_pyz.py -> BUILD=0
+-rwxr--r-- 1 nicolas nicolas 205K nov 28 21:38 references/external/a6k-emulator/WebOnly/dist/a6k-web.pyz
+usage: a6k-web [-h] [--version] COMMAND ...
+
+Run the A6K Emulator's camera engine headless and serve its workbench as a web
+page.
+
+positional arguments:
+  COMMAND
+    serve     start the camera and the web interface
