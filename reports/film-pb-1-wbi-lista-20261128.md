@@ -36,6 +36,18 @@ Etiquetas: **MEDIDO** (ejecutado aquí), **INFERENCIA**.
   - Volcado de `nflasha5` después de las pruebas: `WBI1`, vector `_ssboot`. Los 42 284 864 B iniciales son **byte a byte la
     WBI del paquete**, y los 62 914 560 B son idénticos al volcado del 4.11 (SHA-256 `5adc717e…`). La cámara reanuda la WBI
     distribuida y no la reescribe.
+- **Por qué se llenó `/setting` antes de instalar (MEDIDO 22:48, `analysis/camera-dumps/20261128-412-setting/`).**
+  - El 4.12 no la llena. Tras la instalación, al menos dos reanudaciones de la WBI y un apagado con el interruptor, `/setting` tiene el
+    `init_bk.bak` del paquete (1 346 048 B, clúster 70) y 333 clústeres libres de 830 (`raiz.txt`).
+  - La llenó la escalera BIS del 4.11. Cada apagado tipo 8 corre `make_init_bk.sh` (`tar cvf /setting/init_bk.bak data/`).
+    El tar de `/android/data` no cabe y se come todo el hueco: 333 libres + 83 del `init_bk.bak` viejo = 416 clústeres =
+    6 815 744 B, justo el tamaño cortado, sin `iniok`. Antes no pasaba porque los CFW arrancaban en frío y no había apagados
+    tipo 8 (salvo los `echo warm` del 27-11, que lo causaron la primera vez).
+  - La WBI sellada guarda en la RAM ese directorio lleno (página `0x8cf2f000`: `INIT_BK.BAK` 6 815 744 B en el clúster 9), pero
+    no lo reescribe. La primera reanudación borró `first_ssboot` del paquete (entrada borrada en el clúster 9, 4 B), escribió
+    el mismo bloque de la raíz y la flash conserva la entrada nueva.
+  - Solo un CFW `--bis` (con escalera) volverá a llenarla. Antes de la siguiente instalación hay que borrar el `init_bk.bak`
+    ([runbook](../docs/runbook-setting-llena.md)). Falta medir qué ocupa más de 6,8 MB en `/android/data` (CAM-SETTING-2).
 
 ## 1. Cómo funciona
 

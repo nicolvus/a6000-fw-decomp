@@ -1334,6 +1334,7 @@ solicita a ModelRoot el apagado BIS. Los tramos hasta UPM del 4.11 coinciden con
   volcado y captura `DSC03046.JPG` (6000×4000, Exif ILCE-6000); a5000-cfw compila y renderiza su UI en el host;
   Ricoh tier 5 9/9. Sin cambios en obturador/recuperación.
 - 28-11 21:08, en cámara: 4.12 instalado por USB tras limpiar `/setting` (`0x1043`, `init_bk.bak` de 6,8 MB). Arranca en `MODE#11` con `WARMBOOT`, sin escalera, con `Tc 0E3` y `CamReady`. El usuario lo confirma. El volcado de `nflasha5` es byte a byte la WBI del paquete. FILM-PB-1-WBI-LISTA cerrado.
+- 28-11 22:48, en cámara (CAM-SETTING-2): `/setting` la llena la escalera BIS, no la WBI. Tras el 4.12, al menos dos reanudaciones y un apagado con el interruptor, `init_bk.bak` sigue con 1 346 048 B y quedan 333 clústeres libres. El corte de 6 815 744 B = 333 + 83 clústeres: el tar de `make_init_bk.sh` (tipo 8) se come todo el hueco. La WBI guarda en RAM el directorio lleno pero no lo reescribe (el borrado de `first_ssboot` dejó la entrada nueva). Evidencia: `analysis/camera-dumps/20261128-412-setting/`.
 - 28-11-2026, verificación propia de los dos aportes externos accionables (E26-R90-ISP-EXT y E26-R90-DFE):
   - ISP: `av-cam.bin` 3.21 (MD5 `ef2e3003…`) escribe gamma en `+0x15300` con `0x43b67414` (0x180 B) y matriz en
     `+0x1550c…+0x1552c` con `0x43b675e0` (9 s16 Q10). Escaneo Capstone: 7 llamadores exactos del envoltorio gamma,
