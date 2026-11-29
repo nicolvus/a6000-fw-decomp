@@ -53,6 +53,9 @@ que la tercera devuelva `0xFFFFFEFF`. El mapa corregido permite cuatro ciclos de
 reserva doble y liberación, con las dos unidades de control simultáneas.
 El inicializador nativo también carga ambos archivos completos y deja iguales todos
 los datos del mapa salvo los nueve tamaños.
+El 4.12 conserva en RAM el mapa antiguo. Añadir el archivo corregido y su CRC en la
+entrada del tar, en una prueba estática de `wbi_lista`, dejó idéntica la imagen de
+arranque. El cierre físico queda fuera del alcance de la sesión en curso.
 Próximo paso físico, con autorización para esta
 prueba: comprobar el SHA-256 del archivo actual, cargar el mapa corregido y capturar
 las reservas DMM durante Play en el mismo clip. [Informe](../reports/film-pb-1-video-dmm-20261128.md).

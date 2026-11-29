@@ -125,6 +125,34 @@ PYTHONPATH=. .venv/bin/python analysis/film-pb1-dmm/replay_alloc.py \
   build/film-pb1-dmm/DmmConfig.original.bin
 ```
 
+## Activación en el 4.12
+
+La lectura USB anterior al cambio de alcance identificó una A6000 con firmware 4.12.
+El actualizador leyó `/setting/DmmConfig.bin` en `nflasha2`. Los 97 544 bytes dieron
+el mismo MD5 `af67a64fe5c0a056585852b1547c2f2a` que el mapa de 2013 archivado. La orden solo
+leyó el archivo y el montaje. La desconexión del actualizador terminó con una excepción
+USB y el regreso al modo normal quedó sin verificar.
+
+El callback de reanudación de `dmm.ko` llama solo a `dmm_ctrl_HotPlugPwrDwnUnit` y
+`dmm_unit_ctrl_ResumeUnit` (`.text+0x14` y `+0x18`). La lectura del archivo la hace
+`dmm_module_InitModule` durante la inicialización. El 4.12 arranca en `MODE#11` y sus
+registros muestran `resume start: dmm` y `resume end: dmm`. [Traza del 4.12](../analysis/camera-dumps/20261128-412-lista/kl-enc2.txt#L71)
+
+Se verificaron las ocho partes de las capturas físicas del 4.11 y el 4.12.
+Las dos suman 62 914 560 bytes y comparten SHA-256
+`5adc717e8f273b607d8d095d1f8387a99819321fce4cbaf754ca73d0b511ad13`.
+En una prueba estática se copiaron en memoria los miembros del tar base, se añadió
+`0800_appli/setting/DmmConfig.bin` corregido y su registro CRC en `appli.sum`, y se
+llamó a `wbi_lista` con esa diferencia. El resultado sustituyó **cero páginas** y
+devolvió la misma imagen. Al leer de nuevo sus tablas DMM aparecen dos tamaños
+`0x70800` y siete tamaños padre `0x800000`. El ensayo se limitó a copias locales
+de los datos.
+
+Por ello, la comprobación para un arranque de prueba es la tabla activa de DMM.
+Si posteriormente se prepara una imagen de arranque rápido para distribuir la
+corrección, debe capturarse tras inicializar DMM con el mapa nuevo y verificar esas
+nueve palabras en la captura.
+
 ## Límites y criterio físico de cierre
 
 La prueba requiere autorización específica y una sesión independiente de la de WBI.
