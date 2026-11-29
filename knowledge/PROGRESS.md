@@ -1325,3 +1325,4 @@ solicita a ModelRoot el apagado BIS. Los tramos hasta UPM del 4.11 coinciden con
   hardware (voxivoid); `CameraEx` de la 3.21 con gamma/matriz/WB para apps; `__libc_dlopen_mode` en `0xc37cc`
   (mismo offset que A5000) para inyección RAM en `im.elf`; a6k compila en Linux, provisiona con nuestro volcado
   y llega a stage 2 + UI; bionz 2914 tests y NAND sintética sin cámara. Sin cambios en obturador/recuperación.
+- 28-11 21:08, en cámara: 4.12 instalado por USB tras limpiar `/setting` (`0x1043`, `init_bk.bak` de 6,8 MB). Arranca en `MODE#11` con `WARMBOOT`, sin escalera, con `Tc 0E3` y `CamReady`. El usuario lo confirma. El volcado de `nflasha5` es byte a byte la WBI del paquete. FILM-PB-1-WBI-LISTA cerrado.

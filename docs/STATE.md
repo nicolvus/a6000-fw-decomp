@@ -8,7 +8,7 @@ Sustituye por contenido las páginas que cambian en la RAM de la foto y aplica e
 (incluido el texto reubicado). Sustituye también el TOC TPZL y recomprime solo las secciones tocadas. Después audita contra la
 base. No hace falta volcar `nflasha5` ni recorrer otra escalera. Se niega con kernel, módulos o ficheros que cambian de tamaño.
 4.12 = 4.11 + WBI: 0 fallos y sin diferencias con la base. Con un cambio real en `/usr`, el control negativo falla y `--lista`
-da 0 fallos. Falta instalar el 4.12. [Informe](../reports/film-pb-1-wbi-lista-20261128.md).
+da 0 fallos. **Probado en cámara:** el 4.12, instalado por USB, arranca directo en `MODE#11` desde la WBI distribuida, sin escalera, con imagen, menú y Silent, y se apaga bien. El `nflasha5` volcado después es byte a byte la del paquete. [Informe](../reports/film-pb-1-wbi-lista-20261128.md).
 
 ## CFW 4.11 en la cámara: WBI sana con imagen, menú y Silent (28-11-2026, noche)
 

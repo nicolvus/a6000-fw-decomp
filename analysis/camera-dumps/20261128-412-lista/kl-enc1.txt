@@ -1,0 +1,109 @@
+klog
+[    2.878852] WARMBOOT
+[    2.879014] klog: initialize logging buffer: 0x00020000@0x834e0000, magic wrong nbit: 20(0x00000000)
+[    2.879057] Enabling non-boot CPUs ...
+[    2.882671] CPU1: Booted secondary processor
+[    2.883840] CPU1 is up
+[    2.887091] CPU2: Booted secondary processor
+[    2.888113] CPU2 is up
+[    2.891685] CPU3: Booted secondary processor
+[    2.892747] CPU3 is up
+[    2.893042] PM: early resume of devices complete after 0.267 msecs
+[    2.911550] freeing section_data: c3271000
+[    2.911628] UDIF: resume start: unified drivers
+[    2.911654] UDIF: resume start: gpio
+[    2.911702] UDIF: resume end: gpio
+[    2.911723] UDIF: resume start: hwtimer
+[    2.911759] UDIF: resume end: hwtimer
+[    2.911780] UDIF: resume start: fusb_otg
+[    2.928985] UDIF: resume end: fusb_otg
+[    2.929010] UDIF: resume start: dmac
+[    2.929036] UDIF: resume end: dmac
+[    2.929056] UDIF: resume start: ldec
+[    2.929077] UDIF: resume end: ldec
+[    2.929097] UDIF: resume start: lld
+[    2.929123] UDIF: resume end: lld
+[    2.929143] UDIF: resume start: mumindrv
+[    2.929446] UDIF: resume end: mumindrv
+[    2.929471] UDIF: resume start: b-252
+[    2.929544] invalidate b-252 partition 2
+[    2.931193] invalidate b-252 partition 10
+[    2.931524] invalidate b-252 partition 11
+[    2.931826] invalidate b-252 partition 18
+[    2.931866] UDIF: resume end: b-252
+[    2.931890] UDIF: resume start: b-252
+[    2.931928] UDIF: resume end: b-252
+[    2.931948] UDIF: resume start: b-252
+[    2.931984] UDIF: resume end: b-252
+[    2.932004] UDIF: resume start: b-252
+[    2.932040] UDIF: resume end: b-252
+[    2.932061] UDIF: resume start: b-252
+[    2.932097] UDIF: resume end: b-252
+[    2.932117] UDIF: resume start: utm
+[    2.932137] UDIF: resume end: utm
+[    2.932157] UDIF: resume start: uipc
+[    2.932177] UDIF: resume end: uipc
+[    2.932197] UDIF: resume start: utimer
+[    2.932363] UDIF: resume end: utimer
+[    2.932385] UDIF: resume start: backup
+[    2.934684] UDIF: resume end: backup
+[    2.934715] UDIF: resume start: ulogio
+[    2.937094] UDIF: resume end: ulogio
+[    2.937123] UDIF: resume start: input
+[    2.937176] UDIF: resume end: input
+[    2.937197] UDIF: resume start: udate
+[    2.937280] UDIF: resume end: udate
+[    2.937302] UDIF: resume start: indctr
+[    2.937327] UDIF: resume end: indctr
+[    2.937348] UDIF: resume start: i2c_uipc
+[    2.937383] UDIF: resume end: i2c_uipc
+[    2.937405] UDIF: resume start: sircs
+[    2.937425] UDIF: resume end: sircs
+[    2.937445] UDIF: resume start: stream
+[    2.937466] UDIF: resume end: stream
+[    2.937486] UDIF: resume start: stream2
+[    2.937507] UDIF: resume end: stream2
+[    2.937528] UDIF: resume start: usbprtm
+[    2.937566] UDIF: resume end: usbprtm
+[    2.937588] UDIF: resume start: kikilog
+[    2.937610] kikilog_resume_drv: queue cleanup
+[    2.937634] UDIF: resume end: kikilog
+[    2.937654] UDIF: resume start: dmm
+[    2.937753] UDIF: resume end: dmm
+[    2.937773] UDIF: resume start: UPM
+[    2.938132] UDIF: resume end: UPM
+[    2.938156] UDIF: resume start: nfc_rsrc
+[    2.938489] UDIF: resume end: nfc_rsrc
+[    2.938516] UDIF: resume start: grm_ma
+[    2.938538] UDIF: resume end: grm_ma
+[    2.938558] UDIF: resume start: hdmi
+[    2.939355] UDIF: resume end: hdmi
+[    2.939382] UDIF: resume start: cec
+[    2.939409] UDIF: resume end: cec
+[    2.939429] UDIF: resume start: accel
+[    2.939569] UDIF: resume end: accel
+[    2.939591] UDIF: resume start: mag
+[    2.939687] UDIF: resume end: mag
+[    2.939708] UDIF: resume start: compass_rsrc1.0
+[    2.939734] UDIF: resume end: compass_rsrc1.0
+[    2.939756] UDIF: resume start: mcmn_drv
+[    2.941716] p_reg c2804d00
+[    2.941748] UDIF: resume end: mcmn_drv
+[    2.941772] UDIF: resume start: ms_drv
+[    2.942035] UDIF: resume end: ms_drv
+[    2.942061] UDIF: resume start: mmc_drv
+[    2.942090] UDIF: resume end: mmc_drv
+[    2.942111] UDIF: resume start: sprop
+[    2.942132] UDIF: resume end: sprop
+[    2.942152] UDIF: resume start: liro
+[    2.942171] [LIRO]: liro resume
+[    2.942189] [LIRO]: liro resume (WBI)
+[    2.942211] ft_backup c2af7000 size:836 (435410d8-4354141c)
+[    2.942234] cp_backup c30ff000 size:1416487 (43f430d9-4409ce00)
+[    2.959789] [LIRO]: entry_resume:43541078(1) 
+[    2.972955] [LIRO]: liro resume complete
+[    2.972985] UDIF: resume end: liro
+[    2.973012] UDIF: resume end:   unified drivers
+[    2.973748] PM: resume of devices complete after 0.694 msecs
+[    2.984050] Restarting tasks ... done.
+[    6.770358]  mmca10: p1

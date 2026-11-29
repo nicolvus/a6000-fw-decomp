@@ -1,0 +1,172 @@
+20:50:18 DAT /home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/build/wbi_propio/lista-412/package-4.12/firmware_packed.dat bea41edd341294b05d9c88623795f1a1bcb1674c2fcad0292a77c208c29be09e
+<frozen site>:101: RuntimeWarning: Unexpected value in sys.prefix, expected /home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/.venv, got /home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/references/pmca/../../.venv
+<frozen site>:101: RuntimeWarning: Unexpected value in sys.exec_prefix, expected /home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/.venv, got /home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/references/pmca/../../.venv
+No native drivers available
+Using drivers libusb-MSC, libusb-MTP, libusb-vendor-specific
+Looking for Sony devices
+
+Querying mass storage device
+Sony DSC is a camera in mass storage mode
+
+Initializing firmware update
+Updating from version 4.11 to version 4.12
+Switching to updater mode
+
+Waiting for camera to switch...
+Please follow the instructions on the camera screen.
+Initializing firmware update
+Updating from version 4.11 to version 4.12
+Writing firmware
+5%
+10%
+15%
+20%
+25%
+30%
+35%
+40%
+45%
+50%
+55%
+60%
+65%
+70%
+75%
+80%
+85%
+90%
+95%
+Traceback (most recent call last):
+  File "/home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/references/pmca/pmca-console.py", line 104, in <module>
+    main()
+    ~~~~^^
+  File "/home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/references/pmca/pmca-console.py", line 84, in main
+    firmwareUpdateCommand(args.datFile, args.driver)
+    ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/references/pmca/pmca/commands/usb.py", line 347, in firmwareUpdateCommand
+    firmwareUpdateCommandInternal(driver, device, file, offset, size)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/references/pmca/pmca/commands/usb.py", line 416, in firmwareUpdateCommandInternal
+    firmwareUpdateCommandInternal(None, device, file, offset, size, complete)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/references/pmca/pmca/commands/usb.py", line 421, in firmwareUpdateCommandInternal
+    dev.writeFirmware(ProgressFile(file, size), size, complete)
+    ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/references/pmca/pmca/usb/sony.py", line 578, in writeFirmware
+    self._sendWriteCommands(self.CMD_WRITE_FIRM, file, size, complete)
+    ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/references/pmca/pmca/usb/sony.py", line 527, in _sendWriteCommands
+    windowSize, status = self._parseWriteResponse(self._sendCommand(command, writeParam + data))
+                                                  ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/references/pmca/pmca/usb/sony.py", line 514, in _sendCommand
+    raise Exception('Response error: 0x%x' % responseHeader.responseId)
+Exception: Response error: 0x1043
+20:52:46 EXIT pmca 0
+20:53:36 saca y pon la batería y enciende (1/2: limpiar /setting)
+20:53:36 cámara desconectada
+20:53:43 actualizador presente
+No native drivers available
+Using drivers libusb-MSC, libusb-MTP, libusb-vendor-specific
+Looking for Sony devices
+
+Querying mass storage device
+Sony DSC is a camera in updater mode
+
+Initializing firmware update
+Writing firmware
+100%
+[timeout leyendo]
+sh: can't access tty; job control turned off
+
+
+BusyBox v1.13.4 (2012-07-17 15:11:04 JST) built-in shell (ash)
+Enter 'help' for a list of built-in commands.
+
+/ # -rwxrwxrwx    1 0        0          852647 Jan  1 00:00 Backup.bak
+-rw-rw-rw-    1 0        0          852647 Jan  1  1980 Backup.bin
+-rw-rw-rw-    1 0        0           97544 Jan  1 00:00 DmmConfig.bin
+drwxr-xr-x    2 0        0           16384 Jan  1 00:00 appfw_infra
+-rw-r--r--    1 0        0           51200 Jan  1 00:02 facedmy.bin
+-rw-r--r--    1 0        0           57888 Jan  1  1980 facerec0.bin
+-rw-r--r--    1 0        0           57888 Jan  1  1980 facerec1.bin
+-rw-r--r--    1 0        0           57888 Jan  1  1980 facerec2.bin
+-rw-r--r--    1 0        0           57888 Jan  1  1980 facerec3.bin
+-rw-r--r--    1 0        0           57888 Jan  1  1980 facerec4.bin
+-rw-r--r--    1 0        0           57888 Jan  1  1980 facerec5.bin
+-rw-r--r--    1 0        0           57888 Jan  1  1980 facerec6.bin
+-rw-r--r--    1 0        0           57888 Jan  1  1980 facerec7.bin
+-rw-r--r--    1 0        0             120 Jan  1  1980 filter.bin
+-rw-r--r--    1 0        0               0 Jan  1 00:02 first_ssboot
+drwxrwxrwx    2 0        0           16384 Jan  1  1980 gps
+-rw-r--r--    1 0        0         6815744 Jan  1  1980 init_bk.bak
+-rw-r--r--    1 0        0            2516 Jan  1 00:02 kemco.txt
+drwxrwxrwx    2 0        0           16384 Jan  1  1980 mode
+-r--r--r--    1 0        0         4182016 Jan  1  1980 psd.bin
+-rw-rw-rw-    1 0        0            3236 Jan  1 00:00 ulogio.bin
+drwxr-xr-x    2 0        0           16384 Jan  1 00:00 updater
+__TRAS__
+-rwxrwxrwx    1 0        0          852647 Jan  1 00:00 Backup.bak
+-rw-rw-rw-    1 0        0          852647 Jan  1  1980 Backup.bin
+-rw-rw-rw-    1 0        0           97544 Jan  1 00:00 DmmConfig.bin
+drwxr-xr-x    2 0        0           16384 Jan  1 00:00 appfw_infra
+-rw-r--r--    1 0        0           51200 Jan  1 00:02 facedmy.bin
+-rw-r--r--    1 0        0           57888 Jan  1  1980 facerec0.bin
+-rw-r--r--    1 0        0           57888 Jan  1  1980 facerec1.bin
+-rw-r--r--    1 0        0           57888 Jan  1  1980 facerec2.bin
+-rw-r--r--    1 0        0           57888 Jan  1  1980 facerec3.bin
+-rw-r--r--    1 0        0           57888 Jan  1  1980 facerec4.bin
+-rw-r--r--    1 0        0           57888 Jan  1  1980 facerec5.bin
+-rw-r--r--    1 0        0           57888 Jan  1  1980 facerec6.bin
+-rw-r--r--    1 0        0           57888 Jan  1  1980 facerec7.bin
+-rw-r--r--    1 0        0             120 Jan  1  1980 filter.bin
+-rw-r--r--    1 0        0               0 Jan  1 00:02 first_ssboot
+drwxrwxrwx    2 0        0           16384 Jan  1  1980 gps
+-rw-r--r--    1 0        0            2516 Jan  1 00:02 kemco.txt
+drwxrwxrwx    2 0        0           16384 Jan  1  1980 mode
+-r--r--r--    1 0        0         4182016 Jan  1  1980 psd.bin
+-rw-rw-rw-    1 0        0            3236 Jan  1 00:00 ulogio.bin
+drwxr-xr-x    2 0        0           16384 Jan  1 00:00 updater
+__FIN__
+/ # Done
+OK /setting: 411/830 clústeres, 6704 KB libres
+20:55:29 saca y pon la batería y enciende (2/2: instalar 4.12)
+20:55:30 cámara desconectada
+20:55:35 actualizador presente
+No native drivers available
+Using drivers libusb-MSC, libusb-MTP, libusb-vendor-specific
+Looking for Sony devices
+No devices found. Please make sure that the camera is connected.
+20:55:45 SIN DONE
+20:55:55 espero actualizador estable para instalar
+No native drivers available
+Using drivers libusb-MSC, libusb-MTP, libusb-vendor-specific
+Looking for Sony devices
+
+Querying mass storage device
+Sony DSC is a camera in updater mode
+
+Initializing firmware update
+Updating from version 4.11 to version 4.12
+Writing firmware
+5%
+10%
+15%
+20%
+25%
+30%
+35%
+40%
+45%
+50%
+55%
+60%
+65%
+70%
+75%
+80%
+85%
+90%
+95%
+100%
+Done
+20:58:32 INSTALADO 4.12

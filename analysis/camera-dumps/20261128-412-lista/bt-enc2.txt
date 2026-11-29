@@ -1,0 +1,625 @@
+WCUN
+L: BOOT (VER 01.90)
+L: load image
+L: normal load config
+L: check POWER[KEY_E#1 KEY_L#201 RMEM#0 HIC#0 R_REQ#0 H/C#0]
+L: check POWER[IC#7 VER.B#00.46 C#00.78]
+L: check BACKUP[FILE#1 RST#0 ERR#0-0] DATE[2] DDR[0]
+L: Kernel Jump[MODE#11 NR_RES#0]
+0: PM: resume start
+1: calibrate_delay
+2: calibrate_delay
+3: calibrate_delay
+0: PM: device resumed(noirq)
+0: B warm_boot_pm_finish
+0: E warm_boot_pm_finish
+0: 008E B unified drivers
+0: 008E B gpio
+0: 008E E gpio
+0: 008E B hwtimer
+0: 008E E hwtimer
+0: 008E B fusb_otg
+0: 008E E fusb_otg
+0: 008E B dmac
+0: 008E E dmac
+0: 008E B ldec
+0: 008E E ldec
+0: 008E B lld
+0: 008E E lld
+0: 008E B mumindrv
+0: 008E E mumindrv
+0: 008E B b-252
+0: 008E E b-252
+0: 008E B b-252
+0: 008E E b-252
+0: 008E B b-252
+0: 008E E b-252
+0: 008E B b-252
+0: 008E E b-252
+0: 008E B b-252
+0: 008E E b-252
+0: 008E B utm
+0: 008E E utm
+0: 008E B uipc
+0: 008E E uipc
+0: 008E B utimer
+0:   91 M system counter: 59026[ms]
+0:   91 M sched clock: 2932[ms]
+0: 008E E utimer
+0: 008E B backup
+0: 008E E backup
+0: 008E B ulogio
+0: 008E E ulogio
+0: 008E B input
+0: 008E E input
+0: 008E B udate
+0: 008E E udate
+0: 008E B indctr
+0: 008E E indctr
+0: 008E B i2c_uipc
+0: 008E E i2c_uipc
+0: 008E B sircs
+0: 008E E sircs
+0: 008E B stream
+0: 008E E stream
+0: 008E B stream2
+0: 008E E stream2
+0: 008E B usbprtm
+0: 008E E usbprtm
+0: 008E B kikilog
+0: 008E E kikilog
+0: 008E B dmm
+0: 008E E dmm
+0: 008E B UPM
+0:   92 M  ON:NODATE
+0: 008E E UPM
+0: 008E B nfc_rsrc
+0: 008E E nfc_rsrc
+0: 008E B grm_ma
+0: 008E E grm_ma
+0: 008E B hdmi
+0: 008E E hdmi
+0: 008E B cec
+0: 008E E cec
+0: 008E B accel
+0: 008E E accel
+0: 008E B mag
+0: 008E E mag
+0: 008E B compass_rsrc1.0
+0: 008E E compass_rsrc1.0
+0: 008E B mcmn_drv
+0: 008E E mcmn_drv
+0: 008E B ms_drv
+0: 008E E ms_drv
+0: 008E B mmc_drv
+0: 008E E mmc_drv
+0: 008E B sprop
+0: 008E E sprop
+0: 008E B liro
+0: LIRO resume start
+0: cache maint start
+0: cache maint end
+0: liroapp resume start
+0: wait for liroapp resume
+1: liro thread_resume start
+1: liro thread_resume end
+0: task1_exit
+0: liroapp resume end
+0: LIRO resume end
+0: 008E E liro
+0: 008E E unified drivers
+3:   92 M  EV OFF (sus) Unk: cmd:0x92016e
+0: PM: device resumed
+0:   BF B  EV LOGOdisplay:Panel ON
+2:    3 B  LC start. 
+0: PM: resume finished
+3:   92 M  EV OFF KERNEL_SUS_CMP go res(sus)
+0:   94 M  /setting
+0:   94 M  /sbin/dosfsck -Y /dev/nflasha2
+0:   94 B  Ir 094_res_all
+0:   94 B  Ir 0bd_odl_res
+0:   94 E  Ir 0bd_odl_res
+0:   94 B  Ir 110_KikiLogGenerator_res
+0:   94 E  Ir 110_KikiLogGenerator_res
+0:   94 B  Ir 149_ABT_res
+0:   94 E  Ir 149_ABT_res
+0:   94 B  Ir 07a_infra_input_res
+0:   94 E  Ir 07a_infra_input_res
+0:   94 B  Ir 16f_jiritsu_res
+0:   94 E  Ir 16f_jiritsu_res
+0:   94 B  Ir 090_udate_res
+0:   94 E  Ir 090_udate_res
+0:   94 B  Ir 080_grm_res
+0:   94 E  Ir 080_grm_res
+0:   94 B  Ir 121_UsbBusPower_Resume
+0:   94 E  Ir 121_UsbBusPower_Resume
+0:   94 B  Ir 055_InfraAvbbc_Res
+0:   94 E  Ir 055_InfraAvbbc_Res
+0:   94 B  Ir 03d_senser_res
+0:   94 E  Ir 03d_senser_res
+0:   94 B  Ir 0ca_UsbControl_Resume
+0:   94 E  Ir 0ca_UsbControl_Resume
+0:   94 B  Ir 0c8_Hotplug_Resume
+0:   94 E  Ir 0c8_Hotplug_Resume
+0:   94 B  Ir 09a_HDMI_res
+0:   94 E  Ir 09a_HDMI_res
+0:   94 B  Ir 0cf_InfraMediaConfig_Resume
+0:   94 E  Ir 0cf_InfraMediaConfig_Resume
+0:   94 B  Ir 09c_CEC_res
+0:   94 E  Ir 09c_CEC_res
+0:   94 B  Ir 14b_gs_res
+0:   94 E  Ir 14b_gs_res
+0:   94 B  Ir 14d_infra_airplane_mode_res
+0:   94 E  Ir 14d_infra_airplane_mode_res
+0:   94 B  Ir 0d5_mcmn_resume
+0:   94 E  Ir 0d5_mcmn_resume
+0:   94 B  Ir 181_infra_nfc_res
+0:   94 E  Ir 181_infra_nfc_res
+0:   94 B  Ir 0a5_wlanResource_res
+0:   94 E  Ir 0a5_wlanResource_res
+0:   94 B  Ir 05c_DDSUserRes
+0:   94 E  Ir 05c_DDSUserRes
+0:   94 B  Ir 07f_uxengine_res
+0:   94 E  Ir 07f_uxengine_res
+0:   94 B  Ir 04e_infra_indctr_res
+0:   94 E  Ir 04e_infra_indctr_res
+0:   94 B  Ir 07b_infra_tp_res
+0:   94 E  Ir 07b_infra_tp_res
+0:   94 B  Ir 157_WlanAdjust_Res
+0:   94 E  Ir 157_WlanAdjust_Res
+0:   94 B  Ir 16c_rsrc_hotshoe_res
+0:   94 E  Ir 16c_rsrc_hotshoe_res
+0:   94 B  Ir 104_InfraEyeFiControl_Resume
+0:   94 E  Ir 104_InfraEyeFiControl_Resume
+0:   94 B  Ir 13e_netservice_res
+0:   94 E  Ir 13e_netservice_res
+0:   94 B  Ir 07c_infra_hotshoe_res
+0:   94 E  Ir 07c_infra_hotshoe_res
+0:   94 B  Ir 07d_infra_sircs_res
+0:   94 E  Ir 07d_infra_sircs_res
+0:   94 B  Ir 147_InfraNetDeviceInfo_Res
+0:   94 E  Ir 147_InfraNetDeviceInfo_Res
+0:   94 B  Ir 11b_infra_dial_res
+0:   94 E  Ir 11b_infra_dial_res
+0:   94 B  Ir 0af_InfraMediaDetect_Resume
+0:   94 E  Ir 0af_InfraMediaDetect_Resume
+0:   94 B  Ir 108_gps_rsrc_res
+0:   94 E  Ir 108_gps_rsrc_res
+0:   94 B  Ir 119_infra_lanc_res
+0:   94 E  Ir 119_infra_lanc_res
+0:   94 B  Ir 0a1_gps_res
+0:   94 E  Ir 0a1_gps_res
+0:   94 B  Ir 0a2_compass_res
+0:   94 E  Ir 0a2_compass_res
+0:   94 B  Ir 0a0_geo_res
+0:   94 E  Ir 0a0_geo_res
+0:   94 B  Ir 14a_input_servant_res
+0:   94 E  Ir 14a_input_servant_res
+0:   94 B  Ir 155_SyncAndroid_res
+0:  155 M  /android/data
+0:  155 M      mount for check done.
+0:  155 B  select_bk_file
+0:  155 E  select_bk_file
+0:  155 M  Android Loaded file bk2
+0:  155 M  This is UUG
+0:  155 M      reset logcat done.
+0:   94 E  Ir 155_SyncAndroid_res
+0:   94 B  Ir 154_ScalarDaemon_Res
+0:   94 E  Ir 154_ScalarDaemon_Res
+0:   94 B  Ir 15a_HapiLib_Res
+0:   94 E  Ir 15a_HapiLib_Res
+0:   94 B  Ir 063_Selector_res
+0:   94 E  Ir 063_Selector_res
+0:   94 B  Ir 12f_dig_level_res
+0:   94 E  Ir 12f_dig_level_res
+0:   94 E  Ir 094_res_all
+3:   92 M  EV OFF IM_RES_CMP -> ACT_ALL
+0:   94 B  Ia 094_act_all
+0:   94 B  Ia 102_CameraBackground_act
+0:   94 E  Ia 102_CameraBackground_act
+0:   94 B  Ia 155_SyncAndroid_act
+0:  155 B  SAS:res_android
+0:  155 M      dgd,uug: deleting packages.xml,list
+0:  155 E  SAS:res_android
+0:   94 E  Ia 155_SyncAndroid_act
+0:   94 B  Ia 0f8_InfraMediaPwrMgr_act
+0:   94 E  Ia 0f8_InfraMediaPwrMgr_act
+0:   94 E  Ia 094_act_all
+0:   94 M  EV OFF: act_cmp: 102, act_count:2
+0:   94 M  EV OFF: act_cmp: 155, act_count:1
+0:   94 M  EV OFF: act_cmp: f8, act_count:0
+3:   92 M  EV OFF UNSET_TIMEOUT
+3:   92 M  EV OFF ON_CMP -> APP_ON, go active(res)
+3:   83 E  Ts
+3:   83 B  Tr
+3:   83 B  Vn 06A_viewUnified2.so
+1:   83 E  Vn 06A_viewUnified2.so
+1:   83 B  Vo 00000001
+1:   83 B  Vn 06C_viewUnified2.so
+1:   83 E  Vn 06C_viewUnified2.so
+1:   83 B  Vn 06B_viewUnified2.so
+1:   83 E  Vn 06B_viewUnified2.so
+1:   83 B  Lc Layer
+2:   83 E  Lc Layer
+1:   83 B  Lc Layout
+1:   83 M  Root Draw
+1:   83 E  Lc Layout
+1:   83 E  Vo 00000001
+1:   83 E  Ms 001_libObj.so
+1:   83 B  Mr 001_libObj.so
+1:   87 B  Or 001_ObjMic
+1:   87 B  Or 002_ObjAudioProcessor
+1:   87 B  Or 003_ObjDisplay
+1:   87 B  Or 004_ObjMixer
+2:   87 E  Or 002_ObjAudioProcessor
+3:   87 E  Or 003_ObjDisplay
+1:   87 E  Or 004_ObjMixer
+1:   87 B  Or 005_ObjRenderer
+1:   87 B  Or 006_ObjSpeaker
+1:   87 E  Or 006_ObjSpeaker
+1:   87 B  Or 007_ObjSystemSound
+2:   87 E  Or 005_ObjRenderer
+1:   87 B  Or 008_ObjCamera
+1:   87 B  Or 009_ObjEffect
+3:    2 B  EV onResuming
+2:   87 E  Or 001_ObjMic
+1:   87 B  Or 00A_ObjMovieRecorder
+3:    2 E  EV onResuming
+3:   87 E  Or 008_ObjCamera
+2:   87 E  Or 007_ObjSystemSound
+1:   87 E  Or 009_ObjEffect
+1:   87 B  Or 00B_ObjStillRecorder
+3:   87 E  Or 00A_ObjMovieRecorder
+2:   87 E  Or 00B_ObjStillRecorder
+3:   87 B  Or 00C_ObjPlayer
+3:   87 B  Or 00F_ObjCntMgr
+3:   87 E  Or 00F_ObjCntMgr
+2:   87 E  Or 00C_ObjPlayer
+3:   87 B  Or 010_ObjCntMgr
+3:   87 B  Or 014_ObjMedia
+2:   87 E  Or 010_ObjCntMgr
+3:   87 B  Or 015_ObjMedia
+3:   87 B  Or 019_ObjCameraAgent
+3:   87 B  Or 024_ObjMedia
+0:   87 E  Or 019_ObjCameraAgent
+3:   87 B  Or 02E_ObjFaceRecorder
+3:   87 B  Or 038_ObjRemote
+3:   87 B  Or 039_ObjCntMgr
+3:   87 B  Or 03A_ObjMedia
+2:   87 E  Or 039_ObjCntMgr
+1:   87 E  Or 02E_ObjFaceRecorder
+3:   87 B  Or 03D_ObjHandover
+1:   87 E  Or 03D_ObjHandover
+0:   87 E  Or 03A_ObjMedia
+2:   87 E  Or 014_ObjMedia
+3:   87 E  Or 015_ObjMedia
+1:   87 E  Or 024_ObjMedia
+1:   87 E  Or 038_ObjRemote
+3:   31 B  MediaMount /dev/nflasha23
+3:   29 B  EV PIN_NOTIFY
+3:   29 E  EV PIN_NOTIFY
+3:   83 E  Mr 001_libObj.so
+3:   83 B  Ma 001_libObj.so
+3:   83 E  Ma 001_libObj.so
+3:   83 B  Mr 0E7_libObj.so
+3:   83 E  Mr 0E7_libObj.so
+3:   83 B  Ma 0E7_libObj.so
+3:   83 E  Ma 0E7_libObj.so
+3:   83 B  Mr 038_libObj.so
+3:   83 E  Mr 038_libObj.so
+3:   83 B  Ma 038_libObj.so
+3:   83 E  Ma 038_libObj.so
+0:   83 B  Mr 06B_libObj.so
+1:   83 E  Mr 06B_libObj.so
+1:   83 B  Ma 06B_libObj.so
+pyzY
+1:   83 E  Ma 06B_libObj.so
+1:   83 B  Mr 00A_libObj.so
+0:   31 B  MediaMount /dev/mmca
+1:   83 E  Mr 00A_libObj.so
+2:   31 B  MediaMount /nondev/simulate
+2:   31 E  MediaMount /nondev/simulate
+1:   83 B  Ma 00A_libObj.so
+1:   83 E  Ma 00A_libObj.so
+1:   83 B  Mr 031_libObj.so
+1:   83 E  Mr 031_libObj.so
+1:   83 B  Ma 031_libObj.so
+1:   83 E  Ma 031_libObj.so
+2:   31 E  MediaMount /dev/nflasha23
+1:   83 B  Mr 004_libObj.so
+1:   83 E  Mr 004_libObj.so
+1:   83 B  Ma 004_libObj.so
+1:   83 E  Ma 004_libObj.so
+1:   83 B  Mr 009_libObj.so
+0:   31 B  FsysMount /nondev/simulate
+0:   31 E  FsysMount /nondev/simulate
+3:   83 E  Mr 009_libObj.so
+D`!\
+3:   83 B  Ma 009_libObj.so
+3:   83 E  Ma 009_libObj.so
+3:   83 B  Mr 005_libObj.so
+3:   83 E  Mr 005_libObj.so
+3:   31 B  FsysMount /dev/nflasha23
+3:   83 B  Ma 005_libObj.so
+3:   83 E  Ma 005_libObj.so
+3:   83 B  Mr 006_libObj.so
+3:   87 B  006 : modelDisplay INIT
+3:   87 M  006 : modelDisplay pram initial
+0:   87 M  006 : modelDisplay pram setting
+3:   87 E  006 : modelDisplay INIT
+3:   83 E  Mr 006_libObj.so
+3:   83 B  Ma 006_libObj.so
+3:   83 E  Ma 006_libObj.so
+3:   83 B  Mr 0D9_libObj.so
+0:   83 E  Mr 0D9_libObj.so
+3:   29 B  EV PIN_NOTIFY
+0:   29 E  EV PIN_NOTIFY
+HThc
+1:   2A B  EV SET_PANEL_OUT
+0:   29 B  EV PIN_NOTIFY
+2:   29 E  EV PIN_NOTIFY
+3:   2A B  EV SET_PANEL_OUT
+3:   2A B  EV SET_PANEL_OUT
+3:   2A B  EV SET_PANEL_OUT
+3:   83 B  Ma 0D9_libObj.so
+2:   83 E  Ma 0D9_libObj.so
+2:   83 B  Mr 007_libObj.so
+0:   29 B  EV PIN_NOTIFY
+0:   29 E  EV PIN_NOTIFY
+2:   2A B  EV SET_PANEL_OUT
+2:   2A B  EV SET_PANEL_OUT
+3:   29 B  EV PIN_NOTIFY
+3:   29 E  EV PIN_NOTIFY
+3:   29 B  EV PIN_NOTIFY
+3:   29 E  EV PIN_NOTIFY
+3:   31 E  FsysMount /dev/nflasha23
+2:   83 E  Mr 007_libObj.so
+2:   83 B  Ma 007_libObj.so
+2:   83 E  Ma 007_libObj.so
+2:   83 B  Mr 058_libObj.so
+2:   83 E  Mr 058_libObj.so
+2:   83 B  Ma 058_libObj.so
+2:   83 E  Ma 058_libObj.so
+2:   83 B  Mr 084_libObj.so
+1:   83 E  Mr 084_libObj.so
+1:   83 B  Ma 084_libObj.so
+1:   83 E  Ma 084_libObj.so
+1:   83 B  Mr 0E4_libObj.so
+1:   83 E  Mr 0E4_libObj.so
+1:   83 B  Ma 0E4_libObj.so
+1:   83 E  Ma 0E4_libObj.so
+1:   83 B  Mr 023_libObj.so
+1:   83 E  Mr 023_libObj.so
+|C|h
+1:   83 B  Ma 023_libObj.so
+1:   83 E  Ma 023_libObj.so
+1:   83 B  Mr 096_libObj.so
+1:   83 E  Mr 096_libObj.so
+1:   83 B  Ma 096_libObj.so
+1:   83 E  Ma 096_libObj.so
+1:   83 B  Mr 018_libObj.so
+xk*i
+1:   83 E  Mr 018_libObj.so
+1:   83 B  Ma 018_libObj.so
+1:   83 E  Ma 018_libObj.so
+0:   83 B  Mr 008_libObj.so
+0:   83 E  Mr 008_libObj.so
+0:   83 B  Vn 040_viewUnified6.so
+0:   83 E  Vn 040_viewUnified6.so
+0:   83 B  Vo 00000025
+0:   83 B  Lc Layer
+0:   83 E  Lc Layer
+2:   83 B  Lc Layout
+0:   83 E  Lc Layout
+0:   83 E  Vo 00000025
+0:   83 B  Ma 008_libObj.so
+0:   83 E  Ma 008_libObj.so
+0:   83 B  Mr 048_libObj.so
+0:   83 E  Mr 048_libObj.so
+0:   83 B  Ma 048_libObj.so
+0:   83 E  Ma 048_libObj.so
+0:   83 B  Mr 0E8_libObj.so
+0:   83 E  Mr 0E8_libObj.so
+0:   83 B  Ma 0E8_libObj.so
+0:   83 E  Ma 0E8_libObj.so
+0:   83 B  Mr 05B_libObj.so
+0:   83 E  Mr 05B_libObj.so
+0:   83 B  Ma 05B_libObj.so
+8N5u
+0:   83 E  Ma 05B_libObj.so
+0:   83 B  Mr 076_libObj.so
+0:   83 E  Mr 076_libObj.so
+0:   83 B  Ma 076_libObj.so
+0:   83 E  Ma 076_libObj.so
+0:   83 B  Mr 067_libObj.so
+l,Uu
+0:   83 E  Mr 067_libObj.so
+0:   83 B  Ma 067_libObj.so
+0:   83 E  Ma 067_libObj.so
+0:   83 B  Mr 0C4_libObj.so
+0:   83 E  Mr 0C4_libObj.so
+0:   83 B  Ma 0C4_libObj.so
+0:   83 E  Ma 0C4_libObj.so
+0:   83 B  Mr 02B_libObj.so
+0:   83 E  Mr 02B_libObj.so
+0:   83 B  Ma 02B_libObj.so
+0:   83 E  Ma 02B_libObj.so
+0:   83 B  Mr 07B_libObj.so
+0:   83 E  Mr 07B_libObj.so
+0:   83 B  Ma 07B_libObj.so
+0:   83 E  Ma 07B_libObj.so
+0:   83 B  Mr 07F_libObj.so
+0:   83 E  Mr 07F_libObj.so
+0:   83 B  Ma 07F_libObj.so
+0:   83 E  Ma 07F_libObj.so
+0:   83 B  Mr 09A_libObj.so
+1:   83 E  Mr 09A_libObj.so
+1:   83 B  Ma 09A_libObj.so
+1:   83 E  Ma 09A_libObj.so
+0:   83 B  Mr 09C_libObj.so
+1:   83 E  Mr 09C_libObj.so
+1:   83 B  Ma 09C_libObj.so
+1:   83 E  Ma 09C_libObj.so
+1:   83 B  Mr 0DF_libObj.so
+1:   83 E  Mr 0DF_libObj.so
+1:   83 B  Ma 0DF_libObj.so
+1:   83 E  Ma 0DF_libObj.so
+1:   83 B  Mr 0F1_libObj.so
+1:   83 E  Mr 0F1_libObj.so
+1:   83 B  Ma 0F1_libObj.so
+1:   83 E  Ma 0F1_libObj.so
+1:   83 B  Mr 0F5_libObj.so
+0:   83 E  Mr 0F5_libObj.so
+0:   83 B  Ma 0F5_libObj.so
+0:   83 E  Ma 0F5_libObj.so
+0:   83 B  Mr 0FD_libObj.so
+hKCv
+3:   83 E  Mr 0FD_libObj.so
+$nFv
+3:   83 B  Ma 0FD_libObj.so
+3:   83 E  Ma 0FD_libObj.so
+3:   83 B  Mr 10B_libObj.so
+3:   83 E  Mr 10B_libObj.so
+3:   83 B  Ma 10B_libObj.so
+3:   83 E  Ma 10B_libObj.so
+3:   83 B  Mr 020_libObj.so
+4|_v
+3:   83 E  Mr 020_libObj.so
+`?av
+3:   83 B  Ma 020_libObj.so
+3:   83 E  Ma 020_libObj.so
+3:   83 B  Mr 0ED_libObj.so
+3:   83 E  Mr 0ED_libObj.so
+3:   83 B  Ma 0ED_libObj.so
+3:   83 E  Ma 0ED_libObj.so
+3:   83 B  Mr 05C_libObj.so
+3:   83 E  Mr 05C_libObj.so
+p;}v
+3:   83 B  Ma 05C_libObj.so
+3:   83 E  Ma 05C_libObj.so
+3:   83 B  Mr 0DC_libObj.so
+3:   83 E  Mr 0DC_libObj.so
+3:   83 B  Ma 0DC_libObj.so
+3:   83 E  Ma 0DC_libObj.so
+3:   83 E  Tr
+3:   83 B  Tc 100
+3:   83 E  Tc 100
+3:   2A B  EV SET_PANEL_OUT
+3:   2A B  EV SET_PANEL_OUT
+1:   29 B  EV PIN_NOTIFY
+1:   29 E  EV PIN_NOTIFY
+0:   31 E  MediaMount /dev/mmca
+3:   31 B  FsysMount /dev/mmca
+3:   31 E  FsysMount /dev/mmca
+3:   2A B  EV SET_PANEL_OUT
+2:   2A B  EV SET_PANEL_OUT
+2:   2A B  EV SET_PANEL_OUT
+3:   2A B  EV SET_PANEL_OUT
+0:   83 B  Vd 040_viewUnified6.so
+0:   83 B  Lc Layer
+0:   83 E  Lc Layer
+0:   83 B  Lc Layout
+2:   83 M  Root Draw
+0:   83 E  Lc Layout
+0:   83 E  Vd 040_viewUnified6.so
+0:   83 B  Tc 100
+0:   83 E  Tc 100
+0:   83 B  Vo 00000002
+0:   83 B  Vn 000_viewUnified8.so
+0:   83 E  Vn 000_viewUnified8.so
+0:   83 B  Lc Layer
+0:   83 E  Lc Layer
+1:   83 B  Lc Layout
+1:   83 E  Lc Layout
+1:   83 E  Vo 00000002
+0:   83 B  Vn 088_viewUnified2.so
+0:   83 E  Vn 088_viewUnified2.so
+0:   83 B  Vo 00000006
+0:   83 B  Lc Layer
+0:   83 E  Lc Layer
+0:   83 B  Lc Layout
+3:   83 E  Lc Layout
+3:   83 E  Vo 00000006
+3:   83 B  Tc 0E3
+3:   83 B  Mi F00_F00_libObj.so
+3:   83 E  Mi F00_F00_libObj.so
+3:   83 B  Mi F00_0D2_libObj.so
+3:   83 E  Mi F00_0D2_libObj.so
+0:   87 B  00B : modelCamera INIT
+0:   83 B  Mi F00_00B_libObj.so
+0:   87 E  00B : modelCamera INIT
+1:   83 E  Mi F00_00B_libObj.so
+1:   83 B  Mi F00_0F3_libObj.so
+1:   83 E  Mi F00_0F3_libObj.so
+1:   83 B  Mi F00_0FF_libObj.so
+1:   83 E  Mi F00_0FF_libObj.so
+1:   83 B  Mi F00_00C_libObj.so
+1:   83 E  Mi F00_00C_libObj.so
+8g{t
+1:   87 B  0D3 : UserInitialize
+1:   87 E  0D3 : UserInitialize
+1:   83 B  Mi F00_0D3_libObj.so
+1:   83 E  Mi F00_0D3_libObj.so
+1:   87 M  0D4 : mdlMovRec UserInitialize
+1:   83 B  Mi F00_0D4_libObj.so
+1:   87 M  0D4 : mdlMovRec ModelInit CMP
+1:   83 E  Mi F00_0D4_libObj.so
+1:   83 B  Mi F00_106_libObj.so
+1:   83 E  Mi F00_106_libObj.so
+1:   87 B  00F : UserInitialize
+2:   87 E  00F : UserInitialize
+2:   83 B  Mi F00_00F_libObj.so
+2:   87 B  00F : TopologyCreate
+2:   87 E  00F : TopologyCreate
+2:   83 E  Mi F00_00F_libObj.so
+2:   87 B  05A : UserInitialize
+2:   87 E  05A : UserInitialize
+2:   83 B  Mi F00_05A_libObj.so
+2:   87 B  05A : TopologyCreate
+1:   87 E  05A : TopologyCreate
+1:   83 E  Mi F00_05A_libObj.so
+1:   83 B  Mi F00_010_libObj.so
+1:   83 E  Mi F00_010_libObj.so
+ g@w
+1:   83 B  Ma F00_F00_libObj.so
+1:   83 E  Ma F00_F00_libObj.so
+1:   83 B  Ma F00_0D2_libObj.so
+` Qw
+1:   83 E  Ma F00_0D2_libObj.so
+1:   83 B  Ma F00_00B_libObj.so
+1:   87 M  00B : modelCamera ACTIVE
+1:   83 E  Ma F00_00B_libObj.so
+1:   83 B  Ma F00_0F3_libObj.so
+1:   83 E  Ma F00_0F3_libObj.so
+1:   83 B  Ma F00_0FF_libObj.so
+1:   83 E  Ma F00_0FF_libObj.so
+1:   83 B  Ma F00_106_libObj.so
+1:   83 E  Ma F00_106_libObj.so
+1:   83 B  Ma F00_00F_libObj.so
+1:   83 E  Ma F00_00F_libObj.so
+1:   83 E  Tc 0E3
+1:   87 B  00B : modelCamera ActionSetInit
+1:   87 E  00B : modelCamera ActionSetInit
+1:   87 M  00F : SetInit
+1:   87 B  00F : modelStillRec InitLOOP
+1:   87 E  00F : modelStillRec InitLOOP
+0:    2 B  EEStart
+3:   87 B  Pc 013
+3:   87 E  Pc 013
+3:   87 B  00F : SetContentTarget
+0:    2 E  EEStart
+1:   29 B  EV PIN_OPEN
+2:   2A B  EV PIN_OPEN
+0:   2A E  EV PIN_OPEN
+0:   2A B  EV PIN_OPEN
+0:   2A E  EV PIN_OPEN
+2:   29 E  EV PIN_OPEN
+2:   2A B  EV SET_PANEL_OUT
+0:    2 B  EV CamReady
+1:   87 B  00F : EEStartCmpEvt
+1:   87 E  00F : EEStartCmpEvt
+0:   30 E  EV CMP LOAD    STILL     /dev/mmca
+2:   87 E  05A : SetContentTarget
+2:   87 E  00F : SetContentTarget
+1:   30 E  EV CMP LOAD    MP4       /dev/mmca
+1:   30 E  EV CMP GetInfo MP4       /dev/mmca

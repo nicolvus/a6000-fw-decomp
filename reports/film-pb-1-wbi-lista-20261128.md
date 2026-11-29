@@ -1,6 +1,6 @@
 # FILM-PB-1 — CFW con la WBI lista en una sola pasada (`--lista`)
 
-28-11-2026. Estático, sin cámara. Cierra la parte de construcción de `FILM-PB-1-WBI-LISTA`. Antecedentes:
+28-11-2026. Estático, sin cámara. Cierra `FILM-PB-1-WBI-LISTA` (construcción y prueba física). Antecedentes:
 [informe completo](film-pb-1-wbi-cfw-informe-completo-20261128.md) §6 y [4.11 en la cámara](film-pb-1-cfw411-camara-20261128.md) §1b.
 Etiquetas: **MEDIDO** (ejecutado aquí), **INFERENCIA**.
 
@@ -24,7 +24,18 @@ Etiquetas: **MEDIDO** (ejecutado aquí), **INFERENCIA**.
   - Con `--lista`: 10 páginas sustituidas en 3 secciones, más el TOC, y 0 fallos.
   - La página 0 de `im.elf` solo está en la caché de páginas y el auditor no la ve. Se comprueba aparte que la vieja
     desaparece de la RAM y que la nueva está.
-- **Pendiente: prueba física.** Instalar el 4.12 en frío. Debe arrancar en `MODE#11` con imagen, sin escalera.
+- **Prueba física del 4.12 (MEDIDO + USUARIO, 28-11 20:50–21:08, `analysis/camera-dumps/20261128-412-lista/` y
+  `20261128-412-wbi1/`).**
+  - Instalación por USB con `pmca`. El primer intento dio `0x1043` al 95 %: `/setting` estaba llena otra vez, con un
+    `init_bk.bak` de 6,8 MB. Se limpió con la shell, se hizo un ciclo de batería y `Done` a las 20:58:32.
+  - Después de la instalación la cámara se quedó en modo carga. El interruptor no respondía y hubo que sacar la batería.
+  - Primer encendido (SWD, solo lectura): `Kernel Jump[MODE#11]`, `WARMBOOT`, `liro resume (WBI)`, **sin**
+    `SSBI Create Completed!` (no hubo escalera), `Tc 100` → `Vo 2` → `Vo 6` → `Tc 0E3` → `EV CamReady`. No hay errores en el
+    klog.
+  - El usuario confirma imagen, menú, Silent, apagado con el interruptor y arranque desde la batería: «perfecto todo».
+  - Volcado de `nflasha5` después de las pruebas: `WBI1`, vector `_ssboot`. Los 42 284 864 B iniciales son **byte a byte la
+    WBI del paquete**, y los 62 914 560 B son idénticos al volcado del 4.11 (SHA-256 `5adc717e…`). La cámara reanuda la WBI
+    distribuida y no la reescribe.
 
 ## 1. Cómo funciona
 

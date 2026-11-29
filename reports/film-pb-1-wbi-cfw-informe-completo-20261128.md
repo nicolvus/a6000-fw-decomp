@@ -165,8 +165,7 @@ largo (A–E) para fabricar una base nueva.
 - `FILM-PB-1-VIDEO-DMM`: el vídeo no se reproduce, ni recién grabado. `[DMM] err: Memory shortage` y luego
   `PB_DATA_ERROR`, también en arranque hot. No depende de la WBI; el sospechoso es el CFW (parche Silent de `av-cam.bin` o
   `/usr`).
-- `FILM-PB-1-WBI-LISTA`: modo hecho y auditado (§6 F). Falta instalar el 4.12 en la cámara: debe arrancar en `MODE#11`
-  con imagen, sin escalera.
+- ~~`FILM-PB-1-WBI-LISTA`~~ **cerrado**: el 4.12 arrancó en `MODE#11` desde la WBI distribuida, sin escalera (§6 F).
 
 ## 9. Evidencia y commits
 
