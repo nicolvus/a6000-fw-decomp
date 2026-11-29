@@ -170,7 +170,7 @@ def im_elf(particion: bytes) -> bytes:
         return subprocess.check_output(["debugfs", "-R", "cat /bin/im.elf", str(img)], stderr=subprocess.PIPE)
 
 
-def bis_cfw(cfw: Path, out: Path, version: str) -> Path:
+def bis_cfw(cfw: Path, out: Path, version: str, darwin: bool = True) -> Path:
     """Paquete BIS para un CFW cuyo /usr no admite `--lista` (ficheros que cambian de tamaño): el tar BIS del 4.11
     (cabecera `invl`, `memclr`, `im.elf` de Sony) con `nflasha3`, `nflasha15` y Darwin del CFW. La escalera de la
     cámara sella la WBI con ese /usr y con el DmmConfig.bin que haya en /setting."""
@@ -188,7 +188,8 @@ def bis_cfw(cfw: Path, out: Path, version: str) -> Path:
         raise ValueError("el CFW debe llevar /bin/im.elf de Sony: con el parche 0x9F44 el interruptor reabre la escalera")
     if not sums.verify(c[DARWIN_SUM].decode("ascii"), "darwin_core.bin", c[DARWIN]):
         raise ValueError("darwin.sum del CFW no cuadra con su darwin_core.bin")
-    repl: dict[str, bytes | None] = {k: c[k] for k in (N[3], N[15], DARWIN, DARWIN_SUM) if c[k] != s[k]}
+    miembros = (N[3], N[15], DARWIN, DARWIN_SUM) if darwin else (N[3], N[15])  # sin Darwin: bisección con el del 4.11
+    repl: dict[str, bytes | None] = {k: c[k] for k in miembros if c[k] != s[k]}
     psum = s[build.PART_SUM].decode("ascii")
     for dev in (3, 15):
         psum, _ = sums.update(psum, f"dev/nflasha{dev}", c[N[dev]])
@@ -235,6 +236,7 @@ if __name__ == "__main__":
     modos.add_argument("--bis", action="store_true")
     modos.add_argument("--lista", action="store_true", help="WBI1 sellada del 4.11 adaptada al tar ORIGEN (- = el 4.11)")
     modos.add_argument("--bis-cfw", action="store_true", help="tar BIS del 4.11 con nflasha3/15 y Darwin del tar ORIGEN (escalera)")
+    cli.add_argument("--darwin-411", action="store_true", help="con --bis-cfw: conserva el Darwin del 4.11")
     cli.add_argument("origen")
     cli.add_argument("salida", type=Path)
     cli.add_argument("version")
@@ -243,6 +245,6 @@ if __name__ == "__main__":
     if args.lista:
         lista(origen, args.salida, args.version)
     elif args.bis_cfw:
-        bis_cfw(Path(args.origen), args.salida, args.version)
+        bis_cfw(Path(args.origen), args.salida, args.version, darwin=not args.darwin_411)
     else:
         main(origen, args.salida, args.version, args.memclr, args.bis)
