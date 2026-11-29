@@ -1,5 +1,13 @@
 # Estado actual — léeme primero
 
+> **Escalera WBI cerrada en estático (29-11-2026).** El intento 1 del 4.13 **sí selló**. Su `WBI1` muere siempre en la
+> primera vista (`PIN_NOTIFY`→`Vd 040`, `BUG wdt.c:182`) por el `image_cmn_169.uxc` de `--iconos` (CAM-394), así que el
+> 4.13/4.14 entraría en bucle aunque la escalera saliera perfecta. Paquete vigente: **BIS 4.15** = 4.13 sin iconos
+> (`build/wbi_propio/candidato-bis-415`, DAT `e578d9f4…`, verificado). Una `prof` nunca se reanuda tras un corte, y la
+> causa no está en Loader3 ni en el kernel. Hornear en el PC solo es posible con `--lista` sobre una `WBI1` sellada.
+> Procedimiento: sin SWD, USB ni manos hasta ver la imagen en vivo; si no aparece,
+> `reinicia_escalera.py --solo-leer`. Informe: `reports/film-pb-1-wbi-escalera-100-20261129.md`.
+
 > **Horneado de la WBI auditado (29-11-2026, estático).** El paquete BIS solo escribe `0x40000` B (`invl`, idéntico en 4.11/4.13/4.14); la cámara hace `prof`→perfil→`WBI0`→`WBI1` y entre peldaños queda en reposo con la RAM retenida. `RMEM#` va en hex: `RMEM#27` = retenida tras `OFF_BY_BIS`. Una `prof` con `RMEM#0` se cuelga siempre: ningún corte entre el paso 0 y el sellado; si ocurre, reescribir `invl`. [Informe](../reports/film-pb-1-wbi-horneado-auditoria-20261129.md).
 
 > **Descenso de versión (29-11-2026, auditoría offline).** Un paquete USER con versión menor se rechaza:

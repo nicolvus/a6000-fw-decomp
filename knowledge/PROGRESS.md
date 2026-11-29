@@ -1383,3 +1383,15 @@ solicita a ModelRoot el apagado BIS. Los tramos hasta UPM del 4.11 coinciden con
   En modo 12 Loader3 no imprime `L: load image` (usa `LD3:Load Image 2nd`) y no consulta `RMEM`. Una `prof` solo
   pasa los drivers con RAM retenida, así que los tres intentos del 29-11 se rompieron por pérdida de RAM a mitad.
   Informe `reports/film-pb-1-wbi-horneado-auditoria-20261129.md`.
+
+## FILM-PB-1 — Escalera WBI: hipótesis cerradas y BIS 4.15 sin iconos (29-11-2026)
+
+- Intento 1 del 4.13: sí selló. El primer arranque con batería da `MODE#11`, y `stat` 3 y 4 son la misma ruta en el
+  kernel y en Loader3. Los 4 arranques registrados mueren en la primera vista por el `image_cmn_169.uxc` de `--iconos`;
+  G111 §7: todo `.uxc` reescrito ha colgado la cámara.
+- `prof` + `RMEM#0`: refutado con 3 fotos. Loader3 (`0xc01f0b8a`, `c01f2282` nunca omite) y el kernel (`mem_alive=0`
+  en la imagen) hacen lo mismo que con `RMEM#27`. Lo que falta es estado que solo conserva el reposo BIS.
+- El apagado tras `em_reboot(1)` coincide con una lectura SWD (00:19:51) hecha con la cfg antigua.
+- Hornear en el PC: solo `--lista` sobre una `WBI1` sellada; los peldaños 0 y 2 son la RAM viva de la cámara.
+- Construido y verificado el BIS 4.15. `verifica_413.py` exige el `.uxc` de Sony, y `reinicia_escalera.py --solo-leer`
+  da el peldaño y la acción. Informe: `reports/film-pb-1-wbi-escalera-100-20261129.md`.

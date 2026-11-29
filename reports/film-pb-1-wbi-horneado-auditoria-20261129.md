@@ -167,11 +167,11 @@ arranque de los tres intentos) y el peldaño 0 (`OFF_BY_BIS` a los 21,9 s, igual
 4. Al acabar, comprobar en el volcado que la RAM fotografiada da `stat=2, imgmode=3, resmode=2, state=2, memclr=1`
    (`mapa_wbi.py`, añadiendo la fuente), y las 9 palabras DMM (`analysis/wbi-bis-413/dmm_en_wbi.py`).
 
-## 5. Abierto
+## 5. Abierto → cerrado en [escalera determinista](film-pb-1-wbi-escalera-100-20261129.md)
 
-- **Por qué una `prof` necesita la RAM retenida** si Loader3 la reanuda igual con `RMEM#0`. INFERENCIA: lo que
-  falta está fuera de la imagen. Puede ser memoria no guardada por `saveable()` (de otros núcleos) o el estado de los
-  raíles que el chip de potencia mantiene en el reposo `0x27`. Para la escalera basta con no cortar la corriente.
-- **Intento 1:** saber si la `WBI1` quedó sellada antes del bucle de `BUG` (lectura (a) de §3), y por qué esa imagen
-  aborta en espacio de usuario cuando la del 4.11 no lo hacía. Necesita los 44 B de cabecera o el anillo de la app en
-  una repetición.
+- **Por qué una `prof` necesita la RAM retenida:** queda refutado que se pueda reanudar tras un corte. Lo comprueban
+  tres fotos y dos generaciones de CFW. Loader3 y la ruta del kernel son idénticos con `RMEM#0` y con `RMEM#27`: lo que
+  cambia es el estado que solo conserva el reposo BIS (§1.1).
+- **Intento 1:** sí selló (`MODE#11` en el primer arranque con batería; `stat` 3 y 4 son el mismo arranque). El bucle
+  viene del `image_cmn_169.uxc` de `--iconos`, no de la RAM. El apagado tras `em_reboot(1)` coincide con una lectura
+  SWD (§1.2-1.3). El paquete nuevo es el BIS 4.15, sin iconos.

@@ -1,5 +1,7 @@
-"""Verifica el tar BIS 4.13 (Film/PP/iconos sobre el BIS del 4.11) antes de la escalera: miembros, cabecera invl,
-memclr, im.elf de Sony y la maquinaria BIS del userland (mismas comprobaciones que verifica_411)."""
+"""Verifica un tar BIS de Film/PP (4.13, 4.15…) sobre el BIS del 4.11 antes de la escalera: miembros, cabecera invl,
+memclr, im.elf de Sony, `image_cmn_169.uxc` de fábrica (G111 §7: todo `.uxc` reescrito ha colgado la cámara; la WBI del
+4.13 entra en bucle al pintar la primera vista) y la maquinaria BIS del userland (mismas comprobaciones que verifica_411).
+Uso: .venv/bin/python analysis/wbi-bis-413/verifica_413.py [firmware.tar]"""
 
 import importlib.util
 import subprocess
@@ -16,7 +18,9 @@ from e25_27.tpzl import TpzlImage
 
 PART, SUM = V.PART, V.SUM
 CANDIDATO = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "build/wbi_propio/candidato-bis-413/firmware.tar"
-SONY_IM = ROOT / "firmware/extracted/fw321/firmware.tar_unpacked" / (PART + "nflasha15_unpacked_unpacked/bin/im.elf")
+SONY_USR = ROOT / "firmware/extracted/fw321/firmware.tar_unpacked" / (PART + "nflasha15_unpacked_unpacked")
+SONY_IM = SONY_USR / "bin/im.elf"
+UXC = "/share/app/image_cmn_169.uxc"
 
 
 def main() -> None:
@@ -37,8 +41,10 @@ def main() -> None:
         img = Path(t) / "usr.img"
         img.write_bytes(TpzlImage.parse(despues[PART + "nflasha15"]).decompressed())
         lee = lambda r: subprocess.check_output(["debugfs", "-R", f"cat {r}", str(img)], stderr=subprocess.PIPE)
-        im, upm, obj, vista, arranque = (lee(r) for r in ("/bin/im.elf", "/kmod/upm.ko", "/lib/libObj.so",
-                                                          "/lib/viewUnified2.so", "/lib/viewUnified8.so"))
+        im, upm, obj, vista, arranque, uxc = (lee(r) for r in ("/bin/im.elf", "/kmod/upm.ko", "/lib/libObj.so",
+                                                               "/lib/viewUnified2.so", "/lib/viewUnified8.so", UXC))
+    assert uxc == (SONY_USR / UXC.lstrip("/")).read_bytes(), f"{UXC} modificado ({len(uxc)} B): iconos, CAM-394"
+    print(f"{UXC} = Sony")
     assert im == SONY_IM.read_bytes()
     print("im.elf = Sony (sin el parche 0x9F44)")
     assert upm[0x34 + 0xCAA0:0x34 + 0xCAB0].hex() == "0c0052e31200001a0230a0e3183087e5"

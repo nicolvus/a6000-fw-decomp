@@ -14,6 +14,7 @@ import time
 from pathlib import Path
 
 ROOT, TAR = sys.argv[1:3]
+SOLO_LEER = "--solo-leer" in sys.argv[3:]
 sys.path[:0] = [ROOT + "/references/pmca", ROOT + "/scripts"]
 from e25_27 import tarball
 from pmca.commands import usb as U
@@ -22,6 +23,25 @@ from pmca.platform.backend.usb import UsbPlatformBackend
 CAB = {e.name: e.data for e in tarball.parse(Path(TAR).read_bytes())[0]}["0700_part_image/dev/nflasha5"]
 assert len(CAB) == 0x40000 and CAB[:4] == b"invl", "el tar no trae la cabecera BIS"
 MD5 = hashlib.md5(CAB).hexdigest()
+
+
+# firma y vector de reanudación de la cabecera wb_header -> (peldaño, qué hacer)
+ESTADOS = {
+    (b"invl", None): ("escalera sin empezar o reiniciada (peldaño 0 pendiente)", "encender y no tocar hasta MODE#11"),
+    (b"prof", 0x800523A4): ("foto del paso 0; la RAM retenida se perdió", "volver a escribir invl (sin --solo-leer)"),
+    (b"prof", 0x800523AC): ("perfil hecho; la RAM retenida se perdió", "volver a escribir invl (sin --solo-leer)"),
+    (b"WBI0", 0x800523B4): ("imagen optimizada sin sellar", "encender: el arranque sella WBI0->WBI1 solo"),
+    (b"WBI1", 0x800523BC): ("WBI1 sellada", "volcar nflasha5 (ushell_pull_part.py) y auditar"),
+}
+
+
+def estado(sector: bytes) -> tuple[str, str]:
+    firma, vector = sector[:4], int.from_bytes(sector[12:16], "little")
+    return ESTADOS.get((firma, None if firma == b"invl" else vector), (f"desconocido {firma!r} {vector:#x}", "parar"))
+
+
+assert estado(CAB[:512])[0].startswith("escalera sin empezar")
+assert estado(b"WBI0" + CAB[4:12] + (0x800523B4).to_bytes(4, "little"))[1].startswith("encender")
 
 
 def shell(be, cmd, wait=120):
@@ -51,6 +71,17 @@ def complete(device):
         except Exception as e:  # noqa: BLE001
             print("[start]", repr(e))
             time.sleep(3)
+    if SOLO_LEER:
+        print(shell(be, "busybox dd if=/dev/nflasha5 of=/tmp_updater/s0.bin bs=512 count=1 2>&1; sync"), flush=True)
+        with tempfile.TemporaryDirectory() as t:
+            p = os.path.join(t, "s0.bin")
+            with open(p, "wb") as f:
+                be.readFile("/tmp_updater/s0.bin", f, lambda s: None)
+            s0 = Path(p).read_bytes()
+        print("SECTOR0", s0[:44].hex(), "\nPELDAÑO", *estado(s0), sep=" | ", flush=True)
+        shell(be, "busybox rm -f /tmp_updater/s0.bin")
+        be._req(b"EXIT")
+        return
     be.writeFile("/tmp_updater/invl.bin", io.BytesIO(CAB))
     print(shell(be, "ls -l /tmp_updater/invl.bin; busybox md5sum /tmp_updater/invl.bin"), flush=True)
     print(shell(be, "busybox dd if=/tmp_updater/invl.bin of=/dev/nflasha5 bs=65536 count=4 2>&1; sync; "
