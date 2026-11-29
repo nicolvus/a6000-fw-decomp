@@ -94,6 +94,31 @@ mcopy -i analysis/camera-dumps/20261127-updater-setting/dev_nflasha2.bin \
 SHA-256 de salida `9146e76d5398aff5631d142c336d3e27188ab6ce70af67979e62b37c808609a9`.
 El generador crea un fichero nuevo y rechaza sobrescribir uno existente.
 
+### Reproducción del código de falta de memoria
+
+En una réplica aislada se cargaron las páginas archivadas de DMM del 4.11. Se ejecutaron
+`dmm_unit_ctrl_Alloc` y `dmm_unit_ctrl_Free` con sus tablas y la regla de la captura.
+La réplica sustituye las dos funciones externas de escritura de memoria y detiene cualquier
+otra llamada al núcleo. Los nueve cambios del generador se aplican solo a la copia de las tablas
+de la réplica. [Script](../analysis/film-pb1-dmm/replay_alloc.py)
+
+| Entrada | Primer y segundo `0x92045` simultáneos | Tercero con ambos ocupados | Liberar y reservar de nuevo |
+| --- | --- | --- | --- |
+| Mapa 2013 | Dos reservas de `0x70800`, rechazadas por Zima por tamaño | `0xFFFFFEFF`, mismo código del anillo | La liberación explícita devuelve 0 |
+| Mapa corregido | Dos reservas de `0xAF000`, suficientes para Zima | `0xFFFFFEFF`, se mantiene la cuota | Cuatro ciclos con dos reservas y dos liberaciones correctas |
+
+En ambas ramas se mantienen simultáneamente las unidades de control `0x92043` y `0x92044`,
+con sus tamaños originales `0x73F000` y `0x14FA000`. La prueba reproduce cómo las dos
+reservas cortas retenidas pueden terminar en el código físico. Falta observar la secuencia
+de solicitudes y liberaciones durante Play en la cámara.
+
+```sh
+cat analysis/camera-dumps/20261128-411-wbi1/part*.bin > build/film-pb1-dmm/411-captura.bin
+PYTHONPATH=. .venv/bin/python analysis/film-pb1-dmm/replay_alloc.py \
+  build/film-pb1-dmm/411-captura.bin analysis/camera-extract/usr/kmod/dmm.ko \
+  build/film-pb1-dmm/DmmConfig.original.bin
+```
+
 ## Límites y criterio físico de cierre
 
 La prueba requiere autorización específica y una sesión independiente de la de WBI.

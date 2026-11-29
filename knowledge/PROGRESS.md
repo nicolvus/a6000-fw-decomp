@@ -48,7 +48,10 @@ experimento de 4 bytes que la separa.
 Se midieron los tamaños activos de Sony 2014 y del mapa 2013 del 4.11, se inventariaron
 los procesos archivados y los cambios de Silent, y se restauraron nueve palabras en
 el mapa externo. Ambos AV-CAM alcanzan la creación de instancia al recibir
-`0xAF000` en la réplica nativa. Próximo paso físico, con autorización para esta
+`0xAF000` en la réplica nativa. Desde las tablas del 4.11, dos reservas retenidas hacen
+que la tercera devuelva `0xFFFFFEFF`. El mapa corregido permite cuatro ciclos de
+reserva doble y liberación, con las dos unidades de control simultáneas.
+Próximo paso físico, con autorización para esta
 prueba: comprobar el SHA-256 del archivo actual, cargar el mapa corregido y capturar
 las reservas DMM durante Play en el mismo clip. [Informe](../reports/film-pb-1-video-dmm-20261128.md).
 
