@@ -1,6 +1,6 @@
 diff --color -ruN a/escalera.sh b/escalera.sh
 --- a/escalera.sh	1969-12-31 21:00:00.000000000 -0300
-+++ b/escalera.sh	2026-11-29 16:25:11.864806025 -0300
++++ b/escalera.sh	2026-11-29 18:14:44.110100904 -0300
 @@ -0,0 +1,16 @@
 +#!/bin/bash
 +# Escalera BIS en el emulador: arranca la NAND dada y vigila sin tocar al invitado (log de QEMU, klog y pantalla
@@ -19,8 +19,8 @@ diff --color -ruN a/escalera.sh b/escalera.sh
 +wait $QP 2>/dev/null
 +echo FIN >> "$OUT/progreso.log"
 diff --color -ruN a/provision/a6kcopy.c b/provision/a6kcopy.c
---- a/provision/a6kcopy.c	2026-11-29 16:25:11.854370514 -0300
-+++ b/provision/a6kcopy.c	2026-11-29 16:25:11.855469720 -0300
+--- a/provision/a6kcopy.c	2026-11-29 18:14:44.099143862 -0300
++++ b/provision/a6kcopy.c	2026-11-29 18:14:44.100255741 -0300
 @@ -18,6 +18,8 @@
   *        -backup placed at the PA in the file's header word 0 (file default
   *        /mnt/setting/Backup.bin) and recompute the header checksum
@@ -63,7 +63,7 @@ diff --color -ruN a/provision/a6kcopy.c b/provision/a6kcopy.c
      } else if (argc >= 3 && streq(argv[1], "-mumin")) {
 diff --color -ruN a/provision/build-a6kcopy.sh b/provision/build-a6kcopy.sh
 --- a/provision/build-a6kcopy.sh	1969-12-31 21:00:00.000000000 -0300
-+++ b/provision/build-a6kcopy.sh	2026-11-29 16:25:11.861411778 -0300
++++ b/provision/build-a6kcopy.sh	2026-11-29 18:14:44.105879380 -0300
 @@ -0,0 +1,5 @@
 +#!/bin/sh
 +# a6kcopy con clang/lld (sin arm-none-eabi): soft-float y sin vectorizar (la CPU del stage 1 no tiene NEON activo)
@@ -71,8 +71,8 @@ diff --color -ruN a/provision/build-a6kcopy.sh b/provision/build-a6kcopy.sh
 +  -ffreestanding -fno-builtin -fno-stack-protector -fno-vectorize -fno-slp-vectorize -fuse-ld=lld \
 +  -Wl,--image-base=0x10000 -o "$(dirname "$0")/a6kcopy" "$(dirname "$0")/a6kcopy.c"
 diff --color -ruN a/provision/loader.sh b/provision/loader.sh
---- a/provision/loader.sh	2026-11-29 16:25:11.857805886 -0300
-+++ b/provision/loader.sh	2026-11-29 16:25:11.859539791 -0300
+--- a/provision/loader.sh	2026-11-29 18:14:44.102782178 -0300
++++ b/provision/loader.sh	2026-11-29 18:14:44.103608771 -0300
 @@ -36,7 +36,8 @@
  [ -n "$NBASE" ] && [ -n "$GOFF" ] || fail "nand.ko g_dev"
  a6kcopy -mumin $NBASE $GOFF || fail mumin
@@ -144,7 +144,7 @@ diff --color -ruN a/provision/loader.sh b/provision/loader.sh
  # blocks); the reset discards stage 1 anyway
 diff --color -ruN a/provision/vuelca.sh b/provision/vuelca.sh
 --- a/provision/vuelca.sh	1969-12-31 21:00:00.000000000 -0300
-+++ b/provision/vuelca.sh	2026-11-29 16:25:11.863523840 -0300
++++ b/provision/vuelca.sh	2026-11-29 18:14:44.108045080 -0300
 @@ -0,0 +1,14 @@
 +#!/bin/sh
 +# Lee /dev/nflasha<N> (por defecto 5, la WBI) con la pila NAND de Sony y la deja en PA 0x91000000
@@ -161,8 +161,8 @@ diff --color -ruN a/provision/vuelca.sh b/provision/vuelca.sh
 +echo "a6k-vuelca: OK $L"
 +exec /bin/sh
 diff --color -ruN a/qemu/hw/arm/sony_a6000.c b/qemu/hw/arm/sony_a6000.c
---- a/qemu/hw/arm/sony_a6000.c	2026-11-29 16:25:11.844805629 -0300
-+++ b/qemu/hw/arm/sony_a6000.c	2026-11-29 16:25:11.845805649 -0300
+--- a/qemu/hw/arm/sony_a6000.c	2026-11-29 18:14:44.088098811 -0300
++++ b/qemu/hw/arm/sony_a6000.c	2026-11-29 18:14:44.090098844 -0300
 @@ -245,6 +245,11 @@
      uint32_t hot_entry;             /* resume vector for the HOT reset */
      uint8_t *handoff_pristine;      /* factory hand-off ROM blob copy */
@@ -572,8 +572,8 @@ diff --color -ruN a/qemu/hw/arm/sony_a6000.c b/qemu/hw/arm/sony_a6000.c
      A6K_MACHINE(o)->mode_dial = 3;          /* P: a real dial always rests somewhere */
  }
 diff --color -ruN a/qemu/hw/misc/cxd90014_sa.c b/qemu/hw/misc/cxd90014_sa.c
---- a/qemu/hw/misc/cxd90014_sa.c	2026-11-29 16:25:11.848805708 -0300
-+++ b/qemu/hw/misc/cxd90014_sa.c	2026-11-29 16:25:11.851284533 -0300
+--- a/qemu/hw/misc/cxd90014_sa.c	2026-11-29 18:14:44.094098911 -0300
++++ b/qemu/hw/misc/cxd90014_sa.c	2026-11-29 18:14:44.096214955 -0300
 @@ -159,9 +159,158 @@
      sa_update(s);
  }
@@ -735,7 +735,7 @@ diff --color -ruN a/qemu/hw/misc/cxd90014_sa.c b/qemu/hw/misc/cxd90014_sa.c
                         R(SA_MBOX_A + 12));
 diff --color -ruN a/vuelca_wbi.sh b/vuelca_wbi.sh
 --- a/vuelca_wbi.sh	1969-12-31 21:00:00.000000000 -0300
-+++ b/vuelca_wbi.sh	2026-11-29 16:25:11.867630120 -0300
++++ b/vuelca_wbi.sh	2026-11-29 18:14:44.112144566 -0300
 @@ -0,0 +1,10 @@
 +#!/bin/bash
 +# Saca nflasha5 de una NAND emulada (sobre una copia): ./vuelca_wbi.sh <nand> <salida.bin>
@@ -745,5 +745,5 @@ diff --color -ruN a/vuelca_wbi.sh b/vuelca_wbi.sh
 +  ./run.sh -display none -monitor unix:$T/mon.sock,server,nowait > $T/q.log 2>&1 < /dev/null &
 +for i in $(seq 1 120); do sleep 2; grep -q "a6k-vuelca: OK" $T/q.log && break; done
 +L=$(sed -n 's/.*a6k-vuelca: OK \(0x[0-9a-f]*\).*/\1/p' $T/q.log)
-+python3 tools/mon.py $T/mon.sock "pmemsave 0x91000000 $L $2" quit > /dev/null
++python3 tools/mon.py $T/mon.sock "pmemsave 0x91000000 $L \"$2\"" quit > /dev/null   # comillas: "/" sería división
 +sleep 1; wait; rm -rf $T; ls -la "$2"

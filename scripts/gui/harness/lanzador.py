@@ -2,7 +2,7 @@
 """Lanzador del emulador de la A6000 (G22-E/T3): página de configuración previa al arranque; «Iniciar» lanza `live.py` con ese perfil.
 
 uso: lanzador.py [--puerto 8700] [--puerto-vm 8600] [--work DIR] [--config JSON] [--perfil-dir NOMBRE]
-  Sirve http://127.0.0.1:8700 con seis pestañas (firmware/perfil, teclas, sensor, SD, red y cámara) y guarda
+  Sirve http://127.0.0.1:8700 con siete pestañas (firmware/perfil, teclas, sensor, SD, red, cámara y máquina completa) y guarda
   ~/.config/a6000-emu/config.json. «Iniciar» arranca live.py (restaura el estado del perfil si existe) en --puerto-vm; el enlace
   «Configurador» de esa ventana guarda el estado, cierra la VM y vuelve aquí. Solo toca el proceso que él mismo lanzó (PID propio).
   Las pestañas SD y Cámara hablan con la VM por /api/vm/<ruta de live.py> (reenvío en el servidor, sin CORS): si la VM no está
@@ -26,6 +26,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import emu_config as E
+
+sys.path.insert(0, str(HERE.parents[1] / "emu"))
+import completa as C  # motor «máquina completa»: kernel y Loader3 de Sony en QEMU (scripts/emu)
 
 WORK = HERE.parents[2] / "analysis/gui/g22/harness"
 PREFIJOS_VM = ("/sd/", "/camara/", "/estado")  # rutas de live.py que usa el configurador (pestañas SD y Cámara, y el estado en vivo)
@@ -416,6 +419,7 @@ footer #msg{flex:1;min-width:180px;margin:0}
 <button role="tab" id="tab-sd" aria-controls="p-sd" aria-selected="false" tabindex="-1">SD</button>
 <button role="tab" id="tab-red" aria-controls="p-red" aria-selected="false" tabindex="-1">Red</button>
 <button role="tab" id="tab-camara" aria-controls="p-camara" aria-selected="false" tabindex="-1">Cámara</button>
+<button role="tab" id="tab-completa" aria-controls="p-completa" aria-selected="false" tabindex="-1">Máquina completa</button>
 </nav><main>
 <section role="tabpanel" id="p-firmware" aria-labelledby="tab-firmware" tabindex="0"><h2>Firmware y perfil</h2>
 <fieldset><legend class="mut">Origen</legend>
@@ -485,10 +489,47 @@ Solo figuran los botones con código de cámara medido; se añaden al ampliar <c
 <p class="aviso" id="camsg" role="status" aria-live="polite"></p>
 <p class="mut">Se guardan en la config (sección <code>camara</code>) y, con la VM en marcha, se leen de <code>/camara/estado</code> y se envían a
 <code>/camara/bateria</code>, <code>/camara/usb</code> y <code>/camara/hdmi</code> con cuerpo <code>{"valor": …}</code>.</p></section>
+<section role="tabpanel" id="p-completa" aria-labelledby="tab-completa" tabindex="0" hidden><h2>Máquina completa: kernel de Sony, Loader3 y escalera BIS</h2>
+<p class="mut">Otro motor del arnés: la máquina QEMU <code>sony-a6000</code> (a6k-emulator + <code>scripts/emu/maquina</code>) ejecuta el kernel, el initrd y el userland de Sony
+sobre la NAND de la cámara con el paquete instalado como lo hace el actualizador. Aquí se hornea y se sella la WBI igual que en la cámara (sin SWD ni manos).</p>
+<div class="row"><span>Motor:</span><b id="cmotor">—</b><button id="cmontar">Montar / compilar</button></div>
+<h3>Escalera BIS (sellar la WBI)</h3>
+<div class="row"><label for="cpaq">Paquete</label><input type="text" id="cpaq" size="52" placeholder="firmware.tar o firmware_packed.dat BIS (cabecera invl)"></div>
+<div class="row"><label class="op"><input type="checkbox" id="cdmm" checked> <code>DmmConfig.bin</code> corregido en /setting (el de la cámara)</label>
+<label class="op"><input type="checkbox" id="csin"> NAND sintética (sin volcado de la cámara)</label>
+<label for="cmin">Máximo</label><input type="number" id="cmin" min="5" max="90" value="20" style="width:70px"><span class="mut">min</span>
+<button id="cesc" class="p">Hacer la escalera</button></div>
+<h3>Cámara emulada</h3>
+<div class="row"><label for="cnand">NAND</label><input type="text" id="cnand" size="44" placeholder="vacío = la de la última escalera">
+<button id="carr">Arrancar</button><button id="cpar">Parar</button><button id="ccap">Captura</button>
+<button id="ccue">Cuerpo de cámara →</button></div>
+<div class="row" id="cteclas"></div>
+<p class="aviso" id="cmsg" role="status" aria-live="polite"></p>
+<img id="cimg" alt="pantalla de la cámara emulada" style="max-width:640px;width:100%;background:#000;border-radius:6px" hidden>
+<pre id="clog" tabindex="0" aria-label="registro de la máquina completa" style="max-height:300px;overflow:auto;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px;font:12px/1.35 ui-monospace,monospace;white-space:pre-wrap"></pre>
+<p class="mut">Límites: el compresor de la WBI y los periféricos son modelos (no el DSP ni el hardware de Sony); una WBI sellada aquí queda demostrada en la cámara
+solo cuando la cámara la reanuda. Informe: <code>reports/film-pb-1-wbi-escalera-emulada-20261129.md</code>.</p></section>
 </main><footer><button class="p" id="go">▶ Iniciar</button><button id="stop" disabled>■ Parar</button>
 <button id="quit">Cerrar emulador</button><span class="aviso" id="msg" role="status" aria-live="polite"></span></footer>
 <script>
 const $=id=>document.getElementById(id);
+/* --- máquina completa (scripts/emu/completa.py) --- */
+const CTECLAS=[['MENU','m'],['Fn','f'],['▲','up'],['▼','down'],['◀','left'],['▶','right'],['OK','ret'],['Reproducir','p'],['Disparo ½','s'],['ON/OFF','o']];
+async function cEstado(){try{const j=await (await fetch('/api/completa/estado')).json();
+$('cmotor').textContent=j.motor?'compilado':'sin montar';
+const l=[...(j.log||[])];if(j.sesion){l.push('— cámara '+(j.sesion.viva?'en marcha':'parada')+' —',...(j.sesion.pasos||[]),...(j.sesion.klog||[]))}
+if(j.resultado)l.push('resultado: '+JSON.stringify(j.resultado));$('clog').textContent=l.join('\n');
+$('cesc').disabled=$('cmontar').disabled=!!j.tarea;}catch(e){aviso('cmsg',e.message,'err')}}
+async function cPost(u,b){try{const j=await api(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});aviso('cmsg','hecho','okc');cEstado();return j}catch(e){aviso('cmsg',e.message,'err')}}
+window.addEventListener('DOMContentLoaded',()=>{
+for(const [t,k] of CTECLAS){const b=document.createElement('button');b.textContent=t;b.onclick=()=>cPost('/api/completa/tecla',{k});$('cteclas').append(b)}
+$('cmontar').onclick=()=>cPost('/api/completa/montar');
+$('cesc').onclick=()=>cPost('/api/completa/escalera',{paquete:$('cpaq').value,dmm:$('cdmm').checked,sintetica:$('csin').checked,minutos:+$('cmin').value});
+$('carr').onclick=()=>cPost('/api/completa/arrancar',{nand:$('cnand').value});
+$('cpar').onclick=()=>cPost('/api/completa/parar');
+$('ccue').onclick=async()=>{const j=await cPost('/api/completa/cuerpo');if(j&&j.url)window.open(j.url,'_blank','noopener')};
+$('ccap').onclick=()=>{const i=$('cimg');i.src='/api/completa/captura?t='+Date.now();i.hidden=false};
+setInterval(()=>{if(!$('p-completa').hidden)cEstado()},4000)});
 let cfg=null,botones=[],cap=null,ultimo={corriendo:false};
 const api=async(u,o)=>{const r=await fetch(u,o);const t=await r.text();let j;try{j=JSON.parse(t)}
 catch(e){j={error:/^\s*</.test(t)?'la VM no ofrece este punto (HTTP '+r.status+')':t}}if(!r.ok)throw new Error(j.error||t);return j};
@@ -499,7 +540,7 @@ return h?h+':'+String(m).padStart(2,'0')+':'+String(x).padStart(2,'0'):m+':'+Str
 /* --- pestañas: clic y teclado (flechas, Inicio, Fin) --- */
 const TABS=[...document.querySelectorAll('[role=tab]')];
 function activa(tab,foco){for(const t of TABS){const on=t===tab;t.setAttribute('aria-selected',on);t.tabIndex=on?0:-1;$(t.getAttribute('aria-controls')).hidden=!on}
-if(foco)tab.focus();if(tab.id=='tab-sd')sdLista();if(tab.id=='tab-camara')camLee();if(tab.id=='tab-firmware')audHistorial()}
+if(foco)tab.focus();if(tab.id=='tab-completa')cEstado();if(tab.id=='tab-sd')sdLista();if(tab.id=='tab-camara')camLee();if(tab.id=='tab-firmware')audHistorial()}
 TABS.forEach((t,i)=>{t.onclick=()=>activa(t);t.onkeydown=e=>{if(cap)return;let j=null;
 if(e.key=='ArrowRight')j=(i+1)%TABS.length;else if(e.key=='ArrowLeft')j=(i-1+TABS.length)%TABS.length;
 else if(e.key=='Home')j=0;else if(e.key=='End')j=TABS.length-1;
@@ -691,6 +732,7 @@ vigila();setInterval(vigila,3000);
 
 def servidor(emu: Emulador) -> ThreadingHTTPServer:
     srv: ThreadingHTTPServer
+    completa = C.Servicio()
 
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a: object) -> None:
@@ -753,6 +795,13 @@ def servidor(emu: Emulador) -> ThreadingHTTPServer:
                     self.json({"error": str(e)}, 400)
                     return
                 self.envia(200, tipo, datos)
+            elif ruta == "/api/completa/estado":
+                self.json(completa.estado())
+            elif ruta == "/api/completa/captura":
+                try:
+                    self.envia(200, "image/png", completa.captura())
+                except (RuntimeError, OSError) as e:
+                    self.json({"error": str(e)}, 409)
             elif ruta.startswith("/api/vm/"):
                 self.a_la_vm("GET", b"")
             else:
@@ -776,13 +825,35 @@ def servidor(emu: Emulador) -> ThreadingHTTPServer:
                         raise ValueError("cuerpo JSON inválido: se espera {\"ruta\": …, \"arranque\": bool, \"completo\": bool}")
                     self.json(emu.auditor.lanzar(str(d.get("ruta") or ""), completo=bool(d.get("completo")),
                                                  arranque=bool(d.get("arranque"))), 202)
+                elif self.path.startswith("/api/completa/"):
+                    d = json.loads(cuerpo or b"{}")
+                    accion = self.path[len("/api/completa/"):]
+                    try:
+                        if accion == "montar":
+                            self.json(completa.montar(), 202)
+                        elif accion == "escalera":
+                            self.json(completa.escalera(str(d.get("paquete") or ""), dmm=bool(d.get("dmm", True)),
+                                                        sintetica=bool(d.get("sintetica")),
+                                                        minutos=float(d.get("minutos") or 20)), 202)
+                        elif accion == "arrancar":
+                            self.json(completa.arrancar(str(d.get("nand") or "")))
+                        elif accion == "cuerpo":
+                            self.json(completa.cuerpo())
+                        elif accion == "parar":
+                            self.json(completa.parar())
+                        elif accion == "tecla":
+                            self.json(completa.tecla(str(d.get("k") or "")))
+                        else:
+                            self.send_error(404)
+                    except RuntimeError as e:
+                        self.json({"error": str(e)}, 409)
                 elif self.path == "/api/iniciar":
                     self.json(emu.iniciar(json.loads(cuerpo)))
                 elif self.path == "/api/parar":
                     self.json({"estado": emu.parar()})
                 elif self.path == "/api/cerrar":
                     self.json({"ok": True})
-                    threading.Thread(target=lambda: (emu.parar(), srv.shutdown()), daemon=True).start()
+                    threading.Thread(target=lambda: (emu.parar(), completa.parar(), srv.shutdown()), daemon=True).start()
                 else:
                     self.send_error(404)
             except Ocupado as e:  # una sola auditoría a la vez

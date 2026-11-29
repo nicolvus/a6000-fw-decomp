@@ -1,0 +1,388 @@
+#!/usr/bin/env python3
+"""Máquina completa del arnés: kernel, initrd y userland de Sony sin tocar en la máquina QEMU `sony-a6000`
+(a6k-emulator + scripts/emu/maquina/*.patch, montada con scripts/emu/montar.sh), sobre una NAND con el paquete
+instalado como lo hace el actualizador. Es la contraparte de sistema completo del arnés de UI (scripts/gui/harness):
+aquí corren Loader3 (sustituto), la escalera BIS, la WBI y el kernel de la cámara.
+
+Uso (raíz del repo):
+  completa.py montar
+  completa.py nand PAQUETE|- SALIDA.nand [--sintetica | --dump DEV_NFLASHA.bin] [--setting F ...]
+  completa.py arrancar NAND CARPETA [--segundos N]            (copia la NAND; capturas y klog en CARPETA)
+  completa.py escalera PAQUETE CARPETA [--setting F ...] [--minutos M] [--sintetica]
+  completa.py vuelca NAND SALIDA.bin                           (nflasha5 de una NAND emulada)
+PAQUETE es un firmware.tar o un firmware_packed.dat; `-` = la NAND tal cual (sin instalar nada).
+La carpeta de trabajo es $A6000_COMPLETO (por defecto ~/.cache/a6000-emu/completo).
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "scripts/emu")]
+MAQ = Path(os.environ.get("A6000_COMPLETO") or
+           Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "a6000-emu/completo")
+E = MAQ / "a6000-qemu"
+DUMP = ROOT / "analysis/camera-dumps/nand-20261020/dev_nflasha.bin"
+PMCA = MAQ / "pmca"         # Sony-PMCA-RE del proyecto + backend socket (montar.sh)
+SELLADO = b"SSBI Create Completed!"
+
+
+def montar() -> None:
+    subprocess.run(["bash", str(ROOT / "scripts/emu/montar.sh")], check=True)
+
+
+def _tar(paquete: Path, tmp: Path) -> Path:
+    if paquete.suffix == ".dat":
+        from e25_05 import build_packages as B
+        B.unpack(paquete, tmp)
+        return tmp / "firmware.tar"
+    return paquete
+
+
+def nand(paquete: Path | None, salida: Path, *, dump: Path | None = DUMP, setting: list[Path] = ()) -> Path:
+    """NAND emulada: volcado de la cámara (o sintética, dump=None) + el paquete instalado, programada como en fábrica."""
+    from instala_paquete_nand import instala
+
+    with tempfile.TemporaryDirectory(dir=MAQ) as t:
+        tmp = Path(t)
+        img = tmp / "nflasha.bin"
+        if dump is None:
+            subprocess.run([sys.executable, "-I", str(E / "tools/mknand_synth.py"), str(img),
+                            "--fw", str(E / "firmware"), "--wbi", str(E / "data/wbi")], check=True, cwd=E)
+        else:
+            shutil.copyfile(dump, img)
+        if paquete or setting:
+            base = tmp / "base.bin"
+            img.rename(base)
+            if paquete:
+                for linea in instala(base, _tar(paquete, tmp), img, list(setting)):
+                    print("instala:", linea)
+            else:
+                shutil.copyfile(base, img)
+        salida.parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["./provision.sh", str(img), str(salida.resolve())], check=True, cwd=E,
+                       stdout=subprocess.DEVNULL)
+    return salida
+
+
+class Sesion:
+    """Una cámara emulada en marcha (sin pantalla): monitor HMP por socket, log de QEMU en CARPETA/qemu.log."""
+
+    def __init__(self, nand: Path, carpeta: Path, extra: tuple[str, ...] = ()) -> None:
+        self.dir = carpeta
+        carpeta.mkdir(parents=True, exist_ok=True)
+        self.sock = carpeta / "mon.sock"
+        self.qmp = carpeta / "qmp.sock"     # para tools/camui.py (cuerpo de cámara de a6k-emulator)
+        self.sock.unlink(missing_ok=True)
+        self.qmp.unlink(missing_ok=True)
+        env = os.environ | {"A6K_NAND": str(nand.resolve()), "A6K_AUDIO": "none"}
+        self.p = subprocess.Popen(["./run.sh", "-display", "none", "-monitor", f"unix:{self.sock},server,nowait",
+                                   "-qmp", f"unix:{self.qmp},server,nowait", *extra], cwd=E, env=env, stdout=(carpeta / "qemu.log").open("wb"),
+                                  stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+        for _ in range(100):
+            if self.sock.exists():
+                break
+            time.sleep(0.1)
+
+    def vivo(self) -> bool:
+        if self.p.poll() is None:
+            return True
+        with (self.dir / "qemu.log").open("a") as f:
+            f.write(f"completa: QEMU terminó con código {self.p.returncode}\n")
+        return False
+
+    def hmp(self, *ordenes: str) -> str:
+        s = socket.socket(socket.AF_UNIX)
+        s.settimeout(10)
+        s.connect(str(self.sock))
+        out = b""
+
+        def lee() -> bytes:
+            b = b""
+            while not b.endswith(b"(qemu) "):
+                c = s.recv(65536)
+                if not c:
+                    raise OSError("el monitor de QEMU se cerró")
+                b += c
+            return b
+        lee()
+        for o in ordenes:
+            s.sendall(o.encode() + b"\n")
+            out += lee()
+        s.close()
+        return out.decode(errors="replace")
+
+    def memoria(self, pa: int, n: int) -> bytes:
+        with tempfile.NamedTemporaryFile(dir=self.dir) as f:
+            self.hmp(f'pmemsave {pa:#x} {n:#x} "{f.name}"')   # entre comillas: "/" sería una división
+            return Path(f.name).read_bytes()
+
+    def klog(self) -> list[str]:
+        """Anillo klog de Sony (klog.addr=0x834E0000, 128 KiB): líneas `[ t] texto`."""
+        return [m.decode("latin1") for m in re.findall(rb"\[ *\d+\.\d+\] [^\x00\n]*", self.memoria(0x834E0000, 0x20000))]
+
+    def qemu_log(self) -> str:
+        return (self.dir / "qemu.log").read_text(errors="replace")
+
+    def captura(self, png: Path) -> Path:
+        from PIL import Image
+        ppm = png.with_suffix(".ppm")
+        self.hmp(f"screendump {ppm}")
+        Image.open(ppm).save(png)
+        ppm.unlink()
+        return png
+
+    def tecla(self, k: str, ms: int = 300) -> None:
+        self.hmp(f"sendkey {k} {ms}")
+
+    def para(self) -> None:
+        if self.vivo():
+            try:
+                self.hmp("quit")
+            except OSError:
+                pass
+            try:
+                self.p.wait(10)
+            except subprocess.TimeoutExpired:
+                self.p.kill()
+                self.p.wait()
+
+
+def vuelca(nand: Path, salida: Path) -> Path:
+    salida.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["./vuelca_wbi.sh", str(nand.resolve()), str(salida.resolve())], check=True, cwd=E,
+                   stdout=subprocess.DEVNULL)
+    return salida
+
+
+def instala_usb(s: Sesion, dat: Path, puerto: int, log: Path, minutos: float = 40) -> bool:
+    """Instalación como en la cámara: `pmca-console.py firmware -f DAT` por el cable USB virtual. La cámara pasa al
+    núcleo del actualizador (nflasha1, Loader3 lo elige por /setting/updater/mode) y Darwin escribe las particiones."""
+    env = os.environ | {"A6K_USB": f"127.0.0.1:{puerto}", "PYTHONPATH": "."}
+    with log.open("wb") as f:
+        r = subprocess.run([sys.executable, "-u", "pmca-console.py", "firmware", "-d", "socket", "-f", str(dat.resolve())],
+                           cwd=PMCA, env=env, stdout=f, stderr=subprocess.STDOUT, timeout=minutos * 60, check=False)
+    texto = log.read_text(errors="replace")
+    print("usb:", " | ".join(ln for ln in texto.splitlines() if ln.strip())[-400:])
+    return r.returncode == 0 and "100%" in texto
+
+
+def escalera(paquete: Path, carpeta: Path, *, setting: list[Path] = (), minutos: float = 20,
+             dump: Path | None = DUMP, usb: bool = False, puerto: int = 7643) -> dict:
+    """Instala, deja correr la escalera BIS sin tocar nada hasta `SSBI Create Completed!` y vuelca nflasha5.
+    usb=True instala el .dat por el cable USB virtual con el actualizador de Sony (Darwin) sobre la NAND de la cámara,
+    en vez de escribir las particiones desde el PC; la escalera arranca sola al reiniciar, como en la cámara."""
+    carpeta.mkdir(parents=True, exist_ok=True)
+    n = nand(None if usb else paquete, carpeta / "escalera.nand", dump=dump, setting=setting)
+    extra = ("-M", f"sony-a6000,usb-socket=127.0.0.1:{puerto}") if usb else ()
+    s = Sesion(n, carpeta / "vm", extra)
+    fin, sellado = time.time() + minutos * 60, False
+    try:
+        if usb:
+            if paquete.suffix != ".dat":
+                raise ValueError("la instalación por USB necesita el firmware_packed.dat")
+            time.sleep(60)          # arranque normal hasta que la cámara ofrece el USB
+            if not instala_usb(s, paquete, puerto, carpeta / "usb.log"):
+                raise RuntimeError(f"la instalación por USB falló: {carpeta / 'usb.log'}")
+            fin = time.time() + minutos * 60
+        while time.time() < fin and s.vivo():
+            time.sleep(15)
+            if any(SELLADO.decode() in ln for ln in s.klog()):
+                sellado = True
+                time.sleep(20)          # que termine pm_finish y el arranque
+                s.captura(carpeta / "pantalla.png")
+                break
+    finally:
+        s.para()
+    pasos = [ln.split("info: ")[-1] for ln in s.qemu_log().splitlines() if "LD3" in ln or "OFF_BY_BIS" in ln]
+    res = {"sellada": sellado, "pasos": pasos, "nand": str(n)}
+    if sellado:
+        res["nflasha5"] = str(vuelca(n, carpeta / "nflasha5.bin"))
+    (carpeta / "escalera.json").write_text(json.dumps(res, indent=1, ensure_ascii=False))
+    return res
+
+
+class Servicio:
+    """Lo que usa la pestaña «Máquina completa» del lanzador del arnés: una tarea larga a la vez (montar, escalera)
+    en segundo plano y una cámara emulada en marcha para mirar y pulsar teclas."""
+
+    DMM = ROOT / "build/film-pb1-dmm/DmmConfig.bin"   # mapa DMM corregido que ya tiene la cámara en /setting
+
+    def __init__(self, raiz: Path | None = None) -> None:
+        import threading
+        self.raiz = raiz or MAQ / "arnes"
+        self.lock = threading.Lock()
+        self.tarea: str | None = None
+        self.log: list[str] = []
+        self.resultado: dict | None = None
+        self.ses: Sesion | None = None
+        self.camui: subprocess.Popen | None = None
+
+    def _apunta(self, t: str) -> None:
+        self.log = (self.log + [f"{time.strftime('%H:%M:%S')} {t}"])[-200:]
+
+    def _lanza(self, nombre: str, fn) -> dict:
+        import contextlib
+        import io
+        import threading
+        with self.lock:
+            if self.tarea:
+                raise RuntimeError(f"ocupado: {self.tarea}")
+            self.tarea, self.resultado = nombre, None
+
+        class Linea(io.TextIOBase):
+            def write(s, x: str) -> int:
+                for ln in x.splitlines():
+                    if ln.strip():
+                        self._apunta(ln)
+                return len(x)
+
+        def corre() -> None:
+            try:
+                with contextlib.redirect_stdout(Linea()):
+                    self.resultado = fn()
+                self._apunta(f"{nombre}: hecho")
+            except Exception as e:  # noqa: BLE001 — se muestra en la página
+                self._apunta(f"{nombre}: ERROR {e}")
+                self.resultado = {"error": str(e)}
+            finally:
+                self.tarea = None
+        threading.Thread(target=corre, daemon=True).start()
+        return {"tarea": nombre}
+
+    def estado(self) -> dict:
+        ses = None
+        if self.ses:
+            vivo = self.ses.vivo()
+            ses = {"viva": vivo, "pasos": [ln.split("info: ")[-1] for ln in self.ses.qemu_log().splitlines()
+                                           if "LD3" in ln or "power" in ln][-12:]}
+            if vivo:
+                try:
+                    ses["klog"] = self.ses.klog()[-14:]
+                except OSError:
+                    pass
+        return {"motor": (E / "qemu/build/qemu-system-arm").exists(), "trabajo": str(self.raiz),
+                "tarea": self.tarea, "log": self.log[-40:], "resultado": self.resultado, "sesion": ses}
+
+    def montar(self) -> dict:
+        return self._lanza("montar", lambda: (montar(), {"motor": str(E)})[1])
+
+    def escalera(self, paquete: str, *, dmm: bool = True, sintetica: bool = False, minutos: float = 20) -> dict:
+        p = Path(paquete).expanduser()
+        if not p.is_file():
+            raise ValueError(f"no existe el paquete {p}")
+        carpeta = self.raiz / f"escalera-{time.strftime('%Y%m%d-%H%M%S')}"
+        setting = [self.DMM] if dmm and self.DMM.is_file() else []
+        return self._lanza("escalera", lambda: escalera(p, carpeta, setting=setting, minutos=minutos,
+                                                        dump=None if sintetica else DUMP))
+
+    def arrancar(self, nand_ruta: str = "") -> dict:
+        if self.ses and self.ses.vivo():
+            raise RuntimeError("ya hay una cámara en marcha")
+        n = Path(nand_ruta).expanduser() if nand_ruta else None
+        if n is None:   # la última escalera sellada
+            hechas = sorted(self.raiz.glob("escalera-*/escalera.nand"))
+            if not hechas:
+                raise ValueError("no hay ninguna NAND: haz antes una escalera o da la ruta")
+            n = hechas[-1]
+        carpeta = self.raiz / f"sesion-{time.strftime('%Y%m%d-%H%M%S')}"
+        carpeta.mkdir(parents=True)
+        copia = carpeta / "sesion.nand"
+        subprocess.run(["cp", "--reflink=auto", str(n), str(copia)], check=True)
+        self.ses = Sesion(copia, carpeta)
+        self._apunta(f"cámara arrancada desde {n}")
+        return {"carpeta": str(carpeta)}
+
+    def cuerpo(self, puerto: int = 8642) -> dict:
+        """Cuerpo de cámara de a6k-emulator (tools/camui.py) enganchado por QMP a la cámara en marcha."""
+        if not (self.ses and self.ses.vivo()):
+            raise RuntimeError("no hay cámara en marcha")
+        if not (self.camui and self.camui.poll() is None):
+            self.camui = subprocess.Popen([sys.executable, str(E / "tools/camui.py"), "--qmp", str(self.ses.qmp),
+                                           "--port", str(puerto)], cwd=E, stdout=subprocess.DEVNULL,
+                                          stderr=subprocess.DEVNULL)
+        return {"url": f"http://127.0.0.1:{puerto}/"}
+
+    def parar(self) -> dict:
+        if self.camui and self.camui.poll() is None:
+            self.camui.terminate()
+        if self.ses:
+            self.ses.para()
+            self._apunta("cámara parada")
+        return {"ok": True}
+
+    def tecla(self, k: str) -> dict:
+        if not (self.ses and self.ses.vivo()):
+            raise RuntimeError("no hay cámara en marcha")
+        if not re.fullmatch(r"[a-z0-9_\-]{1,20}", k):
+            raise ValueError("tecla no válida")
+        self.ses.tecla(k)
+        return {"ok": True}
+
+    def captura(self) -> bytes:
+        if not (self.ses and self.ses.vivo()):
+            raise RuntimeError("no hay cámara en marcha")
+        return self.ses.captura(self.ses.dir / "pantalla.png").read_bytes()
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="orden", required=True)
+    sub.add_parser("montar")
+    for nombre in ("nand", "escalera"):
+        a = sub.add_parser(nombre)
+        a.add_argument("paquete")
+        a.add_argument("salida", type=Path)
+        a.add_argument("--setting", nargs="*", type=Path, default=[])
+        a.add_argument("--sintetica", action="store_true", help="NAND sin cámara (mknand_synth de bionz-x-research)")
+        a.add_argument("--dump", type=Path, default=DUMP)
+        if nombre == "escalera":
+            a.add_argument("--minutos", type=float, default=20)
+            a.add_argument("--usb", action="store_true", help="instalar el .dat por el cable USB virtual (Darwin)")
+    a = sub.add_parser("arrancar")
+    a.add_argument("nand", type=Path)
+    a.add_argument("carpeta", type=Path)
+    a.add_argument("--segundos", type=int, default=120)
+    a = sub.add_parser("vuelca")
+    a.add_argument("nand", type=Path)
+    a.add_argument("salida", type=Path)
+    x = ap.parse_args()
+    if x.orden == "montar":
+        montar()
+    elif x.orden == "vuelca":
+        print(vuelca(x.nand, x.salida))
+    elif x.orden == "arrancar":
+        copia = x.carpeta / "arranque.nand"
+        x.carpeta.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["cp", "--reflink=auto", str(x.nand), str(copia)], check=True)
+        s = Sesion(copia, x.carpeta / "vm")
+        try:
+            time.sleep(x.segundos)
+            s.captura(x.carpeta / "pantalla.png")
+            (x.carpeta / "klog.txt").write_text("\n".join(s.klog()))
+        finally:
+            s.para()
+        print("\n".join(ln for ln in s.qemu_log().splitlines() if "LD3" in ln or "stage" in ln))
+    else:
+        paquete = None if x.paquete == "-" else Path(x.paquete)
+        dump = None if x.sintetica else x.dump
+        if x.orden == "nand":
+            print(nand(paquete, x.salida, dump=dump, setting=x.setting))
+        else:
+            print(json.dumps(escalera(paquete, x.salida, setting=x.setting, minutos=x.minutos, dump=dump, usb=x.usb),
+                             indent=1, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
