@@ -1,4 +1,271 @@
-bionz tests
+Refusing to contact the camera without --confirm-helper-upload
+install: Camera entry is closed by default. Explicit --owner-authorized-sd-boot, --confirm-firmware-101, --permit-control-pipe, --baseline, --identity-receipt, --loader-manifest, and --output-dir are required.
+uninstall: Camera entry is closed by default. Explicit --owner-authorized-sd-boot, --confirm-firmware-101, --permit-control-pipe, --baseline, --identity-receipt, --loader-manifest, and --output-dir are required.
+full-install: Camera entry is closed by default. Pass --owner-authorized-sd-boot --confirm-firmware-101 --permit-control-pipe from an Administrator PowerShell.
+full-uninstall: Camera entry is closed by default. Pass --owner-authorized-sd-boot --confirm-firmware-101 --permit-control-pipe from an Administrator PowerShell.
+/usr/lib/python3.14/tempfile.py:538: ResourceWarning: Implicitly cleaning up <HTTPError 403: 'Forbidden'>
+  _warnings.warn(self.warn_message, ResourceWarning)
+usage: python3 -m unittest [-h] [--instructions INSTRUCTIONS]
+                           [--timeout-us TIMEOUT_US]
+                           [--stall-syscalls STALL_SYSCALLS]
+                           [--trace-library-activation] [--madvise-dontneed]
+                           [--fast-hooks] [--stop-worker-main-stack]
+                           [--watch-word WATCH_WORD] [--argument ARGUMENT]
+                           [--stimulus {experimental-events,none}]
+                           [--stimulus-events STIMULUS_EVENTS]
+                           [--urandom-open]
+                           [--urandom-entropy {stop,deterministic}]
+                           [--tmp-overlay {stop,experimental-empty}]
+                           [--stream-device {stop,image-driver}]
+                           [--stream2-device {stop,open-only}]
+                           [--ldec-device {stop,open-only,lz77}]
+                           [--nflasha4-device {stop,open-only,observed-dump,synthetic-erased}]
+                           [--nflasha-image N=PATH]
+                           [--mount-service {stop,observed-nflasha1}]
+                           [--setting-service {stop,observed-nflasha2,observed-dat4}]
+                           [--regular-inode-rdev] [--readonly-image-times]
+                           [--backup-service {stop,unverified-ack,preset-backed}]
+                           [--graphics-service {stop,authentic-grm}]
+                           [--grm-pools {gl-common-only,captured-e0044,captured-wbi-dmm}]
+                           [--null-page {stop,read-zero}]
+                           [--proc-overlay {stop,experimental-empty}]
+                           [--setting-overlay {stop,experimental-empty,observed-gps,observed-e0301}]
+                           [--media-service {stop,authentic-sd}]
+                           [--kmod-service {stop,verified-image}]
+                           [--gpio-device {stop,driver-bound}]
+                           [--kikilog-device {stop,open-only,observed-running-e0301}]
+                           [--usb-buspower-device {stop,driver-bound}]
+                           [--usb-event-device {stop,driver-bound}]
+                           [--usb-connect-event USB_CONNECT_EVENT]
+                           [--usb-connect-event-file USB_CONNECT_EVENT_FILE]
+                           [--usb-connect-at USB_CONNECT_AT]
+                           [--guest-env KEY=VALUE] [--trace-loader-lookup]
+                           [--trace-loader-address TRACE_LOADER_ADDRESS]
+                           [--trace-loader-symbol TRACE_LOADER_SYMBOL]
+                           [--trace-address TRACE_ADDRESS]
+                           [--watch-write-range WATCH_WRITE_RANGE]
+                           [--allocator-audit] [--heap-ownership-trace]
+                           [--stop-instruction STOP_INSTRUCTION]
+                           [--guest-patch-logalloc-0x50]
+                           [--guest-inventory-dir GUEST_INVENTORY_DIR]
+                           [--guest-patch GUEST_PATCH]
+                           [--trace-when-r2 TRACE_WHEN_R2]
+                           [--trace-when-r0 TRACE_WHEN_R0]
+                           [--trace-max-hits TRACE_MAX_HITS]
+                           [--trace-gles-bar] [--trace-usbcontrol-dispatch]
+                           [--thread-timeslice THREAD_TIMESLICE]
+                           [--thread-poll-yield]
+                           [--uipc-sync-direct {return,yield}]
+                           [--upm-boot-key UPM_BOOT_KEY]
+                           [--model-info-reply COUNT]
+                           [--capid-table-reply PHYS]
+                           [--uipc-rcv-timeout {blocking,modeled}]
+                           [--uipc-timer-service {off,emulated}]
+                           [--syscall-record-limit N]
+                           [--gles-engine-model {none,command-completion}]
+                           [--gles-engine-seed-observed-block]
+                           [--uipc-inject-queue UIPC_INJECT_QUEUE]
+                           [--uipc-inject-payload UIPC_INJECT_PAYLOAD]
+                           [--uipc-inject-objmsg-setconfig-queue UIPC_INJECT_OBJMSG_SETCONFIG_QUEUE]
+                           [--uipc-inject-objmsg-wake-uaddr UIPC_INJECT_OBJMSG_WAKE_UADDR]
+                           [--uipc-inject-objmsg-packet-hex UIPC_INJECT_OBJMSG_PACKET_HEX]
+                           [--uipc-sync-callback-delivery {unmodelled,kernel-origin}]
+                           [--uipc-local-post-setconfig-object UIPC_LOCAL_POST_SETCONFIG_OBJECT]
+                           [--uipc-local-post-waiter UIPC_LOCAL_POST_WAITER]
+                           [--uipc-local-post-guest-alloc]
+                           [--uipc-local-post-libosal-base UIPC_LOCAL_POST_LIBOSAL_BASE]
+                           [--uipc-local-post-libmwf-base UIPC_LOCAL_POST_LIBMWF_BASE]
+                           [--tty-device {stop,log-sink}]
+                           [--uipc-pool-options {legacy-empty,kernel-e0300,kernel-e0301,kernel-e0303}]
+                           [--usb-otgcore-device {stop,driver-bound}]
+                           [--usb-reply-policy {legacy-zero-stubs,verified-connect}]
+                           [--usb-function-policy {legacy,descriptor-table}]
+                           [--usb-configured-functions USB_CONFIGURED_FUNCTIONS]
+                           [--hdmi-device {stop,driver-bound}]
+                           [--cec-device {stop,driver-bound}]
+                           [--mmca-char-device {stop,driver-bound}]
+                           [--gles-device {stop,kernel-bound,kernel-bound-decoded,kernel-bound-tgid,kernel-bound-sugilite}]
+                           [--nanosleep-policy {immediate,block,timed}]
+                           [--mmap-base MMAP_BASE]
+                           [--log-interval LOG_INTERVAL] [--quiet-boot]
+                           [--save-checkpoint SAVE_CHECKPOINT]
+                           [--load-checkpoint LOAD_CHECKPOINT]
+                           [--display-contract {none,camera-e0074-e0044}]
+                           [--display-output-dir DISPLAY_OUTPUT_DIR]
+                           [--mmap-eof {zero-fill,sigbus}]
+                           [--file-overlay GUEST=HOST] [--report REPORT]
+python3 -m unittest: error: argument --nflasha-image: expected 1=<path>, 2=<path>, 4=<path>, or 23=<path>
+/home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/references/external/bionz-x-research/artifacts/tests/test-a6400a-jiritsu-chunk-plan/chunk-plan.json
+check: This command map cannot be sent to a camera (status unverified: ZV-E10 public notes, not an ILCE-6400A disassembly).
+No USB device was opened and no camera command was sent.
+jiritsu-dump: This command map cannot be sent to a camera (status unverified: ZV-E10 public notes, not an ILCE-6400A disassembly).
+No USB device was opened and no camera command was sent.
+overall maturity 0.00 % -> /home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/references/external/bionz-x-research/artifacts/tests/avcam-dashboard-1250c933/avcam_progress.md
+overall maturity 0.00 % -> /home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/references/external/bionz-x-research/artifacts/tests/avcam-pipeline-bb2892d3/avcam_progress.md
+overall maturity 0.30 % -> /home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/references/external/bionz-x-research/artifacts/tests/avcam-pipeline-bb2892d3/avcam_progress.md
+overall maturity 0.00 % -> /home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/references/external/bionz-x-research/artifacts/tests/avcam-pipeline-f9fef92e/avcam_progress.md
+[PTP Remote Control] Received: iso = 1600
+[PTP Remote Control] Received: recording = True
+[PTP Remote Control] Received: controls_available = True
+[*] Ucitavanje ELF modula: nonzero-vaddr.elf na baznu adresu 0x30000000...
+Packaged MLV2.TAR (51200 B, sha256=6f816c63ca92...) with 12 entries
+Packaged MLV2.TAR (174080 B, sha256=050c60d39a5e...) with 13 entries
+{
+  "status": "dry_run_verified",
+  "usb_contacted": false,
+  "sd_build": {
+    "build_dir": "/tmp/tmpdj4zt0hc/sd-good",
+    "shim_addr": "0x5d76800",
+    "tar_path": "/tmp/tmpdj4zt0hc/sd-good/card/MLV2.TAR",
+    "tar_bytes": 10240,
+    "tar_sha256": "36de19b1e45f470f850265f4b03781ea4e1a2c8fa1cbc35c30e7425dcb907655",
+    "tar_members": [
+      "guard",
+      "mlv2.req",
+      "core.bin",
+      "MenuTouchFull.mod",
+      "ModsTabLook.mod"
+    ],
+    "companions": {
+      "hook": {
+        "name": "mlv2_sd_boot_hook.so",
+        "path": "/tmp/tmpdj4zt0hc/sd-good/companion/mlv2_sd_boot_hook.so",
+        "bytes": 70,
+        "sha256": "21c9c769b7927a9a02f46504ad6027104e6d7505321ce81f0c01f5c7bf8dbccb"
+      },
+      "sh": {
+        "name": "mlv2_sd_boot.sh",
+        "path": "/tmp/tmpdj4zt0hc/sd-good/companion/mlv2_sd_boot.sh",
+        "bytes": 90,
+        "sha256": "6fb09004d205a16b1f62f95ba1fed93b8ca25fd157aa16f7987409c88ac6c802"
+      },
+      "read": {
+        "name": "mlv2_card_read.elf",
+        "path": "/tmp/tmpdj4zt0hc/sd-good/companion/mlv2_card_read.elf",
+        "bytes": 72,
+        "sha256": "e2633f5f5aca5aeeaafdf04e66138966c5ffe25b3a44db9020327fcb219e3eef"
+      }
+    }
+  },
+  "install_script_bytes": 3570,
+  "install_script_sha256": "e5e49a8dd9065d113e4f58fb15dc35b6a26a6c612c0854790c960372f86683ed",
+  "uninstall_script_bytes": 2447,
+  "uninstall_script_sha256": "043d9a576d2c0933a67eb6065a25fb90bb855c61166d6dd92181f15f40614cd5"
+}
+usage: python3 -m unittest [-h] [--web] [--port PORT] [--no-open] [--practice]
+                           [--self-test] [--self-test-out SELF_TEST_OUT]
+                           [--smoke-ui RESULT.json] [--install-driver VID:PID]
+                           [--restore-all-drivers]
+
+Sony BIONZ X Mod Manager GUI
+
+options:
+  -h, --help            show this help message and exit
+  --web                 Serve UI over localhost HTTP in default browser
+  --port PORT           Port for --web mode (default: ephemeral)
+  --no-open             Do not auto-open browser in --web mode
+  --practice            Start with a pretend camera to try the app safely (no
+                        USB, drivers, SD or network)
+  --self-test           Check bundled dependencies and exit (no USB access)
+  --self-test-out SELF_TEST_OUT
+                        Also write the --self-test JSON report to this file
+  --smoke-ui RESULT.json
+                        Open the desktop window, write RESULT.json once the UI
+                        loads, then exit (CI check)
+  --install-driver VID:PID
+                        Bind WinUSB to an allowlisted Sony service-mode
+                        VID:PID (UAC prompt) and exit
+  --restore-all-drivers
+                        Remove every WinUSB package this app installed (run
+                        elevated) and exit
+Desktop window unavailable (no runtime); opening the UI in an Edge app window. Log: /tmp/tmp6c32fi2i/logs/desktop-launch.log
+BIONZ X Mod Manager web UI listening at http://127.0.0.1:42281/
+Edge app window exited immediately; opening the default browser instead.
+BIONZ X Mod Manager web UI listening at http://127.0.0.1:36921/
+http://127.0.0.1:8640/
+QEMU log: /tmp/tmp6oq3sqci/panel.log
+http://127.0.0.1:8640/
+QEMU log: /tmp/tmpznr30oa4/panel.log
+======================================================================
+ERROR: test_camera_gui_window (unittest.loader._FailedTest.test_camera_gui_window)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: test_camera_gui_window
+Traceback (most recent call last):
+  File "/usr/lib/python3.14/unittest/loader.py", line 433, in _find_test_path
+    module = self._get_module_from_name(name)
+  File "/usr/lib/python3.14/unittest/loader.py", line 374, in _get_module_from_name
+    __import__(name)
+    ~~~~~~~~~~^^^^^^
+  File "/home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/references/external/bionz-x-research/tests/test_camera_gui_window.py", line 5, in <module>
+    from tools.research.camera_gui_window import CameraGuiWindow
+  File "/home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/references/external/bionz-x-research/tools/research/camera_gui_window.py", line 12, in <module>
+    import tkinter as tk
+  File "/usr/lib/python3.14/tkinter/__init__.py", line 38, in <module>
+    import _tkinter # If this fails your Python may not be configured for Tk
+    ^^^^^^^^^^^^^^^
 ImportError: libtk8.6.so: cannot open shared object file: No such file or directory
-Ran 2914 tests in 184.790s
+
+
+----------------------------------------------------------------------
+Ran 2947 tests in 85.171s
+
 FAILED (errors=1, skipped=357)
+Note: Physical drive E: not accessible directly (Physical storage disabled by the offline test fixture), using memory model
+{
+  "source_type": "MemorySectorSource",
+  "drive": "synthetic_exfat",
+  "physical_available": false,
+  "total_volume_sectors": 249966592,
+  "controller_base_phys": "0xf2a00000",
+  "cmd17_single_block": {
+    "lba": 0,
+    "count": 1,
+    "dest_phys": "0x00002000",
+    "adma_descriptor_phys": "0x00001000",
+    "oem_signature": "EXFAT   ",
+    "sector_sha256": "54fc7cb22569f5b1bd714aa1562415475f79c50ed31cfe71f54744d15e21d47f",
+    "bytes_transferred": 512
+  },
+  "cmd18_multi_block": {
+    "lba": 0,
+    "count": 4,
+    "segments": [
+      {
+        "seg": 0,
+        "dest_phys": "0x00003000",
+        "bytes": 1024
+      },
+      {
+        "seg": 1,
+        "dest_phys": "0x00003400",
+        "bytes": 1024
+      }
+    ],
+    "total_bytes": 2048
+  },
+  "transfers_logged": [
+    {
+      "cmd": 17,
+      "start_lba": 0,
+      "block_count": 1,
+      "descriptors_count": 1,
+      "bytes_transferred": 512,
+      "final_lba": 1,
+      "adma_table_addr": "0x00001000"
+    },
+    {
+      "cmd": 18,
+      "start_lba": 0,
+      "block_count": 4,
+      "descriptors_count": 2,
+      "bytes_transferred": 2048,
+      "final_lba": 4,
+      "adma_table_addr": "0x00001020"
+    }
+  ],
+  "status": "verified"
+}
+[*] Searching for Sony UFU header in: Update_fixture.exe...
+[+] UFU header found at offset: 0x66
+[*] Extracting DAT container (184 bytes) -> /home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/references/external/bionz-x-research/artifacts/tests/unpack-firmware-d5a818e2/firmware_extracted.dat...
+[+] DAT file successfully extracted.

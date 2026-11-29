@@ -29,6 +29,12 @@ vigente. Norma: `ORDEN.md` §12.
 
 Restricciones del proyecto: sin firmware ejecutado, sin cámara, sin flasheo salvo autorización
 expresa del usuario para ese caso concreto.
+
+**Imágenes en la sesión del agente:** no leer ni adjuntar PNG/JPG/WebP. El proveedor rechaza la
+sesión al acumular más de 20 imágenes (`AI.Error.InvalidRequest: Total number of images exceeds
+the maximum allowed of 20`), y las capturas no aportan texto verificable. Para inspeccionarlas usa
+`file`, `identify`, OCR a texto (`tesseract`) o los logs; la imagen queda como evidencia en disco y
+se referencia por ruta.
 Al terminar cada cambio versionable: validar, crear un commit convencional y subirlo
 a `origin/main` con la cuenta `nicolvus`, sin pedir nueva confirmación. La instrucción
 del usuario del 23-10-2026 autoriza esta publicación habitual; no incluir firmware

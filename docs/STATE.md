@@ -682,9 +682,12 @@ de las reservas activas en cámara. [Informe](../reports/film-pb-1-video-dmm-202
 Siete repos clonados y auditados; informe [E26-R90](capture/e26-r90-repos-externos.md), evidencia en
 `reports/evidence/e26-r90-repos-externos/`. No se copia código: GPL, sin licencia o NC según el repo.
 
-- **Gamma/matriz ISP confirmadas en hardware (externo):** voxivoid verificó en una A6000 3.21 la gamma
-  `0xF3215300` (96 × u32), la matriz `0xF321550C` (3×3 s16 Q10) y sus escritores `0x43b67414`/`0x43b675e0`.
-  G92 tenía la rejilla de 96 nodos como inferida; ahora hay una verificación externa independiente.
+- **Gamma/matriz ISP confirmadas en hardware (externo) y en nuestros bytes:** voxivoid verificó en una A6000 3.21 la
+  gamma `0xF3215300` (96 × u32), la matriz `0xF321550C` (3×3 s16 Q10) y sus escritores `0x43b67414`/`0x43b675e0`.
+  G92 tenía la rejilla de 96 nodos como inferida; ahora hay una verificación externa independiente. En nuestro
+  `av-cam.bin` (MD5 `ef2e3003…`) se confirmó el destino `+0x15300`/`+0x1550c`, el tamaño 0x180 B, las 9 hojas de la
+  matriz y los 7 llamadores del envoltorio gamma (`tests/test_e26_r90_isp_ext.py`). La tabla gamma es SRAM de
+  ejecución, no está en el binario; no se escribió nada.
 - **API PMCA `CameraEx` presente en la 3.21:** `sony.cameraex.odex`/`libcameraex_jni.so` exponen
   `createGammaTable`, `setExtendedGammaTable`, `setRGBMatrix`, `setPictureEffectGammaForceOff` y WB LB/CC.
   Es una vía de app (JPEG/vista en vivo, no RAW) para probar looks sin CFW; no se ha ejecutado en nuestra cámara.
@@ -692,7 +695,11 @@ Siete repos clonados y auditados; informe [E26-R90](capture/e26-r90-repos-extern
   2.11.2 del A6000 3.21, el mismo offset que usa `Oein/a5000-cfw`; `im.elf` importa `dlopen@GLIBC_2.4`. Es una
   vía para módulos RAM-only sin tocar `/usr`/WBI, pendiente de prototipo y de comprobar el `event0`.
 - **DFE/REGULUS:** `RafalB82/sony-a6000-re` aporta 83 nombres y el mapa de bloques del `dfe.bin`
-  (`fc4e314d…`), justo lo que G32-B dejaba sin analizar.
+  (`fc4e314d…`), justo lo que G32-B dejaba sin analizar. Verificado en nuestro binario: carga en `0x01000000`,
+  ZPD/SSG/DFECAM0–5/DFELINK y búfer `0x0102D000`; los 83 nombres se aplicaron en Ghidra (83/83, 0 ausentes) y la
+  copia embebida en `av-cam.bin` `0xA67F00` es idéntica al `dfe.bin` suelto. Regresión `tests/test_e26_r90_dfe.py`.
 - **Arnés completo:** `a6k-emulator` compila en Linux, provisiona con nuestro volcado y captura un JPEG 6000×4000
   con Exif (stage 2 + UI + captura). `bionz-x-research` compila QEMU 11.1.3, arranca con NAND sintética sin volcado
-  hasta pantalla de disparo + MENÚ y pasa 2914 tests. No se copia su código (GPL); se usan como herramientas externas.
+  hasta pantalla de disparo + MENÚ, **reproduce una foto de la SD** (log `JPEG decode 6000x4000`, correlación 0,923)
+  y pasa 2947 tests (HEAD `0e71269`, con el corpus `avcam-map` A6400). No se copia su código (GPL); se usan como
+  herramientas externas. Falta validar un CFW/WBI concreto y la coherencia de `/usr`.

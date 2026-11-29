@@ -16,6 +16,9 @@ from _paths import find_root
 ROOT = find_root()
 DEFAULT_DB = ROOT / ".knowledge-cache" / "knowledge.sqlite"
 DOC_DIRS = ["docs", "reports", "analysis", "references", "research"]
+# Los clones externos (references/external) son material de consulta con licencias
+# distintas (GPL/NC/sin licencia) y no forman parte del conocimiento del repo.
+EXCLUDED_DIRS = (Path("references") / "external",)
 ROOT_FILES = ["README.md", "CONTEXT.md"]
 
 SCHEMA = """
@@ -115,7 +118,10 @@ def iter_doc_files():
     for d in DOC_DIRS:
         base = ROOT / d
         if base.exists():
-            yield from base.rglob("*.md")
+            for fpath in base.rglob("*.md"):
+                if any(fpath.is_relative_to(ROOT / excluded) for excluded in EXCLUDED_DIRS):
+                    continue
+                yield fpath
 
 
 def main():

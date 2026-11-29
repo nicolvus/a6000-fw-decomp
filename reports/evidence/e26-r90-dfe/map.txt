@@ -1,0 +1,30 @@
+dfe.bin (CXD90027GF / REGULUS)
+size   65536
+sha256 fc4e314db24a72d584bd8795bd8f1144b003c97c390cb143d09b840b38bf9fcd
+base   0x01000000
+vector 18 f0 9f e5 (LDR PC,[PC,#0x18]); literal 0x20 = 0x01005870
+names  83 (analysis/dfe/dfe-names.txt), 83 unique
+Ghidra ApplyDfeNames.java -> applied 83, created 1, missing 0
+       analysis/ghidra/a6000-dfe (recreable; .rep ignorado)
+
+blocks (literal LE present in dfe.bin)
+  0x01010000 ZPD
+  0x01080020 SSG
+  0x010A0108 DFECAM0
+  0x010A800C DFECAM1
+  0x010B0000 DFECAM2
+  0x010B8000 DFECAM3
+  0x010C7000 DFECAM4
+  0x010CF000 DFECAM5
+  0x010F0000 DFELINK
+  0x0102D000 log buffer (literal at 0x01005CE4)
+
+strings
+  Hello Regulus: apl_zpd_af_det
+  >>> ICache: Enable
+  >>> DCache: Enable
+  Simulation Finished
+  ZPD / DFECAM / DFELINK
+
+embedded copy
+  av-cam.bin offset 0xA67F00 == dfe.bin (byte for byte)

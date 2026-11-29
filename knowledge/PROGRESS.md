@@ -1334,3 +1334,22 @@ solicita a ModelRoot el apagado BIS. Los tramos hasta UPM del 4.11 coinciden con
   volcado y captura `DSC03046.JPG` (6000×4000, Exif ILCE-6000); a5000-cfw compila y renderiza su UI en el host;
   Ricoh tier 5 9/9. Sin cambios en obturador/recuperación.
 - 28-11 21:08, en cámara: 4.12 instalado por USB tras limpiar `/setting` (`0x1043`, `init_bk.bak` de 6,8 MB). Arranca en `MODE#11` con `WARMBOOT`, sin escalera, con `Tc 0E3` y `CamReady`. El usuario lo confirma. El volcado de `nflasha5` es byte a byte la WBI del paquete. FILM-PB-1-WBI-LISTA cerrado.
+- 28-11-2026, verificación propia de los dos aportes externos accionables (E26-R90-ISP-EXT y E26-R90-DFE):
+  - ISP: `av-cam.bin` 3.21 (MD5 `ef2e3003…`) escribe gamma en `+0x15300` con `0x43b67414` (0x180 B) y matriz en
+    `+0x1550c…+0x1552c` con `0x43b675e0` (9 s16 Q10). Escaneo Capstone: 7 llamadores exactos del envoltorio gamma,
+    1 de la hoja, 2 del escritor de matriz y 4 del lector. La tabla gamma es SRAM de ejecución, no está en el binario;
+    no se tocó cámara ni MMIO. `tests/test_e26_r90_isp_ext.py` (5).
+  - DFE: `dfe.bin` `fc4e314d…` cargado en `0x01000000`; 83 nombres aplicados en Ghidra con
+    `analysis/ghidra/ApplyDfeNames.java` (83/83, 1 creada, 0 ausentes); mapa ZPD/SSG/DFECAM0–5/DFELINK y búfer
+    `0x0102D000` contrastados con literales/cadenas; copia embebida en `av-cam.bin` `0xA67F00` idéntica.
+    `tests/test_e26_r90_dfe.py` (5). Evidencia en `reports/evidence/e26-r90-{isp,dfe}/`.
+- 28-11-2026, `bionz-x-research` actualizado de `2dd26d4` a `0e71269`: suite **2947 tests** (85,2 s, 357 skipped, 1 error
+  `libtk8.6.so`), structural+avcam **81/81 OK**. Nuevo corpus `docs/AVCAM_RESEARCH_MAP.md`/`docs/avcam-map/` sobre
+  `av-cam` del ILCE-6400 (58 144 funciones, 285 comandos, 748 tags) con `avcam_xbuild` (traducción entre builds,
+  88,4 %) y `avcam_services` (137 tareas, 94 IRQ, 12 alarmas). Es A6400, no A6000: se adopta el método, no las
+  direcciones.
+- 28-11-2026, arnés bionz A6000: reproducción de foto medida. Con `run-still.sh`
+  (`still-capture=on,lens=ekit`), `state/a6000-real.nand` y `state/sd.img` (DSC00001.JPG 6000×4000), `sendkey p 500`
+  abrió la reproducción: log `cxd90014-zima0: JPEG decode 6000x4000 1/2`, pantalla 640×480 con correlación 0,923
+  frente al JPEG (brillo 8,87→100,93; OCR `29-11-2026`). Evidencia `reports/evidence/e26-r90-repos-externos/
+  bionz-playback.txt` y `bionz-play.png`. No se validó CFW/WBI ni `/usr`; `E26-R90-EMU-FULL` queda PARCIAL.

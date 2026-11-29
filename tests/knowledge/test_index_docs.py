@@ -75,6 +75,19 @@ class IndexDocsTest(unittest.TestCase):
         r2 = self.run_index()
         self.assertIn("0 archivo", r2.stdout)
 
+    def test_external_clones_are_not_indexed(self):
+        (self.docs_dir / "references" / "external" / "clone").mkdir(parents=True)
+        (self.docs_dir / "references" / "local.md").write_text("# Local\n\nTexto propio.\n")
+        (self.docs_dir / "references" / "external" / "clone" / "README.md").write_text(
+            "# Externo\n\nNo debe indexarse.\n"
+        )
+        self.run_index()
+        conn = sqlite3.connect(self.db)
+        paths = {row[0] for row in conn.execute("SELECT path FROM files")}
+        conn.close()
+        self.assertIn("references/local.md", paths)
+        self.assertNotIn("references/external/clone/README.md", paths)
+
     def test_preamble_before_first_heading_is_preserved(self):
         # Antes split_sections descartaba todo el texto anterior al primer "#": se perdía
         # de la búsqueda cualquier introducción sin encabezado.

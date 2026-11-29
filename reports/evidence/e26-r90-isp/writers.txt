@@ -1,0 +1,23 @@
+av-cam.bin 3.21
+md5    ef2e3003ddad7185b5398cb76287c5aa
+sha256 b60c845ccb90c0ff86b7f62f1f3f2ecda714aa20c37805959ebee2b429e56bb9
+
+gamma
+  va 0x43b67414  off 0x626414
+  add.w r0, r0, #0x15000
+  mov.w r2, #0x180
+  add.w r0, r0, #0x300        ; +0x15300, 96 x u32
+  b.w 0x43b7f878              ; copia MMIO
+  wrapper 0x43b6747c callers (7):
+    0x438535a4 0x43853634 0x438536b4 0x4385493e
+    0x43854cac 0x43854fa8 0x4386b1d0
+  leaf callers: 0x43b67488 (wrapper)
+
+matrix
+  va 0x43b675e0  off 0x6265e0  (lee 3 bytes de flags + 9 s16)
+  leaves 0x43b67504..0x43b675d4 -> +0x1550c..+0x1552c, 9 s16 Q10
+  setter callers (2): 0x4381d864 0x43b05068
+  reader 0x43b6768a callers (4): 0x4382a8be 0x4382a934 0x4382a9aa 0x43b05510
+
+Método: Capstone Thumb-2; escaneo de BL de 4 bytes alineados a 2 y validación del destino.
+No se accedió a cámara, /dev/mem, MMIO, RAM ni firmware.
