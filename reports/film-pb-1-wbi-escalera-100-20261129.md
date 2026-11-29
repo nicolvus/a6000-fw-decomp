@@ -83,6 +83,13 @@ y cierra su §5. Etiquetas: **MEDIDO** (registros de la cámara), **VERIFICADO**
   - G111 §7 lo registra: todas las builds que lo reescriben han fallado en la cámara (3.92 no enciende, 3.93 ×2 en
     bucle al arrancar, 3.94 en bucle al abrir Fn, 3.99 no arranca). Ninguna de las que lo dejan de fábrica ha fallado.
   - Cuál de los registros del `.uxc` revienta el LDEC sigue siendo CAM-394, que no hace falta para la escalera.
+- **Qué contiene exactamente el cambio de iconos (VERIFICADO, `uxc_imagenes`):**
+  - La cabecera y la tabla de ranuras (7320, `base 0x3940`) son iguales a las de Sony.
+  - Los 5 947 registros nativos tienen campos y datos idénticos byte a byte.
+  - Solo hay 50 registros nuevos, `0xd0ff`… (LZPT `0xF0` de nuestro codificador, que no reproduce a Sony: G111 §7).
+  - Además cambian las propiedades de icono: `viewUnified2` (19 B), `viewUnified4` (20 B), `viewUnified7` (4 B) y
+    `CautionConfig` (48 787 B), todas del mismo tamaño.
+  - El 4.15 quita **todo** eso a la vez. Sea cual sea la pieza concreta, la escalera del 4.15 no la lleva.
 
 ## 2. ¿Se puede hornear en el PC?
 
