@@ -1314,3 +1314,14 @@ solicita a ModelRoot el apagado BIS. Los tramos hasta UPM del 4.11 coinciden con
   - La primera prueba eligió páginas solo de caché, que el auditor no compara.
   - La búsqueda por contenido no encuentra el texto reubicado; por eso se añadió el delta por palabra.
   - `filecmp` trataba como «raros» los enlaces rotos iguales.
+
+## Repos externos — auditoría de siete proyectos (28-11-2026)
+
+- [E26-R90](../docs/capture/e26-r90-repos-externos.md): clonados y auditados `RafalB82/sony-a6000-re`,
+  `voxivoid/a6000-qemu`, `Kagander/a6k-emulator`, `ivica00/bionz-x-research`, `Oein/a5000-cfw`,
+  `NCWU2017/sony-a6000-film-studio` y `bonyback1/sony-pmca-ricoh-mod`; clones en `references/external/`
+  (ignorados) e índice versionado. Evidencia en `reports/evidence/e26-r90-repos-externos/`.
+- Aportes: DFE/REGULUS con 83 nombres (RafalB82); gamma `0xF3215300` y matriz `0xF321550C` verificadas en
+  hardware (voxivoid); `CameraEx` de la 3.21 con gamma/matriz/WB para apps; `__libc_dlopen_mode` en `0xc37cc`
+  (mismo offset que A5000) para inyección RAM en `im.elf`; a6k compila en Linux, provisiona con nuestro volcado
+  y llega a stage 2 + UI; bionz 2914 tests y NAND sintética sin cámara. Sin cambios en obturador/recuperación.

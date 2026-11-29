@@ -138,3 +138,9 @@ analysis/eyeaf/avcam_eye_native/branches.json
 analysis/eyeaf/avcam_eye_native/refs_pic.json
 analysis/eyeaf/avcam_eye_native/eye_fields.json
 analysis/eyeaf/avcam_eye_native/field_access.json
+
+# Clones de repositorios externos (MIT/GPL/Apache/sin licencia según el repo).
+# No se versionan: se recrean con scripts/agent/pull_external_repos.sh y el
+# índice/auditoría sí está versionado en references/external/README.md.
+references/external/*
+!references/external/README.md

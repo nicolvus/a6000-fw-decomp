@@ -1,0 +1,14 @@
+a6k build
+[2087/2088] Compiling C object libqemu-arm-softmmu.a.p/target_arm_tcg_mve_helper.c.o
+[2088/2088] Linking target qemu-system-arm
+a6k provision
+qemu-system-arm: info: sony-a6000: mode dial P (position 3)
+qemu-system-arm: terminating on signal 15 from pid 100274 (/bin/bash)
+wrote state/a6000.nand
+a6k boot
+qemu-system-arm: info: sony-a6000: stage 2 — kernel 3478912 B, initrd 4079616 B from NAND
+qemu-system-arm: info: sony-a6000: stage 2 — wbi_memclr = 0, other wbimem regions cleared by the board
+qemu-system-arm: info: sony-a6000: sub-micro RTC set to 2014-01-01 05:00:00 UTC
+screenshot: mean 210.128 max 221.0 (640x480)
+
+nota: el build se hizo con clang; a6kcopy necesitó -mfpu=none (NEON no emulado). El primer arranque falló por eso; el segundo llegó a stage 2 y UI.

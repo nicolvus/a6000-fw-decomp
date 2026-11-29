@@ -676,3 +676,23 @@ de `0x92045`. Zima comprueba un mínimo de `0xAF000`, que el mapa de Sony de 201
 asigna. El parche recupera los dos tamaños y el de sus siete padres. El recorrido
 nativo de apertura acepta el tamaño corregido en PC. Falta verificar Play y el estado
 de las reservas activas en cámara. [Informe](../reports/film-pb-1-video-dmm-20261128.md).
+
+## Repos externos auditados (28-11-2026)
+
+Siete repos clonados y auditados; informe [E26-R90](capture/e26-r90-repos-externos.md), evidencia en
+`reports/evidence/e26-r90-repos-externos/`. No se copia código: GPL, sin licencia o NC según el repo.
+
+- **Gamma/matriz ISP confirmadas en hardware (externo):** voxivoid verificó en una A6000 3.21 la gamma
+  `0xF3215300` (96 × u32), la matriz `0xF321550C` (3×3 s16 Q10) y sus escritores `0x43b67414`/`0x43b675e0`.
+  G92 tenía la rejilla de 96 nodos como inferida; ahora hay una verificación externa independiente.
+- **API PMCA `CameraEx` presente en la 3.21:** `sony.cameraex.odex`/`libcameraex_jni.so` exponen
+  `createGammaTable`, `setExtendedGammaTable`, `setRGBMatrix`, `setPictureEffectGammaForceOff` y WB LB/CC.
+  Es una vía de app (JPEG/vista en vivo, no RAW) para probar looks sin CFW; no se ha ejecutado en nuestra cámara.
+- **Inyección RAM en `im.elf` portable:** `__libc_dlopen_mode` está en `0xc37cd` (Thumb `0xc37cc`) en la libc
+  2.11.2 del A6000 3.21, el mismo offset que usa `Oein/a5000-cfw`; `im.elf` importa `dlopen@GLIBC_2.4`. Es una
+  vía para módulos RAM-only sin tocar `/usr`/WBI, pendiente de prototipo y de comprobar el `event0`.
+- **DFE/REGULUS:** `RafalB82/sony-a6000-re` aporta 83 nombres y el mapa de bloques del `dfe.bin`
+  (`fc4e314d…`), justo lo que G32-B dejaba sin analizar.
+- **Arnés completo:** `a6k-emulator` compila en Linux y provisiona con nuestro volcado; llega a stage 2 y a la UI
+  de primer arranque. `bionz-x-research` añade NAND sintética sin volcado y 2914 tests. No se copia su código
+  (GPL); se usan como herramientas externas.
