@@ -1,0 +1,11 @@
+sauu sha256 799a94d6e03313b80ef901cc268892ea8004dbc01274b493738dc3fff70f1858
+guard UpdaterHandler::isVersionOK @ 0xd3d0 (Thumb), emulado con Unicorn 2.1.4
+
+4.12 -> 3.21, comp presente      -> RECHAZA (0)
+3.20 -> 3.21                     -> ACEPTA (1)
+3.21 -> 3.21, comp presente      -> RECHAZA (0)
+3.21 -> 3.21, sin comp           -> ACEPTA (1)
+4.12 -> 3.21 con VERSKIP         -> ACEPTA (1)
+3.21 -> 3.21 con MINOR           -> ACEPTA (1)
+4.12 -> 3.99                     -> RECHAZA (0)
+4.12 -> 4.12, comp presente      -> RECHAZA (0)

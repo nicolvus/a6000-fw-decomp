@@ -1,0 +1,13 @@
+oficial 3.21
+  ruta     firmware/extracted/updater/Update_ILCE6000V321/Resources/FirmwareUpdater.app/Contents/Resources/FirmwareData_ILCE6000V321.dat
+  sha256   29aef21ab9b5c2e98388974ac9749c2cbfb1815273b444e62f2e41398aa8892f
+  FDAT    offset=0x8c size=212987904
+  cabecera magic=b'UDTRFIRM' modeType=b'U' luwFlag=b'N' version=3.21 model=0x41030035 region=0x0
+CFW 4.12
+  ruta     build/wbi_propio/lista-412/package-4.12/firmware_packed.dat
+  sha256   bea41edd341294b05d9c88623795f1a1bcb1674c2fcad0292a77c208c29be09e
+  FDAT    offset=0x8c size=213554176
+  cabecera magic=b'UDTRFIRM' modeType=b'U' luwFlag=b'N' version=4.12 model=0x41030035 region=0x0
+
+FdatHeader.size = 0x200; CRC = crc32(bytes 12..0x200); offset modeType = 0x10
+updateModeUser=b'U' updateModeVerskip=b'O' updateModeMinor=b'M' luwFlagNormal=b'N'

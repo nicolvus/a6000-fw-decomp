@@ -1025,3 +1025,10 @@ app `ar.eyeaf` ([eye-af-nativo](capture/eye-af-nativo-a6000.md)); código `tools
 |---|---|---|---|
 | E26-R91-COMPARE | CERRADO (29-11-2026) | Revisión documental (sin tests, sin cámara) de los siete repos externos frente a E24/E25/E26/G22/G23/G92/G98/G114: qué es nuevo, qué está duplicado y qué contradice o matiza lo nuestro. Informe: [e26-r91](capture/e26-r91-comparativa-informes-externos.md). | Entregado el informe con matriz tema por tema, lista de extracción y límites. |
 | E26-R91-ISP-SAT | ABIERTO | Origen R91 §2.1: contrastar la etapa de croma `0x156ac/0x156b0/0x156bc/0x156c0` (setter `0x43b69312`) y nitidez `0x15c14/18` (setter `0x43b68c88`) con G23/G92, que hoy remiten la saturación al mensaje de colorimetría y no modelan esta etapa. El externo la marca [V] en hardware; nosotros no la hemos revalidado. | REA/bytes en `av-cam` 3.21; separar etapa global de Creative Style del Color Depth por tono; si procede, prueba PMCA o RAM-only con restauración. |
+
+## E26-R92 — bajar la versión numérica al instalar un CFW (29-11-2026)
+
+| ID | Estado | Qué es | Cierre |
+|---|---|---|---|
+| E26-R92-AUDIT | CERRADO (29-11-2026) | Auditoría offline de la posibilidad de instalar un paquete con versión menor: guardas `libupdaterufp`/`sauu`, `dat4`, `up.sh modver`/`ver`, cabeceras 3.21/4.12 y mecanismo VERSKIP. Informe: [e26-r92](capture/e26-r92-bajar-version-cfw.md). Evidencia: `analysis/e26-r92/`; regresión `tests/test_e26_r92_bajar_version.py` (11). | Entregado: no directo; sí bajando `dat4` antes (root) o con `modeType='O'` (VERSKIP, más invasivo). Sin cámara. |
+| E26-R92-FISICO | ABIERTO (requiere autorización expresa) | Origen R92 §4: probar el mecanismo A en la cámara (con backup NVRAM y `dat4` anotado): `up.sh modver 0320` → reinicio → `pmca firmware -f` del 3.21 oficial → verificar `dat4=21 03`, arranque y reproducción; restaurar `dat4` si se aborta. Mecanismo B (VERSKIP) solo si A falla; avisar de `edisx`/`uc_mkfs -m full`/`nflasha24`. | Cierre: la cámara reporta y ejecuta 3.21 tras el descenso, o se documenta el rechazo real y se restaura el estado. |

@@ -1,5 +1,14 @@
 # Estado actual — léeme primero
 
+> **Descenso de versión (29-11-2026, auditoría offline).** Un paquete USER con versión menor se rechaza:
+> `libupdaterufp` (lee `dat4` en `udtr_ufp_init`) y `sauu` (`isVersionOK`) exigen versión mayor; medido
+> 3.20/3.21 rechazadas y emulado 4.12→3.21 con el `sauu` real (0). **Sí se puede** bajando antes
+> `/setting/updater/dat4` (2 B, nflasha2 rw) con `up.sh modver 0320` (Sony; `ud_datcnv`: `0320`↔`20 03`),
+> reiniciando, e instalando el paquete menor en USER; `CompleteUpdate` deja `dat4` en la versión menor.
+> Sin root: FDAT `modeType='O'` (VERSKIP), que acepta cualquier versión pero reescribe particiones y
+> formatea completo (no probado). Techo 9.99. [Informe](../docs/capture/e26-r92-bajar-version-cfw.md) ·
+> [evidencia](../analysis/e26-r92/).
+
 > **CFW con WBI lista en una pasada (28-11-2026, noche).** `build_package_wbi_propio.py --lista TAR|- SALIDA VERSION` adapta la `WBI1` sellada del 4.11 (base de los CFW) a un tar derivado (páginas por contenido, delta en páginas mapeadas, TOC TPZL), empaqueta y audita contra la base; sin volcar ni otra escalera. Se niega con kernel, módulos o cambios de tamaño. 4.12 = 4.11 + WBI, 0 fallos y **probado en cámara**: arranca en `MODE#11` sin escalera, con imagen, menú y Silent, y el volcado es byte a byte la WBI del paquete. [Informe](../reports/film-pb-1-wbi-lista-20261128.md).
 > **[28-11-2026, estático]** CFW 4.11 construido y auditado en el PC. Cabecera `invl` + `im.elf` de Sony.
 > El auditor exige modo 12 / AppBootBis 2 en la WBI y descarta el 4.10 (1 / 1). Último estado físico registrado: 4.10 en negro.
