@@ -1,6 +1,6 @@
 diff --color -ruN a/escalera.sh b/escalera.sh
 --- a/escalera.sh	1969-12-31 21:00:00.000000000 -0300
-+++ b/escalera.sh	2026-11-29 18:14:44.110100904 -0300
++++ b/escalera.sh	2026-11-29 20:23:57.113647717 -0300
 @@ -0,0 +1,16 @@
 +#!/bin/bash
 +# Escalera BIS en el emulador: arranca la NAND dada y vigila sin tocar al invitado (log de QEMU, klog y pantalla
@@ -19,8 +19,8 @@ diff --color -ruN a/escalera.sh b/escalera.sh
 +wait $QP 2>/dev/null
 +echo FIN >> "$OUT/progreso.log"
 diff --color -ruN a/provision/a6kcopy.c b/provision/a6kcopy.c
---- a/provision/a6kcopy.c	2026-11-29 18:14:44.099143862 -0300
-+++ b/provision/a6kcopy.c	2026-11-29 18:14:44.100255741 -0300
+--- a/provision/a6kcopy.c	2026-11-29 20:23:57.103222720 -0300
++++ b/provision/a6kcopy.c	2026-11-29 20:23:57.104348867 -0300
 @@ -18,6 +18,8 @@
   *        -backup placed at the PA in the file's header word 0 (file default
   *        /mnt/setting/Backup.bin) and recompute the header checksum
@@ -63,7 +63,7 @@ diff --color -ruN a/provision/a6kcopy.c b/provision/a6kcopy.c
      } else if (argc >= 3 && streq(argv[1], "-mumin")) {
 diff --color -ruN a/provision/build-a6kcopy.sh b/provision/build-a6kcopy.sh
 --- a/provision/build-a6kcopy.sh	1969-12-31 21:00:00.000000000 -0300
-+++ b/provision/build-a6kcopy.sh	2026-11-29 18:14:44.105879380 -0300
++++ b/provision/build-a6kcopy.sh	2026-11-29 20:23:57.109751105 -0300
 @@ -0,0 +1,5 @@
 +#!/bin/sh
 +# a6kcopy con clang/lld (sin arm-none-eabi): soft-float y sin vectorizar (la CPU del stage 1 no tiene NEON activo)
@@ -71,8 +71,8 @@ diff --color -ruN a/provision/build-a6kcopy.sh b/provision/build-a6kcopy.sh
 +  -ffreestanding -fno-builtin -fno-stack-protector -fno-vectorize -fno-slp-vectorize -fuse-ld=lld \
 +  -Wl,--image-base=0x10000 -o "$(dirname "$0")/a6kcopy" "$(dirname "$0")/a6kcopy.c"
 diff --color -ruN a/provision/loader.sh b/provision/loader.sh
---- a/provision/loader.sh	2026-11-29 18:14:44.102782178 -0300
-+++ b/provision/loader.sh	2026-11-29 18:14:44.103608771 -0300
+--- a/provision/loader.sh	2026-11-29 20:23:57.107017541 -0300
++++ b/provision/loader.sh	2026-11-29 20:23:57.107755874 -0300
 @@ -36,7 +36,8 @@
  [ -n "$NBASE" ] && [ -n "$GOFF" ] || fail "nand.ko g_dev"
  a6kcopy -mumin $NBASE $GOFF || fail mumin
@@ -144,7 +144,7 @@ diff --color -ruN a/provision/loader.sh b/provision/loader.sh
  # blocks); the reset discards stage 1 anyway
 diff --color -ruN a/provision/vuelca.sh b/provision/vuelca.sh
 --- a/provision/vuelca.sh	1969-12-31 21:00:00.000000000 -0300
-+++ b/provision/vuelca.sh	2026-11-29 18:14:44.108045080 -0300
++++ b/provision/vuelca.sh	2026-11-29 20:23:57.111647679 -0300
 @@ -0,0 +1,14 @@
 +#!/bin/sh
 +# Lee /dev/nflasha<N> (por defecto 5, la WBI) con la pila NAND de Sony y la deja en PA 0x91000000
@@ -161,21 +161,112 @@ diff --color -ruN a/provision/vuelca.sh b/provision/vuelca.sh
 +echo "a6k-vuelca: OK $L"
 +exec /bin/sh
 diff --color -ruN a/qemu/hw/arm/sony_a6000.c b/qemu/hw/arm/sony_a6000.c
---- a/qemu/hw/arm/sony_a6000.c	2026-11-29 18:14:44.088098811 -0300
-+++ b/qemu/hw/arm/sony_a6000.c	2026-11-29 18:14:44.090098844 -0300
-@@ -245,6 +245,11 @@
+--- a/qemu/hw/arm/sony_a6000.c	2026-11-29 20:23:57.094605859 -0300
++++ b/qemu/hw/arm/sony_a6000.c	2026-11-29 20:23:57.095657511 -0300
+@@ -245,6 +245,15 @@
      uint32_t hot_entry;             /* resume vector for the HOT reset */
      uint8_t *handoff_pristine;      /* factory hand-off ROM blob copy */
      bool handoff_live;              /* blob holds a live page copy */
 +    /* Loader3 stand-in (WBI / BIS ladder): DDR as the bootloader found it */
 +    uint8_t *ddr_keep;              /* NULL = DDR lost (RMEM#0) */
 +    bool bis_retain;                /* -M bis-retain=on: OFF_BY_BIS keeps DDR */
++    /* Darwin (FM3 sub-micro) firmware update, docs/capture/e24-02 of the Sony A6000 RE repo */
++    uint8_t dw_state;
++    uint32_t dw_size, dw_next;
++    uint8_t *dw_img;
 +    char *ddr_dump;                 /* -M ddr-dump=PREFIX: write each bootloader-entry DDR to PREFIX.N */
 +    int ddr_dumps;
      char *cmdline;
      uint8_t *kernel, *initrd;
      size_t kernel_len, initrd_len;
-@@ -1609,6 +1614,7 @@
+@@ -1205,11 +1214,86 @@
+     return true;
+ }
+ 
++/*
++ * Darwin firmware update (HLE of darwin_core InitCom + the FM3 boot code, protocol of the updater's
++ * ud_darwin_init/ud_darwin_firmup/ud_darwin_reboot, E24-02 §2): 0x80-byte frames, CRC-16/CCITT-FALSE at
++ * [0x7e]. 0x11 [1]=state (4 = enter update, 3 = reboot) -> 0x10 [1]=state [4..7]=boot/core versions;
++ * 0x14 [4]=target [5..8]=size -> 0x10 [1]=5 [8..11]=offset wanted [12]=length (<= 0x78, 0 = done);
++ * 0x15 [1..4]=offset [5]=length [6..]=data -> the next request.  The core image is kept in RAM and
++ * reported; the micro model keeps running the replayed frames (no firmware is executed).
++ */
++static bool a6k_darwin_upd(A6KMachineState *s, uint8_t *buf, int len)
++{
++    uint8_t r[128] = { 0x10 };
++
++    if (len < 128 || buf[0] < 0x11 || buf[0] > 0x16) {
++        return false;
++    }
++    switch (buf[0]) {
++    case 0x11:
++        s->dw_state = buf[1];
++        r[1] = buf[1];
++        stw_le_p(r + 4, 0x0100);            /* boot version [? real value unknown] */
++        stw_le_p(r + 6, 0x0100);            /* core version */
++        info_report("sony-a6000: Darwin: state %u%s", buf[1],
++                    buf[1] == 4 ? " (update mode)" : buf[1] == 3 ? " (reboot)" : "");
++        if (buf[1] == 3 && s->poff_t && !timer_pending(s->poff_t)) {
++            /* ud_darwin_reboot: state 3 + XPWR_OFF; the micro removes power and starts the camera again
++             * (E24-02 §2) -> power cycle, DDR lost */
++            s->off_info_valid = false;
++            timer_mod(s->poff_t, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + 500 * SCALE_MS);
++        }
++        break;
++    case 0x14:
++        s->dw_size = ldl_le_p(buf + 5);
++        s->dw_next = 0;
++        g_free(s->dw_img);
++        s->dw_img = s->dw_size <= 4 * MiB ? g_malloc0(s->dw_size) : NULL;
++        s->dw_state = 5;
++        info_report("sony-a6000: Darwin: update target %u, %u bytes", buf[4], s->dw_size);
++        break;
++    case 0x15: {
++        uint32_t off = ldl_le_p(buf + 1), n = MIN(buf[5], 0x78);
++        if (s->dw_img && off + n <= s->dw_size) {
++            memcpy(s->dw_img + off, buf + 6, n);
++            s->dw_next = MAX(s->dw_next, off + n);
++        }
++        if (s->dw_next >= s->dw_size) {
++            info_report("sony-a6000: Darwin: image complete (%u bytes)", s->dw_size);
++        }
++        break;
++    }
++    default:
++        r[1] = s->dw_state;
++        break;
++    }
++    if (buf[0] == 0x14 || buf[0] == 0x15) {
++        r[1] = 5;                           /* COM_DWN_STAT_UPDATING */
++        stl_le_p(r + 8, s->dw_next);
++        r[12] = s->dw_next < s->dw_size ? MIN(0x78, s->dw_size - s->dw_next) : 0;
++    }
++    a6k_submicro_crc(r);
++    memcpy(buf, r, 128);
++    if (len > 128) {
++        memset(buf + 128, 0, len - 128);
++    }
++    return true;
++}
++
++static void a6k_darwin_xfer(void *opaque, int ch, uint8_t *buf, int len)
++{
++    a6k_darwin_upd(opaque, buf, len);   /* other traffic: untouched, as with no slave (loopback) */
++}
++
+ static void a6k_submicro_xfer(void *opaque, int ch, uint8_t *buf, int len)
+ {
+     A6KMachineState *s = opaque;
+     uint8_t out[256];
+ 
++    if (a6k_darwin_upd(s, buf, len)) {
++        return;
++    }
++
+     if (getenv("A6K_CAIF_LOG") && (s->caif_active || s->caif_s2req)) {
+         fprintf(stderr, "caif %" PRId64 " xfer ch%d len %d b0 %02x act %d hdr %d "
+                 "rem %d\n", qemu_clock_get_us(QEMU_CLOCK_VIRTUAL), ch,
+@@ -1609,6 +1693,7 @@
      A6K_RESET_SOC = 0,
      A6K_RESET_POWER,
      A6K_RESET_HOT,      /* power-on after a warm off: DDR kept (RE_WARM_RESUME) */
@@ -183,7 +274,7 @@ diff --color -ruN a/qemu/hw/arm/sony_a6000.c b/qemu/hw/arm/sony_a6000.c
  };
  
  #define A6K_IRAM_BASE       0xC0000000ULL
-@@ -1654,7 +1660,9 @@
+@@ -1654,7 +1739,9 @@
  
      info_report("sony-a6000: sub-micro power cycle (factor %d)",
                  a6k_off_factor(s));
@@ -194,7 +285,7 @@ diff --color -ruN a/qemu/hw/arm/sony_a6000.c b/qemu/hw/arm/sony_a6000.c
      qemu_system_reset_request(SHUTDOWN_CAUSE_GUEST_RESET);
  }
  
-@@ -1973,12 +1981,267 @@
+@@ -1973,12 +2060,267 @@
                  "regions cleared by the board");
  }
  
@@ -462,7 +553,7 @@ diff --color -ruN a/qemu/hw/arm/sony_a6000.c b/qemu/hw/arm/sony_a6000.c
  
      bool hot = s->reset_kind == A6K_RESET_HOT;
  
-@@ -1998,6 +2261,20 @@
+@@ -1998,6 +2340,20 @@
      } else {
          a6k_handoff_restore(s);             /* factory page for this boot */
      }
@@ -483,7 +574,7 @@ diff --color -ruN a/qemu/hw/arm/sony_a6000.c b/qemu/hw/arm/sony_a6000.c
      if (s->reset_kind == A6K_RESET_POWER) {
          /* power loss: DDR and IRAM content gone, ROM blobs come back next */
          address_space_set(as, A6K_DDR_BASE, 0, A6K_DDR_SIZE,
-@@ -2007,6 +2284,10 @@
+@@ -2007,6 +2363,10 @@
          info_report("sony-a6000: power-on (DDR and IRAM cleared)");
          s->off_info_valid = false;          /* micro: off data consumed */
      }
@@ -494,7 +585,18 @@ diff --color -ruN a/qemu/hw/arm/sony_a6000.c b/qemu/hw/arm/sony_a6000.c
      s->reset_kind = A6K_RESET_SOC;
      /* any reset powers the SoC: a host system_reset while off (not via the
       * wakeup path) would otherwise leave powered_off set and a6k_off_key
-@@ -2085,7 +2366,15 @@
+@@ -2072,6 +2432,10 @@
+         address_space_write(as, A6K_LOADER_DESC, MEMTXATTRS_UNSPECIFIED,
+                             zero, sizeof(zero));
+         if (ext) {
++            /* updater core: its console is the built-in console=ttyAM0, which the Sony bootloader leaves enabled
++             * (PL011 UARTCR = UARTEN | TXE | RXE); without it every message is dropped as "disabled UART" */
++            uint32_t cr = cpu_to_le32(0x301);
++            address_space_write(as, A6K_UART_BASE + 0x30, MEMTXATTRS_UNSPECIFIED, &cr, 4);
+             /* enter the image at its load address (boot stub literal) */
+             entry = cpu_to_le32(kdst);
+             address_space_write(as, A6K_STUB_ENTRY_LIT,
+@@ -2085,7 +2449,15 @@
          }
          info_report("sony-a6000: stage 2 — kernel %u B, initrd %u B from NAND",
                      d[2], d[4]);
@@ -511,7 +613,7 @@ diff --color -ruN a/qemu/hw/arm/sony_a6000.c b/qemu/hw/arm/sony_a6000.c
      } else {
          address_space_write(as, A6K_KERNEL_ADDR, MEMTXATTRS_UNSPECIFIED,
                              s->kernel, s->kernel_len);
-@@ -2110,7 +2399,7 @@
+@@ -2110,7 +2482,7 @@
              info_report("sony-a6000: stage 1 (loader)");
          }
      }
@@ -520,7 +622,18 @@ diff --color -ruN a/qemu/hw/arm/sony_a6000.c b/qemu/hw/arm/sony_a6000.c
  out:
      s->lens_pwr_req = false;
      s->rtc_ack = 0;
-@@ -3004,6 +3293,27 @@
+@@ -2499,6 +2871,10 @@
+         a6k_submicro_front_key(s, A6K_LEVER_BIT, true);
+         cxd90014_sio_attach(dev, 0, a6k_submicro_xfer, s);
+         cxd90014_sio_attach(dev, 3, a6k_submicro_xfer, s);
++        /* the updater core opens the Darwin link on the channel of Backup 0xf900d4 */
++        cxd90014_sio_attach(dev, 1, a6k_darwin_xfer, s);
++        cxd90014_sio_attach(dev, 2, a6k_darwin_xfer, s);
++        cxd90014_sio_attach(dev, 4, a6k_darwin_xfer, s);
+     }
+     sysbus_mmio_map(SYS_BUS_DEVICE(dev), 0, 0xF2405000);
+     for (int c = 0; c < 5; c++) {
+@@ -3004,6 +3380,27 @@
      a6k_write_smp_stub();
  }
  
@@ -548,7 +661,7 @@ diff --color -ruN a/qemu/hw/arm/sony_a6000.c b/qemu/hw/arm/sony_a6000.c
  static bool a6k_get_warmres(Object *o, Error **errp)
  {
      return A6K_MACHINE(o)->warm_resume;
-@@ -3350,6 +3660,13 @@
+@@ -3350,6 +3747,13 @@
          "area/date/time setup)");
      object_class_property_add_bool(oc, "warm-resume", a6k_get_warmres,
                                     a6k_set_warmres);
@@ -562,7 +675,7 @@ diff --color -ruN a/qemu/hw/arm/sony_a6000.c b/qemu/hw/arm/sony_a6000.c
      object_class_property_set_description(oc, "warm-resume",
          "Resume a warm off (idle power save, power lever) from the kept DDR "
          "image like the real camera (HOT boot); off = always cold power-on");
-@@ -3396,6 +3713,8 @@
+@@ -3396,6 +3800,8 @@
  
  static void a6k_instance_init(Object *o)
  {
@@ -572,8 +685,8 @@ diff --color -ruN a/qemu/hw/arm/sony_a6000.c b/qemu/hw/arm/sony_a6000.c
      A6K_MACHINE(o)->mode_dial = 3;          /* P: a real dial always rests somewhere */
  }
 diff --color -ruN a/qemu/hw/misc/cxd90014_sa.c b/qemu/hw/misc/cxd90014_sa.c
---- a/qemu/hw/misc/cxd90014_sa.c	2026-11-29 18:14:44.094098911 -0300
-+++ b/qemu/hw/misc/cxd90014_sa.c	2026-11-29 18:14:44.096214955 -0300
+--- a/qemu/hw/misc/cxd90014_sa.c	2026-11-29 20:23:57.098647431 -0300
++++ b/qemu/hw/misc/cxd90014_sa.c	2026-11-29 20:23:57.100154191 -0300
 @@ -159,9 +159,158 @@
      sa_update(s);
  }
@@ -735,7 +848,7 @@ diff --color -ruN a/qemu/hw/misc/cxd90014_sa.c b/qemu/hw/misc/cxd90014_sa.c
                         R(SA_MBOX_A + 12));
 diff --color -ruN a/vuelca_wbi.sh b/vuelca_wbi.sh
 --- a/vuelca_wbi.sh	1969-12-31 21:00:00.000000000 -0300
-+++ b/vuelca_wbi.sh	2026-11-29 18:14:44.112144566 -0300
++++ b/vuelca_wbi.sh	2026-11-29 20:23:57.115728480 -0300
 @@ -0,0 +1,10 @@
 +#!/bin/bash
 +# Saca nflasha5 de una NAND emulada (sobre una copia): ./vuelca_wbi.sh <nand> <salida.bin>

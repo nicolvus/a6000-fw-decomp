@@ -44,3 +44,67 @@
   cámara la reanuda (prueba pendiente con el 4.16). La comprobación más fuerte hecha sin cámara es la auditoría
   estructural igual a la de la cámara.
 - La comprobación de `PMIC bit 6` de Loader3 se toma como 0.
+
+## Arnés: motor «máquina completa» (29-11, tarde)
+
+El arnés tiene ahora dos motores. El de UI (`scripts/gui/harness`: kernel ajeno, shim, `im.elf`) sigue como estaba. El
+nuevo motor es la máquina completa (`scripts/emu`), con el kernel y Loader3 de Sony.
+
+| Pieza | Origen |
+|---|---|
+| Máquina `sony-a6000` (SoC, NAND, SA/ZMA, USB A6KU, HDMI, NFC, Wi-Fi, audio, captura y reproducción simuladas) | a6k-emulator `28455f9` (la más completa de las clonadas) |
+| Loader3 (modos 12/11/1, carga de WBI, `RMEM#27`), compresor de `ssboot.bin`, `/setting/kemco.txt`, `bis-retain`, `ddr-dump` | creado aquí: `scripts/emu/maquina/01-loader3-escalera-wbi.patch` |
+| NAND sin cámara (`mknand_synth.py`, con `DmmConfig.bin` de fábrica sacado de la WBI de Sony) | bionz-x-research (GPL-2.0+), `scripts/emu/maquina/` |
+| Cuerpo de cámara web (`camui.py`), enganchado por QMP a la sesión del arnés | a6k-emulator |
+| Instalación por el cable USB virtual con nuestro PMCA (`pmca-socket`) | a6k-emulator (backend) + creado aquí (flujo `firmware`) |
+| Montaje reproducible, CLI y servicio, pestaña «Máquina completa» del lanzador | creado aquí: `montar.sh`, `completa.py`, `lanzador.py` |
+
+- `completa.py montar` monta y compila desde cero en `~/.cache/a6000-emu/completo` sin pasos manuales (MEDIDO).
+- Los arnés de omicron y a6000-qemu no aportan nada que falte: omicron usa nuestro propio arnés de UI, y a6000-qemu es
+  una versión anterior de a6k-emulator.
+
+### La máquina completa reproduce el fallo del 4.13 (MEDIDO)
+
+Mismo motor, mismo procedimiento, `WBI1` sellada por la escalera emulada y arranque sin RAM retenida (`RMEM#0`):
+
+- **4.15** (sin iconos): `WARMBOOT` → `Restarting tasks ... done.` → interfaz desde los 15 s en las 9 capturas.
+- **4.13** (con `--iconos`): la misma reanudación hasta `Restarting tasks ... done.` y **pantalla negra en las 9 capturas
+  (3 min)**.
+  - Entre los dos paquetes solo cambian los ficheros de los iconos: `image_cmn_169.uxc`, `CautionConfig.so` y
+    `viewUnified2/4/7.so`.
+  - En la cámara el mismo 4.13 entró en bucle tras `PIN_NOTIFY`. El síntoma es distinto (en el emulador no hay
+    vigilancia ni `em_reboot`), pero coincide el hecho: el arranque de la interfaz no llega a pintarse.
+  - CAM-394 se puede investigar ya en el PC, con la máquina completa, sin instalar nada en la cámara.
+
+### Instalación por USB con el actualizador de Sony (MEDIDO; creada aquí)
+
+Es el mismo camino que en la cámara: `pmca-console firmware -f firmware_packed.dat` por el cable USB virtual
+(`completa.py escalera <dat> SALIDA --usb`).
+
+1. La cámara arranca en frío (`wbi_drop`; véase la carencia 1). Se pulsan «Cancelar» en el diálogo de fecha y
+   «Aceptar» en el aviso de PlayMemories.
+2. PMCA la ve en modo almacenamiento masivo: `Updating from version 3.21 to version 4.15` → `SWITCH_MODE`. Se confirma
+   el reinicio con OK y llega un ciclo de alimentación (factor 13).
+3. El cargador ve `/setting/updater/mode` y arranca el núcleo del actualizador (`nflasha1`, zImage en `0x81528000`). PMCA
+   reconecta y empieza `Writing firmware`.
+4. **Darwin** (el microcontrolador FM3): `ud_darwin_firmup` escribe `darwin_core.bin` (157 276 B) con el protocolo de
+   E24-02 (`0x11` estado 4 → `0x14` → `0x15`…). **Hubo que crearlo** en el modelo del submicro: sin él, el actualizador
+   devuelve el NG `0x1063` al 10 %, de forma determinista y en los 3 reintentos. Es el mismo código que dio la cámara
+   en R49.
+5. 100 % y `Done`. `ud_darwin_reboot` (estado 3 + `XPWR_OFF`) produce el ciclo de alimentación.
+6. El siguiente arranque ve `invl`, va a `MODE#12` y hace la escalera BIS sola hasta `SSBI Create Completed!`. La WBI1
+   pasa `audita_wbi` contra el paquete con 0 fallos: 406 tareas, 37 módulos iguales, 1880 páginas de solo lectura
+   iguales.
+
+Añadido además al sustituto del cargador: deja UART0 habilitada al entrar en el actualizador, como el cargador real.
+Aun así, la consola del actualizador no sale por UART0 (carencia 3).
+
+### Carencias medidas del motor completo (PENDIENTES `ARNES-COMPLETA`)
+
+1. Tras reanudar una WBI, el gadget USB no arranca: la pantalla se queda en negro al conectar. En frío funciona, así
+   que la instalación por USB parte de `wbi_drop`.
+2. El hilo `irq/254-rstreq` queda en otro estado que en la cámara.
+3. La consola del núcleo del actualizador no sale por UART0.
+4. La NAND del 20-10 no tiene el reloj puesto: en cada arranque aparecen el diálogo de fecha y el aviso de PlayMemories.
+5. El compresor, el submicro (Darwin incluido) y los periféricos son modelos. Por ejemplo, `prof` con `RMEM#0` pasa en
+   el emulador y no en la cámara.

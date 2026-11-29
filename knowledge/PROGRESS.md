@@ -1395,3 +1395,18 @@ solicita a ModelRoot el apagado BIS. Los tramos hasta UPM del 4.11 coinciden con
 - Hornear en el PC: solo `--lista` sobre una `WBI1` sellada; los peldaños 0 y 2 son la RAM viva de la cámara.
 - Construido y verificado el BIS 4.15. `verifica_413.py` exige el `.uxc` de Sony, y `reinicia_escalera.py --solo-leer`
   da el peldaño y la acción. Informe: `reports/film-pb-1-wbi-escalera-100-20261129.md`.
+
+## FILM-PB-1 — Escalera emulada y máquina completa en el arnés (29-11-2026)
+
+- Sobre a6k-emulator 28455f9: sustituto de Loader3 (modos 12/11/1, carga LZPT de la WBI, `RMEM#27`), compresor de
+  `ssboot.bin` en los SA, `kemco.txt` de `/setting`, protocolo de actualización de Darwin (FM3) y UART del actualizador.
+  Parche `scripts/emu/maquina/01-loader3-escalera-wbi.patch`.
+- `scripts/emu/montar.sh` + `completa.py`: montaje reproducible, NAND real/sintética, escalera, volcado, sesión con
+  teclas, capturas y camui, instalación USB con PMCA, y pestaña en `lanzador.py`.
+- **MEDIDO:**
+  - 4.11 sellada en el PC igual a la de la cámara (`audita_wbi`).
+  - CFW 4.16 = 4.15 + WBI sellada en el PC (DMM corregido, 0 fallos).
+  - Negro del 4.13 reproducido.
+  - H1: `prof` + `RMEM#0` sella en el emulador, luego la dependencia es de hardware.
+  - Instalación USB 100 % con Darwin y escalera sellada.
+

@@ -1,5 +1,13 @@
 # Estado actual — léeme primero
 
+> **Arnés con máquina completa (29-11-2026).** `scripts/emu/completa.py` (y la pestaña «Máquina completa» del lanzador)
+> ejecuta el kernel, Loader3 (sustituto) y el userland de Sony en QEMU. Sobre a6k-emulator añade: escalera BIS, WBI,
+> compresor `ssboot.bin`, instalación por USB con PMCA y Darwin FM3, `mknand_synth`.
+> - **Hornea y sella la WBI en el PC.** La 4.11 sellada así es igual a la de la cámara en `audita_wbi` (0 fallos).
+> - **Reproduce el negro del 4.13 con iconos.**
+> - **Instala `.dat` por USB como la cámara** (100 % `Done`) y la escalera se sella sola.
+> - Carencias: PENDIENTES `ARNES-COMPLETA`. Informe: `reports/film-pb-1-wbi-escalera-emulada-20261129.md`.
+
 > **Escalera WBI cerrada en estático (29-11-2026).** El intento 1 del 4.13 **sí selló**. Su `WBI1` muere siempre en la
 > primera vista (`PIN_NOTIFY`→`Vd 040`, `BUG wdt.c:182`) por el `image_cmn_169.uxc` de `--iconos` (CAM-394), así que el
 > 4.13/4.14 entraría en bucle aunque la escalera saliera perfecta. Paquete vigente: **BIS 4.15** = 4.13 sin iconos

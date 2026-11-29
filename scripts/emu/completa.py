@@ -49,8 +49,10 @@ def _tar(paquete: Path, tmp: Path) -> Path:
     return paquete
 
 
-def nand(paquete: Path | None, salida: Path, *, dump: Path | None = DUMP, setting: list[Path] = ()) -> Path:
-    """NAND emulada: volcado de la cámara (o sintética, dump=None) + el paquete instalado, programada como en fábrica."""
+def nand(paquete: Path | None, salida: Path, *, dump: Path | None = DUMP, setting: list[Path] = (),
+         wbi_drop: bool = False) -> Path:
+    """NAND emulada: volcado de la cámara (o sintética, dump=None) + el paquete instalado, programada como en fábrica.
+    wbi_drop borra el sector 0 de nflasha5 como `ud_wbi_drop` de Sony: el siguiente arranque es en frío (MODE#1)."""
     from instala_paquete_nand import instala
 
     with tempfile.TemporaryDirectory(dir=MAQ) as t:
@@ -64,11 +66,14 @@ def nand(paquete: Path | None, salida: Path, *, dump: Path | None = DUMP, settin
         if paquete or setting:
             base = tmp / "base.bin"
             img.rename(base)
-            if paquete:
-                for linea in instala(base, _tar(paquete, tmp), img, list(setting)):
-                    print("instala:", linea)
-            else:
-                shutil.copyfile(base, img)
+            for linea in instala(base, _tar(paquete, tmp) if paquete else None, img, list(setting)):
+                print("instala:", linea)
+        if wbi_drop:
+            from instala_paquete_nand import particiones
+            fw = ROOT / "firmware/extracted/fw321/firmware.tar_unpacked/0300_partconf/partinf.conf"
+            with img.open("r+b") as f:
+                f.seek(particiones(fw.read_text(encoding="latin1"))["nflasha5"][0])
+                f.write(bytes(512))
         salida.parent.mkdir(parents=True, exist_ok=True)
         subprocess.run(["./provision.sh", str(img), str(salida.resolve())], check=True, cwd=E,
                        stdout=subprocess.DEVNULL)
@@ -169,12 +174,53 @@ def instala_usb(s: Sesion, dat: Path, puerto: int, log: Path, minutos: float = 4
     """Instalación como en la cámara: `pmca-console.py firmware -f DAT` por el cable USB virtual. La cámara pasa al
     núcleo del actualizador (nflasha1, Loader3 lo elige por /setting/updater/mode) y Darwin escribe las particiones."""
     env = os.environ | {"A6K_USB": f"127.0.0.1:{puerto}", "PYTHONPATH": "."}
+    # el gadget USB solo arranca en la pantalla de disparo: «Cancelar» en el diálogo de fecha de una NAND sin reloj
+    for k in ("down", "ret"):
+        s.tecla(k)
+        time.sleep(3)
+    time.sleep(20)
     with log.open("wb") as f:
-        r = subprocess.run([sys.executable, "-u", "pmca-console.py", "firmware", "-d", "socket", "-f", str(dat.resolve())],
-                           cwd=PMCA, env=env, stdout=f, stderr=subprocess.STDOUT, timeout=minutos * 60, check=False)
+        p = subprocess.Popen([sys.executable, "-u", "pmca-console.py", "firmware", "-d", "socket", "-f",
+                              str(dat.resolve())], cwd=PMCA, env=env, stdout=f, stderr=subprocess.STDOUT)
+        fin = time.time() + minutos * 60
+        while p.poll() is None and time.time() < fin:
+            time.sleep(15)
+            # tras SWITCH_MODE la cámara pide confirmar el reinicio con OK (RE_USB_HOST_PATH §9); en modo
+            # actualizador las teclas no hacen nada
+            if "camera in updater mode" not in log.read_text(errors="replace") and s.vivo():
+                s.tecla("ret")
+        if p.poll() is None:
+            p.kill()
+        r = p.wait()
     texto = log.read_text(errors="replace")
     print("usb:", " | ".join(ln for ln in texto.splitlines() if ln.strip())[-400:])
-    return r.returncode == 0 and "100%" in texto
+    return r == 0 and "100%" in texto
+
+
+def instala_usb_reintentos(s: Sesion, dat: Path, puerto: int, carpeta: Path, intentos: int = 3) -> bool:
+    """Como en la cámara (R49, 28/29-11): un NG de Darwin (`Response error: 0x1063`) queda enganchado hasta un ciclo de
+    alimentación; tras él la cámara vuelve al actualizador (/setting/updater/mode sigue) y se repite `firmware`."""
+    for i in range(1, intentos + 1):
+        log = carpeta / f"usb-{i}.log"
+        if instala_usb(s, dat, puerto, log) if i == 1 else _firmware(s, dat, puerto, log):
+            return True
+        if "0x1063" not in log.read_text(errors="replace") or not s.vivo():
+            return False
+        print(f"usb: NG de Darwin en el intento {i}; ciclo de alimentación y reintento")
+        s.hmp("system_reset")
+        time.sleep(90)
+    return False
+
+
+def _firmware(s: Sesion, dat: Path, puerto: int, log: Path, minutos: float = 40) -> bool:
+    env = os.environ | {"A6K_USB": f"127.0.0.1:{puerto}", "PYTHONPATH": "."}
+    with log.open("wb") as f:
+        r = subprocess.run([sys.executable, "-u", "pmca-console.py", "firmware", "-d", "socket", "-f",
+                            str(dat.resolve())], cwd=PMCA, env=env, stdout=f, stderr=subprocess.STDOUT,
+                           timeout=minutos * 60, check=False).returncode
+    texto = log.read_text(errors="replace")
+    print("usb:", " | ".join(ln for ln in texto.splitlines() if ln.strip())[-300:])
+    return r == 0 and "100%" in texto
 
 
 def escalera(paquete: Path, carpeta: Path, *, setting: list[Path] = (), minutos: float = 20,
@@ -183,7 +229,9 @@ def escalera(paquete: Path, carpeta: Path, *, setting: list[Path] = (), minutos:
     usb=True instala el .dat por el cable USB virtual con el actualizador de Sony (Darwin) sobre la NAND de la cámara,
     en vez de escribir las particiones desde el PC; la escalera arranca sola al reiniciar, como en la cámara."""
     carpeta.mkdir(parents=True, exist_ok=True)
-    n = nand(None if usb else paquete, carpeta / "escalera.nand", dump=dump, setting=setting)
+    # por USB se parte de la cámara en frío: tras reanudar una WBI el gadget USB del emulador no arranca (carencia
+    # medida del modelo; con arranque en frío PMCA la ve en modo almacenamiento masivo)
+    n = nand(None if usb else paquete, carpeta / "escalera.nand", dump=dump, setting=setting, wbi_drop=usb)
     extra = ("-M", f"sony-a6000,usb-socket=127.0.0.1:{puerto}") if usb else ()
     s = Sesion(n, carpeta / "vm", extra)
     fin, sellado = time.time() + minutos * 60, False
@@ -191,9 +239,9 @@ def escalera(paquete: Path, carpeta: Path, *, setting: list[Path] = (), minutos:
         if usb:
             if paquete.suffix != ".dat":
                 raise ValueError("la instalación por USB necesita el firmware_packed.dat")
-            time.sleep(60)          # arranque normal hasta que la cámara ofrece el USB
-            if not instala_usb(s, paquete, puerto, carpeta / "usb.log"):
-                raise RuntimeError(f"la instalación por USB falló: {carpeta / 'usb.log'}")
+            time.sleep(150)         # arranque en frío hasta la pantalla de disparo
+            if not instala_usb_reintentos(s, paquete, puerto, carpeta):
+                raise RuntimeError(f"la instalación por USB falló: {carpeta}/usb-*.log")
             fin = time.time() + minutos * 60
         while time.time() < fin and s.vivo():
             time.sleep(15)

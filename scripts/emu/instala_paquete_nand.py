@@ -39,9 +39,14 @@ assert particiones("# /dev/nflasha5   60MB\n0x03B40000,0x03C00000,0x00000002,0xF
     "nflasha5": (0x3B40000, 0x3C00000)}
 
 
-def instala(volcado: Path, tar: Path, salida: Path, extra: list[Path] = ()) -> list[str]:
-    miembros = {e.name: e.data for e in tarball.parse(tar.read_bytes())[0]}
-    tabla = particiones(miembros["0300_partconf/partinf.conf"].decode("latin1"))
+PARTINF_321 = Path(__file__).resolve().parents[2] / "firmware/extracted/fw321/firmware.tar_unpacked/0300_partconf/partinf.conf"
+
+
+def instala(volcado: Path, tar: Path | None, salida: Path, extra: list[Path] = ()) -> list[str]:
+    """tar=None: solo los ficheros `extra` en /setting (la instalación la hace después el actualizador, por USB)."""
+    miembros = {e.name: e.data for e in tarball.parse(tar.read_bytes())[0]} if tar else {}
+    partinf = miembros.get("0300_partconf/partinf.conf") or PARTINF_321.read_bytes()
+    tabla = particiones(partinf.decode("latin1"))
     shutil.copyfile(volcado, salida)
     hecho = []
     with salida.open("r+b") as f:
