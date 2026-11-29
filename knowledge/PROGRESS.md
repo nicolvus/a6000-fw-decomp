@@ -1366,3 +1366,10 @@ solicita a ModelRoot el apagado BIS. Los tramos hasta UPM del 4.11 coinciden con
   (44 programas DSP, 35 `.so`, `scenario.elf`) y DFE 2015 de A6300 (mismo chip, MMU y 5 bloques extra)
   como ideas de módulo/experimento, no adoptadas. Duplicados: Darwin/EFCS/exposición, DFE, gamma/matriz
   y recuperación.
+- 29-11-2026, E26-R93 (lectura documental del repo privado `andrewjfiore/omicron-emulator`, sin ejecutar
+  nada ni cámara): derivado de nuestro trabajo (mismo parche silent de 9 B; sus «notas de la comunidad» son
+  E25/E26). Hashes stock 3.21 de `viewUnified2.so`, `darwin_core.bin` y `darwin.sum` coinciden con los
+  nuestros. Informe `docs/capture/e26-r93-omicron-emulator-andrew.md`. Lo nuevo: `nav3` (3 columnas),
+  15 conjuntos de menú y reorden por `.rel.dyn`, toggle Silent Shutter (rename de fila EFCS + cueva Darwin
+  con `pkt[1]==0x02`), hook `libcfw` en `getFuncEvent` con portador `LeakTracer.so`, flujo de errores
+  Darwin del actualizador. Todo SIMULADO/LEÍDO; abiertos `E26-R93-NAV3/MENU-SETS/LIBCFW-TECLA/TOGGLE/DARWIN-SKIP`.
