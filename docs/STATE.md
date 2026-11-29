@@ -703,3 +703,18 @@ Siete repos clonados y auditados; informe [E26-R90](capture/e26-r90-repos-extern
   hasta pantalla de disparo + MENÚ, **reproduce una foto de la SD** (log `JPEG decode 6000x4000`, correlación 0,923)
   y pasa 2947 tests (HEAD `0e71269`, con el corpus `avcam-map` A6400). No se copia su código (GPL); se usan como
   herramientas externas. Falta validar un CFW/WBI concreto y la coherencia de `/usr`.
+
+**R91 (29-11-2026, revisión documental):** la segunda lectura separa lo nuevo de lo duplicado
+([informe](capture/e26-r91-comparativa-informes-externos.md)). Lo accionable: (a) el ISP de
+voxivoid localiza una etapa de croma `0x156ac/0x156b0/0x156bc/0x156c0` (setter `0x43b69312`) y nitidez
+`0x15c14/18` (setter `0x43b68c88`) que G23/G92 no modelan; G23 remite la saturación al mensaje
+de colorimetría, así que hay que separar la etapa global de Creative Style del Color Depth por
+tono antes de cambiar el modelo (`E26-R91-ISP-SAT`); (b) el mod Ricoh detalla el contrato
+`CameraEx` (gamma 1024, matriz Q10, WB LB/CC, `GammaTable.release()` y fallback), útil para
+`E26-R90-PMCA-API`; (c) a6k documenta el handshake CAIF, las longitudes de mensaje que corrompen
+el pool y las unidades DFE/PRE/PPU/ZMA/ZIMA, la mejor guía para `E26-R90-EMU-FULL`; (d) el
+`avcam-map` de bionz es A6400 y solo aporta método (comandos, tareas/IRQ, traducción entre
+builds), no direcciones. Darwin/EFCS/recuperación y DFE son duplicados o ya están incorporados.
+El catálogo `sabin/scenario` (44 programas DSP, 35 `.so`, `scenario.elf`) y el DFE 2015 de la
+A6300 (mismo chip, MMU y 5 bloques extra) quedan como ideas de módulo/experimento, no adoptadas:
+el swap DFE exige autorización y un A/B previo de qué copia arranca.

@@ -10,6 +10,8 @@ sh scripts/agent/pull_external_repos.sh
 
 Auditoría completa, con evidencia y límites:
 [`docs/capture/e26-r90-repos-externos.md`](../../docs/capture/e26-r90-repos-externos.md).
+Segunda lectura, comparando qué es nuevo frente a nuestros informes:
+[`docs/capture/e26-r91-comparativa-informes-externos.md`](../../docs/capture/e26-r91-comparativa-informes-externos.md).
 
 | Repo | Commit auditado | Licencia | Papel | Veredicto |
 |---|---|---|---|---|

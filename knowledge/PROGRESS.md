@@ -1353,3 +1353,13 @@ solicita a ModelRoot el apagado BIS. Los tramos hasta UPM del 4.11 coinciden con
   abrió la reproducción: log `cxd90014-zima0: JPEG decode 6000x4000 1/2`, pantalla 640×480 con correlación 0,923
   frente al JPEG (brillo 8,87→100,93; OCR `29-11-2026`). Evidencia `reports/evidence/e26-r90-repos-externos/
   bionz-playback.txt` y `bionz-play.png`. No se validó CFW/WBI ni `/usr`; `E26-R90-EMU-FULL` queda PARCIAL.
+- 29-11-2026, E26-R91 (revisión documental, sin tests ni cámara): segunda lectura de los siete repos
+  externos frente a E24/E25/E26/G22/G23/G92/G98/G114. Informe
+  `docs/capture/e26-r91-comparativa-informes-externos.md`. Lo nuevo: etapa ISP de croma
+  `0x156ac/0x156b0/0x156bc/0x156c0` (setter `0x43b69312`) y nitidez `0x15c14/18` (setter `0x43b68c88`) que G23/G92 no
+  modelan (posible matiz de G23; nuevo `E26-R91-ISP-SAT`); contrato `CameraEx` con gamma 1024, matriz
+  Q10, WB LB/CC y `GammaTable.release()`; modelo de captura a6k (CAIF, longitudes/pool, DFE/PRE/PPU/
+  ZMA/ZIMA); `avcam-map` A6400 solo como método, no direcciones. También: catálogo `sabin/scenario`
+  (44 programas DSP, 35 `.so`, `scenario.elf`) y DFE 2015 de A6300 (mismo chip, MMU y 5 bloques extra)
+  como ideas de módulo/experimento, no adoptadas. Duplicados: Darwin/EFCS/exposición, DFE, gamma/matriz
+  y recuperación.

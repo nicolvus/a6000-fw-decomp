@@ -1016,3 +1016,10 @@ app `ar.eyeaf` ([eye-af-nativo](capture/eye-af-nativo-a6000.md)); código `tools
 
 
 
+
+## E26-R91 — segunda lectura de informes externos (29-11-2026)
+
+| ID | Estado | Qué es | Cierre |
+|---|---|---|---|
+| E26-R91-COMPARE | CERRADO (29-11-2026) | Revisión documental (sin tests, sin cámara) de los siete repos externos frente a E24/E25/E26/G22/G23/G92/G98/G114: qué es nuevo, qué está duplicado y qué contradice o matiza lo nuestro. Informe: [e26-r91](capture/e26-r91-comparativa-informes-externos.md). | Entregado el informe con matriz tema por tema, lista de extracción y límites. |
+| E26-R91-ISP-SAT | ABIERTO | Origen R91 §2.1: contrastar la etapa de croma `0x156ac/0x156b0/0x156bc/0x156c0` (setter `0x43b69312`) y nitidez `0x15c14/18` (setter `0x43b68c88`) con G23/G92, que hoy remiten la saturación al mensaje de colorimetría y no modelan esta etapa. El externo la marca [V] en hardware; nosotros no la hemos revalidado. | REA/bytes en `av-cam` 3.21; separar etapa global de Creative Style del Color Depth por tono; si procede, prueba PMCA o RAM-only con restauración. |
