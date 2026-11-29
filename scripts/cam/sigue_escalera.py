@@ -33,33 +33,55 @@ def paso(kl: str, bt: str) -> str:
     return f"MODE#{modo}: {'arranque en frío (paso 0)' if modo == '12' else 'arrancando'}"
 
 
+def hay_procesador() -> bool:
+    r = subprocess.run(["timeout", "15", "openocd", "-f", str(R / "scripts/cam/swd_dp.cfg")], capture_output=True,
+                       text=True, check=False)
+    return "DPIDR" in r.stdout + r.stderr
+
+
 def main() -> None:
-    """Sin sondeos de presencia: espera INICIO s (la cámara recién encendida no se toca), luego una lectura cada
-    PERIODO s si está encendida y cada APAGADA s si no responde (que la siguiente no caiga al principio del arranque)."""
+    """Cada 3 s solo el DP (sin memoria); la memoria, MARGEN s después de cada encendido o reinicio y luego cada
+    PERIODO s. Imprime una línea por medición cada PERIODO s, cambie o no."""
     d = Path(sys.argv[1])
-    inicio, periodo, apagada = (float(x) for x in (sys.argv[2:5] + ["90", "20", "45"][len(sys.argv[2:5]):]))
+    margen, periodo = (float(x) for x in (sys.argv[2:4] + ["60", "20"][len(sys.argv[2:4]):]))
     d.mkdir(parents=True, exist_ok=True)
-    print(f"{time.strftime('%H:%M:%S')} espero {inicio:.0f} s sin SWD", flush=True)
-    time.sleep(inicio)
-    previo, n = None, 0
+    encendida = saltos = None
+    ultimo_print = ultima_lectura = 0.0
+    n = 0
     while True:
-        n += 1
-        sub = d / f"{n:04d}-{time.strftime('%H%M%S')}"
-        linea = subprocess.run([str(R / "scripts/cam/estado_camara.sh"), str(sub)], capture_output=True, text=True,
-                               check=False).stdout
-        off = linea.startswith("APAGADA")
-        if off:
-            estado = "APAGADA (sin respuesta por SWD)"
-        else:
+        ahora = time.time()
+        if not hay_procesador():
+            estado, encendida, saltos = "APAGADA (sin respuesta por SWD)", None, None
+        elif encendida is None or ahora - encendida < margen:
+            if encendida is None:
+                encendida = ahora
+                print(f"{time.strftime('%H:%M:%S')} ARRANQUE detectado: {margen:.0f} s sin leer la memoria", flush=True)
+                ultimo_print = ahora
+            estado = f"encendida, sin leer la memoria (faltan {margen - (ahora - encendida):.0f} s)"
+        elif ahora - ultima_lectura >= periodo:
+            n += 1
+            ultima_lectura = ahora
+            sub = d / f"{n:04d}-{time.strftime('%H%M%S')}"
+            subprocess.run([str(R / "scripts/cam/estado_camara.sh"), str(sub)], capture_output=True, text=True,
+                           check=False)
             bt, kl = ((sub / f).read_text("latin1") if (sub / f).exists() else "" for f in ("bt.txt", "kl.txt"))
             ultima = next((x.strip() for x in reversed(bt.splitlines()) if len(x.strip()) > 6), "")
             estado = f"{paso(kl, bt)} | último registro: {ultima[:60]}"
-        if estado != previo:
+            k = bt.count("Kernel Jump")
+            if saltos is not None and k != saltos:  # reinicio sin que el DP llegara a caer: vuelve a esperar
+                encendida, estado = time.time(), "REINICIO detectado: " + estado
+            saltos = k
             print(f"{time.strftime('%H:%M:%S')} {estado}", flush=True)
-            previo = estado
+            ultimo_print = time.time()
+            time.sleep(periodo)
+            continue
         else:
-            subprocess.run(["rm", "-rf", str(sub)], check=False)
-        time.sleep(apagada if off else periodo)
+            time.sleep(periodo)
+            continue
+        if time.time() - ultimo_print >= periodo:
+            print(f"{time.strftime('%H:%M:%S')} {estado}", flush=True)
+            ultimo_print = time.time()
+        time.sleep(periodo)
 
 
 if __name__ == "__main__":
