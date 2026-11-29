@@ -2,6 +2,7 @@
 
 import argparse
 import struct
+from collections.abc import Callable
 from pathlib import Path
 
 from elftools.elf.elffile import ELFFile
@@ -20,6 +21,7 @@ from scripts.wbi.audita_wbi import Ram, ZonaModulos, lista_modulos
 
 PARENTS = {0x2AB, 0x3CA, 0x3CB, 0x3CC, 0x3CD, 0x3CE, 0x3D0}
 REPLY, STACK, STOP = 0x10000000, 0x10008000, 0x10009000
+CONFIG_BUFFER = 0x10010000
 SHORTAGE = 0xFFFFFEFF
 
 
@@ -45,10 +47,21 @@ def patch_table(zone: ZonaModulos, base: int, config: bytes) -> dict[int, int]:
     return overlay
 
 
-def replay(zone: ZonaModulos, base: int, text_size: int, overlay: dict[int, int]) -> None:
+def machine(
+    zone: ZonaModulos,
+    base: int,
+    text_size: int,
+    overlay: dict[int, int],
+    clear: tuple[int, int] | None = None,
+) -> tuple[Uc, Callable[[int, int], int], Callable[[], int]]:
     vm = Uc(UC_ARCH_ARM, UC_MODE_ARM)
-    vm.mem_map(REPLY, 0x10000)
-    mapped = set(range(REPLY, REPLY + 0x10000, 4096))
+    vm.mem_map(REPLY, 0x30000)
+    mapped = set(range(REPLY, REPLY + 0x30000, 4096))
+    if clear:
+        start, size = clear
+        lo, hi = start & ~4095, (start + size + 4095) & ~4095
+        vm.mem_map(lo, hi - lo)
+        mapped.update(range(lo, hi, 4096))
     extent_slot = 0
 
     def memword(address: int) -> int:
@@ -58,7 +71,7 @@ def replay(zone: ZonaModulos, base: int, text_size: int, overlay: dict[int, int]
         imm = zone.u(base + offset) & 0xFFFFFF
         return base + offset + 8 + 4 * (imm - 0x1000000 if imm & 0x800000 else imm)
 
-    memset, memzero = branch(0x97A8), branch(0xDF8C)
+    memset, memzero, uidiv = branch(0x97A8), branch(0xDF8C), branch(0xEE78)
 
     def load_page(_uc: Uc, _access: int, address: int, _size: int, _value: int, _data: object) -> bool:
         page = address & ~4095
@@ -78,7 +91,7 @@ def replay(zone: ZonaModulos, base: int, text_size: int, overlay: dict[int, int]
         elif address == base + 0xE1C8:  # dmm_ext_ctrl_AllocExtent
             extent_slot = memword(vm.reg_read(UC_ARM_REG_SP) + 8)
         elif address in (memset, memzero):
-            # The two kernel calls only write memory. Execute the controller itself.
+            # The kernel helpers only write memory or compute an unsigned quotient.
             dst = vm.reg_read(UC_ARM_REG_R0)
             size = vm.reg_read(UC_ARM_REG_R2 if address == memset else UC_ARM_REG_R1)
             value = vm.reg_read(UC_ARM_REG_R1) & 0xFF if address == memset else 0
@@ -92,6 +105,9 @@ def replay(zone: ZonaModulos, base: int, text_size: int, overlay: dict[int, int]
                     load_page(vm, 0, page, 4096, 0, None)
             vm.mem_write(dst, bytes([value]) * size)
             vm.reg_write(UC_ARM_REG_PC, vm.reg_read(UC_ARM_REG_LR))
+        elif address == uidiv:
+            vm.reg_write(UC_ARM_REG_R0, vm.reg_read(UC_ARM_REG_R0) // vm.reg_read(UC_ARM_REG_R1))
+            vm.reg_write(UC_ARM_REG_PC, vm.reg_read(UC_ARM_REG_LR))
         elif not base <= address < base + text_size:
             raise RuntimeError(f"Unexpected kernel call at {address:#x}")
 
@@ -104,13 +120,35 @@ def replay(zone: ZonaModulos, base: int, text_size: int, overlay: dict[int, int]
             (UC_ARM_REG_SP, STACK), (UC_ARM_REG_LR, STOP),
         ):
             vm.reg_write(reg, value)
-        vm.emu_start(base + offset, 0, count=1_000_000)
-        assert vm.reg_read(UC_ARM_REG_PC) == STOP
+        vm.emu_start(base + offset, 0, count=5_000_000)
+        pc = vm.reg_read(UC_ARM_REG_PC)
+        assert pc == STOP, f"Replay of {offset:#x} stopped at {pc:#x}"
         return vm.reg_read(UC_ARM_REG_R0)
+
+    def allocation_size() -> int:
+        return memword(memword(extent_slot) + 12)
+
+    return vm, call, allocation_size
+
+
+def parse_config(
+    zone: ZonaModulos, base: int, text_size: int, bss: int, bss_size: int, config: bytes,
+) -> bytes:
+    vm, call, _ = machine(zone, base, text_size, {}, (bss, bss_size))
+    vm.mem_write(CONFIG_BUFFER, config)
+    vm.mem_write(bss + 0x14, struct.pack("<I", CONFIG_BUFFER))
+    assert call(0xEC90, 0) == 0  # dmm_ext_tbl_Init
+    assert call(0xC2A8, 0) == 0  # dmm_unit_tbl_Init
+    assert struct.unpack("<I", vm.mem_read(bss + 8, 4))[0] == 0x17D04
+    return bytes(vm.mem_read(bss, bss_size))
+
+
+def replay(zone: ZonaModulos, base: int, text_size: int, overlay: dict[int, int]) -> None:
+    vm, call, allocation_size = machine(zone, base, text_size, overlay)
 
     def alloc(unit: int, expected_size: int) -> int:
         assert call(0x9770, unit) == 0  # dmm_unit_ctrl_Alloc
-        assert memword(memword(extent_slot) + 12) == expected_size
+        assert allocation_size() == expected_size
         return struct.unpack("<H", vm.mem_read(REPLY, 2))[0]
 
     def free(handle: int) -> None:
@@ -143,11 +181,22 @@ def main() -> None:
     module = dict(lista_modulos(zone))["dmm"]
     base = zone.u(module + 0xC4)
     with args.module.open("rb") as file:
-        text = ELFFile(file).get_section_by_name(".text")
-        assert text is not None
+        elf = ELFFile(file)
+        text, bss_section = elf.get_section_by_name(".text"), elf.get_section_by_name(".bss")
+        assert text is not None and bss_section is not None
+        assert text.data()[0x364:0x368] == bytes(4)  # R_ARM_ABS32 .bss for the config buffer
         text_size = text.data_size
+        bss_size = bss_section.data_size
+    config = args.config.read_bytes()
+    overlay = patch_table(zone, base, config)
+    bss = zone.u(base + 0x364)
+    expected = bytearray(parse_config(zone, base, text_size, bss, bss_size, config))
+    for address, size in overlay.items():
+        struct.pack_into("<I", expected, address - bss, size)
+    assert parse_config(zone, base, text_size, bss, bss_size, patch(config)) == expected
+    print("carga nativa: las tablas de configuración difieren solo en los 9 tamaños previstos")
     replay(zone, base, text_size, {})
-    replay(zone, base, text_size, patch_table(zone, base, args.config.read_bytes()))
+    replay(zone, base, text_size, overlay)
     print("corregido: 4 ciclos de reserva doble y liberación")
 
 

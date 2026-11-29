@@ -96,6 +96,12 @@ El generador crea un fichero nuevo y rechaza sobrescribir uno existente.
 
 ### Reproducción del código de falta de memoria
 
+Antes de probar las reservas, la réplica pasa el archivo completo por el lector DMM y por
+`dmm_ext_tbl_Init` y `dmm_unit_tbl_Init`, con la zona de datos inicializada a cero. El límite
+simulado es la lectura inicial del fichero. La inicialización devuelve 0 con ambos archivos
+y consume hasta `0x17D04`. La comparación de toda la zona de datos resultante encuentra
+exactamente los nueve tamaños previstos y conserva las tablas de unidades y el resto del mapa.
+
 En una réplica aislada se cargaron las páginas archivadas de DMM del 4.11. Se ejecutaron
 `dmm_unit_ctrl_Alloc` y `dmm_unit_ctrl_Free` con sus tablas y la regla de la captura.
 La réplica sustituye las dos funciones externas de escritura de memoria y detiene cualquier
@@ -125,7 +131,8 @@ La prueba requiere autorización específica y una sesión independiente de la d
 Verificar la huella del archivo actual, conservarlo como control de vuelta atrás y aplicar la
 corrección a `/setting/DmmConfig.bin`. Verificar la nueva carga del mapa y buscar dos extents
 `0x10C` de tamaño `0xAF000` durante el uso de Play. La lectura del disco por sí sola es
-insuficiente porque DMM conserva sus tablas entre reanudaciones.
+insuficiente porque DMM conserva sus tablas entre reanudaciones. La carga de
+`DmmConfigExtra.bin` añade grupos y deja en uso el mapa base ya inicializado.
 
 Reproducir el mismo clip que fallaba y uno recién grabado. Repetir entrada y salida de Play tres
 veces, comprobar imagen, sonido, pausa y búsqueda, y conservar el anillo y la regla DMM.

@@ -51,6 +51,8 @@ el mapa externo. Ambos AV-CAM alcanzan la creación de instancia al recibir
 `0xAF000` en la réplica nativa. Desde las tablas del 4.11, dos reservas retenidas hacen
 que la tercera devuelva `0xFFFFFEFF`. El mapa corregido permite cuatro ciclos de
 reserva doble y liberación, con las dos unidades de control simultáneas.
+El inicializador nativo también carga ambos archivos completos y deja iguales todos
+los datos del mapa salvo los nueve tamaños.
 Próximo paso físico, con autorización para esta
 prueba: comprobar el SHA-256 del archivo actual, cargar el mapa corregido y capturar
 las reservas DMM durante Play en el mismo clip. [Informe](../reports/film-pb-1-video-dmm-20261128.md).
