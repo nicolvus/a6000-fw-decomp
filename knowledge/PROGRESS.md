@@ -53,12 +53,13 @@ que la tercera devuelva `0xFFFFFEFF`. El mapa corregido permite cuatro ciclos de
 reserva doble y liberación, con las dos unidades de control simultáneas.
 El inicializador nativo también carga ambos archivos completos y deja iguales todos
 los datos del mapa salvo los nueve tamaños.
-El 4.12 conserva en RAM el mapa antiguo. Añadir el archivo corregido y su CRC en la
-entrada del tar, en una prueba estática de `wbi_lista`, dejó idéntica la imagen de
-arranque. El cierre físico queda fuera del alcance de la sesión en curso.
-Próximo paso físico, con autorización para esta
-prueba: comprobar el SHA-256 del archivo actual, cargar el mapa corregido y capturar
-las reservas DMM durante Play en el mismo clip. [Informe](../reports/film-pb-1-video-dmm-20261128.md).
+La captura de arranque del 4.12 conserva el mapa antiguo. Añadir el archivo corregido
+y su CRC al tar en una prueba estática de `wbi_lista` dejó idéntica la imagen de arranque.
+El mapa corregido se instaló y verificó en `/setting` con la cámara encendida. La prueba
+del mismo vídeo volvió a producir `Memory shortage` para `0x92045` y `PB_DATA_ERROR`.
+La tabla DMM activa después de la instalación no se pudo leer por `/dev/kmem`.
+Próximo paso exacto: verificar la persistencia del archivo, determinar una inicialización
+que lo cargue y medir los extents activos antes de repetir Play. [Traspaso](../reports/film-pb-1-dmm-traspaso-20261128.md).
 
 ## FILM-PB-1 — base del control AV identificada (26-11-2026)
 
