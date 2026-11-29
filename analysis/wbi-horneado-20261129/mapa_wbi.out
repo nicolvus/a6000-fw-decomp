@@ -1,0 +1,164 @@
+
+## Sony 3.21 (NAND 20-10): 0x3c00000 B, sha256 ade69623a37bf6be…
+  57424931 8c040000 09000000 bc230580 24020620 00020000 00c68002 00000000 00000000 0f0f0f0f 00c04f0a
+  +0x00 fVersion      b'WBI1'
+  +0x04 sections      0x48c
+  +0x08 flag          0x9 (COMPRESS|LZ77)
+  +0x0c resume_vector 0x800523bc (_ssboot→stat4)
+  +0x10 dVersion      0x20060224
+  +0x14 sector_size   0x200
+  +0x18 r_data_size   0x280c600
+  +0x1c kern_start    0x0
+  +0x20 kern_size     0x0
+  +0x24 kern_cksum    0xf0f0f0f
+  +0x28 o_data_size   0xa4fc000
+  bloque 0x2c..0x3ffff: todo 0x00 (crc32 del bloque 0x40000 = 3f6def4d)
+  Loader3: OK; datos 0x40000..0x284c600, tabla de secciones hasta 0x2855780; resto de la partición 0xFF
+  RAM fotografiada: stat=2 (CREATE_OPTSSBI), imgmode=3, opmode=0, resmode=2, state=2, memclr@0x800210e8=1
+
+## captura 27-11 (Silent): 0x3c00000 B, sha256 aaf5919e34ab156c…
+  70726f66 75050000 09000000 a4230580 24020620 00020000 00887502 00000000 00000000 0f0f0f0f 0000360a
+  +0x00 fVersion      b'prof'
+  +0x04 sections      0x575
+  +0x08 flag          0x9 (COMPRESS|LZ77)
+  +0x0c resume_vector 0x800523a4 (_profile→stat1)
+  +0x10 dVersion      0x20060224
+  +0x14 sector_size   0x200
+  +0x18 r_data_size   0x2758800
+  +0x1c kern_start    0x0
+  +0x20 kern_size     0x0
+  +0x24 kern_cksum    0xf0f0f0f
+  +0x28 o_data_size   0xa360000
+  bloque 0x2c..0x3ffff: todo 0x00 (crc32 del bloque 0x40000 = bd661251)
+  Loader3: OK; datos 0x40000..0x2798800, tabla de secciones hasta 0x27a36a0; resto de la partición con datos
+  RAM fotografiada: stat=0 (CREATE_MINSSBI), imgmode=1, opmode=0, resmode=0, state=0, memclr@0x800210e8=0
+
+## paso 0 prof (28-11): 0x3c00000 B, sha256 19230367bab7b65c…
+  70726f66 fd040000 09000000 a4230580 24020620 00020000 00ac1502 00000000 00000000 0f0f0f0f 00f0ad09
+  +0x00 fVersion      b'prof'
+  +0x04 sections      0x4fd
+  +0x08 flag          0x9 (COMPRESS|LZ77)
+  +0x0c resume_vector 0x800523a4 (_profile→stat1)
+  +0x10 dVersion      0x20060224
+  +0x14 sector_size   0x200
+  +0x18 r_data_size   0x215ac00
+  +0x1c kern_start    0x0
+  +0x20 kern_size     0x0
+  +0x24 kern_cksum    0xf0f0f0f
+  +0x28 o_data_size   0x9adf000
+  bloque 0x2c..0x3ffff: todo 0x00 (crc32 del bloque 0x40000 = 745f8adf)
+  Loader3: OK; datos 0x40000..0x219ac00, tabla de secciones hasta 0x21a4ba0; resto de la partición con datos
+  RAM fotografiada: stat=0 (CREATE_MINSSBI), imgmode=1, opmode=0, resmode=0, state=0, memclr@0x800210e8=0
+
+## tar 4.10 sellada: 0x21a4ba0 B, sha256 022a3f581c50cd2e…
+  57424931 fd040000 09000000 bc230580 24020620 00020000 00ac1502 00000000 00000000 0f0f0f0f 00f0ad09
+  +0x00 fVersion      b'WBI1'
+  +0x04 sections      0x4fd
+  +0x08 flag          0x9 (COMPRESS|LZ77)
+  +0x0c resume_vector 0x800523bc (_ssboot→stat4)
+  +0x10 dVersion      0x20060224
+  +0x14 sector_size   0x200
+  +0x18 r_data_size   0x215ac00
+  +0x1c kern_start    0x0
+  +0x20 kern_size     0x0
+  +0x24 kern_cksum    0xf0f0f0f
+  +0x28 o_data_size   0x9adf000
+  bloque 0x2c..0x3ffff: todo 0x00 (crc32 del bloque 0x40000 = e2b8d54e)
+  Loader3: OK; datos 0x40000..0x219ac00, tabla de secciones hasta 0x21a4ba0; resto de la partición 0xFF
+  RAM fotografiada: stat=0 (CREATE_MINSSBI), imgmode=1, opmode=0, resmode=0, state=0, memclr@0x800210e8=0
+
+## tar 4.11 BIS: 0x40000 B, sha256 a692f8a6b2700284…
+  696e766c fd040000 09000000 bc230580 24020620 00020000 00ac1502 00000000 00000000 0f0f0f0f 00f0ad09
+  +0x00 fVersion      b'invl'
+  +0x04 sections      0x4fd
+  +0x08 flag          0x9 (COMPRESS|LZ77)
+  +0x0c resume_vector 0x800523bc (_ssboot→stat4)
+  +0x10 dVersion      0x20060224
+  +0x14 sector_size   0x200
+  +0x18 r_data_size   0x215ac00
+  +0x1c kern_start    0x0
+  +0x20 kern_size     0x0
+  +0x24 kern_cksum    0xf0f0f0f
+  +0x28 o_data_size   0x9adf000
+  bloque 0x2c..0x3ffff: todo 0x00 (crc32 del bloque 0x40000 = 192f7dae)
+
+## cámara 4.11 WBI1 sellada: 0x3c00000 B, sha256 5adc717e8f273b60…
+  57424931 ca030000 09000000 bc230580 24020620 00020000 00be8002 00000000 00000000 0f0f0f0f 0000600a
+  +0x00 fVersion      b'WBI1'
+  +0x04 sections      0x3ca
+  +0x08 flag          0x9 (COMPRESS|LZ77)
+  +0x0c resume_vector 0x800523bc (_ssboot→stat4)
+  +0x10 dVersion      0x20060224
+  +0x14 sector_size   0x200
+  +0x18 r_data_size   0x280be00
+  +0x1c kern_start    0x0
+  +0x20 kern_size     0x0
+  +0x24 kern_cksum    0xf0f0f0f
+  +0x28 o_data_size   0xa600000
+  bloque 0x2c..0x3ffff: todo 0x00 (crc32 del bloque 0x40000 = e6709e4a)
+  Loader3: OK; datos 0x40000..0x284be00, tabla de secciones hasta 0x2853740; resto de la partición con datos
+  RAM fotografiada: stat=2 (CREATE_OPTSSBI), imgmode=3, opmode=0, resmode=2, state=2, memclr@0x800210e8=1
+
+## tar 4.12 --lista: 0x2853740 B, sha256 38f5d7963aa9b44d…
+  57424931 ca030000 09000000 bc230580 24020620 00020000 00be8002 00000000 00000000 0f0f0f0f 0000600a
+  +0x00 fVersion      b'WBI1'
+  +0x04 sections      0x3ca
+  +0x08 flag          0x9 (COMPRESS|LZ77)
+  +0x0c resume_vector 0x800523bc (_ssboot→stat4)
+  +0x10 dVersion      0x20060224
+  +0x14 sector_size   0x200
+  +0x18 r_data_size   0x280be00
+  +0x1c kern_start    0x0
+  +0x20 kern_size     0x0
+  +0x24 kern_cksum    0xf0f0f0f
+  +0x28 o_data_size   0xa600000
+  bloque 0x2c..0x3ffff: todo 0x00 (crc32 del bloque 0x40000 = e6709e4a)
+  Loader3: OK; datos 0x40000..0x284be00, tabla de secciones hasta 0x2853740; resto de la partición 0xFF
+  RAM fotografiada: stat=2 (CREATE_OPTSSBI), imgmode=3, opmode=0, resmode=2, state=2, memclr@0x800210e8=1
+
+## cámara 4.12 WBI1: 0x3c00000 B, sha256 5adc717e8f273b60…
+  57424931 ca030000 09000000 bc230580 24020620 00020000 00be8002 00000000 00000000 0f0f0f0f 0000600a
+  +0x00 fVersion      b'WBI1'
+  +0x04 sections      0x3ca
+  +0x08 flag          0x9 (COMPRESS|LZ77)
+  +0x0c resume_vector 0x800523bc (_ssboot→stat4)
+  +0x10 dVersion      0x20060224
+  +0x14 sector_size   0x200
+  +0x18 r_data_size   0x280be00
+  +0x1c kern_start    0x0
+  +0x20 kern_size     0x0
+  +0x24 kern_cksum    0xf0f0f0f
+  +0x28 o_data_size   0xa600000
+  bloque 0x2c..0x3ffff: todo 0x00 (crc32 del bloque 0x40000 = e6709e4a)
+  Loader3: OK; datos 0x40000..0x284be00, tabla de secciones hasta 0x2853740; resto de la partición con datos
+  RAM fotografiada: stat=2 (CREATE_OPTSSBI), imgmode=3, opmode=0, resmode=2, state=2, memclr@0x800210e8=1
+
+## tar 4.13 BIS: 0x40000 B, sha256 a692f8a6b2700284…
+  696e766c fd040000 09000000 bc230580 24020620 00020000 00ac1502 00000000 00000000 0f0f0f0f 00f0ad09
+  +0x00 fVersion      b'invl'
+  +0x04 sections      0x4fd
+  +0x08 flag          0x9 (COMPRESS|LZ77)
+  +0x0c resume_vector 0x800523bc (_ssboot→stat4)
+  +0x10 dVersion      0x20060224
+  +0x14 sector_size   0x200
+  +0x18 r_data_size   0x215ac00
+  +0x1c kern_start    0x0
+  +0x20 kern_size     0x0
+  +0x24 kern_cksum    0xf0f0f0f
+  +0x28 o_data_size   0x9adf000
+  bloque 0x2c..0x3ffff: todo 0x00 (crc32 del bloque 0x40000 = 192f7dae)
+
+## tar 4.14 BIS: 0x40000 B, sha256 a692f8a6b2700284…
+  696e766c fd040000 09000000 bc230580 24020620 00020000 00ac1502 00000000 00000000 0f0f0f0f 00f0ad09
+  +0x00 fVersion      b'invl'
+  +0x04 sections      0x4fd
+  +0x08 flag          0x9 (COMPRESS|LZ77)
+  +0x0c resume_vector 0x800523bc (_ssboot→stat4)
+  +0x10 dVersion      0x20060224
+  +0x14 sector_size   0x200
+  +0x18 r_data_size   0x215ac00
+  +0x1c kern_start    0x0
+  +0x20 kern_size     0x0
+  +0x24 kern_cksum    0xf0f0f0f
+  +0x28 o_data_size   0x9adf000
+  bloque 0x2c..0x3ffff: todo 0x00 (crc32 del bloque 0x40000 = 192f7dae)

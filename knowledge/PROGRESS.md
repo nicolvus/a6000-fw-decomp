@@ -1373,3 +1373,13 @@ solicita a ModelRoot el apagado BIS. Los tramos hasta UPM del 4.11 coinciden con
   15 conjuntos de menú y reorden por `.rel.dyn`, toggle Silent Shutter (rename de fila EFCS + cueva Darwin
   con `pkt[1]==0x02`), hook `libcfw` en `getFuncEvent` con portador `LeakTracer.so`, flujo de errores
   Darwin del actualizador. Todo SIMULADO/LEÍDO; abiertos `E26-R93-NAV3/MENU-SETS/LIBCFW-TECLA/TOGGLE/DARWIN-SKIP`.
+
+## FILM-PB-1 — Auditoría del horneado de la WBI (29-11-2026)
+
+- Cadena completa del paquete al CFW final y mapa byte a byte de `nflasha5` (cabecera de 44 B, cuerpo, tabla de
+  secciones, palabras de estado en la RAM), con `analysis/wbi-horneado-20261129/mapa_wbi.py` sobre 10 variantes.
+  El bloque `invl` del 4.13/4.14 es idéntico al del 4.11 (CRC `192f7dae`).
+- Los campos de `L: check POWER` van en hexadecimal (`KEY_L#a09`): `RMEM#27` = RAM retenida tras `OFF_BY_BIS` 0x27.
+  En modo 12 Loader3 no imprime `L: load image` (usa `LD3:Load Image 2nd`) y no consulta `RMEM`. Una `prof` solo
+  pasa los drivers con RAM retenida, así que los tres intentos del 29-11 se rompieron por pérdida de RAM a mitad.
+  Informe `reports/film-pb-1-wbi-horneado-auditoria-20261129.md`.

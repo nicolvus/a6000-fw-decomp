@@ -1,5 +1,7 @@
 # Estado actual — léeme primero
 
+> **Horneado de la WBI auditado (29-11-2026, estático).** El paquete BIS solo escribe `0x40000` B (`invl`, idéntico en 4.11/4.13/4.14); la cámara hace `prof`→perfil→`WBI0`→`WBI1` y entre peldaños queda en reposo con la RAM retenida. `RMEM#` va en hex: `RMEM#27` = retenida tras `OFF_BY_BIS`. Una `prof` con `RMEM#0` se cuelga siempre: ningún corte entre el paso 0 y el sellado; si ocurre, reescribir `invl`. [Informe](../reports/film-pb-1-wbi-horneado-auditoria-20261129.md).
+
 > **Descenso de versión (29-11-2026, auditoría offline).** Un paquete USER con versión menor se rechaza:
 > `libupdaterufp` (lee `dat4` en `udtr_ufp_init`) y `sauu` (`isVersionOK`) exigen versión mayor; medido
 > 3.20/3.21 rechazadas y emulado 4.12→3.21 con el `sauu` real (0). **La vía directa:** `pmca-console
