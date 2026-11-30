@@ -22,7 +22,10 @@ def test_ram_321_reproduce_ambos_estados_upm():
     ruta = ROOT / "analysis/camera-dumps/ram-servicio-20261020/ram_0x80000000.bin"
     if not ruta.is_file():
         pytest.skip("falta el volcado físico de referencia")
-    assert compara(ruta) == {"copia_a": [26, 26], "copia_b": [26, 26], "sio_a": [14, 9], "sio_a_a_intermedio": [21, 21]}
+    assert compara(ruta) == {
+        "copia_a": [26, 26], "copia_b": [26, 26], "sio_a": [14, 9],
+        "sio_a_a_intermedio": [21, 21], "upm_nivel_estado": [68, 2], "upm_alimentacion": [2, 0],
+    }
 
 
 def test_sio_proyecta_dos_ranuras_y_sus_banderas():

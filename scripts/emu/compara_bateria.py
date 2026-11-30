@@ -3,6 +3,7 @@
 import argparse
 import binascii
 import json
+import struct
 from pathlib import Path
 
 
@@ -59,6 +60,23 @@ def compara(ruta: Path) -> dict[str, list[int]]:
         intermedio = lee(0x83F84A14, 0x7D)
         esperado = (lee(0x83F8495A, 26), lee(0x83F84974, 26))
         bloques = {"copia_a": lee(0x8401823C, 0x70), "copia_b": lee(0x8401833C, 0x70), "sio_a": sio[:128]}
+
+        # Tabla ARM corta de la sesión física de referencia. Valida el mapeo con el .text reubicado de upm.ko.
+        texto, tabla_l2 = 0x8D111000, 0x8D0BD400
+        simbolo = int.from_bytes(lee(texto + 0x2034, 4), "little") - 0x21A8
+        va_aviso, _, cola = struct.unpack("<III", lee(texto + 0xAF0, 12))
+
+        def pagina(va: int) -> int:
+            entrada = int.from_bytes(lee(tabla_l2 + ((va >> 12) & 0xFF) * 4, 4), "little")
+            if not entrada & 2 or va >> 20 != simbolo >> 20:
+                raise ValueError("la página UPM no pertenece a la tabla del volcado de referencia")
+            return (entrada & 0xFFFFF000) | (va & 0xFFF)
+
+        if cola != 0x9241C2 or pagina(simbolo) != texto:
+            raise ValueError("el volcado no contiene el emisor UPM de referencia")
+        nivel_estado = list(struct.unpack("<HH", lee(pagina(va_aviso + 0x10), 4)))
+        va_potencia = int.from_bytes(lee(texto + 0x11218, 4), "little") + 4
+        _, alimentacion, _, _, condicion = struct.unpack("<5I", lee(pagina(va_potencia), 20))
     resultado = {nombre: [sum(x == y for x, y in zip(a, b, strict=True))
                           for a, b in zip(estados(bloque), esperado, strict=True)] for nombre, bloque in bloques.items()}
     resultado["sio_a_a_intermedio"] = []
@@ -66,6 +84,8 @@ def compara(ruta: Path) -> dict[str, list[int]]:
         inicio = 0x53 + i * 0x13
         iguales = sum(x == y for x, y in zip(medidas, intermedio[inicio:inicio + 0x13], strict=True))
         resultado["sio_a_a_intermedio"].append(iguales + (flags == (intermedio[0x7B + i] & 15)) + (bit4 == intermedio[0x79 + i]))
+    resultado["upm_nivel_estado"] = nivel_estado
+    resultado["upm_alimentacion"] = [alimentacion, condicion]
     return resultado
 
 
