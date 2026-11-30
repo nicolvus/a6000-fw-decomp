@@ -1410,3 +1410,16 @@ solicita a ModelRoot el apagado BIS. Los tramos hasta UPM del 4.11 coinciden con
   - H1: `prof` + `RMEM#0` sella en el emulador, luego la dependencia es de hardware.
   - Instalación USB 100 % con Darwin y escalera sellada.
 
+## FILM-PB-1 — Cierre de las carencias de la máquina completa (29-11-2026, noche)
+
+- USB tras reanudar WBI: VBUS en nivel hasta que el controlador lee `OTG +0x10`. De punta a punta desde la WBI1 de la
+  cámara: USB → 100 % → escalera sellada, `audita_wbi` 0 fallos. Se quita `wbi_drop`.
+- Vigilancia: `MISC_DBGMODE` bit 0 = 1 en `cxd90014-sysctl`. La escalera 4.15 sella sin reinicios y con
+  `irq/254-rstreq` (408 tareas, 0 fallos).
+- Consola del actualizador: `completa.py dmesg` (log_buf de la DDR).
+- Diálogo de fecha: el `udate` sellado es igual en la WBI de la cámara y en la del PC. Nuevos pendientes `ARNES-HOT`
+  y `ARNES-FECHA`.
+- CAM-394: la 4.13 reproduce en el PC `assert ResourceManager.cpp(954)` + `osd_pin send failed`; la bisección
+  `--iconos-nativos` (`.uxc` de Sony) pinta la interfaz: la causa es el `image_cmn_169.uxc` reescrito.
+- Parche de la máquina regenerado: incluye `cxd90014_usbhdc.c` y `cxd90014_sysctl.c`.
+

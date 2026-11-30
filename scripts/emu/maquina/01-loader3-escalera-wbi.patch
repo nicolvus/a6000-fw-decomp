@@ -1,6 +1,6 @@
 diff --color -ruN a/escalera.sh b/escalera.sh
 --- a/escalera.sh	1969-12-31 21:00:00.000000000 -0300
-+++ b/escalera.sh	2026-11-29 20:23:57.113647717 -0300
++++ b/escalera.sh	2026-11-29 22:14:10.852448057 -0300
 @@ -0,0 +1,16 @@
 +#!/bin/bash
 +# Escalera BIS en el emulador: arranca la NAND dada y vigila sin tocar al invitado (log de QEMU, klog y pantalla
@@ -19,8 +19,8 @@ diff --color -ruN a/escalera.sh b/escalera.sh
 +wait $QP 2>/dev/null
 +echo FIN >> "$OUT/progreso.log"
 diff --color -ruN a/provision/a6kcopy.c b/provision/a6kcopy.c
---- a/provision/a6kcopy.c	2026-11-29 20:23:57.103222720 -0300
-+++ b/provision/a6kcopy.c	2026-11-29 20:23:57.104348867 -0300
+--- a/provision/a6kcopy.c	2026-11-29 22:14:10.859146756 -0300
++++ b/provision/a6kcopy.c	2026-11-29 22:14:10.860102536 -0300
 @@ -18,6 +18,8 @@
   *        -backup placed at the PA in the file's header word 0 (file default
   *        /mnt/setting/Backup.bin) and recompute the header checksum
@@ -63,7 +63,7 @@ diff --color -ruN a/provision/a6kcopy.c b/provision/a6kcopy.c
      } else if (argc >= 3 && streq(argv[1], "-mumin")) {
 diff --color -ruN a/provision/build-a6kcopy.sh b/provision/build-a6kcopy.sh
 --- a/provision/build-a6kcopy.sh	1969-12-31 21:00:00.000000000 -0300
-+++ b/provision/build-a6kcopy.sh	2026-11-29 20:23:57.109751105 -0300
++++ b/provision/build-a6kcopy.sh	2026-11-29 22:14:10.863445000 -0300
 @@ -0,0 +1,5 @@
 +#!/bin/sh
 +# a6kcopy con clang/lld (sin arm-none-eabi): soft-float y sin vectorizar (la CPU del stage 1 no tiene NEON activo)
@@ -71,8 +71,8 @@ diff --color -ruN a/provision/build-a6kcopy.sh b/provision/build-a6kcopy.sh
 +  -ffreestanding -fno-builtin -fno-stack-protector -fno-vectorize -fno-slp-vectorize -fuse-ld=lld \
 +  -Wl,--image-base=0x10000 -o "$(dirname "$0")/a6kcopy" "$(dirname "$0")/a6kcopy.c"
 diff --color -ruN a/provision/loader.sh b/provision/loader.sh
---- a/provision/loader.sh	2026-11-29 20:23:57.107017541 -0300
-+++ b/provision/loader.sh	2026-11-29 20:23:57.107755874 -0300
+--- a/provision/loader.sh	2026-11-29 22:14:10.866624345 -0300
++++ b/provision/loader.sh	2026-11-29 22:14:10.867893878 -0300
 @@ -36,7 +36,8 @@
  [ -n "$NBASE" ] && [ -n "$GOFF" ] || fail "nand.ko g_dev"
  a6kcopy -mumin $NBASE $GOFF || fail mumin
@@ -144,7 +144,7 @@ diff --color -ruN a/provision/loader.sh b/provision/loader.sh
  # blocks); the reset discards stage 1 anyway
 diff --color -ruN a/provision/vuelca.sh b/provision/vuelca.sh
 --- a/provision/vuelca.sh	1969-12-31 21:00:00.000000000 -0300
-+++ b/provision/vuelca.sh	2026-11-29 20:23:57.111647679 -0300
++++ b/provision/vuelca.sh	2026-11-29 22:14:10.871012379 -0300
 @@ -0,0 +1,14 @@
 +#!/bin/sh
 +# Lee /dev/nflasha<N> (por defecto 5, la WBI) con la pila NAND de Sony y la deja en PA 0x91000000
@@ -161,8 +161,8 @@ diff --color -ruN a/provision/vuelca.sh b/provision/vuelca.sh
 +echo "a6k-vuelca: OK $L"
 +exec /bin/sh
 diff --color -ruN a/qemu/hw/arm/sony_a6000.c b/qemu/hw/arm/sony_a6000.c
---- a/qemu/hw/arm/sony_a6000.c	2026-11-29 20:23:57.094605859 -0300
-+++ b/qemu/hw/arm/sony_a6000.c	2026-11-29 20:23:57.095657511 -0300
+--- a/qemu/hw/arm/sony_a6000.c	2026-11-29 22:14:10.874624475 -0300
++++ b/qemu/hw/arm/sony_a6000.c	2026-11-29 22:14:10.875624491 -0300
 @@ -245,6 +245,15 @@
      uint32_t hot_entry;             /* resume vector for the HOT reset */
      uint8_t *handoff_pristine;      /* factory hand-off ROM blob copy */
@@ -685,8 +685,8 @@ diff --color -ruN a/qemu/hw/arm/sony_a6000.c b/qemu/hw/arm/sony_a6000.c
      A6K_MACHINE(o)->mode_dial = 3;          /* P: a real dial always rests somewhere */
  }
 diff --color -ruN a/qemu/hw/misc/cxd90014_sa.c b/qemu/hw/misc/cxd90014_sa.c
---- a/qemu/hw/misc/cxd90014_sa.c	2026-11-29 20:23:57.098647431 -0300
-+++ b/qemu/hw/misc/cxd90014_sa.c	2026-11-29 20:23:57.100154191 -0300
+--- a/qemu/hw/misc/cxd90014_sa.c	2026-11-29 22:14:10.879164825 -0300
++++ b/qemu/hw/misc/cxd90014_sa.c	2026-11-29 22:14:10.880396340 -0300
 @@ -159,9 +159,158 @@
      sa_update(s);
  }
@@ -846,9 +846,67 @@ diff --color -ruN a/qemu/hw/misc/cxd90014_sa.c b/qemu/hw/misc/cxd90014_sa.c
      trace_cxd_sa_start(s->index, s->starts, R(SA_ENTRY), R(SA_PROG),
                         R(SA_MBOX_A), R(SA_MBOX_A + 4), R(SA_MBOX_A + 8),
                         R(SA_MBOX_A + 12));
+diff --color -ruN a/qemu/hw/misc/cxd90014_sysctl.c b/qemu/hw/misc/cxd90014_sysctl.c
+--- a/qemu/hw/misc/cxd90014_sysctl.c	2026-11-29 22:14:10.883555148 -0300
++++ b/qemu/hw/misc/cxd90014_sysctl.c	2026-11-29 22:14:10.884457897 -0300
+@@ -2,6 +2,7 @@
+  * Sony CXD90014 system controller block at 0xF2915000.
+  *
+  * Recovered from the 1.10 kernel:
++ *   +0x30  MISC_DBGMODE (bit0 = 1: watchdog armed by wdt_init)
+  *   +0x00  chip id (cxd90014_read_cpuid, printed as "CPUID:").  Real value
+  *          0x00000500, recovered from the cached copy in the WBI RAM
+  *          snapshot (kernel VA 0x403798c0).
+@@ -41,6 +42,11 @@
+     switch (off) {
+     case 0x00:
+         return s->chip_id;
++    case 0x30:
++        /* MISC_DBGMODE mode pin: bit0 = 1 on production bodies (wdt_init
++         * arms the watchdog and the irq/254-rstreq thread only then; the
++         * camera's own WBI has that thread). */
++        return s->regs[0x30 / 4] | 1;
+     case 0x44:
+     case 0x48:
+         return s->rstreq;
+diff --color -ruN a/qemu/hw/usb/cxd90014_usbhdc.c b/qemu/hw/usb/cxd90014_usbhdc.c
+--- a/qemu/hw/usb/cxd90014_usbhdc.c	2026-11-29 22:14:10.887624687 -0300
++++ b/qemu/hw/usb/cxd90014_usbhdc.c	2026-11-29 22:14:10.888774624 -0300
+@@ -188,6 +188,7 @@
+     uint32_t hdmac[0x400];
+     uint32_t otg[0x400];
+     bool vbus;
++    bool vbus_irq;              /* VBUS change not yet seen by fusb_interrupt_usb_vbus */
+ 
+     /* A6KU */
+     bool connected, hello, attached;
+@@ -1201,6 +1202,11 @@
+ {
+     CXDUsbHdcState *s = opaque;
+     if (off == 0x10) {
++        if (s->vbus_irq) {
++            /* the VBUS ISR reads the status: the change is taken, drop the line */
++            s->vbus_irq = false;
++            qemu_irq_lower(s->irq_vbus);
++        }
+         return s->vbus ? 2 : 3;                 /* VBUS active low, ID = 1 */
+     }
+     switch (off) {
+@@ -1244,7 +1250,10 @@
+     }
+     s->vbus = on;
+     trace_cxd_usbhdc_cable(on ? "vbus-on" : "vbus-off", s->gen);
+-    qemu_irq_pulse(s->irq_vbus);                /* fusb_interrupt_usb_vbus */
++    /* level until the ISR reads +0x10 (fusb_interrupt_usb_vbus): a pulse is lost when the GIC line is
++     * level-sensitive, which is what it is after a warm-boot-image resume (no ISR, no gadget) */
++    s->vbus_irq = true;
++    qemu_irq_raise(s->irq_vbus);
+     update_attach(s);
+     kick(s);
+ }
 diff --color -ruN a/vuelca_wbi.sh b/vuelca_wbi.sh
 --- a/vuelca_wbi.sh	1969-12-31 21:00:00.000000000 -0300
-+++ b/vuelca_wbi.sh	2026-11-29 20:23:57.115728480 -0300
++++ b/vuelca_wbi.sh	2026-11-29 22:14:10.855596534 -0300
 @@ -0,0 +1,10 @@
 +#!/bin/bash
 +# Saca nflasha5 de una NAND emulada (sobre una copia): ./vuelca_wbi.sh <nand> <salida.bin>

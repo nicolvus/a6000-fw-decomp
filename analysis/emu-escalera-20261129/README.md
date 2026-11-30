@@ -18,6 +18,10 @@ Informe: [`reports/film-pb-1-wbi-escalera-emulada-20261129.md`](../../reports/fi
   - `qemu/hw/misc/cxd90014_sa.c`: el compresor de `ssboot.bin` en los núcleos SA 0-2, como los usa
     `arch/arm/mach-cxd90014/cmpr.c`. Escribe un contenedor `TPZL` con registros LZPT `0xF0`/`0x0F` por página de
     4 KiB.
+  - `qemu/hw/usb/cxd90014_usbhdc.c`: el cambio de VBUS (GIC 232, sensible a nivel) queda en alto hasta que el
+    controlador lee `OTG +0x10`. Sin eso, el gadget USB no arranca tras reanudar una WBI.
+  - `qemu/hw/misc/cxd90014_sysctl.c`: el pin `MISC_DBGMODE` (`+0x30`) se lee con el bit 0 a 1, como en el cuerpo de
+    serie. Así `wdt_init` arma la vigilancia e `irq/254-rstreq`.
   - `provision/loader.sh`, `provision/a6kcopy.c` (`-bkget`): la decisión de modo de Loader3.
     - `invl` + Backup `0x510027` ≠ 0 → `MODE#12` en frío.
     - `prof` → `MODE#12` cargando la imagen.

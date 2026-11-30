@@ -23,7 +23,7 @@
     en 406 tareas, 17 procesos y 284 ficheros mapeados; los 37 módulos iguales; 1880 páginas de solo lectura iguales y
     0 distintas; `stat/imgmode/opmode/resmode/state = 2/3/0/2/2`; `memclr=1`; `upm` con `0x920141/0x27/0x1c/0x20`,
     modo 12 y `AppBootBis 2`. Solo cambian nombres de `ashmem`, cuatro hilos parados en otra instrucción, el hilo
-    `irq/254-rstreq` (no existe en el emulador) y el tiempo hasta `OFF_BY_BIS` (17 s frente a 21,8 s).
+    `irq/254-rstreq` (entonces no existía en el emulador; cerrado después, carencia 2) y el tiempo hasta `OFF_BY_BIS` (17 s frente a 21,8 s).
   - **Reanudación:** la WBI1 sellada en la cámara (4.11) y las selladas en el PC (4.11 y 4.15) reanudan desde DDR vacía
     (`RMEM#0`): `WARMBOOT`, `liro resume (WBI)` y la interfaz.
 - **CFW 4.16** = BIS 4.15 (Film/PP sin iconos) con la WBI1 sellada en el PC, que lleva la tabla DMM corregida
@@ -81,8 +81,9 @@ Mismo motor, mismo procedimiento, `WBI1` sellada por la escalera emulada y arran
 Es el mismo camino que en la cámara: `pmca-console firmware -f firmware_packed.dat` por el cable USB virtual
 (`completa.py escalera <dat> SALIDA --usb`).
 
-1. La cámara arranca en frío (`wbi_drop`; véase la carencia 1). Se pulsan «Cancelar» en el diálogo de fecha y
-   «Aceptar» en el aviso de PlayMemories.
+1. La cámara reanuda la WBI1 de la NAND (la de la cámara: 1164 secciones). Se pulsan «Cancelar» en el diálogo de
+   fecha y «Aceptar» en el aviso de PlayMemories. (Hasta el cierre de la carencia 1 se partía de un arranque en frío
+   con `wbi_drop`.)
 2. PMCA la ve en modo almacenamiento masivo: `Updating from version 3.21 to version 4.15` → `SWITCH_MODE`. Se confirma
    el reinicio con OK y llega un ciclo de alimentación (factor 13).
 3. El cargador ve `/setting/updater/mode` y arranca el núcleo del actualizador (`nflasha1`, zImage en `0x81528000`). PMCA
@@ -112,10 +113,103 @@ Aun así, la consola del actualizador no sale por UART0 (carencia 3).
 
 ### Carencias medidas del motor completo (PENDIENTES `ARNES-COMPLETA`)
 
-1. Tras reanudar una WBI, el gadget USB no arranca: la pantalla se queda en negro al conectar. En frío funciona, así
-   que la instalación por USB parte de `wbi_drop`.
-2. El hilo `irq/254-rstreq` queda en otro estado que en la cámara.
-3. La consola del núcleo del actualizador no sale por UART0.
-4. La NAND del 20-10 no tiene el reloj puesto: en cada arranque aparecen el diálogo de fecha y el aviso de PlayMemories.
+Estado tras el cierre del 29-11 (noche); detalle en la sección siguiente.
+
+1. ~~Tras reanudar una WBI, el gadget USB no arranca~~ **CERRADA**.
+2. ~~El hilo `irq/254-rstreq` no existe en el emulador~~ **CERRADA**.
+3. ~~La consola del núcleo del actualizador no sale por UART0~~ **CERRADA** por otra vía (`completa.py dmesg`).
+4. Diálogo de fecha y aviso de PlayMemories en cada arranque: **explicado**. Es el estado con el que se sella la WBI,
+   igual que en la cámara. Que el ajuste persista choca con dos carencias nuevas (6 y 7).
 5. El compresor, el submicro (Darwin incluido) y los periféricos son modelos. Por ejemplo, `prof` con `RMEM#0` pasa en
-   el emulador y no en la cámara.
+   el emulador y no en la cámara. **Límite inherente**, justificado abajo.
+6. **Nueva:** el encendido en caliente (apagado con DDR retenida → encendido) tras reanudar una WBI deja la pantalla
+   negra.
+7. **Nueva:** después de ajustar la fecha, la siguiente reanudación en frío de esa NAND no llega a la interfaz.
+
+## Cierre de las carencias (29-11, noche)
+
+### 1. USB tras reanudar una WBI (CERRADA, MEDIDO)
+
+- **Causa:** el modelo USB (`cxd90014_usbhdc.c`) daba el cambio de VBUS como un pulso en la línea GIC 232. Esa línea
+  es sensible a nivel. Tras la reanudación, el pulso llega antes de que `fusb_interrupt_usb_vbus` esté atendiendo y se
+  pierde: el gadget no arranca.
+- **Arreglo:** la línea queda en alto hasta que el controlador lee `OTG +0x10` (lo que hace el manejador real). Los
+  eventos de la traza GIC (`gic_set_irq`/`gic_acknowledge_irq`) confirman la entrega.
+- **De punta a punta (MEDIDO):** NAND de la cámara sin `wbi_drop` → reanuda su WBI1 (1164 secciones) → USB →
+  actualizador → Darwin → 100 % → `prof` → `WBI0` → `WBI1` sellada. `audita_wbi` contra el DAT 4.15: 0 fallos,
+  406 tareas, 37 módulos iguales, 1880 páginas de solo lectura iguales.
+- `wbi_drop` se ha quitado de `completa.py`: ya no hace falta.
+
+### 2. Hilo `irq/254-rstreq` y vigilancia (CERRADA, MEDIDO)
+
+- **Causa:** `wdt_init` (`arch/arm/mach-cxd90014/wdt.c`) solo arma la vigilancia y pide la IRQ 254 (`rstreq`) si el
+  pin de modo `MISC_DBGMODE` (`0xF2915030`) tiene el bit 0. El modelo `cxd90014-sysctl` devolvía 0. La WBI de la cámara
+  tiene el hilo, así que en el cuerpo de serie ese bit vale 1.
+- **Arreglo:** `cxd90014-sysctl` lee `+0x30` con el bit 0 a 1.
+- **Medido:**
+  - el arranque en frío y la escalera completa de 4.15 sellan sin reinicios espurios con la vigilancia armada;
+  - la `WBI1` tiene `irq/254-rstreq`, como la de la cámara (408 tareas; la de la cámara, 406, también lo tiene);
+  - `audita_wbi` contra el DAT 4.15 da 0 fallos y 1880 páginas de solo lectura iguales.
+
+### 3. Consola del actualizador (CERRADA por otra vía, MEDIDO)
+
+El controlador `ttyAM0` del actualizador saca los `printk` por interrupción y no llegan al `DR` de UART0 en el
+modelo. `completa.py dmesg NAND CARPETA` arranca la NAND y extrae el `log_buf` del kernel de la DDR (líneas
+`<n>[t] …`). Sirve para el actualizador y para cualquier kernel sin consola.
+
+### 4. Diálogo de fecha (EXPLICADO, MEDIDO)
+
+- Estado de `udate.ko` en la WBI (`base_date`, en el módulo + `0x1E48`): la sellada en la cámara (4.11) y la sellada
+  en el PC (4.15) son iguales. Las dos tienen 2014-01-01 05:00 UTC (el valor por defecto en la zona de la cámara),
+  bandera 1 (UTC) y la misma zona horaria. Así que el diálogo «Ajustar área/fecha/hora» sale porque la WBI se sella con
+  el reloj por defecto, no por un fallo del emulador. Lo mismo pasará en la cámara al reanudar en frío una WBI recién
+  sellada.
+- Única diferencia medida: la palabra de traspaso `0x800210E4` vale 1 en la WBI de la cámara y 0 en la del PC
+  (`rtc-lost=off` del emulador). No cambia el estado de `udate` sellado.
+- Al ajustar área y fecha en el emulador se llega a la pantalla de disparo (el reloj del submicro da la hora del PC).
+- No se pudo comprobar que el ajuste persista, por las carencias 6 y 7. Reanudar dos veces la misma NAND sin ajustar
+  nada funciona (vuelve el diálogo).
+
+### 5. Fidelidad del modelo (límite inherente)
+
+`prof` con `RMEM#0` sella en el emulador y en la cámara se cuelga. H1 (MEDIDO, arriba) descarta la DRAM fuera de la
+imagen: con `bis-retain=off` el emulador sella igual. Lo que queda es estado de hardware que la imagen no cubre
+(periféricos, IRAM y subprocesadores). Los modelos lo arrancan siempre limpio. Un modelo no puede reproducir un estado
+de silicio que no conocemos. Solo se cierra midiendo en la cámara (SWD de lectura durante el reposo BIS), así que queda
+como límite documentado y no como tarea del arnés.
+
+### 6. Nueva: encendido en caliente tras reanudar una WBI (ABIERTA, MEDIDO)
+
+- Palanca a OFF: el submicro hace un apagado templado (factor 7) con la DDR retenida. Palanca a ON:
+  `power-on, HOT resume (DDR kept) -> 0x800523cc`.
+- El kernel reanuda los controladores (`Restarting tasks ... done.`), pero la pantalla sigue negra.
+- A los 60 s, `mumin_ext_read/write_scts` devuelve `-65537` y `muminblk_request` hace `BUG()` (`nand.ko`
+  `+0x228`). Después viene un bucle de fallos dentro de `panic`.
+- Pasa igual sin tocar nada entre el apagado y el encendido.
+- La DDR `0x80000000–0x8001FFFF` (estado MUMIN que deja el cargador) no está en la WBI, así que no se pisa al
+  reanudar.
+- Siguiente paso: la ruta HOT con el ARM7 de la NAND (`a6k.arm7-status`) y el estado MUMIN tras la reanudación de la
+  WBI.
+
+### 7. Nueva: reanudación tras ajustar la fecha (ABIERTA, MEDIDO)
+
+- Ajustar área, fecha y hora, quitar la alimentación (cerrar QEMU) y reanudar en frío la misma NAND da pantalla negra.
+- Un intento terminó en `liro-kliro` con el aborto deliberado de av-cam: `strb` en NULL, entrando por el stub
+  `0x43a3aa62`, con PC `0x43a3aa5a`.
+- Otro intento quedó en negro y se apagó solo a los 69 s (factor 8).
+- Sin el ajuste, la misma secuencia funciona.
+
+### CAM-394 en la máquina completa (MEDIDO)
+
+- Con la `WBI1` de la 4.13 (`--iconos`) sellada con la vigilancia armada, la reanudación llega a
+  `Restarting tasks ... done.` y la pantalla queda negra. No hay `BUG wdt.c:182`: los núcleos están en reposo.
+- El registro de RAM (`0x83400000`) da la causa visible: `E/stella(151): assert : src/ResourceManager.cpp(954)` ×5 a
+  los 10,8 s y 47 `osd_pin send failed`.
+  - La 4.15 sellada igual no tiene ese assert y pinta la interfaz.
+  - Es la misma firma que dio la cámara con la 3.39 ([G09](../docs/gui/g09-silent-a6300-menu.md)). Allí la causa eran
+    ids de recurso fuera del índice del `.uxc`.
+- **Bisección (MEDIDO):** paquete de prueba 4.17 = la 4.13 con `--iconos-nativos`, es decir, los nodos llevan icono
+  pero apuntan a imágenes de Sony y `image_cmn_169.uxc` queda intacto (DAT `1393bd0b…`, solo en `build/`, no para la
+  cámara). Sellado y reanudado igual, pinta la interfaz (diálogo de fecha) sin assert ni `osd_pin send failed`.
+  **La causa de CAM-394 está en el `image_cmn_169.uxc` reescrito por `--iconos`, no en los nodos**
+  (`viewUnified*`/`CautionConfig.so`).

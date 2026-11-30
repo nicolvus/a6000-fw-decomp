@@ -49,10 +49,8 @@ def _tar(paquete: Path, tmp: Path) -> Path:
     return paquete
 
 
-def nand(paquete: Path | None, salida: Path, *, dump: Path | None = DUMP, setting: list[Path] = (),
-         wbi_drop: bool = False) -> Path:
-    """NAND emulada: volcado de la cámara (o sintética, dump=None) + el paquete instalado, programada como en fábrica.
-    wbi_drop borra el sector 0 de nflasha5 como `ud_wbi_drop` de Sony: el siguiente arranque es en frío (MODE#1)."""
+def nand(paquete: Path | None, salida: Path, *, dump: Path | None = DUMP, setting: list[Path] = ()) -> Path:
+    """NAND emulada: volcado de la cámara (o sintética, dump=None) + el paquete instalado, programada como en fábrica."""
     from instala_paquete_nand import instala
 
     with tempfile.TemporaryDirectory(dir=MAQ) as t:
@@ -68,12 +66,6 @@ def nand(paquete: Path | None, salida: Path, *, dump: Path | None = DUMP, settin
             img.rename(base)
             for linea in instala(base, _tar(paquete, tmp) if paquete else None, img, list(setting)):
                 print("instala:", linea)
-        if wbi_drop:
-            from instala_paquete_nand import particiones
-            fw = ROOT / "firmware/extracted/fw321/firmware.tar_unpacked/0300_partconf/partinf.conf"
-            with img.open("r+b") as f:
-                f.seek(particiones(fw.read_text(encoding="latin1"))["nflasha5"][0])
-                f.write(bytes(512))
         salida.parent.mkdir(parents=True, exist_ok=True)
         subprocess.run(["./provision.sh", str(img), str(salida.resolve())], check=True, cwd=E,
                        stdout=subprocess.DEVNULL)
@@ -135,6 +127,18 @@ class Sesion:
     def klog(self) -> list[str]:
         """Anillo klog de Sony (klog.addr=0x834E0000, 128 KiB): líneas `[ t] texto`."""
         return [m.decode("latin1") for m in re.findall(rb"\[ *\d+\.\d+\] [^\x00\n]*", self.memoria(0x834E0000, 0x20000))]
+
+    def dmesg(self, mib: int = 48) -> list[str]:
+        """Registro del kernel en marcha leído de su `log_buf` en la DDR (líneas `<n>[ t] …`), sin consola: sirve
+        también para el núcleo del actualizador, cuya consola ttyAM0 no saca los printk por la UART emulada."""
+        vistos, out = set(), []
+        for base in range(0x80000000, 0x80000000 + mib * 0x100000, 0x400000):
+            for m in re.finditer(rb"<\d>\[ *\d+\.\d+\] [^\x00\n<]*", self.memoria(base, 0x400000)):
+                t = m.group(0).decode("latin1")
+                if t not in vistos:
+                    vistos.add(t)
+                    out.append(t)
+        return sorted(out, key=lambda t: float(t[4:t.index("]")]))
 
     def qemu_log(self) -> str:
         return (self.dir / "qemu.log").read_text(errors="replace")
@@ -229,9 +233,8 @@ def escalera(paquete: Path, carpeta: Path, *, setting: list[Path] = (), minutos:
     usb=True instala el .dat por el cable USB virtual con el actualizador de Sony (Darwin) sobre la NAND de la cámara,
     en vez de escribir las particiones desde el PC; la escalera arranca sola al reiniciar, como en la cámara."""
     carpeta.mkdir(parents=True, exist_ok=True)
-    # por USB se parte de la cámara en frío: tras reanudar una WBI el gadget USB del emulador no arranca (carencia
-    # medida del modelo; con arranque en frío PMCA la ve en modo almacenamiento masivo)
-    n = nand(None if usb else paquete, carpeta / "escalera.nand", dump=dump, setting=setting, wbi_drop=usb)
+    # por USB se parte de la cámara tal como está (reanudando su WBI, como la cámara real)
+    n = nand(None if usb else paquete, carpeta / "escalera.nand", dump=dump, setting=setting)
     extra = ("-M", f"sony-a6000,usb-socket=127.0.0.1:{puerto}") if usb else ()
     s = Sesion(n, carpeta / "vm", extra)
     fin, sellado = time.time() + minutos * 60, False
@@ -239,7 +242,7 @@ def escalera(paquete: Path, carpeta: Path, *, setting: list[Path] = (), minutos:
         if usb:
             if paquete.suffix != ".dat":
                 raise ValueError("la instalación por USB necesita el firmware_packed.dat")
-            time.sleep(150)         # arranque en frío hasta la pantalla de disparo
+            time.sleep(60)          # reanudación hasta la pantalla de disparo
             if not instala_usb_reintentos(s, paquete, puerto, carpeta):
                 raise RuntimeError(f"la instalación por USB falló: {carpeta}/usb-*.log")
             fin = time.time() + minutos * 60
@@ -401,6 +404,10 @@ def main() -> int:
     a.add_argument("nand", type=Path)
     a.add_argument("carpeta", type=Path)
     a.add_argument("--segundos", type=int, default=120)
+    a = sub.add_parser("dmesg", help="arranca la NAND N segundos y saca el log_buf del kernel de la RAM")
+    a.add_argument("nand", type=Path)
+    a.add_argument("carpeta", type=Path)
+    a.add_argument("--segundos", type=int, default=60)
     a = sub.add_parser("vuelca")
     a.add_argument("nand", type=Path)
     a.add_argument("salida", type=Path)
@@ -409,6 +416,18 @@ def main() -> int:
         montar()
     elif x.orden == "vuelca":
         print(vuelca(x.nand, x.salida))
+    elif x.orden == "dmesg":
+        x.carpeta.mkdir(parents=True, exist_ok=True)
+        copia = x.carpeta / "dmesg.nand"
+        subprocess.run(["cp", "--reflink=auto", str(x.nand), str(copia)], check=True)
+        s = Sesion(copia, x.carpeta / "vm")
+        try:
+            time.sleep(x.segundos)
+            lineas = s.dmesg()
+        finally:
+            s.para()
+        (x.carpeta / "dmesg.txt").write_text("\n".join(lineas))
+        print("\n".join(lineas[-40:]))
     elif x.orden == "arrancar":
         copia = x.carpeta / "arranque.nand"
         x.carpeta.mkdir(parents=True, exist_ok=True)
