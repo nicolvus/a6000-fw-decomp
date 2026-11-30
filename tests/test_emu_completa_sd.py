@@ -23,3 +23,22 @@ def test_sensor_pgm(tmp_path):
     Image.new("RGB", (8, 8), (255, 255, 255)).save(tmp_path / "i.png")
     d = C.sensor_pgm(tmp_path / "i.png", tmp_path / "s.pgm", 16, 8).read_bytes()
     assert d.startswith(b"P5\n16 8\n255\n") and len(d) == 12 + 16 * 8
+
+
+def test_sesion_usa_el_sensor_en_la_foto(tmp_path, monkeypatch):
+    sensor = tmp_path / "sensor.png"
+    Image.new("RGB", (8, 6), (255, 30, 5)).save(sensor)
+    vm = tmp_path / "vm"
+    argumentos = []
+
+    def arrancar(argv, **kwargs):
+        argumentos.extend(argv)
+        (vm / "mon.sock").touch()
+
+    monkeypatch.setattr(C.subprocess, "Popen", arrancar)
+    C.Sesion(tmp_path / "base.nand", vm, sensor=sensor)
+    assert f"cxd90014-aif.lv-source=file:{vm / 'sensor.pgm'}" in argumentos
+    assert f"cxd90014-sa.still-source=file:{vm / 'sensor.ppm'}" in argumentos
+    with Image.open(vm / "sensor.ppm") as foto:
+        assert foto.size == (8, 6)
+        assert foto.getpixel((0, 0)) == (255, 30, 5)

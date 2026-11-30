@@ -80,9 +80,11 @@ class Sesion:
         self.dir = carpeta
         self.sd = sd
         carpeta.mkdir(parents=True, exist_ok=True)
-        if sensor:   # imagen/vídeo/webcam del anfitrión → PGM de luma que a6k pone en el búfer de live view
-            extra = (*extra, "-global", f"cxd90014-aif.lv-source=file:{sensor_pgm(sensor, carpeta / 'sensor.pgm')}")
-        carpeta.mkdir(parents=True, exist_ok=True)
+        if sensor:
+            foto = (carpeta / "sensor.ppm").resolve()
+            vista = sensor_pgm(sensor, (carpeta / "sensor.pgm").resolve(), foto=foto)
+            extra = (*extra, "-global", f"cxd90014-aif.lv-source=file:{vista}",
+                     "-global", f"cxd90014-sa.still-source=file:{foto}")
         self.sock = carpeta / "mon.sock"
         self.qmp = carpeta / "qmp.sock"     # para tools/camui.py (cuerpo de cámara de a6k-emulator)
         self.sock.unlink(missing_ok=True)
@@ -184,14 +186,17 @@ class Sesion:
 SD_OFFSET = 8192 * 512   # la partición FAT32 que crea tools/mksd.py empieza a 4 MiB
 
 
-def sensor_pgm(origen: Path, salida: Path, ancho: int = 1024, alto: int = 683) -> Path:
-    """Fuente del sensor: imagen o vídeo (primer fotograma) → PGM P5 de luma, el formato de `lv-source=file:`."""
+def sensor_pgm(origen: Path, salida: Path, ancho: int = 1024, alto: int = 683, *, foto: Path | None = None) -> Path:
+    """Prepara el mismo fotograma para la vista en vivo (PGM) y la captura (PPM)."""
     from PIL import Image
     if origen.suffix.lower() in {".mp4", ".mov", ".mkv", ".webm", ".avi"}:
         png = salida.with_suffix(".png")
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(origen), "-frames:v", "1", str(png)], check=True)
         origen = png
-    im = Image.open(origen).convert("L").resize((ancho, alto))
+    with Image.open(origen) as fuente:
+        if foto is not None:
+            fuente.convert("RGB").save(foto)
+        im = fuente.convert("L").resize((ancho, alto))
     salida.write_bytes(b"P5\n%d %d\n255\n" % im.size + im.tobytes())
     return salida
 

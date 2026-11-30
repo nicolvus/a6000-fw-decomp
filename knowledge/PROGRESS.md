@@ -1448,3 +1448,11 @@ solicita a ModelRoot el apagado BIS. Los tramos hasta UPM del 4.11 coinciden con
 - `audita_wbi` comprueba el contexto de CPU guardado: el 4.16 da 4 fallos y el 4.18, 0.
 - El parche del commit anterior creaba los ficheros desde cero y no aplicaba sobre 28455f9. Ahora es un diff real,
   comprobado con `patch --dry-run` sobre la referencia.
+
+### 30-11-2026 · a6k 3.21: sensor de foto y rutas de batería
+
+- La misma entrada de sensor se prepara para AIF en PGM y para el JPEG en PPM RGB. La regresión verifica los dos argumentos de a6k y el color del PPM.
+- El ISP queda abierto: la vista en vivo pide Y8 en el modo documentado y la foto todavía carece de curvas del firmware.
+- Batería queda abierta: las respuestas de `0x280229`/`0x28022a` y las notificaciones UPM son los puntos para correlacionar la trama con nivel y alimentación observables.
+
+**Próximo paso exacto:** localizar el escritor de `param[24]` en el trabajo de vista en vivo y seguir los consumidores de los 26 bytes de `0x28022a` en `upm.ko`.
