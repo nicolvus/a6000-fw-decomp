@@ -40,6 +40,15 @@ HUES = np.radians([0, 120, 240, 180, 300, 60])   # R G B C M Y sobre el plano Cb
 W709 = np.array([0.2126, 0.7152, 0.0722])
 
 
+def revela_vista_standard(lineal: np.ndarray) -> np.ndarray:
+    """Matriz y gamma leídas del CamCore de una A6000 3.21 en Creative Style Standard."""
+    datos = json.loads((DIR / "live_standard_321.json").read_text())
+    matriz = np.asarray(datos["matriz_q10"]) / 1024
+    eje = np.r_[0, 2:65:2, 68:129:4, 136:257:8, 272:513:16, 576:1025:64, 1152:1921:128, 2047]
+    # shortcut: ancla negra y mezcla lineal entre nudos, hasta verificar la interpolación de CamCore.
+    return np.interp((np.minimum(lineal, 4) @ matriz.T) * 2047, eje, [0, *datos["gamma_u10"]]) / 1023
+
+
 class Tablas:
     def __init__(self, dir_: Path = DIR) -> None:
         z = np.load(dir_ / "curvas.npz")

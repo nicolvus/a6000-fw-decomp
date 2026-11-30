@@ -61,3 +61,15 @@ def test_sensor_arw_usa_su_curva_para_la_foto(tmp_path, monkeypatch):
     with Image.open(vista) as im:
         assert im.mode == "L"
         assert im.getpixel((0, 0)) != 64
+
+
+def test_sensor_arw_vista_usa_nudos_medidos(tmp_path, monkeypatch):
+    import numpy as np
+    from gui.isp import raw_entrada
+
+    gris = np.array([2, 4, 6]) / 2047
+    lineal = np.broadcast_to(gris[None, :, None], (1, 3, 3))
+    monkeypatch.setattr(raw_entrada, "carga", lambda _: {"lin": lineal})
+    vista = C.sensor_pgm(tmp_path / "sensor.ARW", tmp_path / "sensor.pgm", 3, 1)
+    with Image.open(vista) as im:
+        assert [im.getpixel((x, 0)) for x in range(3)] == [4, 7, 16]

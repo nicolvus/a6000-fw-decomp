@@ -195,14 +195,13 @@ def sensor_pgm(origen: Path, salida: Path, ancho: int = 1024, alto: int = 683, *
         from gui.isp import modelo, raw_entrada  # type: ignore[import-not-found]
 
         raw = raw_entrada.carga(origen)
-        tablas = modelo.Tablas().con_sr2(raw["sr2"][0x7802])
-        tablas.matrices[modelo.MATRIZ_DEFECTO] = raw["sr2"][0x7800].reshape(3, 3) / 1024
         if foto is not None:
+            tablas = modelo.Tablas().con_sr2(raw["sr2"][0x7802])
+            tablas.matrices[modelo.MATRIZ_DEFECTO] = raw["sr2"][0x7800].reshape(3, 3) / 1024
             rgb = modelo.aplica(raw["lin"], {"gamma": 5}, tablas, foto=True,
                                 exposicion=1.0, entrada_lineal=True, tono=False)
             Image.fromarray(np.rint(rgb * 255).astype(np.uint8)).save(foto)
-        # shortcut: curva Movie 0x0a como referencia de vista, hasta medir la selección de la 3.21.
-        rgb = modelo.aplica(raw["lin"], t=tablas, exposicion=1.0, entrada_lineal=True)
+        rgb = modelo.revela_vista_standard(raw["lin"])
         im = Image.fromarray(np.rint((rgb @ modelo.W709) * 255).astype(np.uint8)).resize((ancho, alto))
     else:
         if extension in {".mp4", ".mov", ".mkv", ".webm", ".avi"}:

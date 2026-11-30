@@ -1470,3 +1470,11 @@ solicita a ModelRoot el apagado BIS. Los tramos hasta UPM del 4.11 coinciden con
 - Batería: instrucciones Thumb de `0x4398a288` reservan 26 B para `0x28022e`, copian el argumento y envían la notificación. Su llamador `0x4398a41c` (puntero Thumb en `0x440188d0`) recorre dos ranuras. El mensaje toma el índice desde `0x43b5ccfa` (ranura +1), el byte 1 de la entrada `+0x6e+i`, los bits 3 y 1 de `+0x5c+i` en el byte 2, y el bloque de medidas en `i*0x13`. Estos offsets son del argumento de la función; aún no se ha probado que equivalgan a offsets de la trama SIO sin transformación.
 
 **Próximo paso exacto:** seguir el despacho de `0x440188d0` hacia el armado del bloque de entrada y compararlo con una trama física, y medir el selector `0x4048` y el plano C de la 3.21.
+
+### 30-11-2026 · a6k 3.21: curva de vista medida y prueba de VBUS
+
+- El revelado ARW para la vista toma la matriz Q10 y 96 valores gamma de `std.txt` (CamCore físico, firmware 3.21, estilo Standard, referencia externa `28455f9`). Los 105 valores coinciden con `std2.txt`. La regresión comprueba tres nudos a través de la salida PGM. La interpolación, la escala de exposición y la conversión a luma siguen siendo del modelo.
+- Los nueve `*.blocks.txt` de 3.21 coinciden en VPH `0xf3440144=0x01000233` y en los registros de ch51 `+0x24/+0x28/+0x2c=1024/128/683`. El registro `+0x10` varía y cae dentro de la huella del plano en ocho casos; esto no identifica un puntero de croma.
+- Jack USB en QTest, máquina `sony-a6000`, `-accel qtest -S` y un archivo de ceros como kernel: una lectura del registro OTG `0xf2920010` dio 3 sin cable virtual, 2 con cliente conectado, 3 tras cerrar el socket. Se verificó VBUS en el controlador de a6k; la notificación de alimentación UPM y las tramas del submicro quedan por correlacionar.
+
+**Próximo paso exacto:** obtener/identificar la ruta de croma de la 3.21 física y correlacionar los registros de estado de batería con una traza SIO y con `0x924126` durante dos transiciones USB.
