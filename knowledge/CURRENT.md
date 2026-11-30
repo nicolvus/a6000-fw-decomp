@@ -6,9 +6,10 @@
 > - **Hornea y sella la WBI en el PC.** La 4.11 sellada así es igual a la de la cámara en `audita_wbi` (0 fallos).
 > - **Reproduce el negro del 4.13 con iconos.**
 > - **Instala `.dat` por USB como la cámara** (100 % `Done`) y la escalera se sella sola.
-> - `ARNES-COMPLETA` cerrado (29-11 noche): USB tras reanudar WBI, vigilancia e `irq/254-rstreq`, `completa.py dmesg`;
-    el diálogo de fecha es el estado sellado (igual que en la cámara). Abiertos: `ARNES-HOT` (encendido en caliente
-    tras WBI → negro y `BUG` en `muminblk_request`) y `ARNES-FECHA` (reanudar tras ajustar la fecha → negro).
+> - `ARNES-COMPLETA` y `ARNES-FECHA` cerrados (30-11): la WBI sellada en el PC es igual a la de la cámara en
+>   `audita_wbi` (4.11) con `rtc-lost=on` y vigilancia armada. `prof` con `RMEM#0` se cuelga como en la cámara.
+>   **CFW 4.16 (sin iconos) rehecho: DAT `081bb470…`, 0 fallos; sin instalar (necesita autorización).** El 4.16
+>   anterior (`32a3f287…`) está obsoleto. Abierto: `ARNES-HOT` (encendido en caliente tras WBI → negro).
 > - CAM-394 en el PC: la 4.13 da `assert ResourceManager.cpp(954)` (firma de la 3.39 en cámara); la bisección
 >   `--iconos-nativos` pinta la interfaz → la causa es el `image_cmn_169.uxc` reescrito, no los nodos.
 >   Informe: `reports/film-pb-1-wbi-escalera-emulada-20261129.md`.

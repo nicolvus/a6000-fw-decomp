@@ -28,12 +28,13 @@
     (`RMEM#0`): `WARMBOOT`, `liro resume (WBI)` y la interfaz.
 - **CFW 4.16** = BIS 4.15 (Film/PP sin iconos) con la WBI1 sellada en el PC, que lleva la tabla DMM corregida
   (`0xA00000` ×7 y `0xAF000` ×2, sellada con el `DmmConfig.bin` corregido en `/setting`).
-  - Salida: `build/wbi_propio/cfw-416-sellada-pc/package-4.16/firmware_packed.dat`, SHA-256 `32a3f287…`.
-  - Auditoría del paquete: 0 fallos.
+  - Salida: `build/wbi_propio/cfw-416-sellada-pc/package-4.16/firmware_packed.dat`, SHA-256 `081bb470…`.
+  - Auditoría del paquete: 0 fallos (411 tareas, 37 módulos iguales, 1880 páginas de solo lectura iguales).
+  - Sellado con `rtc-lost=on`, vigilancia armada (hilo `irq/254-rstreq`) y la regla estricta de `prof` (sección 5).
   - Se instala en una pasada, sin escalera en la cámara. **No instalado**: hace falta autorización.
-- **H1 (MEDIDO en el emulador):** con `bis-retain=off` (la DRAM se pierde en cada `OFF_BY_BIS`) la escalera sella igual.
-  Así que la DRAM fuera de la imagen no hace falta. El cuelgue de la cámara con `prof` + `RMEM#0` viene de estado de
-  hardware real que solo conserva el reposo BIS y que el emulador no modela.
+- **H1 (CORREGIDA 30-11):** con `bis-retain=off` la escalera sellaba en el emulador, pero la cámara se cuelga ahí. Era una
+  permisividad del modelo, no un hecho sobre la DRAM. El emulador ya se cuelga igual (sección 5). El 4.16 anterior
+  (`32a3f287…`) se hizo con un sellado sin `rtc-lost` ni vigilancia armada y **queda obsoleto**.
 
 ## Límites
 
@@ -118,13 +119,14 @@ Estado tras el cierre del 29-11 (noche); detalle en la sección siguiente.
 1. ~~Tras reanudar una WBI, el gadget USB no arranca~~ **CERRADA**.
 2. ~~El hilo `irq/254-rstreq` no existe en el emulador~~ **CERRADA**.
 3. ~~La consola del núcleo del actualizador no sale por UART0~~ **CERRADA** por otra vía (`completa.py dmesg`).
-4. Diálogo de fecha y aviso de PlayMemories en cada arranque: **explicado**. Es el estado con el que se sella la WBI,
-   igual que en la cámara. Que el ajuste persista choca con dos carencias nuevas (6 y 7).
-5. El compresor, el submicro (Darwin incluido) y los periféricos son modelos. Por ejemplo, `prof` con `RMEM#0` pasa en
-   el emulador y no en la cámara. **Límite inherente**, justificado abajo.
-6. **Nueva:** el encendido en caliente (apagado con DDR retenida → encendido) tras reanudar una WBI deja la pantalla
-   negra.
-7. **Nueva:** después de ajustar la fecha, la siguiente reanudación en frío de esa NAND no llega a la interfaz.
+4. Diálogo de fecha y aviso de PlayMemories en cada arranque: **cerrada**. Era un defecto del sellado (palabra de
+   traspaso del reloj); ahora la WBI del PC coincide con la de la cámara.
+5. El compresor, el submicro (Darwin incluido) y los periféricos son modelos. `prof` con `RMEM#0` ya se cuelga como en
+   la cámara (sección 5).
+6. **Nueva, abierta (`ARNES-HOT`):** el encendido en caliente (apagado con DDR retenida → encendido) tras reanudar una
+   WBI deja la pantalla negra.
+7. ~~Después de ajustar la fecha, la reanudación en frío no llega a la interfaz~~ **CERRADA** (`ARNES-FECHA`: sellado con
+   `rtc-lost=off`; véase la sección 4).
 
 ## Cierre de las carencias (29-11, noche)
 
@@ -157,47 +159,48 @@ El controlador `ttyAM0` del actualizador saca los `printk` por interrupción y n
 modelo. `completa.py dmesg NAND CARPETA` arranca la NAND y extrae el `log_buf` del kernel de la DDR (líneas
 `<n>[t] …`). Sirve para el actualizador y para cualquier kernel sin consola.
 
-### 4. Diálogo de fecha (EXPLICADO, MEDIDO)
+### 4. Diálogo de fecha y `ARNES-FECHA` (CERRADA, MEDIDO; era un defecto del sellado en el PC)
 
-- Estado de `udate.ko` en la WBI (`base_date`, en el módulo + `0x1E48`): la sellada en la cámara (4.11) y la sellada
-  en el PC (4.15) son iguales. Las dos tienen 2014-01-01 05:00 UTC (el valor por defecto en la zona de la cámara),
-  bandera 1 (UTC) y la misma zona horaria. Así que el diálogo «Ajustar área/fecha/hora» sale porque la WBI se sella con
-  el reloj por defecto, no por un fallo del emulador. Lo mismo pasará en la cámara al reanudar en frío una WBI recién
-  sellada.
-- Única diferencia medida: la palabra de traspaso `0x800210E4` vale 1 en la WBI de la cámara y 0 en la del PC
-  (`rtc-lost=off` del emulador). No cambia el estado de `udate` sellado.
-- Al ajustar área y fecha en el emulador se llega a la pantalla de disparo (el reloj del submicro da la hora del PC).
-- No se pudo comprobar que el ajuste persista, por las carencias 6 y 7. Reanudar dos veces la misma NAND sin ajustar
-  nada funciona (vuelve el diálogo).
+- **Causa:** el emulador sellaba con la palabra de traspaso del reloj `0x800210E4` = 0 (`rtc-lost=off`) y `udate` tomaba
+  el reloj del submicro emulado (la fecha del PC). La WBI sellada en la cámara (4.11) tiene 1 y `base_date` =
+  2014-01-01 05:00:00 UTC. Esa palabra forma parte de la imagen (la página `0x80021000`), así que la WBI del PC no era
+  la misma que la de la cámara.
+- **Prueba diferencial (misma secuencia de teclas, mismo paquete 4.11):**
+  - WBI sellada en la cámara: tras ajustar la fecha y reanudar en frío vuelve el diálogo y todo funciona.
+  - WBI sellada en el PC con `rtc-lost=off`: pantalla negra (aborto de av-cam por una división entre cero en
+    `0x4379c1d8`, `__aeabi_uidiv` con divisor 0).
+  - WBI sellada en el PC con `rtc-lost=on`: igual que la de la cámara. Palabra `0x800210E4` = 1, `base_date`
+    idéntica byte a byte y el mismo comportamiento tras ajustar la fecha.
+- **Arreglo:** `completa.py escalera` sella con `rtc-lost=on`.
+- **Comparación completa con la cámara (4.11, `audita_wbi`):** 0 fallos en ambas; mismas 1880 páginas de solo lectura,
+  mismas 763 páginas del kernel, los 37 módulos iguales, 528 páginas escribibles modificadas en las dos y 17 procesos.
+  Solo cambian el número de tareas (407 frente a 406, un `Binder Thread`), nombres de `ashmem` y la posición de unos
+  hilos parados.
 
-### 5. Fidelidad del modelo (límite inherente)
+### 5. Fidelidad del modelo: el emulador ya no es más permisivo que la cámara en el caso medido
 
-`prof` con `RMEM#0` sella en el emulador y en la cámara se cuelga. H1 (MEDIDO, arriba) descarta la DRAM fuera de la
-imagen: con `bis-retain=off` el emulador sella igual. Lo que queda es estado de hardware que la imagen no cubre
-(periféricos, IRAM y subprocesadores). Los modelos lo arrancan siempre limpio. Un modelo no puede reproducir un estado
-de silicio que no conocemos. Solo se cierra midiendo en la cámara (SWD de lectura durante el reposo BIS), así que queda
-como límite documentado y no como tarea del arnés.
+- **El caso:** `prof` con `RMEM#0` sellaba en el emulador y en la cámara se cuelga en los drivers (hwtimer, fusb_o,
+  dmac, ldec; al menos 7 arranques, 3 fotos y 2 generaciones de CFW). La WBI0/WBI1 sí reanuda con `RMEM#0`.
+- **Qué falta en el modelo:** estado de periféricos y dominios de energía que solo conserva el reposo BIS. No se puede
+  medir sin la cámara.
+- **Qué se hizo:** el Loader3 del emulador reproduce el comportamiento observable. Una imagen `prof` cargada sin RAM
+  retenida deja las CPU paradas (`LD3: prof image with RMEM#0 … CPUs parked`). Comprobado: la escalera con
+  `bis-retain=off` ya no sella (se queda en el primer `prof`); con retención, sella. Esto invalida la conclusión previa
+  de H1 («la DRAM fuera de la imagen no hace falta»): era una permisividad del modelo.
+- **Compresor (la parte del sellado que no es la de Sony):** el HLE solo emite construcciones que aparecen en los
+  registros reales. Comparado sobre 42 496 y 42 223 registros: mismas longitudes de coincidencia (3…16, 32, 64),
+  distancia máxima 4090 y 4084 (< 4096), mismos registros almacenados (`0x0F`: 71 y 44), ráfagas de 8 literales,
+  fin de registro en los 8 bits, registros de 4096 B de salida y tasa máxima 1,0.
 
-### 6. Nueva: encendido en caliente tras reanudar una WBI (ABIERTA, MEDIDO)
+### 6. `ARNES-HOT`: encendido en caliente tras reanudar una WBI (ABIERTA, MEDIDO)
 
 - Palanca a OFF: el submicro hace un apagado templado (factor 7) con la DDR retenida. Palanca a ON:
   `power-on, HOT resume (DDR kept) -> 0x800523cc`.
-- El kernel reanuda los controladores (`Restarting tasks ... done.`), pero la pantalla sigue negra.
-- A los 60 s, `mumin_ext_read/write_scts` devuelve `-65537` y `muminblk_request` hace `BUG()` (`nand.ko`
-  `+0x228`). Después viene un bucle de fallos dentro de `panic`.
-- Pasa igual sin tocar nada entre el apagado y el encendido.
-- La DDR `0x80000000–0x8001FFFF` (estado MUMIN que deja el cargador) no está en la WBI, así que no se pisa al
-  reanudar.
-- Siguiente paso: la ruta HOT con el ARM7 de la NAND (`a6k.arm7-status`) y el estado MUMIN tras la reanudación de la
-  WBI.
-
-### 7. Nueva: reanudación tras ajustar la fecha (ABIERTA, MEDIDO)
-
-- Ajustar área, fecha y hora, quitar la alimentación (cerrar QEMU) y reanudar en frío la misma NAND da pantalla negra.
-- Un intento terminó en `liro-kliro` con el aborto deliberado de av-cam: `strb` en NULL, entrando por el stub
-  `0x43a3aa62`, con PC `0x43a3aa5a`.
-- Otro intento quedó en negro y se apagó solo a los 69 s (factor 8).
-- Sin el ajuste, la misma secuencia funciona.
+- El kernel reanuda los controladores (`Restarting tasks ... done.`), pero la pantalla sigue negra y el tiempo del kernel
+  no avanza (CPU en reposo). En una prueba con interacción, a los 60 s `mumin_ext_read/write_scts` devolvió −65537 y
+  `muminblk_request` hizo `BUG()` (`nand.ko` +0x228).
+- No depende del sellado: la acción no se ha podido contrastar con la WBI de la cámara (el despertar con la tecla no
+  respondió en esa NAND). Sigue como carencia del emulador, no del WBI.
 
 ### CAM-394 en la máquina completa (MEDIDO)
 

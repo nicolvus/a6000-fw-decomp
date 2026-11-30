@@ -1423,3 +1423,13 @@ solicita a ModelRoot el apagado BIS. Los tramos hasta UPM del 4.11 coinciden con
   `--iconos-nativos` (`.uxc` de Sony) pinta la interfaz: la causa es el `image_cmn_169.uxc` reescrito.
 - Parche de la máquina regenerado: incluye `cxd90014_usbhdc.c` y `cxd90014_sysctl.c`.
 
+## FILM-PB-1 — WBI del PC igual a la de la cámara y 4.16 rehecho (30-11-2026)
+
+- `ARNES-FECHA`: causa = sellado con `0x800210E4` = 0 (`rtc-lost=off`). Con `rtc-lost=on` la WBI del PC tiene
+  `base_date` y palabra de traspaso idénticas a las de la cámara; tras ajustar la fecha y reanudar en frío se comporta
+  como la sellada en cámara (prueba diferencial con 4.11).
+- Regla estricta: imagen `prof` sin RAM retenida deja las CPU paradas (como la cámara); la escalera con
+  `bis-retain=off` ya no sella. H1 queda corregida.
+- Compresor HLE: mismas construcciones que los registros reales (longitudes, distancias, almacenados, fin de registro).
+- 4.16 sin iconos: `build/wbi_propio/cfw-416-sellada-pc/package-4.16/firmware_packed.dat`, `081bb470…`, 0 fallos.
+

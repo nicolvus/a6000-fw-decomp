@@ -235,7 +235,9 @@ def escalera(paquete: Path, carpeta: Path, *, setting: list[Path] = (), minutos:
     carpeta.mkdir(parents=True, exist_ok=True)
     # por USB se parte de la cámara tal como está (reanudando su WBI, como la cámara real)
     n = nand(None if usb else paquete, carpeta / "escalera.nand", dump=dump, setting=setting)
-    extra = ("-M", f"sony-a6000,usb-socket=127.0.0.1:{puerto}") if usb else ()
+    # rtc-lost=on: la WBI de la cámara se sella con la palabra de traspaso 0x800210E4 = 1 (reloj sin fijar; medido en la
+    # 4.11 sellada en cámara). Con 0, udate toma el reloj del submicro emulado y la WBI difiere de la de la cámara.
+    extra = ("-M", "sony-a6000,rtc-lost=on" + (f",usb-socket=127.0.0.1:{puerto}" if usb else ""))
     s = Sesion(n, carpeta / "vm", extra)
     fin, sellado = time.time() + minutos * 60, False
     try:
