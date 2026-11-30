@@ -271,6 +271,19 @@ reanudación en frío, HOT por palanca y por ahorro de energía, y corte de bate
 `PRRR`/`TTBRn` llevan NOS. Lo comprueba un autotest con los valores de la cámara (4.11) y del 4.16. Así el defecto de
 §5b se ve en el PC, antes de llevar un paquete a la cámara.
 
+### 6c. El 4.19 (= 4.18 con otro número) en la cámara (30-11, MEDIDO por SWD)
+
+El 4.18 se instaló (`Done`, 20:14) y la cámara quedó en «calentamiento» y después con el LED rojo 1 largo + 2 medios + 1 corto
+(= `-201` de Loader2, «Load LDR3»). Reinstalar el mismo número lo rechaza el actualizador (`Invalid version`), así que se
+construyó el **4.19** con la misma WBI sellada (DAT `7edc515a…`, auditoría 0 fallos) y se instaló con R48 (`Done` 20:37:09,
+tras un `0x1063`). La lectura SWD posterior (`analysis/camera-dumps/20261130-419-reflash/`) da:
+
+- `Kernel Jump[MODE#11]`, `liro resume (WBI)`, `liro resume complete`, `Restarting tasks ... done` a los 3,0 s: **la cámara
+  real reanuda la WBI horneada en el PC** (ya no se cuelga como el 4.16; el contexto de CPU corregido funciona).
+- El boottime llega a `ACT_ALL`, `APP_ON`, montaje de `/dev/nflasha23` y capas de la interfaz (`Vo`, `Lc Layer/Layout`).
+- Después `EV OFF add_off_factor: 0x1d` y `setting SUS_ERROR`, y la cámara se apaga sola (≈20 s tras el arranque, 20:37:35 → apagada
+  a las 20:37:56). Causa no determinada: el factor `0x1d` no está documentado en el repo.
+
 ### CAM-394 en la máquina completa (MEDIDO)
 
 - Con la `WBI1` de la 4.13 (`--iconos`) sellada con la vigilancia armada, la reanudación llega a
