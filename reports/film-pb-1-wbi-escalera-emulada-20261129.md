@@ -284,6 +284,23 @@ tras un `0x1063`). La lectura SWD posterior (`analysis/camera-dumps/20261130-419
 - Después `EV OFF add_off_factor: 0x1d` y `setting SUS_ERROR`, y la cámara se apaga sola (≈20 s tras el arranque, 20:37:35 → apagada
   a las 20:37:56). Causa no determinada: el factor `0x1d` no está documentado en el repo.
 
+**Análisis estático del apagado (30-11, `upm.ko`, `libObj.so`, WBI del PC frente a la genuina de la cámara).**
+
+- `k_upm_set_sus_error` (`upm.ko@0xf390`) escribe «EV OFF setting SUS_ERROR» y solo la llaman los cuatro manejadores de apagado
+  (`inactive`, `inacting_im`, `inacting_app2`, `inacting_app`) cuando el tipo de apagado guardado es **28 = frío**: la cámara no pudo
+  suspender y cae a apagado frío (el sello se descarta).
+- El número de «add_off_factor: N» es el id del factor (`[r4+4]`; en la cámara genuina sale `0x7` palanca y `0x8` ahorro). Los nombres de
+  `libObj.so` (`UPDATE`=13, `BATT_THERMAL`=15, `BATT_INVALID`=16, `AC_INVALID`, `IM_THERMAL`, `BOX_THERMAL`, `SALVAGE`=20, …) siguen ese orden y
+  dejan **`0x13` (19) = `OFF_BY_BOX_THERMAL`** (INFERENCIA por orden, no leída en una tabla). Encaja con el aviso «calentamiento de la cámara»
+  del primer arranque. En la reanudación genuina de la cámara (`20261128-reanudacion-normal`) tras `APP_ON` solo sale `0x7`; nunca `0x13`/`0x1d`.
+- Comparación de `.data` de `upm` (`analisis/upm_data_pc_vs_camara.py`): 43 palabras distintas entre la WBI sellada en el PC y la genuina
+  de la cámara. Además de punteros (heap distinto), hay estado del micro: `+0x088` y `+0x2ec` valen `0xffff` en el PC y `0x0002` en la cámara
+  (`0xffff` = «sin dato», lo que el código trata como −1 inválido), `+0x0cc`/`+0x0fc` `0xff02` frente a `0x0713`, `+0x130..138` 1 frente a 3,
+  `+0x348/+0x390/+0x454` `0x10263` frente a `0x1027d`, `+0x350` 4 frente a 5, `+0x370/+0x3bc` `0x6d` frente a `0x67`. El PC no modela
+  la temperatura (`Box_Temperature_Snd 0x93`) ni la batería del sub-micro, y esos valores viajan dentro de la WBI.
+- Sin determinar: si el apagado es calor real (la cámara llevaba horas con USB y R48) o estado de `upm` sellado en el PC. Experimento sin
+  riesgo: dejar enfriar la cámara y encenderla **sin SWD conectado** (el SWD temprano ya colgó el arranque dos veces).
+
 ### CAM-394 en la máquina completa (MEDIDO)
 
 - Con la `WBI1` de la 4.13 (`--iconos`) sellada con la vigilancia armada, la reanudación llega a
