@@ -159,6 +159,15 @@ class Sesion:
     def tecla(self, k: str, ms: int = 300) -> None:
         self.hmp(f"sendkey {k} {ms}")
 
+    def apaga(self, espera: int = 90) -> bool:
+        """Apagado normal (palanca ON/OFF): la cámara guarda sus ajustes y su imagen de reposo en la NAND."""
+        self.tecla("o")
+        for _ in range(espera // 3):
+            time.sleep(3)
+            if "sub-micro power off" in self.qemu_log():
+                return True
+        return False
+
     def para(self) -> None:
         if self.vivo():
             try:
@@ -222,7 +231,7 @@ def negra(png: Path) -> bool:
     return ImageStat.Stat(Image.open(png).convert("L")).mean[0] < 8
 
 
-def listo(s: Sesion, carpeta: Path, dialogos: int = 0) -> None:
+def listo(s: Sesion, carpeta: Path, dialogos: int = 0) -> int:
     """Deja la cámara en la pantalla de disparo: acepta diálogos de primera vez (botón naranja), despierta la cámara
     si el ahorro de energía la apagó (pantalla negra) y espera cuatro vistas seguidas estables."""
     libres = pulsadas = 0
@@ -239,8 +248,9 @@ def listo(s: Sesion, carpeta: Path, dialogos: int = 0) -> None:
         else:
             libres += 1
         if libres >= 4 and pulsadas >= dialogos:
-            return
+            return pulsadas
         time.sleep(8)
+    return pulsadas
 
 
 def prueba(nand: Path, carpeta: Path, *, sensor: Path | None = None, segundos: int = 150,
@@ -295,6 +305,46 @@ def prueba(nand: Path, carpeta: Path, *, sensor: Path | None = None, segundos: i
         s.para()
     res["PASS"] = all(res[k] for k in ("menu_abre", "menu_cierra", "foto_en_sd"))
     (carpeta / "prueba.json").write_text(json.dumps(res, indent=1, ensure_ascii=False))
+    return res
+
+
+def perfil_guarda(nand: Path, destino: Path, *, sensor: Path | None = None, segundos: int = 150, dialogos: int = 2) -> dict:
+    """Perfil de cámara de 3.21 (lo que persiste de verdad): arranca, acepta los diálogos de primera vez, apaga con la
+    palanca y deja NAND + SD en DESTINO. `perfil_prueba` los arranca sin repetir esos diálogos."""
+    destino.mkdir(parents=True, exist_ok=True)
+    n, sd = destino / "perfil.nand", destino / "perfil-sd.img"
+    subprocess.run(["cp", "--reflink=auto", str(nand), str(n)], check=True)
+    sd_crea(sd)
+    s = Sesion(n, destino / "vm", sd=sd, sensor=sensor)
+    try:
+        time.sleep(segundos)
+        # ajuste de área/fecha/hora como lo hace un usuario (no Cancelar): Intro, área, Fecha/Hora (valores del reloj
+        # del anfitrión), Intro sobre el botón; después los avisos de PlayMemories y de la base de datos de imágenes
+        for k in ("ret", "ret", "down", "ret", "ret", "down", "down", "ret"):
+            s.tecla(k); time.sleep(20)
+        s.captura(destino / "tras-fecha.png")
+        pulsadas = listo(s, destino, dialogos)
+        apagada = s.apaga()
+    finally:
+        s.para()
+    return {"dialogos_aceptados": pulsadas, "apagado_limpio": apagada, "nand": str(n), "sd": str(sd)}
+
+
+def perfil_prueba(destino: Path, carpeta: Path, *, segundos: int = 150) -> dict:
+    """Arranca el perfil guardado (copia): PASS si llega a la pantalla de disparo sin ningún diálogo de primera vez."""
+    carpeta.mkdir(parents=True, exist_ok=True)
+    n, sd = carpeta / "perfil.nand", carpeta / "perfil-sd.img"
+    for f in (n, sd):
+        subprocess.run(["cp", "--reflink=auto", str(destino / f.name), str(f)], check=True)
+    s = Sesion(n, carpeta / "vm", sd=sd)
+    try:
+        time.sleep(segundos)
+        pulsadas = listo(s, carpeta, 0)
+        png = s.captura(carpeta / "perfil.png")
+        res = {"dialogos": pulsadas, "pantalla_negra": negra(png), "dialogo_al_final": dialogo(png)}
+    finally:
+        s.para()
+    res["PASS"] = res["dialogos"] == 0 and not res["pantalla_negra"] and not res["dialogo_al_final"]
     return res
 
 
@@ -547,6 +597,11 @@ def main() -> int:
     a.add_argument("imagen", type=Path)
     a.add_argument("destino", type=Path, nargs="?")
     a.add_argument("--carpeta", type=Path)
+    a = sub.add_parser("perfil", help="guardar NAND DESTINO | probar DESTINO CARPETA: perfil de cámara que persiste (NAND+SD)")
+    a.add_argument("accion", choices=("guardar", "probar"))
+    a.add_argument("a", type=Path)
+    a.add_argument("b", type=Path, nargs="?")
+    a.add_argument("--sensor", type=Path)
     a = sub.add_parser("prueba", help="autoprueba: menú, disparador y foto en la SD (PASS/FAIL)")
     a.add_argument("nand", type=Path)
     a.add_argument("carpeta", type=Path)
@@ -572,6 +627,13 @@ def main() -> int:
             print("\n".join(sd_lista(x.imagen)))
         else:
             print(sd_extrae(x.imagen, x.destino or Path("sd-extraida")))
+    elif x.orden == "perfil":
+        if x.accion == "guardar":
+            r = perfil_guarda(x.a, x.b, sensor=x.sensor)
+        else:
+            r = perfil_prueba(x.a, x.b)
+        print(json.dumps(r, indent=1, ensure_ascii=False))
+        return 0 if r.get("PASS", r.get("apagado_limpio")) else 1
     elif x.orden == "prueba":
         r = prueba(x.nand, x.carpeta, sensor=x.sensor, segundos=x.segundos, dialogos=x.dialogos)
         print(json.dumps(r, indent=1, ensure_ascii=False))
