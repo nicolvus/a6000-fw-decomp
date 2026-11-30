@@ -250,6 +250,16 @@ Había tres defectos del emulador, y cada uno bastaba para impedirlo:
 `Restarting tasks ... done.` y la interfaz de nuevo en pantalla. Responde a las teclas (Cancelar → aviso PlayMemories,
 como en el primer encendido). Dos ciclos OFF→ON seguidos en la misma sesión. Sin `BUG` de MUMIN a los 70 s.
 
+**Cadena completa de arranque en caliente (`arnes/e2e418`, `e2e418b`; 4.18 instalado por USB).** En una sesión:
+1. Frío: `WBI1 MODE#11 (RMEM lost)`. Cancelar la fecha, aceptar el aviso → pantalla de disparo → MENU (pestañas).
+2. Tres ciclos de palanca OFF→ON: cada uno con `factor 7, warm`, `DDR kept`, `HOT resume`, `MODE#2` y la interfaz
+   de vuelta. La fecha sigue sin ajustar, así que se vuelve a pedir en cada encendido, como en la cámara. Intro →
+   «Configuración área» y MENU cancela.
+3. Corte de batería (sesión nueva, DDR perdida): `WBI1 MODE#11 (RMEM lost)` → interfaz.
+
+En los `klog` no hay `Oops`/`BUG`/`Unable to handle`, y la vigilancia no vence ninguna vez. No medido: el ahorro de
+energía automático (factor 8), porque con un diálogo abierto la cámara no entra en él.
+
 ### 6b. Auditoría estática del contexto de CPU (30-11)
 
 `audita_wbi.py` lee el contexto que guarda `cpu_suspend` (`sleep_save_sp`) y falla si `ACTLR` no tiene SMP|FW o si
