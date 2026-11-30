@@ -1456,3 +1456,10 @@ solicita a ModelRoot el apagado BIS. Los tramos hasta UPM del 4.11 coinciden con
 - Batería queda abierta: las respuestas de `0x280229`/`0x28022a` y las notificaciones UPM son los puntos para correlacionar la trama con nivel y alimentación observables.
 
 **Próximo paso exacto:** localizar el escritor de `param[24]` en el trabajo de vista en vivo y seguir los consumidores de los 26 bytes de `0x28022a` en `upm.ko`.
+
+### 30-11-2026 · a6k 3.21: selector de RC y estado de batería
+
+- **ISP, estático:** las xrefs de `Sync_Kick_RCH` y `job_RCHV_dataset_main` identifican `0x438114d0` y `0x43798490` en la 3.21. En la ruta RC directa, el trabajo recibe el bloque `obj+0x598`; su palabra 24 se escribe en `0x4380f9f6` como `obj[0x188] != 0`. La entrada de tabla `0x4048` (`0x43fff60c`, puntero Thumb `0x438023c9`) copia el byte del mensaje `+8` a `0x43edf684+0x188` (`0x438023d0`). Otra escritura en `0x4380cd96` fuerza 1 condicionada al bit 2 de un byte de configuración. La traza de un plano de la referencia externa corresponde al firmware 1.10. La rama y el valor efectivos en la 3.21 física siguen por medir.
+- **Batería, estático:** `upm.ko` (`k_upm_apicb_battery_state`, `.text+0x78b0`) usa 26 B también para la notificación asíncrona `0x28022e`. Antes del cálculo registra el mensaje original por `0x8f013a`, formato 2, clase `0x92`, id 3, longitud 26, datos desde `+0x18` del registro interno. El byte 0 del mensaje elige una de tres baterías (valores 1–3). El firmware puede sustituir el byte 2 por 1 cuando indica ausencia de InfoLITHIUM. La notificación de nivel se emite cuando cambia el bloque de estado. El registro interno ofrece un punto de comparación con las tramas SIO y la lectura de batería, si está habilitado y se conserva su carga binaria.
+
+**Próximo paso exacto:** obtener una traza de referencia de la 3.21 para correlacionar `0x4048`/palabra 24 de RC con el plano C y los registros (2, 0x92, 3) con SIO y UPM. No se ejecutó firmware ni se conectó la cámara en esta revisión.
