@@ -209,7 +209,42 @@ def sd_extrae(imagen: Path, destino: Path) -> Path:
     return destino
 
 
-def prueba(nand: Path, carpeta: Path, *, sensor: Path | None = None, segundos: int = 150) -> dict:
+def dialogo(png: Path) -> bool:
+    """¿La pantalla es un diálogo de la cámara? Tiene un botón de acción naranja grande (miles de píxeles)."""
+    from PIL import Image
+    d = Image.open(png).convert("RGB").tobytes()
+    return sum(1 for r, g, b in zip(d[0::3], d[1::3], d[2::3], strict=True)
+               if r > 110 and 0.25 * r < g < 0.7 * r and b < 0.4 * r) > 4000
+
+
+def negra(png: Path) -> bool:
+    from PIL import Image, ImageStat
+    return ImageStat.Stat(Image.open(png).convert("L")).mean[0] < 8
+
+
+def listo(s: Sesion, carpeta: Path, dialogos: int = 0) -> None:
+    """Deja la cámara en la pantalla de disparo: acepta diálogos de primera vez (botón naranja), despierta la cámara
+    si el ahorro de energía la apagó (pantalla negra) y espera cuatro vistas seguidas estables."""
+    libres = pulsadas = 0
+    for _ in range(70):
+        png = s.captura(carpeta / "dlg.png")
+        if dialogo(png):
+            libres = 0
+            pulsadas += 1
+            s.tecla("ret"); time.sleep(15)
+            continue
+        if negra(png):
+            libres = 0
+            s.hmp("system_wakeup")
+        else:
+            libres += 1
+        if libres >= 4 and pulsadas >= dialogos:
+            return
+        time.sleep(8)
+
+
+def prueba(nand: Path, carpeta: Path, *, sensor: Path | None = None, segundos: int = 150,
+           dialogos: int = 4) -> dict:
     """Autoprueba de la máquina completa (equivalente a autoprueba.py del arnés de UI): arranca con SD y sensor,
     comprueba que MENU abre y cierra el menú y que el disparador deja una foto en la SD. PASS/FAIL con evidencia."""
     from PIL import Image, ImageChops
@@ -225,25 +260,32 @@ def prueba(nand: Path, carpeta: Path, *, sensor: Path | None = None, segundos: i
         return d.point(lambda v: 255 if v > 24 else 0).histogram()[255] / (d.width * d.height)
     try:
         time.sleep(segundos)
-        # diálogos de la primera vez: fecha (Cancelar), aviso de PlayMemories (Aceptar) y base de datos de imágenes
-        # de la SD en blanco (Crear, ~22 s)
-        s.tecla("down"); time.sleep(2); s.tecla("ret"); time.sleep(20)
-        s.captura(carpeta / "00-tras-fecha.png")
-        s.tecla("ret"); time.sleep(20)
-        s.captura(carpeta / "01-tras-pmh.png")
-        s.tecla("ret"); time.sleep(60)
-        s.tecla("ret"); time.sleep(15)   # «Completado.» → Aceptar
+        # diálogos de la primera vez (fecha → Cancelar, aviso de PlayMemories, crear la base de datos de imágenes de
+        # la SD en blanco, «Completado.»): se pulsa mientras la pantalla sea un diálogo (botón naranja), sin esperas fijas
+        s.tecla("down"); time.sleep(2)
+        listo(s, carpeta, dialogos)
         base = s.captura(carpeta / "0-base.png")
-        s.tecla("m"); time.sleep(6)
+        s.tecla("m"); time.sleep(12)
         menu = s.captura(carpeta / "1-menu.png")
         res["menu_abre"] = cambia(base, menu) > 0.02
-        s.tecla("m"); time.sleep(6)
+        s.tecla("m"); time.sleep(12)
+        listo(s, carpeta)
         res["menu_cierra"] = cambia(base, s.captura(carpeta / "2-cerrado.png")) < 0.02
-        s.hmp("sendkey s 300", "sendkey spc 600")   # medio pulsado y a fondo
-        time.sleep(25)
+        listo(s, carpeta)
+        s.tecla("spc", 1500)   # disparador a fondo (mantener: av-cam muestrea cada ~43 ms y el pipeline retrasa una tecla)
+        res["fotos_sd"] = []
+        for _ in range(18):   # el JPEG se codifica en el modelo: la foto llega a la SD a los 20-150 s
+            time.sleep(10)
+            res["fotos_sd"] = [f for f in sd_lista(sd) if f.upper().startswith("DCIM/")]
+            if res["fotos_sd"]:
+                break
         s.captura(carpeta / "3-disparo.png")
-        res["fotos_sd"] = [f for f in sd_lista(sd) if f.upper().startswith("DCIM/")]
+        listo(s, carpeta)
         res["foto_en_sd"] = bool(res["fotos_sd"])
+        listo(s, carpeta)
+        s.tecla("r"); time.sleep(20); s.captura(carpeta / "4-grabando.png"); s.tecla("r"); time.sleep(20)
+        s.captura(carpeta / "5-clip.png")
+        res["clips_sd"] = [f for f in sd_lista(sd) if f.upper().endswith((".MP4", ".MTS"))]   # informativo: no entra en PASS
     finally:
         s.para()
     res["PASS"] = all(res[k] for k in ("menu_abre", "menu_cierra", "foto_en_sd"))
@@ -505,6 +547,7 @@ def main() -> int:
     a.add_argument("carpeta", type=Path)
     a.add_argument("--sensor", type=Path)
     a.add_argument("--segundos", type=int, default=150)
+    a.add_argument("--dialogos", type=int, default=4, help="diálogos de primera vez que hay que aceptar (NAND con reloj perdido: 4)")
     a = sub.add_parser("dmesg", help="arranca la NAND N segundos y saca el log_buf del kernel de la RAM")
     a.add_argument("nand", type=Path)
     a.add_argument("carpeta", type=Path)
@@ -525,7 +568,7 @@ def main() -> int:
         else:
             print(sd_extrae(x.imagen, x.destino or Path("sd-extraida")))
     elif x.orden == "prueba":
-        r = prueba(x.nand, x.carpeta, sensor=x.sensor, segundos=x.segundos)
+        r = prueba(x.nand, x.carpeta, sensor=x.sensor, segundos=x.segundos, dialogos=x.dialogos)
         print(json.dumps(r, indent=1, ensure_ascii=False))
         return 0 if r["PASS"] else 1
     elif x.orden == "dmesg":
