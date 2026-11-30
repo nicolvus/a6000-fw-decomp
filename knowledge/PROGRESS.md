@@ -1463,3 +1463,10 @@ solicita a ModelRoot el apagado BIS. Los tramos hasta UPM del 4.11 coinciden con
 - **Batería, estático:** `upm.ko` (`k_upm_apicb_battery_state`, `.text+0x78b0`) usa 26 B también para la notificación asíncrona `0x28022e`. Antes del cálculo registra el mensaje original por `0x8f013a`, formato 2, clase `0x92`, id 3, longitud 26, datos desde `+0x18` del registro interno. El byte 0 del mensaje elige una de tres baterías (valores 1–3). El firmware puede sustituir el byte 2 por 1 cuando indica ausencia de InfoLITHIUM. La notificación de nivel se emite cuando cambia el bloque de estado. El registro interno ofrece un punto de comparación con las tramas SIO y la lectura de batería, si está habilitado y se conserva su carga binaria.
 
 **Próximo paso exacto:** obtener una traza de referencia de la 3.21 para correlacionar `0x4048`/palabra 24 de RC con el plano C y los registros (2, 0x92, 3) con SIO y UPM. No se ejecutó firmware ni se conectó la cámara en esta revisión.
+
+### 30-11-2026 · a6k 3.21: primera salida revelada desde ARW y emisor de batería
+
+- `--sensor` acepta ARW de la A6000. La preparación usa el RAW lineal de G23, matriz y curva SR2 del archivo para la captura y la curva Movie 0x0a para la luma de referencia. Con el ARW DSC03773 se generaron PPM RGB 1616×1080 y PGM 1024×683. La comparación con su vista previa registró ΔE76 medio 11,13: queda diferencia de revelado y no se midió la salida de QEMU.
+- Batería: instrucciones Thumb de `0x4398a288` reservan 26 B para `0x28022e`, copian el argumento y envían la notificación. Su llamador `0x4398a41c` (puntero Thumb en `0x440188d0`) recorre dos ranuras. El mensaje toma el índice desde `0x43b5ccfa` (ranura +1), el byte 1 de la entrada `+0x6e+i`, los bits 3 y 1 de `+0x5c+i` en el byte 2, y el bloque de medidas en `i*0x13`. Estos offsets son del argumento de la función; aún no se ha probado que equivalgan a offsets de la trama SIO sin transformación.
+
+**Próximo paso exacto:** seguir el despacho de `0x440188d0` hacia el armado del bloque de entrada y compararlo con una trama física, y medir el selector `0x4048` y el plano C de la 3.21.

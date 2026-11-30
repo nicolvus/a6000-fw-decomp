@@ -189,14 +189,30 @@ SD_OFFSET = 8192 * 512   # la partición FAT32 que crea tools/mksd.py empieza a 
 def sensor_pgm(origen: Path, salida: Path, ancho: int = 1024, alto: int = 683, *, foto: Path | None = None) -> Path:
     """Prepara el mismo fotograma para la vista en vivo (PGM) y la captura (PPM)."""
     from PIL import Image
-    if origen.suffix.lower() in {".mp4", ".mov", ".mkv", ".webm", ".avi"}:
-        png = salida.with_suffix(".png")
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(origen), "-frames:v", "1", str(png)], check=True)
-        origen = png
-    with Image.open(origen) as fuente:
+    extension = origen.suffix.lower()
+    if extension == ".arw":
+        import numpy as np
+        from gui.isp import modelo, raw_entrada  # type: ignore[import-not-found]
+
+        raw = raw_entrada.carga(origen)
+        tablas = modelo.Tablas().con_sr2(raw["sr2"][0x7802])
+        tablas.matrices[modelo.MATRIZ_DEFECTO] = raw["sr2"][0x7800].reshape(3, 3) / 1024
         if foto is not None:
-            fuente.convert("RGB").save(foto)
-        im = fuente.convert("L").resize((ancho, alto))
+            rgb = modelo.aplica(raw["lin"], {"gamma": 5}, tablas, foto=True,
+                                exposicion=1.0, entrada_lineal=True, tono=False)
+            Image.fromarray(np.rint(rgb * 255).astype(np.uint8)).save(foto)
+        # shortcut: curva Movie 0x0a como referencia de vista, hasta medir la selección de la 3.21.
+        rgb = modelo.aplica(raw["lin"], t=tablas, exposicion=1.0, entrada_lineal=True)
+        im = Image.fromarray(np.rint((rgb @ modelo.W709) * 255).astype(np.uint8)).resize((ancho, alto))
+    else:
+        if extension in {".mp4", ".mov", ".mkv", ".webm", ".avi"}:
+            png = salida.with_suffix(".png")
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(origen), "-frames:v", "1", str(png)], check=True)
+            origen = png
+        with Image.open(origen) as fuente:
+            if foto is not None:
+                fuente.convert("RGB").save(foto)
+            im = fuente.convert("L").resize((ancho, alto))
     salida.write_bytes(b"P5\n%d %d\n255\n" % im.size + im.tobytes())
     return salida
 
@@ -596,7 +612,7 @@ def main() -> int:
     a.add_argument("carpeta", type=Path)
     a.add_argument("--segundos", type=int, default=120)
     a.add_argument("--sd", type=Path, help="imagen de SD (completa.py sd crear)")
-    a.add_argument("--sensor", type=Path, help="imagen o vídeo que ve el sensor")
+    a.add_argument("--sensor", type=Path, help="imagen, ARW de A6000 o vídeo que ve el sensor")
     a = sub.add_parser("sd", help="crear IMAGEN [--carpeta C] | lista IMAGEN | extrae IMAGEN DESTINO")
     a.add_argument("accion", choices=("crear", "lista", "extrae"))
     a.add_argument("imagen", type=Path)
