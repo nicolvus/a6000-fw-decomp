@@ -257,8 +257,13 @@ como en el primer encendido). Dos ciclos OFF→ON seguidos en la misma sesión. 
    «Configuración área» y MENU cancela.
 3. Corte de batería (sesión nueva, DDR perdida): `WBI1 MODE#11 (RMEM lost)` → interfaz.
 
-En los `klog` no hay `Oops`/`BUG`/`Unable to handle`, y la vigilancia no vence ninguna vez. No medido: el ahorro de
-energía automático (factor 8), porque con un diálogo abierto la cámara no entra en él.
+En los `klog` no hay `Oops`/`BUG`/`Unable to handle`, y la vigilancia no vence ninguna vez. Ahorro de energía (`arnes/apo418`): desde la pantalla de disparo,
+a los 55 s de reposo, `factor 8, warm, wake 01 ff fe` y `DDR kept`. El disparador la despierta: `HOT resume`,
+`MODE#2` y la interfaz (aviso de encendido). Con un diálogo abierto no entra en ahorro, como en la cámara.
+
+**Lo que queda solo puede medirse en la cámara (`CAM-418`):** que el silicio real reanude la `WBI1` sellada en el PC
+con el contexto de CPU corregido. El arnés ya no tiene más que medir: contexto de CPU, auditoría, instalación USB,
+reanudación en frío, HOT por palanca y por ahorro de energía, y corte de batería coinciden con la cámara o pasan.
 
 ### 6b. Auditoría estática del contexto de CPU (30-11)
 
