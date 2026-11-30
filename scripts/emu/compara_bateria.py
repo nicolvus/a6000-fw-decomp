@@ -6,6 +6,27 @@ import json
 from pathlib import Path
 
 
+def valida_trama(trama: bytes, tipo: int) -> None:
+    if len(trama) != 128 or trama[0] != tipo or binascii.crc_hqx(trama[:-2], 0xFFFF) != int.from_bytes(trama[-2:], "little"):
+        raise ValueError(f"trama SIO de tipo {tipo:#x} sin formato o CRC válido")
+
+
+def ranuras_sio(trama: bytes) -> tuple[tuple[bytes, int, int], tuple[bytes, int, int]]:
+    """OEM 0x43b5cd0a: medidas y banderas de batería que SIO A escribe en el búfer temporal."""
+    valida_trama(trama, 0x20)
+    resultado = []
+    for inicio in (0x3C, 0x40):
+        control, segundo, primero = trama[inicio:inicio + 3]
+        medidas = bytearray(0x13)
+        medidas[4] = primero
+        medidas[9] = medidas[15] = 0xFF
+        medidas[17] = segundo
+        medidas[18] = int((trama[0x38] & 3) == 3)
+        flags = 5 | ((control & 8) >> 2) | ((control & 4) << 1)
+        resultado.append((bytes(medidas), flags, (control >> 4) & 1))
+    return resultado[0], resultado[1]
+
+
 def estados(bloque: bytes | bytearray) -> tuple[bytes, bytes]:
     """Dos payloads UPM de 0x28022e según el empaquetador Thumb 0x4398a41c."""
     if len(bloque) < 0x70:
@@ -34,13 +55,18 @@ def compara(ruta: Path) -> dict[str, list[int]]:
             return b
 
         sio = lee(0x8334417C, 256)
-        for i, tipo in ((0, 0x20), (128, 0x30)):
-            if sio[i] != tipo or binascii.crc_hqx(sio[i:i + 126], 0xFFFF) != int.from_bytes(sio[i + 126:i + 128], "little"):
-                raise ValueError("el volcado no contiene el par SIO esperado con CRC válido")
+        valida_trama(sio[128:], 0x30)
+        intermedio = lee(0x83F84A14, 0x7D)
         esperado = (lee(0x83F8495A, 26), lee(0x83F84974, 26))
         bloques = {"copia_a": lee(0x8401823C, 0x70), "copia_b": lee(0x8401833C, 0x70), "sio_a": sio[:128]}
-    return {nombre: [sum(x == y for x, y in zip(a, b, strict=True))
-                     for a, b in zip(estados(bloque), esperado, strict=True)] for nombre, bloque in bloques.items()}
+    resultado = {nombre: [sum(x == y for x, y in zip(a, b, strict=True))
+                          for a, b in zip(estados(bloque), esperado, strict=True)] for nombre, bloque in bloques.items()}
+    resultado["sio_a_a_intermedio"] = []
+    for i, (medidas, flags, bit4) in enumerate(ranuras_sio(sio[:128])):
+        inicio = 0x53 + i * 0x13
+        iguales = sum(x == y for x, y in zip(medidas, intermedio[inicio:inicio + 0x13], strict=True))
+        resultado["sio_a_a_intermedio"].append(iguales + (flags == (intermedio[0x7B + i] & 15)) + (bit4 == intermedio[0x79 + i]))
+    return resultado
 
 
 if __name__ == "__main__":

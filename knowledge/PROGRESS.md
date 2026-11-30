@@ -1486,3 +1486,11 @@ solicita a ModelRoot el apagado BIS. Los tramos hasta UPM del 4.11 coinciden con
 - ISP: en la RAM física de servicio, el byte del callback `0x43edf684+0x188` vale 0 y el descriptor global directo de RC (`0x43e9e00c`) está vacío en los campos muestreados. Esa captura de servicio no acredita la ruta usada por el visor cuando está activo.
 
 **Próximo paso exacto:** seguir quién llena la primera copia en `0x4401823c` y cómo correlaciona el bloque con la entrada SIO; para ISP, obtener el descriptor RC durante vista activa con la 3.21.
+
+### 30-11-2026 · a6k 3.21: decodificación de batería desde SIO A
+
+- La ruta `0x4398bb8c` valida los 128 bytes de slot A y pasa el paquete a `0x43b5cd0a`, con destino temporal físico `0x83f84a14`. La proyección de `0x3c..0x3e` y `0x40..0x42` del paquete reproduce 19 B de medidas y dos campos de control por ranura, 21/21 en las dos ranuras del volcado físico 3.21. La regresión también comprueba que se rechaza un CRC alterado.
+- El paquete consumido conservado en `0x83381f9c` tiene CRC válido y difiere del de SIO `0x8334417c` solo en el byte `0x5a` más el CRC. Las medidas coinciden desde los dos. El resultado del parser aún no demuestra cómo se mezclan la presencia, alimentación y estado antes de publicar el porcentaje.
+- ISP: las cadenas `VphUpdateYuvCall` de la 3.21 no devolvieron referencias en REA. El formato de croma de la vista activa sigue por comprobar.
+
+**Próximo paso exacto:** seguir el paso de los campos del temporal a `0x4401823c` y contrastar dos transiciones USB con `0x924126`; para ISP obtener el descriptor y los búferes de RC/VPH durante vista activa.
