@@ -836,7 +836,7 @@ def servidor(emu: Emulador) -> ThreadingHTTPServer:
                                                         sintetica=bool(d.get("sintetica")),
                                                         minutos=float(d.get("minutos") or 20)), 202)
                         elif accion == "arrancar":
-                            self.json(completa.arrancar(str(d.get("nand") or "")))
+                            self.json(completa.arrancar(str(d.get("nand") or ""), str(d.get("sd") or ""), str(d.get("sensor") or "")))
                         elif accion == "cuerpo":
                             self.json(completa.cuerpo())
                         elif accion == "parar":

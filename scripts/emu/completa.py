@@ -75,14 +75,19 @@ def nand(paquete: Path | None, salida: Path, *, dump: Path | None = DUMP, settin
 class Sesion:
     """Una cámara emulada en marcha (sin pantalla): monitor HMP por socket, log de QEMU en CARPETA/qemu.log."""
 
-    def __init__(self, nand: Path, carpeta: Path, extra: tuple[str, ...] = ()) -> None:
+    def __init__(self, nand: Path, carpeta: Path, extra: tuple[str, ...] = (), sd: Path | None = None,
+                 sensor: Path | None = None) -> None:
         self.dir = carpeta
+        self.sd = sd
+        carpeta.mkdir(parents=True, exist_ok=True)
+        if sensor:   # imagen/vídeo/webcam del anfitrión → PGM de luma que a6k pone en el búfer de live view
+            extra = (*extra, "-global", f"cxd90014-aif.lv-source=file:{sensor_pgm(sensor, carpeta / 'sensor.pgm')}")
         carpeta.mkdir(parents=True, exist_ok=True)
         self.sock = carpeta / "mon.sock"
         self.qmp = carpeta / "qmp.sock"     # para tools/camui.py (cuerpo de cámara de a6k-emulator)
         self.sock.unlink(missing_ok=True)
         self.qmp.unlink(missing_ok=True)
-        env = os.environ | {"A6K_NAND": str(nand.resolve()), "A6K_AUDIO": "none"}
+        env = os.environ | {"A6K_NAND": str(nand.resolve()), "A6K_AUDIO": "none"} | ({"A6K_SD": str(sd.resolve())} if sd else {})
         self.p = subprocess.Popen(["./run.sh", "-display", "none", "-monitor", f"unix:{self.sock},server,nowait",
                                    "-qmp", f"unix:{self.qmp},server,nowait", *extra], cwd=E, env=env, stdout=(carpeta / "qemu.log").open("wb"),
                                   stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
@@ -165,6 +170,85 @@ class Sesion:
             except subprocess.TimeoutExpired:
                 self.p.kill()
                 self.p.wait()
+
+
+SD_OFFSET = 8192 * 512   # la partición FAT32 que crea tools/mksd.py empieza a 4 MiB
+
+
+def sensor_pgm(origen: Path, salida: Path, ancho: int = 1024, alto: int = 683) -> Path:
+    """Fuente del sensor: imagen o vídeo (primer fotograma) → PGM P5 de luma, el formato de `lv-source=file:`."""
+    from PIL import Image
+    if origen.suffix.lower() in {".mp4", ".mov", ".mkv", ".webm", ".avi"}:
+        png = salida.with_suffix(".png")
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(origen), "-frames:v", "1", str(png)], check=True)
+        origen = png
+    im = Image.open(origen).convert("L").resize((ancho, alto))
+    salida.write_bytes(b"P5\n%d %d\n255\n" % im.size + im.tobytes())
+    return salida
+
+
+def sd_crea(imagen: Path, carpeta: Path | None = None, gb: int = 4) -> Path:
+    """Imagen de SD de a6k (MBR + FAT32, tools/mksd.py) con el contenido de CARPETA copiado por mtools."""
+    import runpy
+    runpy.run_path(str(E / "tools/mksd.py"))["mksd"](str(imagen), gb)
+    if carpeta:
+        for it in sorted(carpeta.iterdir()):
+            subprocess.run(["mcopy", "-i", f"{imagen}@@{SD_OFFSET}", "-s", "-Q", str(it), "::"], check=True)
+    return imagen
+
+
+def sd_lista(imagen: Path) -> list[str]:
+    """Rutas de los ficheros de la SD (mdir recursivo)."""
+    r = subprocess.run(["mdir", "-i", f"{imagen}@@{SD_OFFSET}", "-/", "-b", "::"], capture_output=True, text=True, check=False)
+    return [ln.removeprefix("::/") for ln in r.stdout.splitlines() if ln.strip() and "." in Path(ln).name]
+
+
+def sd_extrae(imagen: Path, destino: Path) -> Path:
+    destino.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["mcopy", "-i", f"{imagen}@@{SD_OFFSET}", "-s", "-n", "-Q", "::/", str(destino)], check=False)
+    return destino
+
+
+def prueba(nand: Path, carpeta: Path, *, sensor: Path | None = None, segundos: int = 150) -> dict:
+    """Autoprueba de la máquina completa (equivalente a autoprueba.py del arnés de UI): arranca con SD y sensor,
+    comprueba que MENU abre y cierra el menú y que el disparador deja una foto en la SD. PASS/FAIL con evidencia."""
+    from PIL import Image, ImageChops
+    carpeta.mkdir(parents=True, exist_ok=True)
+    copia, sd = carpeta / "prueba.nand", carpeta / "sd.img"
+    subprocess.run(["cp", "--reflink=auto", str(nand), str(copia)], check=True)
+    sd_crea(sd)
+    s = Sesion(copia, carpeta / "vm", sd=sd, sensor=sensor)
+    res: dict = {}
+
+    def cambia(a: Path, b: Path) -> float:
+        d = ImageChops.difference(Image.open(a).convert("L"), Image.open(b).convert("L"))
+        return d.point(lambda v: 255 if v > 24 else 0).histogram()[255] / (d.width * d.height)
+    try:
+        time.sleep(segundos)
+        # diálogos de la primera vez: fecha (Cancelar), aviso de PlayMemories (Aceptar) y base de datos de imágenes
+        # de la SD en blanco (Crear, ~22 s)
+        s.tecla("down"); time.sleep(2); s.tecla("ret"); time.sleep(20)
+        s.captura(carpeta / "00-tras-fecha.png")
+        s.tecla("ret"); time.sleep(20)
+        s.captura(carpeta / "01-tras-pmh.png")
+        s.tecla("ret"); time.sleep(60)
+        s.tecla("ret"); time.sleep(15)   # «Completado.» → Aceptar
+        base = s.captura(carpeta / "0-base.png")
+        s.tecla("m"); time.sleep(6)
+        menu = s.captura(carpeta / "1-menu.png")
+        res["menu_abre"] = cambia(base, menu) > 0.02
+        s.tecla("m"); time.sleep(6)
+        res["menu_cierra"] = cambia(base, s.captura(carpeta / "2-cerrado.png")) < 0.02
+        s.hmp("sendkey s 300", "sendkey spc 600")   # medio pulsado y a fondo
+        time.sleep(25)
+        s.captura(carpeta / "3-disparo.png")
+        res["fotos_sd"] = [f for f in sd_lista(sd) if f.upper().startswith("DCIM/")]
+        res["foto_en_sd"] = bool(res["fotos_sd"])
+    finally:
+        s.para()
+    res["PASS"] = all(res[k] for k in ("menu_abre", "menu_cierra", "foto_en_sd"))
+    (carpeta / "prueba.json").write_text(json.dumps(res, indent=1, ensure_ascii=False))
+    return res
 
 
 def vuelca(nand: Path, salida: Path) -> Path:
@@ -339,7 +423,7 @@ class Servicio:
         return self._lanza("escalera", lambda: escalera(p, carpeta, setting=setting, minutos=minutos,
                                                         dump=None if sintetica else DUMP))
 
-    def arrancar(self, nand_ruta: str = "") -> dict:
+    def arrancar(self, nand_ruta: str = "", sd: str = "", sensor: str = "") -> dict:
         if self.ses and self.ses.vivo():
             raise RuntimeError("ya hay una cámara en marcha")
         n = Path(nand_ruta).expanduser() if nand_ruta else None
@@ -352,7 +436,10 @@ class Servicio:
         carpeta.mkdir(parents=True)
         copia = carpeta / "sesion.nand"
         subprocess.run(["cp", "--reflink=auto", str(n), str(copia)], check=True)
-        self.ses = Sesion(copia, carpeta)
+        sd_img = None
+        if sd:   # carpeta del anfitrión → imagen de SD de a6k
+            sd_img = sd_crea(carpeta / "sd.img", Path(sd).expanduser())
+        self.ses = Sesion(copia, carpeta, sd=sd_img, sensor=Path(sensor).expanduser() if sensor else None)
         self._apunta(f"cámara arrancada desde {n}")
         return {"carpeta": str(carpeta)}
 
@@ -406,6 +493,18 @@ def main() -> int:
     a.add_argument("nand", type=Path)
     a.add_argument("carpeta", type=Path)
     a.add_argument("--segundos", type=int, default=120)
+    a.add_argument("--sd", type=Path, help="imagen de SD (completa.py sd crear)")
+    a.add_argument("--sensor", type=Path, help="imagen o vídeo que ve el sensor")
+    a = sub.add_parser("sd", help="crear IMAGEN [--carpeta C] | lista IMAGEN | extrae IMAGEN DESTINO")
+    a.add_argument("accion", choices=("crear", "lista", "extrae"))
+    a.add_argument("imagen", type=Path)
+    a.add_argument("destino", type=Path, nargs="?")
+    a.add_argument("--carpeta", type=Path)
+    a = sub.add_parser("prueba", help="autoprueba: menú, disparador y foto en la SD (PASS/FAIL)")
+    a.add_argument("nand", type=Path)
+    a.add_argument("carpeta", type=Path)
+    a.add_argument("--sensor", type=Path)
+    a.add_argument("--segundos", type=int, default=150)
     a = sub.add_parser("dmesg", help="arranca la NAND N segundos y saca el log_buf del kernel de la RAM")
     a.add_argument("nand", type=Path)
     a.add_argument("carpeta", type=Path)
@@ -418,6 +517,17 @@ def main() -> int:
         montar()
     elif x.orden == "vuelca":
         print(vuelca(x.nand, x.salida))
+    elif x.orden == "sd":
+        if x.accion == "crear":
+            print(sd_crea(x.imagen, x.carpeta))
+        elif x.accion == "lista":
+            print("\n".join(sd_lista(x.imagen)))
+        else:
+            print(sd_extrae(x.imagen, x.destino or Path("sd-extraida")))
+    elif x.orden == "prueba":
+        r = prueba(x.nand, x.carpeta, sensor=x.sensor, segundos=x.segundos)
+        print(json.dumps(r, indent=1, ensure_ascii=False))
+        return 0 if r["PASS"] else 1
     elif x.orden == "dmesg":
         x.carpeta.mkdir(parents=True, exist_ok=True)
         copia = x.carpeta / "dmesg.nand"
@@ -434,7 +544,7 @@ def main() -> int:
         copia = x.carpeta / "arranque.nand"
         x.carpeta.mkdir(parents=True, exist_ok=True)
         subprocess.run(["cp", "--reflink=auto", str(x.nand), str(copia)], check=True)
-        s = Sesion(copia, x.carpeta / "vm")
+        s = Sesion(copia, x.carpeta / "vm", sd=x.sd, sensor=x.sensor)
         try:
             time.sleep(x.segundos)
             s.captura(x.carpeta / "pantalla.png")
