@@ -1478,3 +1478,11 @@ solicita a ModelRoot el apagado BIS. Los tramos hasta UPM del 4.11 coinciden con
 - Jack USB en QTest, máquina `sony-a6000`, `-accel qtest -S` y un archivo de ceros como kernel: una lectura del registro OTG `0xf2920010` dio 3 sin cable virtual, 2 con cliente conectado, 3 tras cerrar el socket. Se verificó VBUS en el controlador de a6k; la notificación de alimentación UPM y las tramas del submicro quedan por correlacionar.
 
 **Próximo paso exacto:** obtener/identificar la ruta de croma de la 3.21 física y correlacionar los registros de estado de batería con una traza SIO y con `0x924126` durante dos transiciones USB.
+
+### 30-11-2026 · a6k 3.21: contraste del estado de batería con RAM física
+
+- En `ram-servicio-20261020` coinciden las instrucciones con el firmware 3.21 y el par SIO de `0x8334417c` tiene CRC válido. Las dos copias del búfer (`0x8401823c` y `0x8401833c`) reproducen exactamente los dos estados de 26 bytes en `0x83f8495a` con la proyección de `0x4398a41c`. El código en `0x4398c8e8` copia 256 bytes de la primera a la segunda a través del puntero de `0x4401843c`. Al usar directamente SIO A se obtienen 14/26 y 9/26 coincidencias. `scripts/emu/compara_bateria.py` reproduce la comparación sin imprimir ni versionar el volcado.
+- La WBI de fábrica y el volcado del 20-10 conservan el mismo par SIO; dos sellados posteriores contienen pares distintos con CRC válido. Esas WBI no incluyen las páginas del búfer intermedio ni de los estados calculados, por lo que no sirven para correlacionar por sí solas el nivel ni la alimentación.
+- ISP: en la RAM física de servicio, el byte del callback `0x43edf684+0x188` vale 0 y el descriptor global directo de RC (`0x43e9e00c`) está vacío en los campos muestreados. Esa captura de servicio no acredita la ruta usada por el visor cuando está activo.
+
+**Próximo paso exacto:** seguir quién llena la primera copia en `0x4401823c` y cómo correlaciona el bloque con la entrada SIO; para ISP, obtener el descriptor RC durante vista activa con la 3.21.
