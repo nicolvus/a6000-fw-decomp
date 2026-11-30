@@ -284,8 +284,13 @@ def prueba(nand: Path, carpeta: Path, *, sensor: Path | None = None, segundos: i
         res["foto_en_sd"] = bool(res["fotos_sd"])
         listo(s, carpeta)
         s.tecla("r"); time.sleep(20); s.captura(carpeta / "4-grabando.png"); s.tecla("r"); time.sleep(20)
-        s.captura(carpeta / "5-clip.png")
-        res["clips_sd"] = [f for f in sd_lista(sd) if f.upper().endswith((".MP4", ".MTS"))]   # informativo: no entra en PASS
+        res["clips_sd"] = []
+        for _ in range(6):   # el clip se cierra al parar; se espera hasta 1 min a que aparezca en la SD
+            time.sleep(10)
+            res["clips_sd"] = [f for f in sd_lista(sd) if f.upper().endswith((".MP4", ".MTS")) or "/CLIP/" in f.upper()]
+            if res["clips_sd"]:
+                break
+        s.captura(carpeta / "5-clip.png")   # informativo: no entra en PASS
     finally:
         s.para()
     res["PASS"] = all(res[k] for k in ("menu_abre", "menu_cierra", "foto_en_sd"))
