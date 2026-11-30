@@ -643,6 +643,34 @@ def camara(r: Ram, pr: Proceso) -> dict:
             "va_seq_begin": hex(bias + SEQ_BEGIN), "va_seq_end": hex(bias + SEQ_END)}
 
 
+SLEEP_SAVE_SP = 0x4005249C  # sleep_save_sp: PA del contexto que guarda cpu_suspend (se restaura al reanudar)
+CTX = ("DACR", "CPACR", "TTBCR", "TTBR0", "TTBR1", "CONTEXTIDR", "TPIDRURW", "TPIDRURO", "TPIDRPRW", "PRRR", "NMRR",
+       "SCTLR", "ACTLR")
+
+
+def contexto_cpu(r: Ram) -> dict[str, int]:
+    k = r.u(SLEEP_SAVE_SP) - 0x40000000
+    return {n: r.u(k + 4 * i) for i, n in enumerate(CTX)}
+
+
+def fallos_cpu(c: dict[str, int]) -> list[str]:
+    """Lo que el Cortex-A5 de la cámara no admite al reanudar (informe film-pb-1-wbi-escalera-emulada §5b): sin
+    ACTLR.SMP|FW no hay coherencia y el kernel se cuelga tras Kernel Jump; NOS se lee a 0 (sin Outer Shareable)."""
+    out = []
+    if c["ACTLR"] & 0x41 != 0x41:
+        out.append(f"ACTLR {c['ACTLR']:#x} sin SMP|FW (cámara 0x6041)")
+    if c["PRRR"] >> 24:
+        out.append(f"PRRR {c['PRRR']:#x} con NOSn (cámara 0x000a81a8)")
+    out += [f"{t} {c[t]:#x} con NOS (bit 5)" for t in ("TTBR0", "TTBR1") if c[t] & 0x20]
+    return out
+
+
+_CAM = dict(zip(CTX, (0x15, 0xC0F00000, 0, 0x8CF9404A, 0x8003404A, 0x41, 0, 0x040916D0, 0x282116, 0x000A81A8,
+                      0x40E040E0, 0x10C5387D, 0x6041)))
+assert fallos_cpu(_CAM) == []  # WBI1 sellada en la cámara (4.11)
+assert len(fallos_cpu(_CAM | {"ACTLR": 0, "PRRR": 0xFF0A81A8, "TTBR0": 0x8DB3006A, "TTBR1": 0x8003406A})) == 4  # 4.16
+
+
 def audita(origen: Path, volcado: Path | None = None) -> dict:
     with tempfile.TemporaryDirectory() as t:
         tmp = Path(t)
@@ -671,6 +699,7 @@ def audita(origen: Path, volcado: Path | None = None) -> dict:
                 "montajes": sorted((m["path"], m["dev"], m["fs"], m["ro"]) for m in mounts(r)),
                 "kernel": kernel(r, vml, Kernel()) if vml else {"resultado": "vmlinux.bin no está en el paquete"},
                 "printk": printk(r), "liro": liro(r, ZonaModulos(r, pgd)),
+                "contexto_cpu": {n: hex(v) for n, v in contexto_cpu(r).items()},
                 "modulos": modulos(r, pgd, fich, Kernel()), "procesos": lista, "hilos": hilos, **resumen}
 
 
@@ -685,6 +714,7 @@ def fallos(a: dict, ref: dict | None) -> list[str]:
         out.append(f"sesión fotografiada: {sesion}")
     if not a["toc_usr_en_ram"]:
         out.append("la WBI no contiene el TOC TPZL completo de /usr del paquete")
+    out += [f"contexto de CPU: {f}" for f in fallos_cpu({n: int(v, 16) for n, v in a["contexto_cpu"].items()})]
     k = a["kernel"]
     if "resultado" in k:
         out.append(k["resultado"])

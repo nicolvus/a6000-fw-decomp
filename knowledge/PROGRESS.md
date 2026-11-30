@@ -1433,3 +1433,18 @@ solicita a ModelRoot el apagado BIS. Los tramos hasta UPM del 4.11 coinciden con
 - Compresor HLE: mismas construcciones que los registros reales (longitudes, distancias, almacenados, fin de registro).
 - 4.16 sin iconos: `build/wbi_propio/cfw-416-sellada-pc/package-4.16/firmware_packed.dat`, `081bb470…`, 0 fallos.
 
+
+## FILM-PB-1 — 4.16 en cámara, CPU A5, HOT tras WBI y CFW 4.18 (30-11-2026)
+
+- Cámara: el 4.16 sellado en el PC se instaló con R48 (`Done`) y se cuelga tras `Kernel Jump[MODE#11]`. Por SWD,
+  CPU1-3 en el bucle secundario y CPU0 sin parar (`analysis/camera-dumps/20261130-416-instalacion/`).
+- Causa: QEMU tenía el `ACTLR` del A5 constante a 0, así que la WBI se sellaba sin SMP. También `PRRR`/`TTBR` con
+  NOS, que la cámara lee a 0. Arreglo en el parche del arnés (`target/arm`). La 4.15 resellada da el mismo contexto
+  que la cámara, y con ella se construyó el 4.18 (`56901a68…`).
+- `ARNES-HOT` cerrado. Tres defectos: el WDT contaba con la cámara apagada; el Backup `0x51000F` seguía en `MODE#11`
+  en el HOT (la cámara pasa por Loader3 → `MODE#2`); el LDEC era cuadrático y retenía el BQL hasta 0,5 s, con lo que
+  el WDT vencía en marcha. Medido con el 4.18 por USB en el emulador: WBI1 → interfaz → dos ciclos OFF→ON → interfaz
+  y teclas.
+- `audita_wbi` comprueba el contexto de CPU guardado: el 4.16 da 4 fallos y el 4.18, 0.
+- El parche del commit anterior creaba los ficheros desde cero y no aplicaba sobre 28455f9. Ahora es un diff real,
+  comprobado con `patch --dry-run` sobre la referencia.

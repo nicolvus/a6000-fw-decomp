@@ -8,8 +8,12 @@
 > - **Instala `.dat` por USB como la cámara** (100 % `Done`) y la escalera se sella sola.
 > - `ARNES-COMPLETA` y `ARNES-FECHA` cerrados (30-11): la WBI sellada en el PC es igual a la de la cámara en
 >   `audita_wbi` (4.11) con `rtc-lost=on` y vigilancia armada. `prof` con `RMEM#0` se cuelga como en la cámara.
->   **CFW 4.16 (sin iconos) rehecho: DAT `081bb470…`, 0 fallos; sin instalar (necesita autorización).** El 4.16
->   anterior (`32a3f287…`) está obsoleto. Abierto: `ARNES-HOT` (encendido en caliente tras WBI → negro).
+> - **30-11: el 4.16 (`081bb470…`) es DEFECTUOSO**: instalado en cámara, se cuelga tras `Kernel Jump[MODE#11]`
+>   porque QEMU sellaba `ACTLR` = 0 (sin SMP). Arreglado el A5 del arnés (`ACTLR`, NOS RAZ/WI; `ARNES-A5`).
+>   **CFW 4.18** (`build/wbi_propio/cfw-418-sellada-pc-a5`, DAT `56901a68…`): mismo contexto de CPU que la cámara,
+>   0 fallos; en el emulador instala por USB, reanuda la WBI1 y hace OFF→ON en caliente. `ARNES-HOT` cerrado
+>   (WDT apagado, `MODE#2` en el Backup, LDEC sin coste cuadrático). Pendiente `CAM-418`: instalarlo (autorización).
+>   `audita_wbi` falla ya un contexto de CPU sin SMP/NOS.
 > - CAM-394 en el PC: la 4.13 da `assert ResourceManager.cpp(954)` (firma de la 3.39 en cámara); la bisección
 >   `--iconos-nativos` pinta la interfaz → la causa es el `image_cmn_169.uxc` reescrito, no los nodos.
 >   Informe: `reports/film-pb-1-wbi-escalera-emulada-20261129.md`.

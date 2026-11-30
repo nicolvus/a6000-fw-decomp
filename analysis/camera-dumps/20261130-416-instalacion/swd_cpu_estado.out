@@ -1,0 +1,380 @@
+Open On-Chip Debugger 0.12.0-01004-g9ea7f3d64-dirty (2026-08-27-23:05)
+Licensed under GNU GPL v2
+For bug reports, read
+	http://openocd.org/doc/doxygen/bugs.html
+Info : Using CMSIS-DAPv2 interface with VID:PID=0x2e8a:0x000c, serial=E6698030DF5B3936
+Info : CMSIS-DAP: SWD supported
+Info : CMSIS-DAP: Atomic commands supported
+Info : CMSIS-DAP: Test domain timer supported
+Info : CMSIS-DAP: FW Version = 2.0.0
+Info : CMSIS-DAP: Interface Initialised (SWD)
+Info : SWCLK/TCK = 0 SWDIO/TMS = 0 TDI = 0 TDO = 0 nTRST = 0 nRESET = 1
+Info : CMSIS-DAP: Interface ready
+Info : clock speed 1000 kHz
+Info : SWD DPIDR 0x3ba02477
+Info : gdb port disabled
+Info : gdb port disabled
+Info : gdb port disabled
+Info : gdb port disabled
+Info : c0: hardware has 3 breakpoints, 2 watchpoints
+Error: timeout waiting for DSCR bit change
+Error: Error waiting for halt
+c0: halt ERROR 
+Error: timed out while waiting for target halted
+== c0
+c0 pc 0x00000000
+c0 cpsr 0x00000000
+c0 r0 0x00000000
+c0 r1 0x00000000
+c0 r2 0x00000000
+c0 r3 0x00000000
+c0 r4 0x00000000
+c0 r5 0x00000000
+c0 r6 0x00000000
+c0 r7 0x00000000
+c0 r8 0x00000000
+c0 lr 0x00000000
+c0 sp 0x00000000
+c0
+  c0 arm
+    c0 arm core_state ['arm'|'thumb']
+    c0 arm disassemble address [count ['thumb']]
+    c0 arm mcr cpnum op1 CRn CRm op2 value
+    c0 arm mrc cpnum op1 CRn CRm op2
+    c0 arm reg
+    c0 arm semihosting ['enable'|'disable']
+    c0 arm semihosting_basedir [dir]
+    c0 arm semihosting_cmdline arguments
+    c0 arm semihosting_fileio ['enable'|'disable']
+    c0 arm semihosting_read_user_param
+    c0 arm semihosting_redirect (disable | tcp <port>
+              ['debug'|'stdio'|'all'])
+    c0 arm semihosting_resexit ['enable'|'disable']
+  c0 arp_examine ['allow-defer']
+  c0 arp_halt
+  c0 arp_halt_gdb
+  c0 arp_poll
+  c0 arp_reset
+  c0 arp_waitstate
+  c0 array2mem arrayname bitwidth address count
+  c0 cache
+    c0 cache auto (1|0)
+    c0 cache l1
+      c0 cache l1 d
+        c0 cache l1 d clean <virt_addr> [size]
+        c0 cache l1 d flush_all
+        c0 cache l1 d inval <virt_addr> [size]
+      c0 cache l1 i
+        c0 cache l1 i inval <virt_addr> [size]
+        c0 cache l1 i inval_all
+      c0 cache l1 info
+    c0 cache l2x
+      c0 cache l2x clean <virt_addr> [size]
+      c0 cache l2x conf <base_addr> <number_of_way>
+      c0 cache l2x flush <virt_addr> [size]
+      c0 cache l2x flush_all
+      c0 cache l2x info
+      c0 cache l2x inval <virt_addr> [size]
+  c0 cache_config
+    c0 cache_config l2x [base_addr] [number_of_way]
+  c0 cget target_attribute
+  c0 configure [target_attribute ...]
+  c0 cortex_a
+    c0 cortex_a cache_info
+    c0 cortex_a dacrfixup ['on'|'off']
+    c0 cortex_a dbginit
+    c0 cortex_a maskisr ['on'|'off']
+    c0 cortex_a mmu
+      c0 cortex_a mmu dump (0|1|addr <address> [num_entries])
+    c0 cortex_a smp [on|off]
+    c0 cortex_a smp_gdb
+  c0 curstate
+  c0 eventlist
+  c0 examine_deferred
+  c0 get_reg list
+  c0 invoke-event event_name
+  c0 mdb address [count]
+  c0 mdd address [count]
+  c0 mdh address [count]
+  c0 mdw address [count]
+  c0 mem2array arrayname bitwidth address count
+  c0 mwb address data [count]
+  c0 mwd address data [count]
+  c0 mwh address data [count]
+  c0 mww address data [count]
+  c0 read_memory address width count ['phys']
+  c0 set_reg dict
+  c0 was_examined
+  c0 write_memory address width data ['phys']
+Info : c1: hardware has 3 breakpoints, 2 watchpoints
+Info : c1: MPIDR level2 0, cluster 0, core 1, multi core, no SMT
+target halted in ARM state due to debug-request, current mode: Supervisor
+cpsr: 0x200001d3 pc: 0x8004e738
+MMU: disabled, D-Cache: disabled, I-Cache: disabled
+== c1
+c1 pc 0x8004e738
+c1 cpsr 0x200001d3
+c1 r0 0x00000001
+c1 r1 0x701fe019
+c1 r2 0xf8000100
+c1 r3 0x00000002
+c1 r4 0x40000000
+c1 r5 0x000003ff
+c1 r6 0x803798f4
+c1 r7 0xffffffff
+c1 r8 0xc0005040
+c1 lr 0x00000000
+c1 sp 0x00000000
+c1
+  c1 arm
+    c1 arm core_state ['arm'|'thumb']
+    c1 arm disassemble address [count ['thumb']]
+    c1 arm mcr cpnum op1 CRn CRm op2 value
+    c1 arm mrc cpnum op1 CRn CRm op2
+    c1 arm reg
+    c1 arm semihosting ['enable'|'disable']
+    c1 arm semihosting_basedir [dir]
+    c1 arm semihosting_cmdline arguments
+    c1 arm semihosting_fileio ['enable'|'disable']
+    c1 arm semihosting_read_user_param
+    c1 arm semihosting_redirect (disable | tcp <port>
+              ['debug'|'stdio'|'all'])
+    c1 arm semihosting_resexit ['enable'|'disable']
+  c1 arp_examine ['allow-defer']
+  c1 arp_halt
+  c1 arp_halt_gdb
+  c1 arp_poll
+  c1 arp_reset
+  c1 arp_waitstate
+  c1 array2mem arrayname bitwidth address count
+  c1 cache
+    c1 cache auto (1|0)
+    c1 cache l1
+      c1 cache l1 d
+        c1 cache l1 d clean <virt_addr> [size]
+        c1 cache l1 d flush_all
+        c1 cache l1 d inval <virt_addr> [size]
+      c1 cache l1 i
+        c1 cache l1 i inval <virt_addr> [size]
+        c1 cache l1 i inval_all
+      c1 cache l1 info
+    c1 cache l2x
+      c1 cache l2x clean <virt_addr> [size]
+      c1 cache l2x conf <base_addr> <number_of_way>
+      c1 cache l2x flush <virt_addr> [size]
+      c1 cache l2x flush_all
+      c1 cache l2x info
+      c1 cache l2x inval <virt_addr> [size]
+  c1 cache_config
+    c1 cache_config l2x [base_addr] [number_of_way]
+  c1 cget target_attribute
+  c1 configure [target_attribute ...]
+  c1 cortex_a
+    c1 cortex_a cache_info
+    c1 cortex_a dacrfixup ['on'|'off']
+    c1 cortex_a dbginit
+    c1 cortex_a maskisr ['on'|'off']
+    c1 cortex_a mmu
+      c1 cortex_a mmu dump (0|1|addr <address> [num_entries])
+    c1 cortex_a smp [on|off]
+    c1 cortex_a smp_gdb
+  c1 curstate
+  c1 eventlist
+  c1 examine_deferred
+  c1 get_reg list
+  c1 invoke-event event_name
+  c1 mdb address [count]
+  c1 mdd address [count]
+  c1 mdh address [count]
+  c1 mdw address [count]
+  c1 mem2array arrayname bitwidth address count
+  c1 mwb address data [count]
+  c1 mwd address data [count]
+  c1 mwh address data [count]
+  c1 mww address data [count]
+  c1 read_memory address width count ['phys']
+  c1 set_reg dict
+  c1 was_examined
+  c1 write_memory address width data ['phys']
+Info : c2: hardware has 3 breakpoints, 2 watchpoints
+Info : c2: MPIDR level2 0, cluster 0, core 2, multi core, no SMT
+target halted in ARM state due to debug-request, current mode: Supervisor
+cpsr: 0x200001d3 pc: 0x8004e738
+MMU: disabled, D-Cache: disabled, I-Cache: disabled
+== c2
+c2 pc 0x8004e738
+c2 cpsr 0x200001d3
+c2 r0 0x00000002
+c2 r1 0x701fe019
+c2 r2 0xf8000100
+c2 r3 0x00000002
+c2 r4 0x40000000
+c2 r5 0x000003ff
+c2 r6 0x803798f4
+c2 r7 0xffffffff
+c2 r8 0xc0005050
+c2 lr 0x00000000
+c2 sp 0x00000000
+c2
+  c2 arm
+    c2 arm core_state ['arm'|'thumb']
+    c2 arm disassemble address [count ['thumb']]
+    c2 arm mcr cpnum op1 CRn CRm op2 value
+    c2 arm mrc cpnum op1 CRn CRm op2
+    c2 arm reg
+    c2 arm semihosting ['enable'|'disable']
+    c2 arm semihosting_basedir [dir]
+    c2 arm semihosting_cmdline arguments
+    c2 arm semihosting_fileio ['enable'|'disable']
+    c2 arm semihosting_read_user_param
+    c2 arm semihosting_redirect (disable | tcp <port>
+              ['debug'|'stdio'|'all'])
+    c2 arm semihosting_resexit ['enable'|'disable']
+  c2 arp_examine ['allow-defer']
+  c2 arp_halt
+  c2 arp_halt_gdb
+  c2 arp_poll
+  c2 arp_reset
+  c2 arp_waitstate
+  c2 array2mem arrayname bitwidth address count
+  c2 cache
+    c2 cache auto (1|0)
+    c2 cache l1
+      c2 cache l1 d
+        c2 cache l1 d clean <virt_addr> [size]
+        c2 cache l1 d flush_all
+        c2 cache l1 d inval <virt_addr> [size]
+      c2 cache l1 i
+        c2 cache l1 i inval <virt_addr> [size]
+        c2 cache l1 i inval_all
+      c2 cache l1 info
+    c2 cache l2x
+      c2 cache l2x clean <virt_addr> [size]
+      c2 cache l2x conf <base_addr> <number_of_way>
+      c2 cache l2x flush <virt_addr> [size]
+      c2 cache l2x flush_all
+      c2 cache l2x info
+      c2 cache l2x inval <virt_addr> [size]
+  c2 cache_config
+    c2 cache_config l2x [base_addr] [number_of_way]
+  c2 cget target_attribute
+  c2 configure [target_attribute ...]
+  c2 cortex_a
+    c2 cortex_a cache_info
+    c2 cortex_a dacrfixup ['on'|'off']
+    c2 cortex_a dbginit
+    c2 cortex_a maskisr ['on'|'off']
+    c2 cortex_a mmu
+      c2 cortex_a mmu dump (0|1|addr <address> [num_entries])
+    c2 cortex_a smp [on|off]
+    c2 cortex_a smp_gdb
+  c2 curstate
+  c2 eventlist
+  c2 examine_deferred
+  c2 get_reg list
+  c2 invoke-event event_name
+  c2 mdb address [count]
+  c2 mdd address [count]
+  c2 mdh address [count]
+  c2 mdw address [count]
+  c2 mem2array arrayname bitwidth address count
+  c2 mwb address data [count]
+  c2 mwd address data [count]
+  c2 mwh address data [count]
+  c2 mww address data [count]
+  c2 read_memory address width count ['phys']
+  c2 set_reg dict
+  c2 was_examined
+  c2 write_memory address width data ['phys']
+Info : c3: hardware has 3 breakpoints, 2 watchpoints
+Info : c3: MPIDR level2 0, cluster 0, core 3, multi core, no SMT
+target halted in ARM state due to debug-request, current mode: Supervisor
+cpsr: 0x200001d3 pc: 0x8004e738
+MMU: disabled, D-Cache: disabled, I-Cache: disabled
+== c3
+c3 pc 0x8004e738
+c3 cpsr 0x200001d3
+c3 r0 0x00000003
+c3 r1 0x701fe019
+c3 r2 0xf8000100
+c3 r3 0x00000002
+c3 r4 0x40000000
+c3 r5 0x000003ff
+c3 r6 0x803798f4
+c3 r7 0xffffffff
+c3 r8 0xc0005060
+c3 lr 0x00000000
+c3 sp 0x00000000
+c3
+  c3 arm
+    c3 arm core_state ['arm'|'thumb']
+    c3 arm disassemble address [count ['thumb']]
+    c3 arm mcr cpnum op1 CRn CRm op2 value
+    c3 arm mrc cpnum op1 CRn CRm op2
+    c3 arm reg
+    c3 arm semihosting ['enable'|'disable']
+    c3 arm semihosting_basedir [dir]
+    c3 arm semihosting_cmdline arguments
+    c3 arm semihosting_fileio ['enable'|'disable']
+    c3 arm semihosting_read_user_param
+    c3 arm semihosting_redirect (disable | tcp <port>
+              ['debug'|'stdio'|'all'])
+    c3 arm semihosting_resexit ['enable'|'disable']
+  c3 arp_examine ['allow-defer']
+  c3 arp_halt
+  c3 arp_halt_gdb
+  c3 arp_poll
+  c3 arp_reset
+  c3 arp_waitstate
+  c3 array2mem arrayname bitwidth address count
+  c3 cache
+    c3 cache auto (1|0)
+    c3 cache l1
+      c3 cache l1 d
+        c3 cache l1 d clean <virt_addr> [size]
+        c3 cache l1 d flush_all
+        c3 cache l1 d inval <virt_addr> [size]
+      c3 cache l1 i
+        c3 cache l1 i inval <virt_addr> [size]
+        c3 cache l1 i inval_all
+      c3 cache l1 info
+    c3 cache l2x
+      c3 cache l2x clean <virt_addr> [size]
+      c3 cache l2x conf <base_addr> <number_of_way>
+      c3 cache l2x flush <virt_addr> [size]
+      c3 cache l2x flush_all
+      c3 cache l2x info
+      c3 cache l2x inval <virt_addr> [size]
+  c3 cache_config
+    c3 cache_config l2x [base_addr] [number_of_way]
+  c3 cget target_attribute
+  c3 configure [target_attribute ...]
+  c3 cortex_a
+    c3 cortex_a cache_info
+    c3 cortex_a dacrfixup ['on'|'off']
+    c3 cortex_a dbginit
+    c3 cortex_a maskisr ['on'|'off']
+    c3 cortex_a mmu
+      c3 cortex_a mmu dump (0|1|addr <address> [num_entries])
+    c3 cortex_a smp [on|off]
+    c3 cortex_a smp_gdb
+  c3 curstate
+  c3 eventlist
+  c3 examine_deferred
+  c3 get_reg list
+  c3 invoke-event event_name
+  c3 mdb address [count]
+  c3 mdd address [count]
+  c3 mdh address [count]
+  c3 mdw address [count]
+  c3 mem2array arrayname bitwidth address count
+  c3 mwb address data [count]
+  c3 mwd address data [count]
+  c3 mwh address data [count]
+  c3 mww address data [count]
+  c3 read_memory address width count ['phys']
+  c3 set_reg dict
+  c3 was_examined
+  c3 write_memory address width data ['phys']
+shutdown command invoked
+Info : SWD DPIDR 0x3ba02477

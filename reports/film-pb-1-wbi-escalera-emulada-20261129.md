@@ -28,10 +28,12 @@
     (`RMEM#0`): `WARMBOOT`, `liro resume (WBI)` y la interfaz.
 - **CFW 4.16** = BIS 4.15 (Film/PP sin iconos) con la WBI1 sellada en el PC, que lleva la tabla DMM corregida
   (`0xA00000` ×7 y `0xAF000` ×2, sellada con el `DmmConfig.bin` corregido en `/setting`).
-  - Salida: `build/wbi_propio/cfw-416-sellada-pc/package-4.16/firmware_packed.dat`, SHA-256 `081bb470…`.
+  - Salida: `build/wbi_propio/cfw-416-sellada-pc-DEFECTUOSA-actlr0/package-4.16/firmware_packed.dat`, SHA-256 `081bb470…`.
   - Auditoría del paquete: 0 fallos (411 tareas, 37 módulos iguales, 1880 páginas de solo lectura iguales).
   - Sellado con `rtc-lost=on`, vigilancia armada (hilo `irq/254-rstreq`) y la regla estricta de `prof` (sección 5).
-  - Se instala en una pasada, sin escalera en la cámara. **No instalado**: hace falta autorización.
+  - **DEFECTUOSO (30-11, instalado en cámara):** se cuelga tras `Kernel Jump[MODE#11]` porque la WBI guarda `ACTLR` = 0
+    (§5b). Movido a `build/wbi_propio/cfw-416-sellada-pc-DEFECTUOSA-actlr0/`. Lo sustituye el **4.18**
+    (`build/wbi_propio/cfw-418-sellada-pc-a5/package-4.18`, `56901a68…`).
 - **H1 (CORREGIDA 30-11):** con `bis-retain=off` la escalera sellaba en el emulador, pero la cámara se cuelga ahí. Era una
   permisividad del modelo, no un hecho sobre la DRAM. El emulador ya se cuelga igual (sección 5). El 4.16 anterior
   (`32a3f287…`) se hizo con un sellado sin `rtc-lost` ni vigilancia armada y **queda obsoleto**.
@@ -192,15 +194,67 @@ modelo. `completa.py dmesg NAND CARPETA` arranca la NAND y extrae el `log_buf` d
   distancia máxima 4090 y 4084 (< 4096), mismos registros almacenados (`0x0F`: 71 y 44), ráfagas de 8 literales,
   fin de registro en los 8 bits, registros de 4096 B de salida y tasa máxima 1,0.
 
-### 6. `ARNES-HOT`: encendido en caliente tras reanudar una WBI (ABIERTA, MEDIDO)
+### 5b. CPU Cortex-A5: `ACTLR` y bits NOS (CERRADA 30-11, MEDIDO en cámara)
 
-- Palanca a OFF: el submicro hace un apagado templado (factor 7) con la DDR retenida. Palanca a ON:
-  `power-on, HOT resume (DDR kept) -> 0x800523cc`.
-- El kernel reanuda los controladores (`Restarting tasks ... done.`), pero la pantalla sigue negra y el tiempo del kernel
-  no avanza (CPU en reposo). En una prueba con interacción, a los 60 s `mumin_ext_read/write_scts` devolvió −65537 y
-  `muminblk_request` hizo `BUG()` (`nand.ko` +0x228).
-- No depende del sellado: la acción no se ha podido contrastar con la WBI de la cámara (el despertar con la tecla no
-  respondió en esa NAND). Sigue como carencia del emulador, no del WBI.
+- **Síntoma en cámara:** el 4.16 sellado en el PC se instaló (`Done`), Loader3 cargó la `WBI1` (`Kernel Jump[MODE#11
+  NR_RES#0]`) y el kernel no llegó a escribir nada. Por SWD, los núcleos 1-3 estaban en el bucle de espera secundario
+  (`0x8004e738`) y el 0 no se dejaba parar. Evidencia en `analysis/camera-dumps/20261130-416-instalacion/`.
+- **Causa (contexto de CPU que guarda `cpu_suspend` en la WBI, puntero en `sleep_save_sp` `0x4005249C`):**
+
+  | registro | WBI sellada en cámara (4.11) | sellada en el PC (4.16) | 4.18 (PC corregido) |
+  |---|---|---|---|
+  | `ACTLR` | `0x6041` (SMP, FW) | `0` | `0x6041` |
+  | `PRRR` | `0x000a81a8` | `0xff0a81a8` | `0x000a81a8` |
+  | `TTBR0/1` (bits bajos) | `…4a` | `…6a` | `…4a` |
+
+  En QEMU el `ACTLR` del A5 era constante a 0, así que la imagen se sellaba sin SMP. La reanudación lo restaura tal cual
+  y la cámara arranca sin coherencia y se bloquea. `TPIDRPRW` también difiere (`0x282116` frente a 0), pero el kernel
+  solo lo escribe al restaurar (`vmlinux` +0x1a434), así que es el valor de reinicio sin definir y no importa.
+- **Arreglo (parche del arnés, `qemu/target/arm`):** `ACTLR` propio del A5 en `cp15.a5_actlr` (reinicio `0x6000`,
+  lectura/escritura, bit 5 RAZ/WI). También son RAZ/WI `TTBRn.NOS` (bit 5) y `PRRR.NOSn` (31:24): el A5 no distingue
+  Outer Shareable. Solo para el MIDR `0x410fc051`. El campo nuevo evita el choque con el registro de diagnóstico del A9
+  (`c15_diagnostic`), que daba `cp_reg_check_reset: Assertion` al arrancar.
+- **Resultado:** la 4.15 resellada (`arnes/a5415`) guarda los tres registros igual que la cámara. Paquete
+  `build/wbi_propio/cfw-418-sellada-pc-a5/package-4.18` (DAT `56901a68…`): auditoría 0 fallos; comparado con la `WBI1`
+  sellada en cámara, mismos procesos, módulos (37 iguales), montajes, `ft_backup` y página de solo lectura (1880/0).
+  Única diferencia de mapas: `/dev/uipc` en `0x8d000000` (PC) frente a `0x80a80000` (cámara), también con el 4.11. Es
+  memoria de `__get_free_pages` en `k_uipc_init` que `__k_uipc_cdev_mmap` mapea con `remap_pfn_range`. Por tanto es
+  dinámica y coherente dentro de la misma foto, no un contrato con el hardware.
+
+### 6. `ARNES-HOT`: encendido en caliente tras reanudar una WBI (CERRADA 30-11, MEDIDO)
+
+Referencia de la cámara (4.11, `analysis/camera-dumps/20261128-411-bis/bt-caliente1.txt`): tras reanudar la `WBI1`,
+palanca OFF→ON da `L: Kernel Jump[MODE#2 NR_RES#1]`, `PM: resume start`, `go active(res)` y `CamReady`. El Loader3
+corre también en el encendido HOT.
+
+Había tres defectos del emulador, y cada uno bastaba para impedirlo:
+
+1. **La vigilancia del SoC seguía contando con la cámara apagada.** El reloj virtual sigue en marcha mientras está
+   apagada (lo necesita el submicro), y el canal WDT (`0xF2402000`, 500 ms) vencía, reiniciaba el SoC y entraba en
+   `stage 1` sin pasar por el HOT. En la cámara el SoC queda sin alimentación. Arreglo: `a6k_power_off` reinicia el WDT.
+2. **El modo de arranque del Backup quedaba en `MODE#11`.** El Loader3 emulado escribe `0x51000F` en la copia del
+   Backup en RAM (`0x82EC0000`) solo en arranques en frío y WBI. El HOT se salta la etapa 1, y upm/av-cam veían un
+   arranque WBI: `mount_fs: ERROR: Mount data/data(-1)`, pantalla negra y, a los 60 s, `BUG()` en `muminblk_request`.
+   Arreglo: en el HOT la placa escribe `0x51000F` := 2 (`MODE#2`, como la cámara), recalculando el checksum como
+   `a6kcopy -bkset`.
+3. **Reinicios espurios por la vigilancia con la cámara en marcha** (en torno a la mitad de los arranques, unos 10 s
+   después de reanudar). Ocurría con el núcleo 0 en `boss_hw_dmac_process` (`dmac.ko` +0xed4). Medido:
+   `cxd90014-ldec` volvía a descomprimir todo el flujo en cada escritura de 4 B que el DMAC empuja (1024 por página).
+   Era cuadrático: hasta 488 ms por página con el BQL retenido, y el núcleo 0 no atendía su tick, que es quien
+   alimenta la vigilancia (`watchdog_tick` ← `run_local_timers`, solo CPU0). Arreglo: un intento por ráfaga
+   (bottom half). Resultado: 0 expiraciones en 3 arranques paralelos (antes 4 de 8 ejecuciones) y la interfaz igual.
+   El WDT ahora avisa al vencer, con el tiempo, el último refresco y el PC del núcleo 0.
+
+**Resultado (4.18 instalado por USB en el emulador):** `WBI1 MODE#11` → interfaz (diálogo de fecha) → palanca OFF
+(`factor 7, warm`, `DDR kept`) → ON: `HOT resume (DDR kept) -> 0x800523cc`, `LD3: Kernel Jump MODE#2`,
+`Restarting tasks ... done.` y la interfaz de nuevo en pantalla. Responde a las teclas (Cancelar → aviso PlayMemories,
+como en el primer encendido). Dos ciclos OFF→ON seguidos en la misma sesión. Sin `BUG` de MUMIN a los 70 s.
+
+### 6b. Auditoría estática del contexto de CPU (30-11)
+
+`audita_wbi.py` lee el contexto que guarda `cpu_suspend` (`sleep_save_sp`) y falla si `ACTLR` no tiene SMP|FW o si
+`PRRR`/`TTBRn` llevan NOS. Lo comprueba un autotest con los valores de la cámara (4.11) y del 4.16. Así el defecto de
+§5b se ve en el PC, antes de llevar un paquete a la cámara.
 
 ### CAM-394 en la máquina completa (MEDIDO)
 

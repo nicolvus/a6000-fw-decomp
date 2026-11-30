@@ -22,6 +22,12 @@ Informe: [`reports/film-pb-1-wbi-escalera-emulada-20261129.md`](../../reports/fi
     controlador lee `OTG +0x10`. Sin eso, el gadget USB no arranca tras reanudar una WBI.
   - `qemu/hw/misc/cxd90014_sysctl.c`: el pin `MISC_DBGMODE` (`+0x30`) se lee con el bit 0 a 1, como en el cuerpo de
     serie. Así `wdt_init` arma la vigilancia e `irq/254-rstreq`.
+  - `qemu/target/arm` (`cpu.h`, `helper.c`): `ACTLR` del Cortex-A5 de lectura/escritura (reinicio `0x6000`, bit 5
+    RAZ/WI) y `TTBRn.NOS`/`PRRR.NOSn` RAZ/WI, como la cámara. Sin esto la WBI se sella sin SMP y la cámara se
+    cuelga al reanudarla (informe §5b).
+  - Encendido HOT tras WBI (informe §6): `a6k_power_off` reinicia el WDT (`cxd4115_timer.c`, que además avisa al
+    vencer). En el HOT la placa escribe `MODE#2` en la propiedad `0x51000F` del Backup en RAM, y
+    `cxd90014_ldec.c` descomprime una vez por ráfaga (antes era cuadrático y el WDT vencía).
   - `provision/loader.sh`, `provision/a6kcopy.c` (`-bkget`): la decisión de modo de Loader3.
     - `invl` + Backup `0x510027` ≠ 0 → `MODE#12` en frío.
     - `prof` → `MODE#12` cargando la imagen.
