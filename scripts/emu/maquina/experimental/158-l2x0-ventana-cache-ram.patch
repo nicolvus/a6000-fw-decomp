@@ -1,0 +1,68 @@
+l2x0: la ventana de mantenimiento de cache 0x730-0x800 va como RAM (T56-1, tema 57).
+La ventana del PL310 no cambia ni un byte del estado --se lee 0 y la escritura se ignora--
+pero el invitado escribe ahi una vez por linea de 32 B (900 accesos/ms medidos en el tema 56),
+y en TCG cada salida MMIO cuesta ~1,2 us mientras que la PL310 real resuelve posted writes de
+decenas de ns: de ahi los 89-101 ms de reanudacion de liro contra los 13,15 de la camara.
+Se pasa a RAM alineada a pagina en la base (0x1000) y se superponen dos alias del registro IO
+real --[0x000,0x730) y [0x800,0x1000)-- con prioridad 1, de forma que 0xC00/0xC04 (filtro de
+direcciones), 0x200-0x21C (contadores de eventos) y 0xF40/0xF60/0xF80 siguen atendiendose con
+l2x0_mem_ops.  La variante anterior --RAM no alineada DENTRO de la region IO-- rompia el
+arranque (pendiente T56-2).  Se incluye "qapi/error.h" y no "qemu/error-report.h" (el diff de
+la seccion 5 del tema 56): en QEMU 10.1 error_abort se declara en qapi/error.h.
+
+diff --git a/qemu/hw/misc/arm_l2x0.c b/qemu/hw/misc/arm_l2x0.c
+index e066fb3..70f934a 100644
+--- a/qemu/hw/misc/arm_l2x0.c
++++ b/qemu/hw/misc/arm_l2x0.c
+@@ -22,6 +22,7 @@
+ #include "hw/qdev-properties.h"
+ #include "hw/sysbus.h"
+ #include "migration/vmstate.h"
++#include "qapi/error.h"
+ #include "qemu/log.h"
+ #include "qemu/module.h"
+ #include "qom/object.h"
+@@ -35,7 +36,10 @@ OBJECT_DECLARE_SIMPLE_TYPE(L2x0State, ARM_L2X0)
+ struct L2x0State {
+     SysBusDevice parent_obj;
+ 
+-    MemoryRegion iomem;
++    MemoryRegion iomem;     /* registro del PL310: ya no se registra en el bus */
++    MemoryRegion ventana;   /* RAM de 4 KiB que se expone al bus (base) */
++    MemoryRegion bajos;     /* alias de iomem [0x000,0x730) */
++    MemoryRegion altos;     /* alias de iomem [0x800,0x1000) */
+     uint32_t cache_type;
+     uint32_t ctrl;
+     uint32_t aux_ctrl;
+@@ -212,9 +216,28 @@ static void l2x0_priv_init(Object *obj)
+     L2x0State *s = ARM_L2X0(obj);
+     SysBusDevice *dev = SYS_BUS_DEVICE(obj);
+ 
+-    memory_region_init_io(&s->iomem, obj, &l2x0_mem_ops, s,
+-                          "l2x0_cc", 0x1000);
+-    sysbus_init_mmio(dev, &s->iomem);
++    /* La ventana 0x730-0x800 es el registro de mantenimiento de caché del
++     * PL310: se lee 0 y la escritura se ignora, pero el invitado escribe ahí
++     * una vez por línea de 32 B (900 accesos/ms medidos, informe
++     * tema-56-temporizacion.md §3) y cada salida MMIO de TCG cuesta ~1,2 µs
++     * frente a la posted write de decenas de ns que hace la PL310 real: de
++     * ahí los 89-101 ms de reanudación de liro frente a 13,2 de la cámara.
++     * Como no cambia ni un byte del estado y nadie la lee, la ventana se sirve
++     * como RAM y sólo los registros reales (0x000-0x730 y 0x800-0x1000) pasan
++     * por l2x0_mem_ops.  La RAM va en la base, alineada a página, con el IO
++     * superpuesto: una subregión RAM no alineada dentro de una región IO
++     * rompía el arranque (pendiente T56-2).
++     */
++    memory_region_init_ram(&s->ventana, obj, "l2x0.ventana", 0x1000,
++                           &error_abort);
++    memory_region_init_io(&s->iomem, obj, &l2x0_mem_ops, s, "l2x0_cc", 0x1000);
++    memory_region_init_alias(&s->bajos, obj, "l2x0.bajos", &s->iomem,
++                             0x000, 0x730);
++    memory_region_add_subregion_overlap(&s->ventana, 0x000, &s->bajos, 1);
++    memory_region_init_alias(&s->altos, obj, "l2x0.altos", &s->iomem,
++                             0x800, 0x800);
++    memory_region_add_subregion_overlap(&s->ventana, 0x800, &s->altos, 1);
++    sysbus_init_mmio(dev, &s->ventana);
+ }
+ 
+ static const Property l2x0_properties[] = {

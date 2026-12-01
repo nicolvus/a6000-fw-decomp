@@ -65,16 +65,26 @@ Prohibido tocar la cámara; nada se instala sin cumplir (1) y (2) y con autoriza
   del PL310 (`0xf8002730/770/7b0`), ~900 accesos/ms, 254 385 en 320 ms; cada salida MMIO de TCG ≈1,2 µs
   (INFERIDO del ritmo) ⇒ ~90 ms, el exceso medido.
 - Intento de corrección (RAM no alineada superpuesta en 0x730) **rompe el arranque** y se revirtió. El diff correcto
-  (RAM base alineada + IO superpuesto en 0x000-0x730) está en §5 del tema 56, **sin aplicar ni medir**.
+  (RAM base alineada + IO superpuesto en 0x000-0x730) está en §5 del tema 56; se aplicó como parche `158` y quedó en
+  `maquina/experimental/` porque el tema 59 demuestra que la página compartida pasa por subpágina y no quita el coste.
 
 ## El siguiente paso exacto (T56-1 → T55-1, bloqueante)
 
-Aplicar el diff de §5 del tema 56 en `hw/misc/arm_l2x0.c` (como parche nuevo de `maquina/`, en `orden.txt`),
-comprobar que el invitado arranca y que `entry_resume` baja a ≤ 20 ms (cámara 13,2 ms). Si rompe, resolver
-`T56-2` (alineación de la subregión) antes de otra variante.
-Criterio de cierre, medido: **4.20 reproduce la cadena y 4.11 real no**, con la prueba de humo
-`A6000_EMU_HUMO=1` en verde. Después, generar el **4.21 candidato**
-(`scripts/gui/build_package_wbi_propio.py --sellada-pc`) y demostrar que reanuda sin apagado (criterio 2).
+El diff de §5 se aplicó como parche `158` y **queda archivado en `maquina/experimental/`**: el tema 59
+demuestra que la página de 4 KiB compartida con el registro pasa por subpágina y no entra en el camino rápido de
+TCG, así que la geometría cambia pero el coste no. No entra en `orden.txt` (la pila sigue en 24 parches) hasta
+que una medida lo desmienta.
+
+La medida que cierra T56-1 → T55-1 exige una NAND con la **4.20** y otra con la **4.11 real**. No están en este
+árbol, pero **se fabrican sin cámara**: `scripts/emu/completa.py nand/escalera` + `scripts/emu/instala_paquete_nand.py`
+con los paquetes de `build/wbi_propio/` (4.19/4.20) y los volcados de `analysis/camera-dumps/` (4.11 bis). La
+búsqueda anterior solo miró `~/.cache/a6000-emu/t561`, donde únicamente hay la sintética 3.21. Con esas NAND, el humo
+`A6000_EMU_HUMO=1` y la tabla del criterio 1. Criterio de cierre, medido: **4.20 reproduce la cadena y 4.11 real
+no**. Después, generar el **4.21 candidato** con `scripts/gui/build_package_wbi_propio.py --sellada-pc` (existe en
+este repo; la copia del emulador no lo llevaba) y demostrar que reanuda sin apagado (criterio 2).
+
+El cierre de la oleada del 01-12 (pruebas, parches archivados y bloqueos) está en
+`reports/emu-wbi-100/tema-77-cierre-integracion.md`.
 
 ## Repositorio del emulador
 

@@ -65,3 +65,16 @@ Brief de los agentes: `reports/emu-wbi-100/BRIEF.md`. Informes por tema: `report
 
 Commit `e3723a33` (subido a `origin/main`): 20 informes, 14 parches de máquina, 20 ficheros de test,
 `diff_boottime.py`, `diff_ram.py`, `audita_wbi.py` extendido, filas nuevas en `docs/PENDIENTES.md`.
+
+## Oleada 3 (01-12, cerrada)
+
+La sesión de orquestación murió a las 13:03 con 19 informes (tema-58 … tema-76) y dos parches sin integrar.
+Cierre en tema-77-cierre-integracion.md:
+
+- 158-l2x0-ventana-cache-ram.patch queda en maquina/experimental/ (el tema 59 mide que la página compartida pasa
+  por subpágina: no quita el coste); la pila sigue en 24 parches.
+- Pruebas nuevas (59, 63, 74, 76 y la tabla del criterio 1): en verde en este repo. test_65 y test_75 no se copian:
+  dependen de la versión extendida de audita_wbi.py, revertida a HEAD porque su lista de avisos rompe test_20.
+- audita_wbi --veredicto (HEAD): 0 diferencias sin explicar; la pila sigue en 24 parches.
+- Premisas corregidas: scripts/gui/build_package_wbi_propio.py --sellada-pc existe aquí; las NAND 4.20/4.11 se
+  fabrican con completa.py + instala_paquete_nand.py (la búsqueda anterior solo miró t561).

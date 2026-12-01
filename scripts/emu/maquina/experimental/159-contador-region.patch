@@ -1,0 +1,571 @@
+diff -ruN a/qemu/hw/arm/sony_a6000.c b/qemu/hw/arm/sony_a6000.c
+--- a/qemu/hw/arm/sony_a6000.c
++++ b/qemu/hw/arm/sony_a6000.c
+@@ -58,6 +58,7 @@
+ #include "system/block-backend.h"
+ #include "system/system.h"
+ #include "system/address-spaces.h"
++#include "system/memory.h"
+ #include "system/reset.h"
+ #include "system/runstate.h"
+ #include "system/rtc.h"
+@@ -425,6 +426,475 @@
+ }
+ 
+ /*
++ * Sonda 159: contador de accesos MMIO por region y por ventana de tiempo
++ * (reports/emu-wbi-100/tema-76-contador-mmio.md).
++ *
++ * Medir el efecto del parche 158 (la ventana de mantenimiento de cache del
++ * PL310) exige contar accesos MMIO sin frenar la corrida: `-trace
++ * memory_region_ops_*` escribe una linea por acceso y con ~900 accesos/ms
++ * cambia lo que mide (tema 56 §3).  Esta sonda cuenta en memoria, agrega por
++ * region y por cubo de tiempo, y vuelca UN resumen agregado al cerrar la
++ * ventana, en cada reset y al terminar, por stderr, que el arnes guarda en
++ * CARPETA/vm/qemu.log.  La llama system/memory.c en los cuatro accesores de
++ * MemoryRegionOps (lectura/escritura y sus variantes con attrs).
++ *
++ *   A6K159_INST=1                  enciende el contador (sin ella todo es nop)
++ *   A6K159_CUBO_US=1000            ancho del cubo del histograma
++ *   A6K159_CUBOS=512               cubos que se conservan
++ *   A6K159_KLOG_MS=2               cada cuanto se mira el anillo klog (0 = no)
++ *   A6K159_MARCA_INI=entry_resume  texto del klog que abre la ventana
++ *   A6K159_MARCA_FIN="liro resume complete"  texto que la cierra ("" = no)
++ *   A6K159_DESDE_MS / A6K159_HASTA_MS  ventana por reloj virtual, si no hay
++ *                                  marcas (0 = desactivado)
++ *   A6K159_TOPE=24                 regiones que se listan una a una
++ *
++ * Solo lectura: el anillo klog se lee por el espacio de direcciones y no se
++ * escribe ni un byte del invitado.  Sin A6K159_INST no se crea ni el
++ * temporizador ni el buffer.
++ */
++#define A6K_CT_MAXREG    48
++#define A6K_CT_MAXCUBO   512
++#define A6K_CT_NOMBRE    48
++#define A6K_CT_KLOG_BASE 0x834E0000ULL
++#define A6K_CT_KLOG_SIZE 0x20000
++
++typedef struct A6KCtReg {
++    const char *clave;                  /* mr->name (memory_region_name), estable */
++    char nombre[A6K_CT_NOMBRE];
++    uint64_t lec, esc, bytes;           /* toda la corrida */
++    int64_t t0, t1;
++    uint64_t v_lec, v_esc, v_bytes;     /* ventana en curso */
++    int64_t v_t0, v_t1;
++} A6KCtReg;
++
++bool a6k_ct_on;                         /* lo lee system/memory.c */
++
++static A6KCtReg a6k_ct_reg[A6K_CT_MAXREG];
++static int a6k_ct_nreg;
++static uint32_t a6k_ct_rb[A6K_CT_MAXREG][A6K_CT_MAXCUBO];  /* cubos por region */
++static uint64_t a6k_ct_cubo[A6K_CT_MAXCUBO];               /* cubos, todas */
++static int a6k_ct_ncubo = A6K_CT_MAXCUBO;
++static int64_t a6k_ct_cubo_ns = 1000000;
++static int64_t a6k_ct_cubo_hasta_ns;
++static int a6k_ct_cubo_idx = -1;
++static int64_t a6k_ct_t_arranque;
++static int a6k_ct_tope = 24;
++static bool a6k_ct_abierta;
++static const char *a6k_ct_ventana;
++static int64_t a6k_ct_t_ini, a6k_ct_t_fin;
++static int64_t a6k_ct_desde_ns, a6k_ct_hasta_ns;
++static uint8_t *a6k_ct_klog;
++static QEMUTimer *a6k_ct_timer;
++static int64_t a6k_ct_klog_ns = 2000000;
++static char a6k_ct_marca_ini[64] = "entry_resume";
++static char a6k_ct_marca_fin[64] = "liro resume complete";
++static size_t a6k_ct_pos_ini, a6k_ct_pos_fin;
++
++static void a6k_ct_emite(const char *fmt, ...) G_GNUC_PRINTF(1, 2);
++
++/* Una linea `A6K159 <registro> clave=valor ...`; va a stderr (el arnes lo
++ * recoge en CARPETA/vm/qemu.log) y, si hay sumidero de -M trazas=, tambien. */
++static void a6k_ct_emite(const char *fmt, ...)
++{
++    char *s;
++    va_list ap;
++
++    va_start(ap, fmt);
++    s = g_strdup_vprintf(fmt, ap);
++    va_end(ap);
++    fprintf(stderr, "A6K159 %s\n", s);
++    fflush(stderr);
++    if (a6k_traza_f) {
++        fprintf(a6k_traza_f, "A6K159 %s\n", s);
++        fflush(a6k_traza_f);
++    }
++    g_free(s);
++}
++
++static uint64_t a6k_ct_acc(const A6KCtReg *r)
++{
++    return r->lec + r->esc;
++}
++
++static uint64_t a6k_ct_acc_ventana(const A6KCtReg *r)
++{
++    return r->v_lec + r->v_esc;
++}
++
++/* Indice de la region; la crea la primera vez.  -1 si la tabla esta llena. */
++static int a6k_ct_indice(const char *nombre)
++{
++    int i;
++
++    if (!nombre) {
++        nombre = "(sin-nombre)";
++    }
++    for (i = 0; i < a6k_ct_nreg; i++) {
++        if (a6k_ct_reg[i].clave == nombre) {
++            return i;
++        }
++    }
++    if (a6k_ct_nreg == A6K_CT_MAXREG) {
++        return -1;
++    }
++    i = a6k_ct_nreg++;
++    a6k_ct_reg[i].clave = nombre;
++    pstrcpy(a6k_ct_reg[i].nombre, sizeof(a6k_ct_reg[i].nombre), nombre);
++    a6k_ct_reg[i].t0 = a6k_ct_reg[i].t1 = -1;
++    a6k_ct_reg[i].v_t0 = a6k_ct_reg[i].v_t1 = -1;
++    return i;
++}
++
++static void a6k_ct_ordena(int *orden, uint64_t (*acc)(const A6KCtReg *))
++{
++    int i, j;
++
++    for (i = 0; i < a6k_ct_nreg; i++) {
++        orden[i] = i;
++    }
++    for (i = 0; i < a6k_ct_nreg; i++) {
++        for (j = i + 1; j < a6k_ct_nreg; j++) {
++            if (acc(&a6k_ct_reg[orden[j]]) > acc(&a6k_ct_reg[orden[i]])) {
++                int t = orden[i];
++
++                orden[i] = orden[j];
++                orden[j] = t;
++            }
++        }
++    }
++}
++
++/* Histograma de una ventana: los cubos se avanzan solo cuando el reloj pasa al
++ * siguiente, asi el camino caliente no hace una division por acceso. */
++static void a6k_ct_cubo_suma(int idx, int64_t ahora)
++{
++    if (ahora >= a6k_ct_cubo_hasta_ns) {
++        int c = (int)((ahora - a6k_ct_t_ini) / a6k_ct_cubo_ns);
++
++        if (c < 0 || c >= a6k_ct_ncubo) {
++            a6k_ct_cubo_idx = -1;
++            return;
++        }
++        a6k_ct_cubo_idx = c;
++        a6k_ct_cubo_hasta_ns = a6k_ct_t_ini + (int64_t)(c + 1) * a6k_ct_cubo_ns;
++    }
++    if (a6k_ct_cubo_idx < 0) {
++        return;
++    }
++    a6k_ct_cubo[a6k_ct_cubo_idx]++;
++    if (a6k_ct_rb[idx][a6k_ct_cubo_idx] != UINT32_MAX) {
++        a6k_ct_rb[idx][a6k_ct_cubo_idx]++;
++    }
++}
++
++static void a6k_ct_cubos(const char *nombre, int idx)
++{
++    GString *s = g_string_new(NULL);
++    int i, ultimo = -1;
++
++    for (i = 0; i < a6k_ct_ncubo; i++) {
++        uint64_t v = idx < 0 ? a6k_ct_cubo[i] : a6k_ct_rb[idx][i];
++
++        if (v) {
++            ultimo = i;
++        }
++    }
++    for (i = 0; i <= ultimo; i++) {
++        uint64_t v = idx < 0 ? a6k_ct_cubo[i] : a6k_ct_rb[idx][i];
++
++        g_string_append_printf(s, i ? ",%" PRIu64 : "%" PRIu64, v);
++    }
++    a6k_ct_emite("cubos ventana=%s nombre=%s cubo_us=%" PRId64 " desde_ms=%.3f n=%d"
++                 " valores=%s", a6k_ct_ventana, nombre, a6k_ct_cubo_ns / 1000,
++                 a6k_ct_t_ini >= 0 ? (a6k_ct_t_ini - a6k_ct_t_arranque) / 1e6 : 0.0,
++                 ultimo + 1, s->str);
++    g_string_free(s, true);
++}
++
++/* Resumen de la ventana: una linea por region (agregada) y los histogramas del
++ * total y de la region dominante.  Nunca una linea por acceso. */
++static void a6k_ct_resumen_ventana(void)
++{
++    int orden[A6K_CT_MAXREG];
++    uint64_t total = 0;
++    double ms;
++    int i, tope;
++
++    if (!a6k_ct_ventana) {
++        return;
++    }
++    ms = a6k_ct_t_fin > a6k_ct_t_ini ? (a6k_ct_t_fin - a6k_ct_t_ini) / 1e6 : 0.0;
++    for (i = 0; i < a6k_ct_nreg; i++) {
++        total += a6k_ct_acc_ventana(&a6k_ct_reg[i]);
++    }
++    a6k_ct_emite("resumen ventana=%s ms=%.3f accesos=%" PRIu64 " ritmo_ms=%.1f"
++                 " regiones=%d", a6k_ct_ventana, ms, total,
++                 ms > 0 ? total / ms : 0.0, a6k_ct_nreg);
++    a6k_ct_ordena(orden, a6k_ct_acc_ventana);
++    tope = MIN(a6k_ct_nreg, a6k_ct_tope);
++    for (i = 0; i < tope; i++) {
++        A6KCtReg *r = &a6k_ct_reg[orden[i]];
++        uint64_t n = a6k_ct_acc_ventana(r);
++
++        if (!n) {
++            continue;
++        }
++        a6k_ct_emite("region ventana=%s nombre=%s accesos=%" PRIu64 " lec=%" PRIu64
++                     " esc=%" PRIu64 " bytes=%" PRIu64 " primero_ms=%.3f"
++                     " ultimo_ms=%.3f", a6k_ct_ventana, r->nombre, n, r->v_lec,
++                     r->v_esc, r->v_bytes,
++                     r->v_t0 >= 0 ? (r->v_t0 - a6k_ct_t_ini) / 1e6 : 0.0,
++                     r->v_t1 >= 0 ? (r->v_t1 - a6k_ct_t_ini) / 1e6 : 0.0);
++    }
++    a6k_ct_cubos("*", -1);
++    if (a6k_ct_nreg > 0 && tope > 0 && a6k_ct_acc_ventana(&a6k_ct_reg[orden[0]])) {
++        a6k_ct_cubos(a6k_ct_reg[orden[0]].nombre, orden[0]);
++    }
++}
++
++static void a6k_ct_abre(int64_t ahora, const char *motivo)
++{
++    int i;
++
++    if (a6k_ct_abierta) {
++        return;
++    }
++    memset(a6k_ct_cubo, 0, sizeof(a6k_ct_cubo));
++    memset(a6k_ct_rb, 0, sizeof(a6k_ct_rb));
++    for (i = 0; i < a6k_ct_nreg; i++) {
++        a6k_ct_reg[i].v_lec = a6k_ct_reg[i].v_esc = a6k_ct_reg[i].v_bytes = 0;
++        a6k_ct_reg[i].v_t0 = a6k_ct_reg[i].v_t1 = -1;
++    }
++    a6k_ct_abierta = true;
++    a6k_ct_t_ini = ahora;
++    a6k_ct_t_fin = ahora;
++    a6k_ct_cubo_idx = -1;
++    a6k_ct_cubo_hasta_ns = ahora;
++    a6k_ct_emite("marca ventana=%s abre=1 motivo=%s t_ms=%.3f", a6k_ct_ventana,
++                 motivo, (ahora - a6k_ct_t_arranque) / 1e6);
++}
++
++static void a6k_ct_cierra(int64_t ahora, const char *motivo)
++{
++    if (!a6k_ct_abierta) {
++        return;
++    }
++    a6k_ct_abierta = false;
++    a6k_ct_t_fin = ahora;
++    a6k_ct_emite("marca ventana=%s abre=0 motivo=%s t_ms=%.3f", a6k_ct_ventana,
++                 motivo, (ahora - a6k_ct_t_arranque) / 1e6);
++    a6k_ct_resumen_ventana();
++}
++
++/* Totales de toda la corrida (una linea por region como mucho). */
++static void a6k_ct_totales(const char *porque)
++{
++    int orden[A6K_CT_MAXREG];
++    uint64_t total = 0;
++    int64_t ahora = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++    double ms = (ahora - a6k_ct_t_arranque) / 1e6;
++    int i, tope;
++
++    for (i = 0; i < a6k_ct_nreg; i++) {
++        total += a6k_ct_acc(&a6k_ct_reg[i]);
++    }
++    a6k_ct_emite("total motivo=%s accesos=%" PRIu64 " regiones=%d ms=%.3f"
++                 " ritmo_ms=%.1f", porque, total, a6k_ct_nreg, ms,
++                 ms > 0 ? total / ms : 0.0);
++    a6k_ct_ordena(orden, a6k_ct_acc);
++    tope = MIN(a6k_ct_nreg, a6k_ct_tope);
++    for (i = 0; i < tope; i++) {
++        A6KCtReg *r = &a6k_ct_reg[orden[i]];
++
++        if (!a6k_ct_acc(r)) {
++            continue;
++        }
++        a6k_ct_emite("region total nombre=%s accesos=%" PRIu64 " lec=%" PRIu64
++                     " esc=%" PRIu64 " bytes=%" PRIu64 " primero_ms=%.3f"
++                     " ultimo_ms=%.3f", r->nombre, a6k_ct_acc(r), r->lec, r->esc,
++                     r->bytes,
++                     r->t0 >= 0 ? (r->t0 - a6k_ct_t_arranque) / 1e6 : 0.0,
++                     r->t1 >= 0 ? (r->t1 - a6k_ct_t_arranque) / 1e6 : 0.0);
++    }
++}
++
++/* Enganche del camino caliente (system/memory.c, junto a las trazas de QEMU). */
++void a6k_ct_cuenta(struct MemoryRegion *mr, bool escribe, unsigned tam)
++{
++    const char *nombre;
++    A6KCtReg *r;
++    int64_t ahora;
++    int idx;
++
++    if (!a6k_ct_on) {
++        return;
++    }
++    nombre = memory_region_name(mr);
++    idx = a6k_ct_indice(nombre);
++    if (idx < 0) {
++        return;
++    }
++    r = &a6k_ct_reg[idx];
++    ahora = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++    if (r->t0 < 0) {
++        r->t0 = ahora;
++    }
++    r->t1 = ahora;
++    r->bytes += tam;
++    if (escribe) {
++        r->esc++;
++    } else {
++        r->lec++;
++    }
++    if (!a6k_ct_abierta) {
++        if (a6k_ct_desde_ns && ahora >= a6k_ct_desde_ns && !a6k_ct_ventana) {
++            a6k_ct_ventana = "ventana_ms";
++            a6k_ct_abre(ahora, "desde_ms");
++        }
++    } else if (a6k_ct_hasta_ns && ahora >= a6k_ct_hasta_ns) {
++        a6k_ct_cierra(ahora, "hasta_ms");
++    } else {
++        if (r->v_t0 < 0) {
++            r->v_t0 = ahora;
++        }
++        r->v_t1 = ahora;
++        r->v_bytes += tam;
++        if (escribe) {
++            r->v_esc++;
++        } else {
++            r->v_lec++;
++        }
++        a6k_ct_cubo_suma(idx, ahora);
++    }
++}
++
++/* Ultima aparicion de `aguja` en los primeros `n` bytes de `buf`. */
++static bool a6k_ct_busca_ultimo(const char *buf, size_t n, const char *aguja,
++                                size_t *pos)
++{
++    size_t la = strlen(aguja);
++    const char *p = buf, *q;
++    bool hay = false;
++
++    if (!la) {
++        return false;
++    }
++    while ((size_t)(p - buf) + la <= n &&
++           (q = memmem(p, n - (size_t)(p - buf), aguja, la)) != NULL) {
++        *pos = (size_t)(q - buf);
++        hay = true;
++        p = q + 1;
++    }
++    return hay;
++}
++
++/* La ventana la abren y cierran dos lineas del anillo klog del invitado: es la
++ * unica forma de saber donde cae `entry_resume` sin alinear relojes a mano. */
++static void a6k_ct_poll(void *opaque)
++{
++    int64_t ahora = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++    size_t pos, pos2;
++
++    if (!a6k_ct_klog) {
++        return;
++    }
++    address_space_read(&address_space_memory, A6K_CT_KLOG_BASE,
++                       MEMTXATTRS_UNSPECIFIED, a6k_ct_klog, A6K_CT_KLOG_SIZE);
++    if (!a6k_ct_abierta && !a6k_ct_ventana && a6k_ct_marca_ini[0] &&
++        a6k_ct_busca_ultimo((const char *)a6k_ct_klog, A6K_CT_KLOG_SIZE,
++                            a6k_ct_marca_ini, &pos) && pos > a6k_ct_pos_ini) {
++        a6k_ct_pos_ini = pos;
++        /* un cierre anterior al disparo no cuenta */
++        a6k_ct_pos_fin = 0;
++        if (a6k_ct_marca_fin[0] &&
++            a6k_ct_busca_ultimo((const char *)a6k_ct_klog, pos, a6k_ct_marca_fin,
++                                &pos2)) {
++            a6k_ct_pos_fin = pos2;
++        }
++        a6k_ct_ventana = a6k_ct_marca_ini;
++        a6k_ct_abre(ahora, "klog");
++    } else if (a6k_ct_abierta && a6k_ct_marca_fin[0] &&
++               a6k_ct_busca_ultimo((const char *)a6k_ct_klog, A6K_CT_KLOG_SIZE,
++                                   a6k_ct_marca_fin, &pos) && pos > a6k_ct_pos_fin) {
++        a6k_ct_pos_fin = pos;
++        a6k_ct_cierra(ahora, "klog");
++    }
++    if (!a6k_ct_ventana || a6k_ct_abierta) {
++        timer_mod(a6k_ct_timer, ahora + a6k_ct_klog_ns);
++    }
++}
++
++static void a6k_ct_final(const char *porque)
++{
++    if (!a6k_ct_on) {
++        return;
++    }
++    if (a6k_ct_abierta) {
++        a6k_ct_cierra(qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL), porque);
++    }
++    a6k_ct_totales(porque);
++}
++
++static void a6k_ct_atexit(void)
++{
++    a6k_ct_final("fin");
++}
++
++static void a6k_ct_reset(void *opaque)
++{
++    a6k_ct_final("reset");
++}
++
++static void a6k_ct_init(void)
++{
++    const char *e;
++
++    e = getenv("A6K159_INST");
++    if (!e || !*e || !strcmp(e, "0") || !strcmp(e, "no") || !strcmp(e, "off")) {
++        return;
++    }
++    if ((e = getenv("A6K159_CUBO_US")) && atoi(e) > 0) {
++        a6k_ct_cubo_ns = (int64_t)atoi(e) * 1000;
++    }
++    if ((e = getenv("A6K159_CUBOS")) && atoi(e) > 0) {
++        a6k_ct_ncubo = MIN(atoi(e), A6K_CT_MAXCUBO);
++    }
++    if ((e = getenv("A6K159_KLOG_MS"))) {
++        a6k_ct_klog_ns = (int64_t)atoi(e) * 1000000;
++    }
++    if ((e = getenv("A6K159_MARCA_INI")) && *e) {
++        pstrcpy(a6k_ct_marca_ini, sizeof(a6k_ct_marca_ini), e);
++    }
++    if ((e = getenv("A6K159_MARCA_FIN"))) {
++        pstrcpy(a6k_ct_marca_fin, sizeof(a6k_ct_marca_fin), e);
++    }
++    if ((e = getenv("A6K159_TOPE")) && atoi(e) > 0) {
++        a6k_ct_tope = MIN(atoi(e), A6K_CT_MAXREG);
++    }
++    if ((e = getenv("A6K159_DESDE_MS")) && atoi(e) > 0) {
++        a6k_ct_desde_ns = (int64_t)atoi(e) * 1000000;
++    }
++    if ((e = getenv("A6K159_HASTA_MS")) && atoi(e) > 0) {
++        a6k_ct_hasta_ns = (int64_t)atoi(e) * 1000000;
++    }
++    a6k_ct_t_ini = -1;
++    a6k_ct_t_arranque = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++    a6k_ct_klog = g_malloc0(A6K_CT_KLOG_SIZE);
++    a6k_ct_on = true;
++    a6k_ct_emite("inicio cubo_us=%" PRId64 " cubos=%d klog_ms=%" PRId64
++                 " marca_ini='%s' marca_fin='%s' desde_ms=%.1f hasta_ms=%.1f"
++                 " tope=%d", a6k_ct_cubo_ns / 1000, a6k_ct_ncubo,
++                 a6k_ct_klog_ns / 1000000, a6k_ct_marca_ini, a6k_ct_marca_fin,
++                 a6k_ct_desde_ns / 1e6, a6k_ct_hasta_ns / 1e6, a6k_ct_tope);
++    if (a6k_ct_klog_ns > 0 && a6k_ct_marca_ini[0] && !a6k_ct_desde_ns) {
++        a6k_ct_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, a6k_ct_poll, NULL);
++        timer_mod(a6k_ct_timer, a6k_ct_t_arranque + a6k_ct_klog_ns);
++    }
++    atexit(a6k_ct_atexit);
++    qemu_register_reset(a6k_ct_reset, NULL);
++}
++
++/*
+  * Zona de perifericos sin decodificar.  En la camara un acceso a una direccion
+  * que el SoC no decodifica es un data abort externo; QEMU devuelve 0.  Con
+  * estricto=trampa se anota, con estricto=aborto se devuelve DECODE_ERROR (ARM
+@@ -4318,6 +4788,7 @@
+     a6k_estrictez_init(s);
+     a6k_termica_init(s);
+     a6k_ti_init();
++    a6k_ct_init();
+     if (ms->ram_size != A6K_DDR_SIZE) {
+         error_report("sony-a6000: RAM is fixed at 1G");
+         exit(1);
+diff -ruN a/qemu/include/hw/arm/a6k_traza.h b/qemu/include/hw/arm/a6k_traza.h
+--- a/qemu/include/hw/arm/a6k_traza.h
++++ b/qemu/include/hw/arm/a6k_traza.h
+@@ -20,4 +20,22 @@
+ /* Una linea `t=<ms> ev=<evento> <detalles>`; nop si no hay sumidero. */
+ void a6k_traza(const char *evento, const char *fmt, ...) G_GNUC_PRINTF(2, 3);
+ 
++/*
++ * Contador de accesos MMIO por region y por ventana de tiempo (sonda 159,
++ * reports/emu-wbi-100/tema-76-contador-mmio.md).  La maquina lo enciende con
++ * A6K159_INST=1 y lo engancha system/memory.c; con `a6k_ct_on` en false el
++ * enganche del camino caliente cuesta una carga y un salto predecible, que es
++ * lo que permite medir 250 000 accesos sin cambiar lo medido.
++ */
++extern bool a6k_ct_on;
++void a6k_ct_cuenta(struct MemoryRegion *mr, bool escribe, unsigned tam);
++
++static inline void a6k_ct_mmio(struct MemoryRegion *mr, bool escribe,
++                               unsigned tam)
++{
++    if (a6k_ct_on) {
++        a6k_ct_cuenta(mr, escribe, tam);
++    }
++}
++
+ #endif
+diff -ruN a/qemu/system/memory.c b/qemu/system/memory.c
+--- a/qemu/system/memory.c
++++ b/qemu/system/memory.c
+@@ -37,6 +37,14 @@
+ 
+ #include "memory-internal.h"
+ 
++#ifdef TARGET_ARM
++/* sonda 159 (reports/emu-wbi-100/tema-76-contador-mmio.md): contador MMIO por
++ * region; en el resto de objetivos el enganche es nop */
++#include "hw/arm/a6k_traza.h"
++#else
++#define a6k_ct_mmio(mr, escribe, tam) do { } while (0)
++#endif
++
+ //#define DEBUG_UNASSIGNED
+ 
+ static unsigned memory_region_transaction_depth;
+@@ -435,6 +443,7 @@
+ {
+     uint64_t tmp;
+ 
++    a6k_ct_mmio(mr, false, size);
+     tmp = mr->ops->read(mr->opaque, addr, size);
+     if (mr->subpage) {
+         trace_memory_region_subpage_read(get_cpu_index(), mr, addr, tmp, size);
+@@ -458,6 +467,7 @@
+     uint64_t tmp = 0;
+     MemTxResult r;
+ 
++    a6k_ct_mmio(mr, false, size);
+     r = mr->ops->read_with_attrs(mr->opaque, addr, &tmp, size, attrs);
+     if (mr->subpage) {
+         trace_memory_region_subpage_read(get_cpu_index(), mr, addr, tmp, size);
+@@ -480,6 +490,7 @@
+ {
+     uint64_t tmp = memory_region_shift_write_access(value, shift, mask);
+ 
++    a6k_ct_mmio(mr, true, size);
+     if (mr->subpage) {
+         trace_memory_region_subpage_write(get_cpu_index(), mr, addr, tmp, size);
+     } else if (trace_event_get_state_backends(TRACE_MEMORY_REGION_OPS_WRITE)) {
+@@ -501,6 +512,7 @@
+ {
+     uint64_t tmp = memory_region_shift_write_access(value, shift, mask);
+ 
++    a6k_ct_mmio(mr, true, size);
+     if (mr->subpage) {
+         trace_memory_region_subpage_write(get_cpu_index(), mr, addr, tmp, size);
+     } else if (trace_event_get_state_backends(TRACE_MEMORY_REGION_OPS_WRITE)) {
