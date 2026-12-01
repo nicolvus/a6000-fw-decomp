@@ -29,3 +29,17 @@ Sin id 14. Coincide con `analysis/emu-wbi-100/factores_apagado.json` (tema 4) y 
 de caja** y **`0x1d` = 29 = térmico de media**. Los informes 12 y 17 quedan corregidos por esta nota.
 
 Comando de reproducción: leer los 36×12 B en `0xfcc1a0` y resolver cada `char*` con la tabla de `PT_LOAD`.
+
+## C-2 (01-12, MEDIDO por el tema 53): la captura «reanudación normal» NO es de la 4.11
+
+`analysis/camera-dumps/20261128-reanudacion-normal/` es la reanudación de las **09:38 del 4.09** (el 4.10 se
+instaló a las 10:34 y el 4.11 a las 19:02; la WBI se volcó a las 19:41). Su anillo no trae `LC start.`, pero
+**tampoco es la 4.11**. Los anillos de la **4.11 real y de la 4.12** sí traen `LC start.` —a +126,7/+127,7 y
++58,8/+59,1/+105,3 ms de `Kernel Jump`, **antes** de `ACT_ALL`— y **cero** `0x13`/`SUS_ERROR` en 11,0-74,3 s.
+
+Consecuencia para el criterio 1: la inmunidad de la 4.11 **no** consiste en no entrar en LC, sino en que su
+LC entra **antes** de `ACT_ALL`; en los sellados del PC (4.19/4.20) `LC start.` ocurre **1 474-1 675 ms
+después** de `ACT_ALL`, y 36,0 ms más tarde llega el factor 19. La diferencia a explicar es, por tanto,
+**la fase del LC respecto de ACT_ALL**, y el emulador la reproduce hoy al revés (LC antes de ACT_ALL).
+Etiquetas de la captura del 4.09 que hay que reetiquetar: temas 05, 08, 10, 16, 19, 29, 33, 34, 41, 42, 49,
+51 y 52 (pendiente `T53-2`).
