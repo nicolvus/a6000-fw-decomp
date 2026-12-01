@@ -1,0 +1,88 @@
+--- a/qemu/hw/arm/sony_a6000.c
++++ b/qemu/hw/arm/sony_a6000.c
+@@ -250,6 +250,9 @@
+     /* sub-micro state at resume, a6k_smc_arranque() */
+     int64_t smc_medida;             /* ns: first slot-A answer + one measurement cycle */
+     bool smc_medida_visto;          /* the first answer already happened */
++    /* tema 52: sondeo del despacho de av-cam, a6k_avc_sonda() */
++    QEMUTimer *avc_t;
++    uint32_t avc_visto[4];          /* (fila 0x41: +0x00, +0x08, +0x8C) y la celda 0 */
+     /* capture handshake (CAIF, category 3), a6k_caif_* */
+     struct { uint8_t cat, cmd, dir; uint16_t len; } caif_q[16];
+     unsigned caif_head, caif_tail;
+@@ -2671,6 +2674,67 @@
+ }
+ 
+ /*
++ * Probe: which µITRON row of av-cam is dispatched and when (tema 52).
++ *
++ * The camera and the harness call the same resume entry point with the same
++ * WBI restore (`[LIRO]: liro resume (WBI)` + `ft_backup`/`cp_backup` memcpy +
++ * `entry_resume:43541078(1)`: analysis/camera-dumps/20261130-420-instalacion/
++ * lectura/0001-211628/kl.txt:99-104 against the harness klog), and the task
++ * table of av-cam is byte-identical in both WBIs (reports/emu-wbi-100/
++ * tema-48-punto-sellado.md), yet the camera with 4.11 never prints `LC start.`
++ * and the harness prints it with every WBI (tema 51 5 and tema 52 3).  What is
++ * missing is *when* row 0x41 runs, so this probe dates it: it reads, in the
++ * guest's own RAM, the three words of that row that the dispatcher in liro.ko
++ * looks at (`tsk_thread_helper` 0x23d0-0x25a0: +0x00 estado, +0x08 pasa a 0x10
++ * al dormir, +0x8C activación pendiente) plus the first of the 16 session cells
++ * that only PC seals carry (0x43FB0314, tema 52 2), and writes one line per
++ * change to qemu.log.  Read-only: it never writes a byte of the guest and
++ * without A6K_AVCAM_INST=1 there is no timer at all.
++ */
++#define A6K_AVC_PA_TABLA  0x83FD144Cu   /* PA de 0x43FD144C (tabla de av-cam)  */
++#define A6K_AVC_FILA      0x9Cu         /* 113 filas; «Liro Start» = 55        */
++#define A6K_AVC_PA_LIRO   0x83FD35D0u   /* fila 55 = 0x43FD35D0                */
++#define A6K_AVC_PA_CELDA  0x83FB0314u   /* 0x43FB0314: celda de sesión (4.20)  */
++#define A6K_AVC_MS        2
++
++static void a6k_avc_sonda(void *opaque);
++
++static void a6k_avc_arma(A6KMachineState *s)
++{
++    if (!getenv("A6K_AVCAM_INST")) {
++        return;
++    }
++    s->avc_visto[0] = s->avc_visto[1] = s->avc_visto[2] = s->avc_visto[3] = ~0u;
++    if (!s->avc_t) {
++        s->avc_t = timer_new_ns(QEMU_CLOCK_VIRTUAL, a6k_avc_sonda, s);
++    }
++    timer_mod(s->avc_t, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) +
++              (int64_t)A6K_AVC_MS * 1000000);
++}
++
++static void a6k_avc_sonda(void *opaque)
++{
++    A6KMachineState *s = opaque;
++    AddressSpace *as = &address_space_memory;
++    uint32_t v[4];
++
++    v[0] = ldl_le_phys(as, A6K_AVC_PA_LIRO);         /* +0x00 estado            */
++    v[1] = ldl_le_phys(as, A6K_AVC_PA_LIRO + 0x8);   /* +0x08 (0x10 = dormida)  */
++    v[2] = ldl_le_phys(as, A6K_AVC_PA_LIRO + 0x8C);  /* activación pendiente    */
++    v[3] = ldl_le_phys(as, A6K_AVC_PA_CELDA);
++    if (v[0] != s->avc_visto[0] || v[1] != s->avc_visto[1] ||
++        v[2] != s->avc_visto[2] || v[3] != s->avc_visto[3]) {
++        memcpy(s->avc_visto, v, sizeof(v));
++        info_report("sony-a6000: av-cam t=%" PRId64 " ms: fila 0x41 estado=%u "
++                    "tst=%#x act=%#x celda=%#x",
++                    qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) / 1000000,
++                    v[0], v[1], v[2], v[3]);
++    }
++    timer_mod(s->avc_t, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) +
++              (int64_t)A6K_AVC_MS * 1000000);
++}
++
++/*
+  * Sub-micro state at resume (reports/emu-wbi-100/tema-51-submicro-reinicio.md).
+  *
+  * What survives an `RMEM#0` and what does not is fixed by the camera's own
+@@ -3423,6 +3487,7 @@
+          */
+         s->smc_medida = 0;
+         s->smc_medida_visto = false;
++        a6k_avc_arma(s);
+     }
+     a6k_ld3_boot(s, true, (const char *)img);
+     if (!bis) {

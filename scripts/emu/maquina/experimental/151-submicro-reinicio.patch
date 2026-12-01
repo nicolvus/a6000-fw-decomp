@@ -1,0 +1,112 @@
+--- a/qemu/hw/arm/sony_a6000.c	2026-12-01 05:44:25.038639461 -0300
++++ b/qemu/hw/arm/sony_a6000.c	2026-12-01 05:44:25.039163688 -0300
+@@ -247,6 +247,9 @@
+     QEMUTimer *submicro_t;
+     int submicro_step;
+     bool submicro;
++    /* sub-micro state at resume, a6k_smc_arranque() */
++    int64_t smc_medida;             /* ns: first slot-A answer + one measurement cycle */
++    bool smc_medida_visto;          /* the first answer already happened */
+     /* capture handshake (CAIF, category 3), a6k_caif_* */
+     struct { uint8_t cat, cmd, dir; uint16_t len; } caif_q[16];
+     unsigned caif_head, caif_tail;
+@@ -1121,6 +1124,9 @@
+     return tocado;
+ }
+ 
++static void a6k_smc_sonda(void);
++static void a6k_smc_arranque(A6KMachineState *s, uint8_t *out);
++
+ static void a6k_submicro_slot_a(A6KMachineState *s, const uint8_t *tx,
+                                 uint8_t *out)
+ {
+@@ -1147,6 +1153,7 @@
+         } else {
+             a6k_rtc_now(s, out + 7);
+         }
++        a6k_smc_arranque(s, out);
+         a6k_submicro_crc(out);
+     }
+     /* tema-39: bytes de sonda en el slot A devuelto (medida, no modelo) */
+@@ -2664,6 +2671,65 @@
+ }
+ 
+ /*
++ * Sub-micro state at resume (reports/emu-wbi-100/tema-51-submicro-reinicio.md).
++ *
++ * What survives an `RMEM#0` and what does not is fixed by the camera's own
++ * boot line `L: check POWER[... RMEM#0 ...]` (analysis/camera-dumps/
++ * 20261130-420-instalacion/lectura/0001-211628/bt.txt:5; the same line in
++ * 20261128-reanudacion-normal/boottime.txt:5): the RAM was lost, so the image
++ * comes from the NAND and av-cam's frames are those of the sealed snapshot.
++ * The sub-micro is not in DDR -- it is the chip that takes the SoC's supply
++ * away (docs/reference/RE_REBOOT.md 1.4) -- and a cold off removes its own
++ * supply too (a6k_power_off: "type 28 ... the micro forgets the off data"),
++ * so after a power-on with RMEM#0 it comes up fresh: for one measurement
++ * cycle its slot-A frame carries the sensor fields at zero (box +0x3A/+0x3B,
++ * battery +0x3E) instead of the sealed snapshot's 637.
++ *
++ * The length of that cycle is bracketed by the camera, not invented: it is
++ * still open `LC start.` + 36 ms, when upm writes `add_off_factor: 0x13` (19,
++ * OFF_BY_BOX_THERMAL; analysis/camera-dumps/20261130-420-instalacion/lectura/
++ * 0001-211628/bt.txt:226-230), and it is closed before the next thermal
++ * decision, because the camera writes 0x13 exactly once and never again.  A
++ * box code of 0 is the only value that reaches alert level 5 (needs <= 401,
++ * tema-03 2.1) and it is also what a field with no reading yet reads as; 637
++ * never produces 0x13 (tema-50 3, measured).
++ *
++ * Only the two fields that need the sensor are cleared: the clock, the keys
++ * and the media switches are state the micro has from the first instant and
++ * stay as the snapshot has them (clearing the keys would report a pressed
++ * power key to input.ko).  The CRC is recomputed by the caller as usual.
++ */
++#define A6K_SMC_MEDIDA_MS 500       /* see above: between the 36 ms and the
++                                     * next thermal decision of the camera */
++static void a6k_smc_sonda(void)
++{
++    info_report("sony-a6000: sub-micro: trama sin medida hasta +%d ms del "
++                "primer intercambio (arranque con RMEM#0)",
++                A6K_SMC_MEDIDA_MS);
++}
++
++static void a6k_smc_arranque(A6KMachineState *s, uint8_t *out)
++{
++    int64_t ahora = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++
++    if (!s->smc_medida_visto) {
++        s->smc_medida_visto = true;
++        s->smc_medida = ahora + (int64_t)A6K_SMC_MEDIDA_MS * 1000000;
++        a6k_smc_sonda();
++    }
++    if (!s->smc_medida || ahora >= s->smc_medida) {
++        if (s->smc_medida) {
++            s->smc_medida = 0;
++            info_report("sony-a6000: sub-micro: primera medida disponible");
++        }
++        return;
++    }
++    out[0x3a] = 0;              /* slot A +0x3A/+0x3B: box thermistor, u16 LE */
++    out[0x3b] = 0;
++    out[0x3e] = 0;              /* slot A +0x3E: InfoLithium thermistor */
++}
++
++/*
+  * L: BOOT (VER 01.90) and, when the previous boot asked for a reset or died at
+  * the LED, "L: log escape": c01f0a3c-0xc01f0b1e keeps the log when
+  * (r_req != 0 || crash != 0) and the WBI header is not exactly "WBI0"
+@@ -3348,6 +3414,15 @@
+      */
+     if (!s->ddr_keep) {
+         a6k_log_windows_wipe(s);
++        /*
++         * RMEM#0: the micro took the supply away from the SoC and from
++         * itself (a6k_power_off), so on this power-on its first slot-A frame
++         * has no measurement yet and av-cam has to exchange it once before it
++         * can decode a real code (tema 51).  A retained image (RMEM#27) keeps
++         * the link as it was: nothing to do.
++         */
++        s->smc_medida = 0;
++        s->smc_medida_visto = false;
+     }
+     a6k_ld3_boot(s, true, (const char *)img);
+     if (!bis) {
