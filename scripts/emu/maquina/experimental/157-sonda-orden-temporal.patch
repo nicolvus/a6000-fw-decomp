@@ -1,0 +1,285 @@
+--- a/qemu/hw/arm/trace-events
++++ b/qemu/hw/arm/trace-events
+@@ -79,3 +79,8 @@
+ 
+ # bcm2838.c
+ bcm2838_gic_set_irq(int irq, int level) "gic irq:%d lvl:%d"
++
++# sony_a6000.c (sonda 157, tema 56): rejilla de tiempo en el mismo sumidero que -trace
++a6k157_marca(int64_t us, uint32_t n, uint32_t pc0, uint32_t h0, uint32_t pc1, uint32_t h1, uint32_t pc2, uint32_t h2, uint32_t pc3, uint32_t h3) "t_us=%"PRId64" ncpu=%u c0=%08x/%x c1=%08x/%x c2=%08x/%x c3=%08x/%x"
++a6k157_irq(int64_t us, int32_t irq, int32_t nivel) "t_us=%"PRId64" irq=%d nivel=%d"
++a6k157_klog(int64_t us, const char *linea) "t_us=%"PRId64" klog %s"
+--- a/qemu/hw/arm/sony_a6000.c
++++ b/qemu/hw/arm/sony_a6000.c
+@@ -65,6 +65,8 @@
+ #include "chardev/char.h"
+ #include "monitor/qdev.h"
+ #include "qom/object.h"
++#include "trace.h"
++#include "trace/control.h"
+ 
+ #define A6K_DDR_BASE        0x80000000ULL
+ #define A6K_DDR_SIZE        (1024 * MiB)
+@@ -4487,6 +4489,246 @@
+     }
+ }
+ 
++/*
++ * Sonda 157 (tema 56).  La sonda 155 fecha el PC con `info_report`, que sale
++ * por stderr y NO se intercala con `-trace memory_region_ops_*`: con ella no se
++ * puede atribuir un acceso MMIO a un instante.  Esta sonda emite sus marcas por
++ * el mismo motor de traza (`-trace a6k157_*`) y, ademas, cada
++ * A6K_R56_KLOG_MS publica la ultima linea que el invitado ha escrito en su
++ * anillo klog (0x834E0000): eso da el mapa reloj-del-invitado -> reloj virtual,
++ * que es lo que faltaba para saber donde se van los milisegundos del resume.
++ *
++ * Solo lectura: lee PCs, el estado `halted` y el anillo klog; no escribe ni un
++ * byte del invitado.  Sin A6K_R56_INST=1 no se crea ni el temporizador.
++ *
++ *   A6K_R56_INST=1  A6K_R56_PER_US=100  A6K_R56_DESDE=3000  A6K_R56_HASTA=4000
++ *   A6K_R56_KLOG_MS=1  A6K_R56_CLAVE=liro  A6K_R56_IRQ=1
++ */
++#define A6K_R56_MAXCPU     4
++#define A6K_R56_KLOG_BASE  0x834E0000ULL
++#define A6K_R56_KLOG_SIZE  0x20000
++#define A6K_R56_LINEA      200
++
++static QEMUTimer *a6k_r56_t;
++static int64_t a6k_r56_fin;
++static int64_t a6k_r56_per_ns = 100000;
++static int64_t a6k_r56_klog_ns = 1000000;
++static unsigned a6k_r56_ncpu;
++static bool a6k_r56_on;
++static bool a6k_r56_irq_on = true;
++static uint8_t *a6k_r56_klog;
++static char a6k_r56_clave[64] = "liro";
++static char a6k_r56_disparo[64] = "resume start: liro";
++static char a6k_r56_visto[A6K_R56_LINEA];
++static int64_t a6k_r56_mmio_ns = 350000000;
++static int64_t a6k_r56_prox_klog;
++static bool a6k_r56_diag;
++static bool a6k_r56_mmio_on;
++static QEMUTimer *a6k_r56_off_t;
++static qemu_irq a6k_r56_orig[A6K_NUM_IRQ - 32];
++
++/* Enciende/apaga la traza de accesos MMIO del mismo sumidero en el que habla
++ * esta sonda: asi el disparo (una linea del klog) y sus accesos quedan en el
++ * mismo flujo, sin depender del monitor ni del reloj de pared. */
++static void a6k_r56_mmio(bool on)
++{
++    TraceEventIter it;
++    TraceEvent *ev;
++
++    if (!a6k_r56_mmio_on && on) {
++        trace_event_iter_init_pattern(&it, "memory_region_ops_*");
++        while ((ev = trace_event_iter_next(&it)) != NULL) {
++            trace_event_set_state_dynamic(ev, true);
++        }
++        a6k_r56_mmio_on = true;
++    } else if (a6k_r56_mmio_on && !on) {
++        trace_event_iter_init_pattern(&it, "memory_region_ops_*");
++        while ((ev = trace_event_iter_next(&it)) != NULL) {
++            trace_event_set_state_dynamic(ev, false);
++        }
++        a6k_r56_mmio_on = false;
++    }
++}
++
++static void a6k_r56_apaga(void *opaque)
++{
++    a6k_r56_mmio(false);
++}
++
++static void a6k_r56_dispara(int64_t ahora)
++{
++    static bool hecho;
++
++    if (hecho) {
++        return;
++    }
++    hecho = true;
++    a6k_r56_mmio(true);
++    a6k_r56_off_t = timer_new_ns(QEMU_CLOCK_VIRTUAL, a6k_r56_apaga, NULL);
++    timer_mod(a6k_r56_off_t, ahora + a6k_r56_mmio_ns);
++}
++
++static void a6k_r56_klog_mira(int64_t ahora)
++{
++    size_t mejor = 0;
++    bool hay = false;
++    char linea[A6K_R56_LINEA];
++
++    if (!a6k_r56_klog) {
++        return;
++    }
++    address_space_read(&address_space_memory, A6K_R56_KLOG_BASE,
++                       MEMTXATTRS_UNSPECIFIED, a6k_r56_klog,
++                       A6K_R56_KLOG_SIZE);
++    if (!a6k_r56_diag) {
++        size_t nb = 0, i0 = 0;
++        char *r;
++
++        a6k_r56_diag = true;
++        for (size_t k = 0; k < A6K_R56_KLOG_SIZE; k++) {
++            nb += a6k_r56_klog[k] == '[';
++            if (a6k_r56_klog[k] && !i0) {
++                i0 = k;
++            }
++        }
++        r = g_strdup_printf("diag: corchetes=%zu primer_texto=%zu bytes=%02x%02x%02x%02x",
++                            nb, i0, a6k_r56_klog[i0], a6k_r56_klog[i0 + 1],
++                            a6k_r56_klog[i0 + 2], a6k_r56_klog[i0 + 3]);
++        trace_a6k157_klog(ahora / 1000, r);
++        g_free(r);
++    }
++    for (size_t i = 0; i < A6K_R56_KLOG_SIZE; i++) {
++        const char *t = (const char *)a6k_r56_klog + i;
++        size_t n = 0;
++
++        if (t[0] != '[') {
++            continue;
++        }
++        while (n < A6K_R56_LINEA - 1 && i + n < A6K_R56_KLOG_SIZE &&
++               t[n] && t[n] != '\n') {
++            n++;
++        }
++        if (n < 8 || !memmem(t, n, a6k_r56_clave, strlen(a6k_r56_clave))) {
++            continue;
++        }
++        memcpy(linea, t, n);
++        linea[n] = 0;
++        if (!strcmp(linea, a6k_r56_visto)) {
++            continue;      /* ya publicado */
++        }
++        if (!hay || i > mejor) {
++            mejor = i;
++            hay = true;
++        }
++    }
++    if (!hay) {
++        return;
++    }
++    {
++        const char *t = (const char *)a6k_r56_klog + mejor;
++        size_t n = 0;
++
++        while (n < A6K_R56_LINEA - 1 && mejor + n < A6K_R56_KLOG_SIZE &&
++               t[n] && t[n] != '\n') {
++            n++;
++        }
++        memcpy(a6k_r56_visto, t, n);
++        a6k_r56_visto[n] = 0;
++        trace_a6k157_klog(ahora / 1000, a6k_r56_visto);
++        if (strstr(a6k_r56_visto, a6k_r56_disparo)) {
++            a6k_r56_dispara(ahora);
++        }
++    }
++}
++
++static void a6k_r56_tick(void *opaque)
++{
++    int64_t ahora = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++    uint32_t pc[A6K_R56_MAXCPU] = { 0 };
++    uint32_t h[A6K_R56_MAXCPU] = { 0 };
++
++    for (unsigned i = 0; i < a6k_r56_ncpu; i++) {
++        CPUState *cs = qemu_get_cpu(i);
++        pc[i] = cs && cs->cc->get_pc ? cs->cc->get_pc(cs) : 0;
++        h[i] = cs && cs->halted;
++    }
++    trace_a6k157_marca(ahora / 1000, a6k_r56_ncpu, pc[0], h[0], pc[1], h[1],
++                       pc[2], h[2], pc[3], h[3]);
++    if (a6k_r56_klog_ns && ahora >= a6k_r56_prox_klog) {
++        a6k_r56_klog_mira(ahora);
++        a6k_r56_prox_klog = ahora + a6k_r56_klog_ns;
++    }
++    if (a6k_r56_on && ahora + a6k_r56_per_ns <= a6k_r56_fin) {
++        timer_mod(a6k_r56_t, ahora + a6k_r56_per_ns);
++    } else {
++        a6k_r56_on = false;
++    }
++}
++
++static void a6k_r56_irq(void *opaque, int line, int level)
++{
++    int64_t ahora = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++
++    if (ahora <= a6k_r56_fin) {
++        trace_a6k157_irq(ahora / 1000, line + 32, level);
++    }
++    qemu_set_irq(a6k_r56_orig[line], level);
++}
++
++static void a6k_r56_init(MachineState *ms, unsigned ncpu)
++{
++    const char *v = getenv("A6K_R56_INST");
++    const char *e;
++    int64_t ahora;
++
++    if (!v || !*v || !strcmp(v, "0") || !strcmp(v, "no") || !strcmp(v, "off")) {
++        return;
++    }
++    a6k_r56_ncpu = MIN(ncpu, A6K_R56_MAXCPU);
++    if ((e = getenv("A6K_R56_PER_US"))) {
++        a6k_r56_per_ns = MAX(1, atoi(e)) * 1000;
++    }
++    if ((e = getenv("A6K_R56_KLOG_MS"))) {
++        a6k_r56_klog_ns = atoi(e) * 1000000;
++    }
++    e = getenv("A6K_R56_IRQ");
++    a6k_r56_irq_on = !(e && *e && (!strcmp(e, "0") || !strcmp(e, "no") || !strcmp(e, "off")));
++    if ((e = getenv("A6K_R56_CLAVE")) && *e) {
++        pstrcpy(a6k_r56_clave, sizeof(a6k_r56_clave), e);
++    }
++    if ((e = getenv("A6K_R56_DISPARO")) && *e) {
++        pstrcpy(a6k_r56_disparo, sizeof(a6k_r56_disparo), e);
++    }
++    if ((e = getenv("A6K_R56_MMIO_MS"))) {
++        a6k_r56_mmio_ns = (int64_t)atoi(e) * 1000000;
++    }
++    a6k_r56_klog = g_malloc0(A6K_R56_KLOG_SIZE);
++    a6k_r56_prox_klog = 0;
++    trace_a6k157_klog(0, a6k_r56_klog ? "sonda157: anillo klog enlazado" :
++                                         "sonda157: anillo klog NO enlazado");
++    ahora = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++    a6k_r56_fin = ahora + (int64_t)(getenv("A6K_R56_HASTA") ?
++                                    atoi(getenv("A6K_R56_HASTA")) : 8000) * 1000000;
++    a6k_r56_t = timer_new_ns(QEMU_CLOCK_VIRTUAL, a6k_r56_tick, NULL);
++    a6k_r56_on = true;
++    timer_mod(a6k_r56_t, ahora + (int64_t)(getenv("A6K_R56_DESDE") ?
++                                           atoi(getenv("A6K_R56_DESDE")) : 0) * 1000000);
++}
++
++static void a6k_r56_pic(qemu_irq *pic)
++{
++    qemu_irq *env;
++
++    if (!a6k_r56_on || !a6k_r56_irq_on) {
++        return;
++    }
++    memcpy(a6k_r56_orig, pic, sizeof(a6k_r56_orig));
++    env = qemu_allocate_irqs(a6k_r56_irq, NULL, A6K_NUM_IRQ - 32);
++    for (int i = 0; i < A6K_NUM_IRQ - 32; i++) {
++        pic[i] = env[i];
++    }
++}
++
+ static void a6k_init(MachineState *ms)
+ {
+     A6KMachineState *s = A6K_MACHINE(ms);
+@@ -4499,6 +4741,7 @@
+     a6k_termica_init(s);
+     a6k_ti_init();
+     a6k_r55_init(ncpu);
++    a6k_r56_init(ms, ncpu);
+     if (ms->ram_size != A6K_DDR_SIZE) {
+         error_report("sony-a6000: RAM is fixed at 1G");
+         exit(1);
+@@ -4607,6 +4850,7 @@
+         pic[i] = qdev_get_gpio_in(mp, i);
+     }
+     a6k_r55_pic(pic);
++    a6k_r56_pic(pic);
+ 
+     sysbus_create_varargs("l2x0", A6K_L2C_BASE, NULL);
+ 
