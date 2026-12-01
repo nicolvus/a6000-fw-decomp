@@ -53,6 +53,13 @@ Los criterios 1 y 2 exigen arrancar la 4.20 y la 4.11 real. En este disco **no e
 (`TAR_BIS`, `NFLASHA5`) no están. `--lista` necesita el tar derivado del 4.11, que tampoco está. Por eso **no se
 puede fabricar** aquí ni la 4.20 ni la 4.11: no es que no se haya intentado, es que faltan los bytes de partida.
 
+Comprobaciones extra del 02-12: `git fsck --unreachable` del repo principal (75 blobs inalcanzables; el mayor,
+21,5 MB, es un log de REA) **no** contiene el paquete, y `git log --all -- build/wbi_propio` solo versiona los
+`SHA256SUMS`. Barrido estático de `av-cam.bin` (Thumb, base `0x43541000`): 43 `mov` con `0x7d0`, pero en las 66
+funciones que llama el cuerpo del LC (`0x43787F78`) el único candidato es `0x438fe5e4 mov r2,#0x7d000`
+(512 000, no 2 000): **no hay un timeout de 2 s en las llamadas directas** (coincide con el tema 62 y deja H1 en
+una llamada de segundo nivel, sin poder discriminarla sin la corrida de la 4.20).
+
 ## 3. Qué desbloquea
 
 1. Copiar a este equipo **cualquiera** de estas parejas:
