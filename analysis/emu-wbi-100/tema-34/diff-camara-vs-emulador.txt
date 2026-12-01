@@ -1,0 +1,224 @@
+# Diff del registro de arranque (bt)
+
+A: `analysis/camera-dumps/20261128-reanudacion-normal/boottime.txt` — 704 líneas (235 hitos), 2 cadenas del anillo descartadas
+B: `analysis/emu-wbi-100/tema-34/bt.txt` — 499 líneas (238 hitos), 10 cadenas del anillo descartadas
+
+Normalizado: marca de tiempo y duraciones, PID/TID, direcciones de heap, prefijo de núcleo
+
+## Clases
+
+clase                  A     B
+MODULO               312   157
+DRIVER               179   182
+INIT_RESUME           90    90
+OBJETO                45     0
+LAYOUT                22    14
+PIN_NOTIFY            18    18
+KERNEL:resume          9     9
+INIT_ACCION            8     8
+LOADER                 7     8
+EV OFF:otro            5     3
+EV OFF:contador        3     3
+MEDIA_MOUNT            2     4
+EV OFF:ACT_ALL         1     1
+EV OFF:APP_ON          1     1
+EV OFF:factor          1     0
+EV OFF:inact_app       1     0
+LC                     0     1
+
+## Alcance
+
+Último hito común: A:477 `3:   29 E  EV PIN_NOTIFY`
+Hitos solo en A: 48; solo en B: 51
+
+## Primera divergencia
+
+  = A:1     L: BOOT (VER 01.90)
+  + B:2     L: log escape   [LOADER]
+
+## Secuencias alineadas (hitos, ventana ±6 alrededor de la primera divergencia)
+
+#A     A                                                              #B     B                                                              marca
+1      L: BOOT (VER 01.90)                                            1      L: BOOT (VER 01.90)                                            =
+                                                                      2      L: log escape                                                  +
+2      L: load image                                                  3      L: load image                                                  =
+3      L: normal load config                                          4      L: normal load config                                          =
+4      L: check POWER[KEY_E#0 KEY_L#201 RMEM#0 HIC#0 R_REQ#0 H/C#0]                                                                         -
+5      L: check POWER[IC#7 VER.B#00.46 C#00.78]                                                                                             -
+                                                                      5      L: check POWER[KEY_E#0 KEY_L#21 RMEM#FFFFFFFF HIC#0 R_REQ#1 H/ +
+                                                                      6      L: check POWER[IC#7 VER.B#00.70 C#00.120]                      +
+
+## Divergencias (hitos)
+
+- **solo en B** tras A:1 ← primera
+    + B:2 L: log escape   [LOADER]
+- **cambia** tras A:3
+    - A:4 L: check POWER[KEY_E#0 KEY_L#201 RMEM#0 HIC#0 R_REQ#0 H/C#0]   [LOADER]
+    - A:5 L: check POWER[IC#7 VER.B#00.46 C#00.78]   [LOADER]
+    + B:5 L: check POWER[KEY_E#0 KEY_L#21 RMEM#FFFFFFFF HIC#0 R_REQ#1 H/C   [LOADER]
+    + B:6 L: check POWER[IC#7 VER.B#00.70 C#00.120]   [LOADER]
+- **solo en A** tras A:108
+    - A:109 0: 008E B b-250   [DRIVER]
+    - A:110 0: 008E E b-250   [DRIVER]
+- **solo en B** tras A:112
+    + B:112 3:   92 M  EV OFF (sus) Unk: cmd:0x92016e   [EV OFF:otro]
+- **cambia** tras A:113
+    - A:114 1:   92 M  EV OFF (sus) Unk: cmd:0x92016e   [EV OFF:otro]
+    + B:114 2:    3 B  LC start.    [LC]
+- **solo en A** tras A:117
+    - A:118 2:   94 M  /sbin/dosfsck -Y /dev/nflasha2   [DRIVER]
+- **solo en B** tras A:220
+    + B:220 0:  155 M      dgd,uug: deleting packages.xml,list   [DRIVER]
+- **solo en A** tras A:230
+    - A:231 2:   83 M  Root Draw   [DRIVER]
+- **solo en B** tras A:233
+    + B:233 3:   83 B  Vn 06A_viewUnified2.so   [DRIVER]
+    + B:234 3:   83 E  Vn 06A_viewUnified2.so   [DRIVER]
+    + B:236 0:   83 B  Vn 06C_viewUnified2.so   [DRIVER]
+    + B:237 2:   83 E  Vn 06C_viewUnified2.so   [DRIVER]
+    + B:238 2:   83 B  Vn 06B_viewUnified2.so   [DRIVER]
+    + B:239 3:   83 E  Vn 06B_viewUnified2.so   [DRIVER]
+    + B:243 1:   83 M  Root Draw   [DRIVER]
+- **solo en B** tras A:239
+    + B:252 3:   87 E  Or 004_ObjMixer   [DRIVER]
+- **solo en B** tras A:240
+    + B:254 3:   87 B  Or 006_ObjSpeaker   [DRIVER]
+- **cambia** tras A:241
+    - A:242 2:   87 B  Or 006_ObjSpeaker   [DRIVER]
+    - A:243 0:   87 E  Or 004_ObjMixer   [DRIVER]
+    + B:256 3:   87 E  Or 006_ObjSpeaker   [DRIVER]
+    + B:257 1:   87 E  Or 002_ObjAudioProcessor   [DRIVER]
+- **solo en B** tras A:245
+    + B:260 3:    2 B  EV onResuming   [DRIVER]
+    + B:261 2:   87 E  Or 007_ObjSystemSound   [DRIVER]
+    + B:262 3:    2 E  EV onResuming   [DRIVER]
+    + B:263 3:   87 E  Or 008_ObjCamera   [DRIVER]
+- **solo en B** tras A:247
+    + B:266 1:   87 E  Or 005_ObjRenderer   [DRIVER]
+- **cambia** tras A:248
+    - A:249 1:   87 E  Or 007_ObjSystemSound   [DRIVER]
+    + B:268 3:   87 E  Or 00B_ObjStillRecorder   [DRIVER]
+- **cambia** tras A:250
+    - A:251 1:   87 E  Or 00B_ObjStillRecorder   [DRIVER]
+    - A:252 2:   87 E  Or 006_ObjSpeaker   [DRIVER]
+    + B:270 3:   87 E  Or 00C_ObjPlayer   [DRIVER]
+- **cambia** tras A:253
+    - A:254 1:    2 B  EV onResuming   [DRIVER]
+    + B:272 3:   87 E  Or 00F_ObjCntMgr   [DRIVER]
+    + B:273 3:   87 B  Or 010_ObjCntMgr   [DRIVER]
+    + B:274 2:   87 E  Or 001_ObjMic   [DRIVER]
+    + B:275 3:   87 E  Or 010_ObjCntMgr   [DRIVER]
+    + B:276 3:   87 B  Or 014_ObjMedia   [DRIVER]
+    + B:277 0:   87 E  Or 00A_ObjMovieRecorder   [DRIVER]
+- **solo en A** tras A:255
+    - A:256 2:   87 B  Or 010_ObjCntMgr   [DRIVER]
+    - A:257 1:   87 E  Or 00F_ObjCntMgr   [DRIVER]
+    - A:258 2:   87 B  Or 014_ObjMedia   [DRIVER]
+- **solo en B** tras A:261
+    + B:282 0:   87 E  Or 019_ObjCameraAgent   [DRIVER]
+- **solo en A** tras A:262
+    - A:263 1:   87 E  Or 019_ObjCameraAgent   [DRIVER]
+- **solo en A** tras A:266
+    - A:267 0:   87 E  Or 001_ObjMic   [DRIVER]
+- **solo en A** tras A:268
+    - A:269 3:   87 E  Or 010_ObjCntMgr   [DRIVER]
+- **solo en A** tras A:270
+    - A:271 1:   87 E  Or 002_ObjAudioProcessor   [DRIVER]
+    - A:272 0:   87 E  Or 00A_ObjMovieRecorder   [DRIVER]
+- **solo en A** tras A:273
+    - A:274 0:   87 E  Or 00C_ObjPlayer   [DRIVER]
+    - A:275 1:   87 E  Or 038_ObjRemote   [DRIVER]
+- **solo en A** tras A:276
+    - A:277 2:   87 E  Or 005_ObjRenderer   [DRIVER]
+    - A:278 1:   87 E  Or 03D_ObjHandover   [DRIVER]
+    - A:279 3:    2 E  EV onResuming   [DRIVER]
+    - A:280 3:   87 E  Or 008_ObjCamera   [DRIVER]
+    - A:281 1:   87 E  Or 024_ObjMedia   [DRIVER]
+- **solo en B** tras A:283
+    + B:293 1:   87 E  Or 024_ObjMedia   [DRIVER]
+    + B:294 0:   87 E  Or 038_ObjRemote   [DRIVER]
+    + B:295 0:   87 E  Or 03D_ObjHandover   [DRIVER]
+- **solo en B** tras A:285
+    + B:298 0:   31 B  MediaMount /dev/nflasha23   [MEDIA_MOUNT]
+    + B:316 3:   31 B  MediaMount /nondev/simulate   [MEDIA_MOUNT]
+    + B:317 3:   31 E  MediaMount /nondev/simulate   [MEDIA_MOUNT]
+    + B:323 3:   31 B  FsysMount /nondev/simulate   [DRIVER]
+    + B:324 3:   31 E  FsysMount /nondev/simulate   [DRIVER]
+- **solo en B** tras A:324
+    + B:342 3:   31 E  MediaMount /dev/nflasha23   [MEDIA_MOUNT]
+    + B:343 3:   31 B  FsysMount /dev/nflasha23   [DRIVER]
+    + B:344 0:   29 B  EV PIN_NOTIFY   [PIN_NOTIFY]
+    + B:345 0:   29 E  EV PIN_NOTIFY   [PIN_NOTIFY]
+- **solo en B** tras A:327
+    + B:354 0:   29 B  EV PIN_NOTIFY   [PIN_NOTIFY]
+- **solo en B** tras A:333
+    + B:356 3:   2A B  EV SET_PANEL_OUT   [DRIVER]
+    + B:357 1:   2A B  EV SET_PANEL_OUT   [DRIVER]
+    + B:358 2:   29 E  EV PIN_NOTIFY   [PIN_NOTIFY]
+    + B:359 2:   29 B  EV PIN_NOTIFY   [PIN_NOTIFY]
+    + B:360 3:   2A B  EV SET_PANEL_OUT   [DRIVER]
+    + B:363 0:   29 E  EV PIN_NOTIFY   [PIN_NOTIFY]
+- **solo en A** tras A:339
+    - A:340 0:   2A B  EV SET_PANEL_OUT   [DRIVER]
+- **cambia** tras A:345
+    - A:346 3:   2A B  EV SET_PANEL_OUT   [DRIVER]
+    - A:347 1:   29 B  EV PIN_NOTIFY   [PIN_NOTIFY]
+    - A:348 3:   2A B  EV SET_PANEL_OUT   [DRIVER]
+    - A:349 1:   29 E  EV PIN_NOTIFY   [PIN_NOTIFY]
+    - A:350 2:   29 B  EV PIN_NOTIFY   [PIN_NOTIFY]
+    - A:351 2:   29 E  EV PIN_NOTIFY   [PIN_NOTIFY]
+    + B:373 0:   31 E  FsysMount /dev/nflasha23   [DRIVER]
+- **solo en A** tras A:477
+    - A:478 0:   92 M  EV OFF add_off_factor: 0x7   [EV OFF:factor]
+    - A:479 0:   92 M  EV OFF SET_TIMEOUT: sec:0x0   [EV OFF:otro]
+    - A:480 0:   92 M  EV OFF go inact_app(active) by off: 0x7   [EV OFF:inact_app]
+    - A:487 2:   2A B  EV SET_PANEL_OUT   [DRIVER]
+    - A:490 2:   2A B  EV SET_PANEL_OUT   [DRIVER]
+    - A:491 2:   2A B  EV SET_PANEL_OUT   [DRIVER]
+    - A:492 0:   31 B  MediaMount /dev/mmca   [MEDIA_MOUNT]
+    - A:493 2:   83 B  Ts   [DRIVER]
+    - A:649 0:   92 M  EV OFF I_INV_CMP go inact_app2(inact_app)   [EV OFF:otro]
+    - A:660 1:    2 B  EV onSuspending   [DRIVER]
+    - A:701 0:   29 B  EV PIN_NOTIFY   [PIN_NOTIFY]
+    - A:702 0:   29 E  EV PIN_NOTIFY   [PIN_NOTIFY]
+    - A:703 1:   31 E  MediaMount /dev/mmca   [MEDIA_MOUNT]
+
+# Diff del registro de arranque (klog)
+
+A: `analysis/camera-dumps/20261128-reanudacion-normal/klog.txt` — 127 líneas (4 hitos)
+B: `analysis/emu-wbi-100/tema-34/klog.txt` — 109 líneas (3 hitos)
+
+Normalizado: marca de tiempo y duraciones, PID/TID, direcciones de heap, prefijo de núcleo
+
+## Clases
+
+clase                  A     B
+KERNEL               122   106
+KERNEL:resume          3     3
+CABECERA               1     0
+SSBI                   1     0
+
+## Alcance
+
+Último hito común: A:110 `[    2.776774] PM: resume of devices complete after 0.734 msecs`
+Hitos solo en A: 1; solo en B: 0
+
+## Primera divergencia
+
+  = A:2     [    2.641378] WARMBOOT
+  = A:11    [    2.655443] PM: early resume of devices complete after 0.274 msecs
+  - A:109   [    2.775875] SSBI Create Completed!   [SSBI]
+  (B no tiene nada en ese punto)
+
+## Secuencias alineadas (hitos, ventana ±6 alrededor de la primera divergencia)
+
+#A     A                                                              #B     B                                                              marca
+2      [    2.641378] WARMBOOT                                        1      [    0.000000] WARMBOOT                                        =
+11     [    2.655443] PM: early resume of devices complete after 0.27 10     [    0.104654] PM: early resume of devices complete after 1.03 =
+109    [    2.775875] SSBI Create Completed!                                                                                                -
+110    [    2.776774] PM: resume of devices complete after 0.734 msec 106    [    7.783590] PM: resume of devices complete after 5.859 msec =
+
+## Divergencias (hitos)
+
+- **solo en A** tras A:11 ← primera
+    - A:109 [    2.775875] SSBI Create Completed!   [SSBI]

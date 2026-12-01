@@ -1,0 +1,72 @@
+{
+ "fuente": "tema 31 (EMU-WBI-100): medidas del árbol ag31 sobre la NAND ag21/arnes/bt419/e.nand",
+ "anillo": {
+  "cabecera": {
+   "magic": "WCUN",
+   "start": 24,
+   "wpos": 168,
+   "fin": 298,
+   "texto": 64,
+   "count": 297
+  },
+  "registros_legibles": 297,
+  "primero": "1:   29 B  EV PIN_NOTIFY",
+  "ultimo": "L: normal load config",
+  "tiene_L_BOOT": false,
+  "L_lines": [
+   "L: normal load config"
+  ],
+  "tiene_EV_OFF_act_cmp": false
+ },
+ "klog": {
+  "ultimas": "[  129.434756] Suspending console(s) (use no_console_suspend to debug)",
+  "late_suspend": false
+ },
+ "cpu_tras_palanca": {
+  "pc": [
+   "0xc00200dc",
+   "0x40283cf8",
+   "0x40283cf8",
+   "0x40283cf8"
+  ],
+  "lr": [
+   "0x4037bf6c",
+   "0x40283cd0",
+   "0x40283cd0",
+   "0x40283cd0"
+  ]
+ },
+ "esram": {
+  "pa": "0xc0020000",
+  "pc_final": "0xc00200dc",
+  "bytes_wfi": "0000a0e3900f07eefdffffea"
+ },
+ "pool_uipc": {
+  "r1": "0x4d000000",
+  "r2": "0x4d000000",
+  "camara_411": "0x40a80000",
+  "paquete_pc_420": "0x4d000000"
+ },
+ "camara_512k_bajo_el_pool": {
+  "va": "0x40a00000",
+  "primera_pagina": "libsdcom.so+0x4000 (VERIFICADO EN BYTES)",
+  "va_40a80000": "cabecera del pool de osal_uipc (0x80000,0xe000,0x20000,0x8000,4)"
+ },
+ "trazas": {
+  "r1_pares_pa_pc": 64,
+  "r1_accesos": 110,
+  "r1_max_n": 8,
+  "r1_octrl": [
+   "0xf2912d24",
+   "0xf2912d28",
+   "0xf2912d34",
+   "0xf2912d38"
+  ],
+  "r1_octrl_pcs": [
+   "0x3f3a64d4",
+   "0x3f3a64dc",
+   "0x3f3a64e4",
+   "0x3f3a64ec"
+  ]
+ }
+}

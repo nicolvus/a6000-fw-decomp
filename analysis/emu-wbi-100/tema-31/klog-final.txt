@@ -1,0 +1,368 @@
+klog{U
+80000 @ 8E680000
+[    0.000000] reserve area 3: 24000000 @ 9C000000
+[    0.000000] Memory policy: ECC disabled, Data cache writealloc
+[    0.000000] CPUID: 0x00000500
+[    0.000000] L310 cache controller enabled
+[    0.000000] l2x0: 8 ways, CACHE_ID 0x410000c8, AUX_CTRL 0x02420000, Cache size: 131072 B
+[    0.000000] L2 cache controller: enabled
+[    0.000000] 	Lockdown by master
+[    0.000000] 	Ignore shared
+[    0.000000] 	Way-size = 16KB
+[    0.000000] 	8-way
+[    0.000000] 	Tag RAM latency = 000
+[    0.000000] 	Data RAM latency = 000
+[    0.000000] bootmem_init: max_low=0x786432, max_high=0x786432
+[    0.000000] memclr: 0x80031000-0x80031fff
+[    0.000000] memclr: 0x803b8000-0x80627fff
+[    0.000000] memclr: 0x80e28000-0x82d8ffff
+[    0.000000] memclr: 0x84141000-0x8e67efff
+[    0.000000] high_memory: 80000000
+[    0.000000] Zone PFN ranges:
+[    0.000000]   Normal   0x00080000 -> 0x000c0000
+[    0.000000] Movable zone start PFN for each node
+[    0.000000] early_node_map[2] active PFN ranges
+[    0.000000]     0: 0x00080000 -> 0x00090000
+[    0.000000]     2: 0x0009c000 -> 0x000c0000
+[    0.000000]   Normal zone: 1296 pages exceeds realsize 0
+[    0.112798] PERCPU: Embedded 7 pages/cpu @41360000 s5376 r8192 d15104 u32768
+[    0.114442] Built 2 zonelists in Node order, mobility grouping on.  Total pages: 53351
+[    0.114457] Policy zone: Normal
+[    0.114790] Kernel command line: ramdisk_size=8192 rw noatime noalign lpj=1671168 heap_profile.records=0 dma_mapping.l2th=0x80000 snsc_workqueue.kipid=130 manage.irqd=129 softirq.sirqd=128 exception.reboot=1 softlockup_panic=0 softlockup_thresh=30 cfg.uart=5 wdt.timeout=500 warm.mode=2 warm.tmo=50000 warm.resume_drop=0 warm.boot_drop=0 warm.ignore_drop=1 basic.prof_path=/log/ssbi_prof.bin cfg.poff=0,10 error.led=0,0 page_alloc.minkb=256 console=ttynull xrstreq=1 wdt.mode=1 stack_usage=n cxd90014.bam=N ip=off cmpr.path=/system/sabin/ssboot.bin cmpr.path2=/system/sabin/ssboot_any.bin tmonitor.addr=0x82000000 tmonitor.size=0x500000 tmonitor.mask=0 rootfstype=ext2 root=/dev/ram0 init=/sbin/init initrd=0x80628000,8M pm.resume=0x80021054 pm.sus_error=0x80021060 wbi_memclr=0x800210e8 wbimem=0x1000@0x80021000 wbimem=0xE5000@0x82D90000 wbimem=0x8000@0x82EAE000 wbimem=0x500000@0x82FC0000 wbimem=0x30000@0x96800000 wbimem=0x80000@0x8E680000 wbimem=0x384E000@0x8F708000 wbimem=0x1E000@0x9334F000 wbimem=0x2000@0x93383000 wbimem=0x6
+[    0.116326] wbi: added region 0x00001000@80021000
+[    0.116401] wbi: added region 0x000e5000@82d90000
+[    0.116412] memclr: 0x82d90000-0x82e74fff
+[    0.116703] wbi: added region 0x00008000@82eae000
+[    0.116710] memclr: 0x82eae000-0x82eb5fff
+[    0.116735] wbi: added region 0x00500000@82fc0000
+[    0.116740] memclr: 0x82fc0000-0x834bffff
+[    0.118010] wbi: added region 0x00030000@96800000
+[    0.118018] memclr: 0x96800000-0x9682ffff
+[    0.118085] wbi: added region 0x00080000@8e680000
+[    0.118091] memclr: 0x8e680000-0x8e6fffff
+[    0.118236] wbi: added region 0x0384e000@8f708000
+[    0.118242] memclr: 0x8f708000-0x92f55fff
+[    0.133282] wbi: added region 0x0001e000@9334f000
+[    0.133294] memclr: 0x9334f000-0x9336cfff
+[    0.133347] wbi: added region 0x00002000@93383000
+[    0.133354] memclr: 0x93383000-0x93384fff
+[    0.133371] wbi: added region 0x00680000@933ad000
+[    0.133377] memclr: 0x933ad000-0x93a2cfff
+[    0.135134] wbi: added region 0x000ec000@96083000
+[    0.135143] memclr: 0x96083000-0x9616efff
+[    0.135405] wbi: added region 0x00200000@96600000
+[    0.135413] memclr: 0x96600000-0x967fffff
+[    0.136131] alog.addr is : 8345ffc0
+[    0.136184] alog.size is: 384K
+[    0.136308] logger: logger_clock_src is 'cpu'
+[    0.136964] PID hash table entries: 1024 (order: 0, 4096 bytes)
+[    0.137121] Dentry cache hash table entries: 32768 (order: 5, 131072 bytes)
+[    0.137316] Inode-cache hash table entries: 16384 (order: 4, 65536 bytes)
+[    0.148185] Memory: 256MB 576MB = 832MB total
+[    0.148235] Memory: 195764k/195764k available, 656204k reserved, 0K highmem
+[    0.148324] Virtual kernel memory layout:
+[    0.148327]     vector  : 0xffff0000 - 0xffff1000   (   4 kB)
+[    0.148331]     fixmap  : 0xfff00000 - 0xfffe0000   ( 896 kB)
+[    0.148335]     DMA     : 0xffc00000 - 0xffe00000   (   2 MB)
+[    0.148354]     vmalloc : 0xc2800000 - 0xef800000   ( 720 MB)
+[    0.148358]     lowmem  : 0x40000000 - 0x80000000   (1024 MB)
+[    0.148362]     modules : 0x3f000000 - 0x40000000   (  16 MB)
+[    0.148366]       .text : 0x40038000 - 0x40333024   (3053 kB)
+[    0.148369]       .init : 0x40334000 - 0x4035c500   ( 162 kB)
+[    0.148373]       .data : 0x4035e000 - 0x40389580   ( 174 kB)
+[    0.148376]        .bss : 0x40389580 - 0x403b5228   ( 176 kB)
+[    0.153190] NR_IRQS:256
+[    0.156831] sched_clock: 32 bits at 2000kHz, resolution 500ns, wraps every 2147483ms
+[    0.157206] cxd4115_clocksource_init: 4194304000 23 
+[    0.170951] allocated 4718592 bytes of page_cgroup
+[    0.171336] please try 'cgroup_disable=memory' option if you don't want memory cgroups
+[    0.172056] Calibrating delay loop (skipped) preset value.. 334.23 BogoMIPS (lpj=1671168)
+[    0.172159] pid_max: default: 4096 minimum: 301
+[    0.173615] Mount-cache hash table entries: 512
+[    0.180726] Initializing cgroup subsys memory
+[    0.181640] CPU: Testing write buffer coherency: ok
+[    0.352877] CPU1: Booted secondary processor
+[    0.356736] CPU2: Booted secondary processor
+[    0.359082] CPU3: Booted secondary processor
+[    0.359446] Brought up 4 CPUs
+[    0.359485] SMP: Total of 4 processors activated.
+[    0.377346] NET: Registered protocol family 16
+[    0.379971] resume vector: 0x80021054
+[    0.379986] resume entry:  0x800523cc
+[    0.380004] sus_error address: 0x80021060
+[    0.399013] bio: create slab <bio-0> at 0
+[    0.405875] Switching to clocksource cxd4105-freerun-timer
+[    0.409867] NET: Registered protocol family 2
+[    0.411570] IP route cache hash table entries: 2048 (order: 1, 8192 bytes)
+[    0.413958] TCP established hash table entries: 8192 (order: 4, 65536 bytes)
+[    0.414351] TCP bind hash table entries: 8192 (order: 6, 262144 bytes)
+[    0.414847] TCP: Hash tables configured (established 8192 bind 8192)
+[    0.414947] TCP reno registered
+[    0.416387] NET: Registered protocol family 1
+[    0.421173] Trying to unpack rootfs image as initramfs...
+[    0.468304] Freeing initrd memory: 8192K
+[    0.468907] PMU: registered new PMU device of type 0
+[    0.470006] hwtimer cpu0 OK
+[    0.470382] hwtimer cpu1 OK
+[    0.470445] hwtimer cpu2 OK
+[    0.470482] hwtimer cpu3 OK
+[    0.470664] hwtimer jitter 45
+[    0.473562] klog: initialize logging buffer: 0x00020000@0x834e0000, magic wrong nbit: 20(0x00000000)
+[    0.479648] console [klog0] enabled
+[    0.481744] ashmem: initialized
+[    0.484329] fuse init (API version 7.16)
+[    0.485173] msgmni has been set to 398
+[    0.487642] io scheduler noop registered (default)
+[    0.488416] pci_hotplug: PCI Hot Plug PCI Core version: 0.5
+[    0.488601] pciehp: PCI Express Hot Plug Controller Driver version: 0.4
+[    0.490174] uart0: ttyAM0 at MMIO 0xf2000000 (irq = 150) is a AMBA/PL011
+[    0.491287] uart2: ttyAM1 at MMIO 0xf2002000 (irq = 152) is a AMBA/PL011
+[    0.493046] console [ttynull0] enabled
+[    0.493101] ttynull: NULL console driver $Revision: 1.1.2.1 $
+[    0.499806] brd: module loaded
+[    0.503161] loop: module loaded
+[    0.503335] CompSwap: num_devices not specified. Using default: 1
+[    0.503414] CompSwap: Creating 1 devices ...
+[    0.504369] Register CompSwap LZO compressor/decompressor
+[    0.524140] mousedev: PS/2 mouse device common for all mice
+[    0.525807] Logger@Get alog.addr: 8345ffc0 & alog.size: 384K
+[    0.525910] log_main start: 4345ffc0-trailer: 4349ffc0-nxt addr: 4349ffe0-magic: MAIN
+[    0.526021] log_events start: 4349ffe0-trailer: 434bffe0-nxt addr: 434c0000-magic: EVENTS
+[    0.526246] logger: created 256K log 'log_main'
+[    0.526391] logger: created 128K log 'log_events'
+[    0.526524] logger: created 64K log 'log_radio'
+[    0.527598] IPv4 over IPv4 tunneling driver
+[    0.528772] GRE over IPv4 demultiplexor driver
+[    0.528855] GRE over IPv4 tunneling driver
+[    0.530249] ip_tables: (C) 2000-2006 Netfilter Core Team
+[    0.532147] TCP cubic registered
+[    0.532223] NET: Registered protocol family 17
+[    0.532405] lib80211: common routines for IEEE802.11 drivers
+[    0.537187] VFP support v0.3: implementor 41 architecture 2 part 30 variant 5 rev 1
+[    0.554979] sony_usb_init: CXD4132
+[    0.557546] f_usb20hdc_udc f_usb20hdc_udc.0: F_USB20HDC UDC driver (version 1.0.5) is registered.
+[    0.559919] drivers/rtc/hctosys.c: unable to open rtc device (rtc0)
+[    0.590352] Freeing init memory: 160K
+[    0.596380] memplug: section group (id: 1, size: 800000, start: 90000000)added
+[    0.597028] memplug: section group (id: 1, size: 800000, start: 90800000)added
+[    0.597711] memplug: section group (id: 1, size: 800000, start: 91000000)added
+[    0.598462] memplug: section group (id: 1, size: 800000, start: 91800000)added
+[    0.598953] memplug: section group (id: 1, size: 800000, start: 92000000)added
+[    0.599508] memplug: section group (id: 1, size: 800000, start: 92800000)added
+[    0.600101] memplug: section group (id: 1, size: 800000, start: 93000000)added
+[    0.600560] memplug: section group (id: 1, size: 800000, start: 93800000)added
+[    0.601064] memplug: section group (id: 1, size: 800000, start: 94000000)added
+[    0.601631] memplug: section group (id: 1, size: 800000, start: 94800000)added
+[    0.602138] memplug: section group (id: 1, size: 800000, start: 95000000)added
+[    0.602591] memplug: section group (id: 1, size: 800000, start: 95800000)added
+[    0.603011] memplug: section group (id: 1, size: 800000, start: 96000000)added
+[    0.603444] memplug: section group (id: 1, size: 800000, start: 96800000)added
+[    0.603871] memplug: section group (id: 1, size: 800000, start: 97000000)added
+[    0.604308] memplug: section group (id: 1, size: 800000, start: 97800000)added
+[    0.604766] memplug: section group (id: 1, size: 800000, start: 98000000)added
+[    0.605313] memplug: section group (id: 1, size: 800000, start: 98800000)added
+[    0.605774] memplug: section group (id: 1, size: 800000, start: 99000000)added
+[    0.606217] memplug: section group (id: 1, size: 800000, start: 99800000)added
+[    0.606650] memplug: section group (id: 1, size: 800000, start: 9a000000)added
+[    0.607078] memplug: section group (id: 1, size: 800000, start: 9a800000)added
+[    0.607478] memplug: section group (id: 1, size: 800000, start: 9b000000)added
+[    0.607925] memplug: section group (id: 1, size: 800000, start: 9b800000)added
+[    0.608185] default_nodeorder is not valid. Force it to 0.
+[    0.719827] devno: module license 'unspecified' taints kernel.
+[    0.720390] Disabling lock debugging due to kernel taint
+[    0.822000] 
+[    0.822062]  nflasha0: p1 p2 p3 p4 p5 p6 p7 p10 p11 p15 p16 p17 p18 p23wb_default_device: sector_size=0x40000,phys_sector_size=0x200
+[    0.827825] WBI partition[5]: id=2, start_secor=0, num_sectors=121344
+[    3.041082] Disabling non-boot CPUs ...
+[    3.049917] CPU1: shutdown
+[    3.049959] CPU1: shutdown
+[    3.055077] CPU2: shutdown
+[    3.055095] CPU2: shutdown
+[    3.094748] CPU3: shutdown
+[    3.094774] CPU3: shutdown
+[    3.095967] Restarting system.
+[    0.000000] WARMBOOT
+[    0.011947] klog: keep logging buffer: 0x00020000@0x834e0000, magic wrong nbit: 0
+[    0.013033] Enabling non-boot CPUs ...
+[    0.034891] CPU1: Booted secondary processor
+[    0.047406] CPU1 is up
+[    0.049465] CPU2: Booted secondary processor
+[    0.050580] CPU2 is up
+[    0.052862] CPU3: Booted secondary processor
+[    0.053801] CPU3 is up
+[    0.054538] PM: early resume of devices complete after 0.498 msecs
+[    3.217246] freeing section_data: c3271000
+[    3.217602] UDIF: resume start: unified drivers
+[    3.217680] UDIF: resume start: gpio
+[    3.217961] UDIF: resume end: gpio
+[    3.218030] UDIF: resume start: hwtimer
+[    3.218294] UDIF: resume end: hwtimer
+[    3.218307] UDIF: resume start: fusb_otg
+[    3.234703] UDIF: resume end: fusb_otg
+[    3.234719] UDIF: resume start: dmac
+[    3.234834] UDIF: resume end: dmac
+[    3.234843] UDIF: resume start: ldec
+[    3.234872] UDIF: resume end: ldec
+[    3.234880] UDIF: resume start: lld
+[    3.234976] UDIF: resume end: lld
+[    3.234984] UDIF: resume start: mumindrv
+[    3.239978] UDIF: resume end: mumindrv
+[    3.240003] UDIF: resume start: b-252
+[    3.240638] invalidate b-252 partition 2
+[    3.245920] invalidate b-252 partition 10
+[    3.246533] invalidate b-252 partition 11
+[    3.246783] invalidate b-252 partition 18
+[    3.246812] UDIF: resume end: b-252
+[    3.246826] UDIF: resume start: b-252
+[    3.246849] UDIF: resume end: b-252
+[    3.246857] UDIF: resume start: b-252
+[    3.246874] UDIF: resume end: b-252
+[    3.246883] UDIF: resume start: b-252
+[    3.246901] UDIF: resume end: b-252
+[    3.246908] UDIF: resume start: b-252
+[    3.246924] UDIF: resume end: b-252
+[    3.246932] UDIF: resume start: utm
+[    3.246939] UDIF: resume end: utm
+[    3.246946] UDIF: resume start: uipc
+[    3.246953] UDIF: resume end: uipc
+[    3.246961] UDIF: resume start: utimer
+[    3.248547] UDIF: resume end: utimer
+[    3.248560] UDIF: resume start: backup
+[    3.267425] UDIF: resume end: backup
+[    3.267452] UDIF: resume start: ulogio
+[    3.277689] UDIF: resume end: ulogio
+[    3.277712] UDIF: resume start: input
+[    3.278009] UDIF: resume end: input
+[    3.278021] UDIF: resume start: udate
+[    3.278548] UDIF: resume end: udate
+[    3.278563] UDIF: resume start: indctr
+[    3.278662] UDIF: resume end: indctr
+[    3.278672] UDIF: resume start: i2c_uipc
+[    3.278875] UDIF: resume end: i2c_uipc
+[    3.278887] UDIF: resume start: sircs
+[    3.278895] UDIF: resume end: sircs
+[    3.278903] UDIF: resume start: stream
+[    3.278910] UDIF: resume end: stream
+[    3.278918] UDIF: resume start: stream2
+[    3.278925] UDIF: resume end: stream2
+[    3.278932] UDIF: resume start: usbprtm
+[    3.279143] UDIF: resume end: usbprtm
+[    3.279156] UDIF: resume start: kikilog
+[    3.279240] kikilog_resume_drv: queue cleanup
+[    3.279295] UDIF: resume end: kikilog
+[    3.279305] UDIF: resume start: dmm
+[    3.279463] UDIF: resume end: dmm
+[    3.279476] UDIF: resume start: UPM
+[    3.281902] UDIF: resume end: UPM
+[    3.281919] UDIF: resume start: nfc_rsrc
+[    3.282727] UDIF: resume end: nfc_rsrc
+[    3.282746] UDIF: resume start: grm_ma
+[    3.282781] UDIF: resume end: grm_ma
+[    3.282789] UDIF: resume start: hdmi
+[    3.284833] UDIF: resume end: hdmi
+[    3.285546] UDIF: resume start: cec
+[    3.285696] UDIF: resume end: cec
+[    3.285707] UDIF: resume start: accel
+[    3.286318] UDIF: resume end: accel
+[    3.286336] UDIF: resume start: mag
+[    3.286686] UDIF: resume end: mag
+[    3.286699] UDIF: resume start: compass_rsrc1.0
+[    3.286757] UDIF: resume end: compass_rsrc1.0
+[    3.286766] UDIF: resume start: mcmn_drv
+[    3.292650] p_reg c2804d00
+[    3.293021] UDIF: resume end: mcmn_drv
+[    3.293041] UDIF: resume start: ms_drv
+[    3.296054] UDIF: resume end: ms_drv
+[    3.296074] UDIF: resume start: mmc_drv
+[    3.296148] UDIF: resume end: mmc_drv
+[    3.296159] UDIF: resume start: sprop
+[    3.296167] UDIF: resume end: sprop
+[    3.296176] UDIF: resume start: liro
+[    3.296216] [LIRO]: liro resume
+[    3.296271] [LIRO]: liro resume (WBI)
+[    3.296289] ft_backup c2af6000 size:836 (435410d8-4354141c)
+[    3.296305] cp_backup c30ff000 size:1416487 (43f430d9-4409ce00)
+[    3.298875] [LIRO]: entry_resume:43541078(1) 
+[    3.386168] [LIRO]: liro resume complete
+[    3.386200] UDIF: resume end: liro
+[    3.386223] UDIF: resume end:   unified drivers
+[    3.388448] PM: resume of devices complete after 2.086 msecs
+[    3.393544] Restarting tasks ... done.
+[    3.904360] hwtimer_on: counter(685913) has caught up expire(685903)!
+[    3.904396] hwtimer_on: counter(685971) has caught up expire(685966)!
+[    6.065245] hwtimer_on: counter(2845909) has caught up expire(2845897)!
+[    6.825671] hwtimer_on: counter(3606006) has caught up expire(3605995)!
+[    8.066324] hwtimer_on: counter(4846043) has caught up expire(4845897)!
+[   10.593083] hwtimer_on: counter(7371611) has caught up expire(7371603)!
+[   11.046694] hwtimer_on: counter(7824995) has caught up expire(7824982)!
+[   18.010961] hwtimer_on: counter(14785909) has caught up expire(14785908)!
+[   20.877680] hwtimer_on: counter(17651257) has caught up expire(17651251)!
+[   21.120244] hwtimer_on: counter(17893701) has caught up expire(17893701)!
+[   21.189458] hwtimer_on: counter(17962885) has caught up expire(17962884)!
+[   23.493584] hwtimer_on: counter(20265918) has caught up expire(20265910)!
+[   26.532063] hwtimer_on: counter(23302982) has caught up expire(23302981)!
+[   28.140120] hwtimer_on: counter(24910312) has caught up expire(24910240)!
+[   47.930070] hwtimer_on: counter(44690753) has caught up expire(44690697)!
+[   51.065747] hwtimer_on: counter(47824973) has caught up expire(47824972)!
+[   52.747544] hwtimer_on: counter(49505957) has caught up expire(49505953)!
+[   55.685996] hwtimer_on: counter(52443049) has caught up expire(52443037)!
+[   58.550184] hwtimer_on: counter(55305904) has caught up expire(55305898)!
+[   58.600671] hwtimer_on: counter(55356367) has caught up expire(55356366)!
+[   58.621160] hwtimer_on: counter(55376841) has caught up expire(55376834)!
+[   59.227511] hwtimer_on: counter(55982888) has caught up expire(55982880)!
+[   61.511340] hwtimer_on: counter(58265609) has caught up expire(58265538)!
+[   71.647243] hwtimer_on: counter(68396635) has caught up expire(68396625)!
+[   73.617643] hwtimer_on: counter(70366100) has caught up expire(70366067)!
+[   73.617678] hwtimer_on: counter(70366158) has caught up expire(70366158)!
+[   73.901346] hwtimer_on: counter(70649673) has caught up expire(70649671)!
+[   74.137945] hwtimer_on: counter(70886163) has caught up expire(70886161)!
+[   78.861354] hwtimer_on: counter(75607280) has caught up expire(75607278)!
+[   78.891536] hwtimer_on: counter(75637462) has caught up expire(75637440)!
+[   80.522118] hwtimer_on: counter(77267248) has caught up expire(77267240)!
+[   82.118255] hwtimer_on: counter(78862591) has caught up expire(78862504)!
+[   85.620529] hwtimer_on: counter(82363145) has caught up expire(82363092)!
+[   97.666075] hwtimer_on: counter(94402882) has caught up expire(94402882)!
+[   98.701146] hwtimer_on: counter(95437450) has caught up expire(95437447)!
+[   98.928774] hwtimer_on: counter(95664983) has caught up expire(95664981)!
+[  104.089160] hwtimer_on: counter(100822878) has caught up expire(100822877)!
+[  104.683763] hwtimer_on: counter(101417210) has caught up expire(101417210)!
+[  109.585896] hwtimer_on: counter(106316997) has caught up expire(106316996)!
+[  111.210860] hwtimer_on: counter(107941162) has caught up expire(107941157)!
+[  111.210897] hwtimer_on: counter(107941221) has caught up expire(107941221)!
+[  112.645038] hwtimer_on: counter(109374454) has caught up expire(109374424)!
+[  112.645230] hwtimer_on: counter(109374901) has caught up expire(109374896)!
+[  114.676777] hwtimer_on: counter(111405429) has caught up expire(111405428)!
+[  114.697266] hwtimer_on: counter(111425911) has caught up expire(111425901)!
+[  114.697336] hwtimer_on: counter(111426009) has caught up expire(111425991)!
+[  114.697384] hwtimer_on: counter(111426056) has caught up expire(111426042)!
+[  114.697419] hwtimer_on: counter(111426093) has caught up expire(111426084)!
+[  115.557782] hwtimer_on: counter(112286012) has caught up expire(112286006)!
+[  117.308400] hwtimer_on: counter(114035793) has caught up expire(114035789)!
+[  117.497665] hwtimer_on: counter(114224973) has caught up expire(114224972)!
+[  118.911285] hwtimer_on: counter(115637904) has caught up expire(115637903)!
+[  119.845756] hwtimer_on: counter(116571909) has caught up expire(116571846)!
+[  119.845797] hwtimer_on: counter(116571977) has caught up expire(116571976)!
+[  119.917199] hwtimer_on: counter(116643315) has caught up expire(116642883)!
+[  124.041778] hwtimer_on: counter(120765925) has caught up expire(120765920)!
+[  124.168265] hwtimer_on: counter(120892346) has caught up expire(120892341)!
+[  124.168301] hwtimer_on: counter(120892408) has caught up expire(120892408)!
+[  124.208738] hwtimer_on: counter(120932798) has caught up expire(120932781)!
+[  124.208780] hwtimer_on: counter(120932863) has caught up expire(120932863)!
+[  124.208815] hwtimer_on: counter(120932900) has caught up expire(120932893)!
+[  124.249244] hwtimer_on: counter(120973285) has caught up expire(120973244)!
+[  126.093820] hwtimer_on: counter(122816971) has caught up expire(122816971)!
+[  126.344470] hwtimer_on: counter(123067498) has caught up expire(123067494)!
+[  126.344563] hwtimer_on: counter(123067619) has caught up expire(123067578)!
+[  126.344598] hwtimer_on: counter(123067661) has caught up expire(123067659)!
+[  126.354356] hwtimer_on: counter(123077385) has caught up expire(123077371)!
+[  126.602446] hwtimer_on: counter(123325347) has caught up expire(123325335)!
+[  127.100434] hwtimer_on: counter(123823120) has caught up expire(123823080)!
+[  127.202692] hwtimer_on: counter(123925312) has caught up expire(123925311)!
+[  129.155179] hwtimer_on: counter(125876854) has caught up expire(125876853)!
+[  129.161215] hwtimer_on: counter(125882891) has caught up expire(125882882)!
+[  129.222551] hwtimer_on: counter(125944118) has caught up expire(125944095)!
+[  129.222601] hwtimer_on: counter(125944192) has caught up expire(125944184)!
+[  129.371750] PM: Syncing filesystems ... done.
+[  129.382543] Freezing user space processes ... (elapsed 0.03 seconds) done.
+[  129.414206] Freezing remaining freezable tasks ... (elapsed 0.01 seconds) done.
+[  129.434756] Suspending console(s) (use no_console_suspend to debug)

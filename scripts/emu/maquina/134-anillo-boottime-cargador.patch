@@ -1,0 +1,118 @@
+Anillo de boottime: el cargador deja `fin` en paz y la DDR perdida se barre (EMU-WBI-100 tema 34).
+Con la pila completa el anillo arrancaba con `fin = 0x12A` y las lineas `L:` del cargador
+desaparecian: a6k_bt_write (replica de c01fc2b8, parche 17) publicaba el contador de registros en
++0xC, que es `fin` (c01fc314 lo deja en 0x1FFF8 con len 0x20000), asi que desde la primera linea
+boot_time_add (0x4018eed8) envolvia en cada registro y el anillo quedaba reducido a sus primeras
+ranuras. Ademas, con RMEM#0 la DDR que encuentra el cargador debe estar a cero: la camara
+reanuda con la cabecera `WCUN 0x18 <wpos> 0x1FFF8 0x40 <n>` y "L: BOOT (VER 01.90)" en la ranura
+0x18 (analysis/camera-dumps/20261128-reanudacion-normal/bt-0.bin) y su klog dice "initialize
+logging buffer ... magic wrong nbit: 20(0x00000000)", mientras que el modelo arrastraba los 297
+registros del arranque anterior delante de las lineas del cargador. Se barre la ventana antes de
+la primera linea y la copia de las dos ventanas (parche 121) se toma justo antes del borrado,
+con las lineas del cargador ya dentro. Aplica despues de 17-loader3-fiel y 121-anillo-boottime-etapa.
+
+--- a/qemu/hw/arm/sony_a6000.c
++++ b/qemu/hw/arm/sony_a6000.c
+@@ -2527,8 +2527,20 @@
+     if (ncur + 8 > end) {
+         ncur = A6K_BT_HDR;
+     }
+-    uint32_t nh[2] = { cpu_to_le32(ncur), cpu_to_le32(h[5] + 1) };
+-    address_space_write(as, base + 8, MEMTXATTRS_UNSPECIFIED, nh, sizeof(nh));
++    /*
++     * c01fc2b8 publishes the cursor at +8 and the record count at +0x14; the
++     * word at +0xC is `fin` (c01fc314: 0x18 + 0x48*((len-0x18)/0x48) = 0x1FFF8
++     * with len 0x20000, the value the camera captures carry and the one the
++     * kernel's early param recomputes).  Publishing the count there -- the two
++     * words went out as a single 8-byte store -- left fin = lines+1 and from
++     * then on boot_time_add (0x4018eed8) wrapped on every record: the ring
++     * collapsed to its first slots (fin = 0x12A, wpos cycling 0x18/0x60/0xA8/
++     * 0xF0) and the loader's `L:` lines and the resumed kernel's records
++     * overwrote each other (EMU-WBI-100 tema 34).
++     */
++    uint32_t ncur_le = cpu_to_le32(ncur), ncnt_le = cpu_to_le32(h[5] + 1);
++    address_space_write(as, base + 8, MEMTXATTRS_UNSPECIFIED, &ncur_le, 4);
++    address_space_write(as, base + 0x14, MEMTXATTRS_UNSPECIFIED, &ncnt_le, 4);
+ }
+ 
+ /* c01f297c(text) + the 0x40-byte snprintf buffer of the format calls */
+@@ -3153,6 +3165,28 @@
+     return n;
+ }
+ 
++/*
++ * RMEM#0: the DDR the loader finds is not the image that was suspended but
++ * memory that lost its content, so both log rings start zeroed and the loader
++ * initialises them again (c01fc314).  The camera shows it on every resumed
++ * boot: its boottime ring begins with the loader's lines
++ * (analysis/camera-dumps/20261128-reanudacion-normal/bt-0.bin) and its klog
++ * says "klog: initialize logging buffer ... magic wrong nbit: 20(0x00000000)"
++ * (klog.txt of that dump, of 20261130-419-reflash and of the 411-bis cold
++ * boots).  The other branches keep the rings as they are.
++ */
++static void a6k_log_windows_wipe(A6KMachineState *s)
++{
++    AddressSpace *as = &address_space_memory;
++    A6KLogWin w[A6K_LOG_WIN_MAX] = { { 0 } };
++    int n = a6k_log_windows(s, w, false);
++
++    for (int i = 0; i < n; i++) {
++        g_autofree uint8_t *zeros = g_malloc0(w[i].len);
++        address_space_write(as, w[i].pa, MEMTXATTRS_UNSPECIFIED, zeros, w[i].len);
++    }
++}
++
+ static bool a6k_wbi_boot(A6KMachineState *s)
+ {
+     AddressSpace *as = &address_space_memory;
+@@ -3167,9 +3201,11 @@
+         return false;
+     }
+     address_space_write(as, A6K_WBI_DESC, MEMTXATTRS_UNSPECIFIED, &zero, 4);
+-    /* the loader's own log rings outlive the load: keep them across the DDR clear */
++    /* the loader's own log rings outlive the load: keep them across the DDR
++     * clear, but take the copy after the loader has written the lines that go
++     * before "Load Image" (a6k_ld3_boot and a6k_bt_line below) */
+     A6KLogWin logs[A6K_LOG_WIN_MAX] = { { 0 } };
+-    int nlog = a6k_log_windows(s, logs, true);
++    int nlog = 0;
+     uint32_t spa = d[1], slen = d[2], mode = d[3], nk = d[4];
+     if (!a6k_ddr_range(spa, slen) || slen < 0x40000 || nk > A6K_WBI_KEEP_MAX) {
+         error_report("sony-a6000: bad A6KW descriptor");
+@@ -3191,6 +3227,21 @@
+     /* c01f0a1a-c01f0b1e: L: BOOT, [L: log escape] and, for the 1st load of a
+      * WBI0/WBI1 image, "L: load image" (mode 12 reloads with "Load Image 2nd"
+      * and no L: line, reports/film-pb-1-wbi-horneado-auditoria-20261129.md 2.4) */
++    /*
++     * DDR lost (RMEM#0): the loader finds that memory zeroed, so c01fc314
++     * re-initialises the ring and its first `L:` line lands in slot 0x18, which
++     * is the header and the first record of the camera's resumed dumps
++     * (analysis/camera-dumps/20261128-reanudacion-normal/bt-0.bin: `WCUN 0x18
++     * 0xC618 0x1FFF8 0x40 0x2BF`, "L: BOOT (VER 01.90)" first) and of its cold
++     * boot (.../20261128-411-bis/bt-encendio.bin).  Its klog proves the other
++     * ring was lost too: "initialize logging buffer ... nbit: 20".  Without
++     * this the records of the previous boot stayed in front of the loader's
++     * lines and `bt.txt` could not start with them.  The retained-DDR copy
++     * (`s->ddr_keep`, RMEM#27) is left untouched.
++     */
++    if (!s->ddr_keep) {
++        a6k_log_windows_wipe(s);
++    }
+     a6k_ld3_boot(s, true, (const char *)img);
+     if (!bis) {
+         a6k_bt_line(A6K_LD3_LOADIMAGE);
+@@ -3200,6 +3251,14 @@
+         s->led_crash = true;
+         a6k_led(-306, "Loader3", "LD3_E:Load Image: header/sections");
+     }
++    /*
++     * The loader has already written the lines that come before "Load Image",
++     * and this is the state the kernel adopts: the camera's twelve wbimem=
++     * windows cover neither 0x834C0000 nor 0x834E0000 (the last one ends
++     * exactly at the ring's base), so "Load Image" does not overwrite them.
++     */
++    nlog = a6k_log_windows(s, logs, true);
++
+     /* DDR as the bootloader found it */
+     if (s->ddr_keep) {
+         address_space_write(as, A6K_DDR_BASE, MEMTXATTRS_UNSPECIFIED, s->ddr_keep, A6K_DDR_SIZE);

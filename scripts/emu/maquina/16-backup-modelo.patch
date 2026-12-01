@@ -31,7 +31,7 @@
 -    if (rev != '4' && rev != '2') die("bk: unknown Backup revision");
 -    k->es = rev == '4' ? 6 : 5;
 +    if (rev != '4' && rev != '3' && rev != '2') die("bk: unknown Backup revision");
-+    if (ld32(h + 4) != 0xaaaaaaaau) die("bk: bad Backup cookie");   /* backup.ko: backupfile_init */
++    if (rd32(pa + 4) != 0xaaaaaaaau) die("bk: bad Backup cookie");   /* backup.ko: backupfile_init */
 +    k->rev = (char)rev;
 +    k->es = rev == '2' ? 5 : 6;   /* backup.ko Data_SearchId usa 6 salvo BK2 */
      k->ptab = 0x100 + 6 * (ul)ns;

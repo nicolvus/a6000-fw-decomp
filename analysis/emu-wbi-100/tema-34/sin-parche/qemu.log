@@ -1,0 +1,33 @@
+qemu-system-arm: info: sony-a6000: mode dial P (position 3)
+qemu-system-arm: info: sony-a6000: power-on (DDR and IRAM cleared)
+qemu-system-arm: info: sony-a6000: L: check POWER[KEY_E#0 KEY_L#201 RMEM#0 HIC#0 R_REQ#0 H/C#0]
+qemu-system-arm: info: sony-a6000: L: check POWER[IC#7 VER.B#00.46 C#00.78]
+qemu-system-arm: info: sony-a6000: L: check BACKUP[FILE#1 RST#0 ERR#0-0 DATE[2] DDR[0]]
+qemu-system-arm: info: sony-a6000: pmic: status +0x01=00 +0x02=00 +0x06=00 +0x14=00 (bit 6 = 0, BIS gate) +0x41=00, supply kept (warm off or first power-on)
+qemu-system-arm: info: sony-a6000: stage 1 (loader)
+qemu-system-arm: info: sony-a6000: t34 wbi_boot entrada spa=0x91000000 slen=0x3c00000 mode=11 nlog=2 bt={0x4e554357,0x18,0x53a0,0x1fff8,0x40,0x129}
+qemu-system-arm: info: sony-a6000: t34 bt_init base=0x834c0000 len=0x20000 end=0x1fff8 hdr={0x4e554357,0x18,0x53a0,0x1fff8,0x40,0x129} valida
+qemu-system-arm: info: sony-a6000: t34 bt_write cur=0x53a0 end=0x1fff8 cnt=297 ncur=0x53e8 "L: BOOT (VER 01.90)"
+qemu-system-arm: info: sony-a6000: t34 bt_init base=0x834c0000 len=0x20000 end=0x1fff8 hdr={0x4e554357,0x18,0x53e8,0x12a,0x40,0x129} valida
+qemu-system-arm: info: sony-a6000: t34 bt_write cur=0x18 end=0x12a cnt=297 ncur=0x60 "L: log escape"
+qemu-system-arm: info: sony-a6000: t34 bt_init base=0x834c0000 len=0x20000 end=0x1fff8 hdr={0x4e554357,0x18,0x60,0x12a,0x40,0x129} valida
+qemu-system-arm: info: sony-a6000: t34 bt_write cur=0x60 end=0x12a cnt=297 ncur=0xa8 "L: load image"
+qemu-system-arm: info: sony-a6000: t34 wbi_boot tras-borrado bt={0,0,0,0,0,0}
+qemu-system-arm: info: sony-a6000: t34 wbi_boot tras-reponer bt={0x4e554357,0x18,0x53a0,0x1fff8,0x40,0x129}
+qemu-system-arm: info: sony-a6000: t34 wbi_boot tras-secciones bt={0x4e554357,0x18,0x53a0,0x1fff8,0x40,0x129}
+qemu-system-arm: info: sony-a6000: t34 bt_init base=0x834c0000 len=0x20000 end=0x1fff8 hdr={0x4e554357,0x18,0x53a0,0x1fff8,0x40,0x129} valida
+qemu-system-arm: info: sony-a6000: t34 bt_write cur=0x53a0 end=0x1fff8 cnt=297 ncur=0x53e8 "L: normal load config"
+qemu-system-arm: info: sony-a6000: t34 bt_init base=0x834c0000 len=0x20000 end=0x1fff8 hdr={0x4e554357,0x18,0x53e8,0x12a,0x40,0x129} valida
+qemu-system-arm: info: sony-a6000: t34 bt_write cur=0x18 end=0x12a cnt=297 ncur=0x60 "L: check POWER[KEY_E#0 KEY_L#21 RMEM#FFF"
+qemu-system-arm: info: sony-a6000: t34 bt_init base=0x834c0000 len=0x20000 end=0x1fff8 hdr={0x4e554357,0x18,0x60,0x12a,0x40,0x129} valida
+qemu-system-arm: info: sony-a6000: t34 bt_write cur=0x60 end=0x12a cnt=297 ncur=0xa8 "L: check POWER[IC#7 VER.B#00.70 C#00.120"
+qemu-system-arm: info: sony-a6000: t34 bt_init base=0x834c0000 len=0x20000 end=0x1fff8 hdr={0x4e554357,0x18,0xa8,0x12a,0x40,0x129} valida
+qemu-system-arm: info: sony-a6000: t34 bt_write cur=0xa8 end=0x12a cnt=297 ncur=0xf0 "L: check BACKUP[FILE#1 RST#0 ERR#0-0] DA"
+qemu-system-arm: info: sony-a6000: t34 bt_init base=0x834c0000 len=0x20000 end=0x1fff8 hdr={0x4e554357,0x18,0xf0,0x12a,0x40,0x129} valida
+qemu-system-arm: info: sony-a6000: t34 bt_write cur=0x18 end=0x12a cnt=297 ncur=0x60 "L: Kernel Jump[MODE#11 NR_RES#0]"
+qemu-system-arm: info: sony-a6000: LD3: Load Image WBI1 MODE#11 (RMEM lost): 1007 sections, 0xa5e3000 bytes, resume vector 0x800523bc
+qemu-system-arm: info: sony-a6000: L: check POWER[KEY_E#0 KEY_L#201 RMEM#0 HIC#0 R_REQ#0 H/C#0]
+qemu-system-arm: info: sony-a6000: L: check POWER[IC#7 VER.B#00.46 C#00.78]
+qemu-system-arm: info: sony-a6000: L: check BACKUP[FILE#1 RST#0 ERR#0-0 DATE[2] DDR[0]]
+qemu-system-arm: info: sony-a6000: pmic: status +0x01=00 +0x02=00 +0x06=00 +0x14=00 (bit 6 = 0, BIS gate) +0x41=00, supply kept (warm off or first power-on)
+qemu-system-arm: info: sony-a6000: sub-micro off data: factor 0, next 0x1f (off), cold, wake 00 00 00

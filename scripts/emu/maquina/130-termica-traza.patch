@@ -1,0 +1,464 @@
+diff -ruN a/qemu/hw/arm/sony_a6000.c b/qemu/hw/arm/sony_a6000.c
+--- a/qemu/hw/arm/sony_a6000.c
++++ b/qemu/hw/arm/sony_a6000.c
+@@ -109,6 +109,53 @@
+  * 2 = devolver MEMTX_DECODE_ERROR (el data abort externo del CXD90014) */
+ enum { A6K_ESTRICTO_NO = 0, A6K_ESTRICTO_TRAMPA, A6K_ESTRICTO_ABORTO };
+ 
++/*
++ * Traza de la decision termica de upm (reports/emu-wbi-100/tema-30-off19.md).
++ *
++ * upm decide el factor 19 (OFF_BY_BOX_THERMAL) con upm_calc_heat_alert_box
++ * (.text+0x6968), upm_copy_heat_alert_box (.text+0x7400) y
++ * k_upm_apicb_heat_alert_self_get (.text+0x520); no hay ningun registro ni
++ * cola que la camara deje ver, asi que se lee el propio .data de upm del
++ * invitado y se repite su cuenta en el anfitrion (modelo sombra) para poder
++ * imprimir: valor de caja que entra, juego de umbrales elegido, estados, nivel
++ * y factor.  Solo lectura: no se escribe ni un byte del invitado y con
++ * `termica=no` (por omision) no se crea ni el temporizador.
++ *
++ * El .data de upm se localiza por su firma: en .data+0x60c esta la plantilla
++ * del mensaje de apagado {0x920141, 0x27, 0x1c, 0x20} (VERIFICADO EN BYTES en
++ * libObj/upm.ko y en los tres volcados: camara 4.11, 4.19 y 4.20 del PC), y el
++ * candidato se acepta solo si los campos que se van a leer caen en su dominio
++ * (compuerta 0/1, estados 1..3, kind 0/1, nivel 1..5).
++ */
++/* Foto de los campos de upm .data que alimentan la decision. */
++typedef struct A6KTermicaFoto {
++    uint32_t msg4;              /* .data+0x346 */
++    uint16_t msg_t;             /* .data+0x348 */
++    uint8_t gate;               /* .data+0x38e */
++    uint16_t box;               /* .data+0x390 */
++    uint16_t copia;             /* .data+0x454 */
++    uint8_t batt;               /* .data+0x370 */
++    uint8_t batt_copia;         /* .data+0x3bc */
++    uint32_t est[3];            /* .data+0x140/0x144/0x148 */
++    uint32_t est_bat[3];        /* .data+0x130/0x134/0x138 */
++    uint32_t kind;              /* .data+0x120 */
++    uint32_t level;             /* .data+0x124 */
++    uint8_t sel[4];             /* .data+0x2b8..0x2bb */
++    uint8_t tabla[0x100];       /* .data+0xd0: tabla de indices (s8) */
++    uint16_t t[4][5];           /* los cuatro juegos de umbrales */
++    uint16_t g3d4, g498;        /* .data+0x3d4 / 0x498 */
++    uint8_t g356, g41a;         /* .data+0x356 / 0x41a */
++    uint8_t g2e5, t350;         /* .data+0x2e5 / 0x350 */
++    uint8_t uno;                /* .data+0x3f4 */
++} A6KTermicaFoto;
++
++#define A6K_TERMICA_PERIODO_MS  200         /* latido de la traza */
++#define A6K_TERMICA_LATIDO      25          /* un latido completo cada 25 */
++#define A6K_TERMICA_FIRMA       0x60c       /* desplazamiento en .data */
++#define A6K_TERMICA_BLOQUE      (1024 * 1024)
++#define A6K_TERMICA_POR_LATIDO  (32 * 1024 * 1024)  /* ritmo del barrido */
++
++
+ #define A6K_NUM_IRQ         256
+ 
+ #define GIC_ID(n)           ((n) - 32)
+@@ -285,6 +332,20 @@
+     uint64_t trampa_n;              /* accesos totales, sin duplicar lineas */
+     struct { hwaddr pa; uint64_t pc; uint64_t n; } trampa_top[64];
+     int trampa_ntop;
++    /*
++     * Traza de la decision termica de upm (reports/emu-wbi-100/tema-30-off19.md):
++     * con `termica=no` (por omision) no se crea nada y el invitado no ve
++     * ninguna diferencia; con `termica=si` se lee su .data y se repite su
++     * cuenta en el anfitrion.
++     */
++    char *termica;                  /* -M termica=no|si[,pa:0x...] */
++    bool termica_on;
++    hwaddr termica_pa;              /* PA de upm .data si se fija a mano */
++    hwaddr termica_base;            /* PA de upm .data localizado */
++    hwaddr termica_barrido;         /* cursor del barrido de la firma */
++    QEMUTimer *termica_t;
++    unsigned termica_n;             /* latidos */
++    A6KTermicaFoto termica_prev;
+     bool lever_on;                  /* power slide switch, kept on reset */
+     Notifier wakeup;
+     Notifier suspend;
+@@ -3673,6 +3734,344 @@
+     }
+ }
+ 
++/* Los cuatro juegos de umbrales de caja: 5 x 10 bits (byte bajo + 2 bits
++ * altos en +0x1c..+0x20 del juego).  Orden de los juegos: A, B, C, D
++ * (desensamblado de upm_calc_heat_alert_box, 0x69ec-0x6b2c). */
++static const uint16_t a6k_termica_lo[4][5] = {
++    { 0x290, 0x291, 0x294, 0x295, 0x298 },
++    { 0x250, 0x251, 0x254, 0x255, 0x258 },
++    { 0x284, 0x285, 0x288, 0x289, 0x28c },
++    { 0x244, 0x245, 0x248, 0x249, 0x24c },
++};
++static const uint16_t a6k_termica_hi[4][5] = {
++    { 0x2ac, 0x2ad, 0x2b0, 0x2b1, 0x2b4 },
++    { 0x26c, 0x26d, 0x270, 0x271, 0x274 },
++    { 0x2a0, 0x2a1, 0x2a4, 0x2a5, 0x2a8 },
++    { 0x260, 0x261, 0x264, 0x265, 0x268 },
++};
++static const char a6k_termica_juego_nombre[4] = { 'A', 'B', 'C', 'D' };
++
++/*
++ * Dos firmas del .data de upm, las dos VERIFICADAS EN BYTES en upm.ko y en los
++ * tres volcados (camara 4.11, 4.19 y 4.20 del PC): la tabla descendente de
++ * .data+0x174 (24 B) y la plantilla del mensaje de apagado de .data+0x60c
++ * (16 B), que upm rellena en ejecucion con la cola 0x920141.  Se exigen las
++ * dos para no confundir el .data con la copia del modulo en la cache de
++ * paginas.
++ */
++static const uint8_t a6k_termica_firma_tabla[24] = {
++    0x34, 0x33, 0x32, 0x31, 0x30, 0x2f, 0x2e, 0x2d,
++    0x2c, 0x2b, 0x2a, 0x29, 0x28, 0x27, 0x26, 0x25,
++    0x24, 0x23, 0x22, 0x21, 0x20, 0x1f, 0x1e, 0x0d,
++};
++static const uint8_t a6k_termica_firma[16] = {
++    0x41, 0x01, 0x92, 0x00, 0x27, 0x00, 0x00, 0x00,
++    0x1c, 0x00, 0x00, 0x00, 0x20, 0x00, 0x00, 0x00,
++};
++
++static uint8_t a6k_termica_u8(hwaddr b, unsigned off)
++{
++    return ldub_phys(&address_space_memory, b + off);
++}
++
++static uint16_t a6k_termica_u16(hwaddr b, unsigned off)
++{
++    return lduw_le_phys(&address_space_memory, b + off);
++}
++
++static uint32_t a6k_termica_u32(hwaddr b, unsigned off)
++{
++    return ldl_le_phys(&address_space_memory, b + off);
++}
++
++/* Valida que `b` es el .data de upm: firma del mensaje de apagado y dominios. */
++static bool a6k_termica_es_upm(hwaddr b)
++{
++    int i;
++
++    if (!b || (b & 3)) {
++        return false;
++    }
++    for (i = 0; i < (int)sizeof(a6k_termica_firma); i++) {
++        if (a6k_termica_u8(b, A6K_TERMICA_FIRMA + i) != a6k_termica_firma[i]) {
++            return false;
++        }
++    }
++    for (i = 0; i < (int)sizeof(a6k_termica_firma_tabla); i++) {
++        if (a6k_termica_u8(b, 0x174 + i) != a6k_termica_firma_tabla[i]) {
++            return false;
++        }
++    }
++    if (a6k_termica_u8(b, 0x38e) > 1 || a6k_termica_u32(b, 0x120) > 1) {
++        return false;
++    }
++    if (a6k_termica_u32(b, 0x124) < 1 || a6k_termica_u32(b, 0x124) > 5) {
++        return false;
++    }
++    for (i = 0; i < 3; i++) {
++        uint32_t e = a6k_termica_u32(b, 0x140 + 4 * i);
++        uint32_t g = a6k_termica_u32(b, 0x130 + 4 * i);
++
++        if (e < 1 || e > 3 || g < 1 || g > 3) {
++            return false;
++        }
++    }
++    return true;
++}
++
++/* Barre DDR a ritmo limitado hasta dar con .data de upm. */
++static void a6k_termica_barre(A6KMachineState *s)
++{
++    g_autofree uint8_t *b = g_malloc(A6K_TERMICA_BLOQUE);
++    hwaddr fin = A6K_DDR_BASE + A6K_DDR_SIZE;
++    unsigned hechos = 0;
++
++    if (!s->termica_barrido) {
++        s->termica_barrido = A6K_DDR_BASE;
++    }
++    while (hechos < A6K_TERMICA_POR_LATIDO && s->termica_barrido < fin) {
++        hwaddr pa = s->termica_barrido;
++        unsigned i;
++
++        if (address_space_read(&address_space_memory, pa,
++                               MEMTXATTRS_UNSPECIFIED, b,
++                               A6K_TERMICA_BLOQUE) != MEMTX_OK) {
++            s->termica_barrido = pa + A6K_TERMICA_BLOQUE;
++            hechos += A6K_TERMICA_BLOQUE;
++            continue;
++        }
++        for (i = 0; i + sizeof(a6k_termica_firma) <= A6K_TERMICA_BLOQUE; i += 4) {
++            hwaddr base;
++
++            if (memcmp(b + i, a6k_termica_firma,
++                       sizeof(a6k_termica_firma))) {
++                continue;
++            }
++            base = pa + i - A6K_TERMICA_FIRMA;
++            if (!a6k_termica_es_upm(base)) {
++                continue;
++            }
++            s->termica_base = base;
++            a6k_traza("termica_base", "pa=0x%08" HWADDR_PRIx " via=firma+0x%x",
++                      (uint64_t)base, A6K_TERMICA_FIRMA);
++            return;
++        }
++        s->termica_barrido = pa + A6K_TERMICA_BLOQUE;
++        hechos += A6K_TERMICA_BLOQUE;
++    }
++    if (s->termica_barrido >= fin) {
++        /* upm aun no esta cargado (o se recargo): otro barrido en el proximo latido */
++        s->termica_barrido = A6K_DDR_BASE;
++    }
++}
++
++/* Foto de los campos que lee la decision, desde el .data del invitado. */
++static void a6k_termica_mide(A6KMachineState *s)
++{
++    hwaddr b = s->termica_base;
++    A6KTermicaFoto *m = &s->termica_prev;
++    int i, j;
++
++    m->msg4 = a6k_termica_u32(b, 0x346);
++    m->msg_t = a6k_termica_u16(b, 0x348);
++    m->gate = a6k_termica_u8(b, 0x38e);
++    m->box = a6k_termica_u16(b, 0x390);
++    m->copia = a6k_termica_u16(b, 0x454);
++    m->batt = a6k_termica_u8(b, 0x370);
++    m->batt_copia = a6k_termica_u8(b, 0x3bc);
++    m->kind = a6k_termica_u32(b, 0x120);
++    m->level = a6k_termica_u32(b, 0x124);
++    m->g3d4 = a6k_termica_u16(b, 0x3d4);
++    m->g498 = a6k_termica_u16(b, 0x498);
++    m->g356 = a6k_termica_u8(b, 0x356);
++    m->g41a = a6k_termica_u8(b, 0x41a);
++    m->g2e5 = a6k_termica_u8(b, 0x2e5);
++    m->t350 = a6k_termica_u8(b, 0x350);
++    m->uno = a6k_termica_u8(b, 0x3f4);
++    for (i = 0; i < 3; i++) {
++        m->est[i] = a6k_termica_u32(b, 0x140 + 4 * i);
++        m->est_bat[i] = a6k_termica_u32(b, 0x130 + 4 * i);
++    }
++    for (i = 0; i < 4; i++) {
++        m->sel[i] = a6k_termica_u8(b, 0x2b8 + i);
++    }
++    for (i = 0; i < 0x100; i++) {
++        m->tabla[i] = a6k_termica_u8(b, 0xd0 + i);
++    }
++    for (i = 0; i < 4; i++) {
++        for (j = 0; j < 5; j++) {
++            m->t[i][j] = a6k_termica_u8(b, a6k_termica_lo[i][j]) |
++                         ((a6k_termica_u8(b, a6k_termica_hi[i][j]) << 8) & 0x300);
++        }
++    }
++}
++
++/*
++ * Modelo sombra de upm_calc_heat_alert_box + upm_copy_heat_alert_box.  Todo
++ * sale del desensamblado (0x6968-0x6c68 y 0x7400-0x7478): los estados 1/2/3
++ * son desconocido/alerta/normal, la caja entra en alarma con `t <=` el umbral
++ * de entrada y sale con `t >` el de salida, y el nivel de aviso de caja es
++ * 5/4/3 (estado 2 mas alto primero), 2 si los tres estan normales y 1 si no
++ * hay dato.  El factor 19 solo se emite con kind==1 (caja) y nivel 3, 4 o 5.
++ */
++typedef struct {
++    int juego;                  /* 0..3 = A..D, -1 = no se elige */
++    bool grupo_cd;
++    uint16_t t[5];
++    int est[3];
++    int nivel;
++    const char *motivo;
++} A6KTermicaSombra;
++
++static void a6k_termica_sombra(const A6KTermicaFoto *m, A6KTermicaSombra *r)
++{
++    int t = (int16_t)m->box;
++    bool cd, casa;
++    int i;
++
++    r->juego = -1;
++    r->grupo_cd = false;
++    r->est[0] = r->est[1] = r->est[2] = 1;
++    r->nivel = 1;
++    r->motivo = "sin dato";
++    if (m->gate != 1) {
++        r->motivo = "compuerta .data+0x38e!=1";
++        return;
++    }
++    if (t == -1) {                      /* sxth == -1: 0xffff = sin dato */
++        r->motivo = "caja 0xffff (sin dato)";
++        return;
++    }
++    cd = !(m->g3d4 == 0 && m->g498 == 0 && m->g356 != 1 && m->g41a != 1);
++    r->grupo_cd = cd;
++    casa = (m->sel[0] && (int8_t)m->tabla[m->sel[0]] == m->sel[1]) ||
++           (m->sel[2] && (int8_t)m->tabla[m->sel[2]] == m->sel[3]);
++    r->juego = cd ? (casa ? 2 : 3) : (casa ? 0 : 1);
++    for (i = 0; i < 5; i++) {
++        r->t[i] = m->t[r->juego][i];
++    }
++    for (i = 0; i < 3; i++) {
++        r->est[i] = m->est[i];
++    }
++    if (r->est[0] == 2) {
++        r->est[0] = t <= r->t[1] ? 2 : 3;
++    } else if (r->est[0] == 3) {
++        r->est[0] = t <= r->t[0] ? 2 : 3;
++    }
++    if (r->est[1] == 2) {
++        r->est[1] = t <= r->t[3] ? 2 : 3;
++    } else if (r->est[1] == 3) {
++        r->est[1] = t <= r->t[2] ? 2 : 3;
++    }
++    r->est[2] = t <= r->t[4] ? 2 : 3;   /* solo hay umbral de entrada */
++    if (r->est[2] == 2) {
++        r->nivel = 5;
++    } else if (r->est[1] == 2) {
++        r->nivel = 4;
++    } else if (r->est[0] == 2) {
++        r->nivel = 3;
++    } else if (r->est[0] == 3 && r->est[1] == 3 && r->est[2] == 3) {
++        r->nivel = 2;
++    }
++    r->motivo = r->nivel >= 3 ? "aviso" : r->nivel == 2 ? "normal" : "sin dato";
++}
++
++static void a6k_termica_tick(void *opaque)
++{
++    A6KMachineState *s = opaque;
++    A6KTermicaFoto *m = &s->termica_prev;
++    A6KTermicaFoto antes = s->termica_prev;
++    A6KTermicaSombra r;
++    bool cambio, factor;
++
++    if (!s->termica_on) {
++        return;
++    }
++    if (!s->termica_base && s->termica_pa) {
++        if (a6k_termica_es_upm(s->termica_pa)) {
++            s->termica_base = s->termica_pa;
++            a6k_traza("termica_base", "pa=0x%08" HWADDR_PRIx " via=propiedad",
++                      (uint64_t)s->termica_base);
++        }
++    }
++    if (!s->termica_base) {
++        a6k_termica_barre(s);
++    }
++    if (s->termica_base && !a6k_termica_es_upm(s->termica_base)) {
++        a6k_traza("termica_base", "pa=0x%08" HWADDR_PRIx " ya no es upm .data",
++                  (uint64_t)s->termica_base);
++        s->termica_base = 0;
++        s->termica_barrido = A6K_DDR_BASE;
++    }
++    if (!s->termica_base) {
++        if (s->termica_n % A6K_TERMICA_LATIDO == 0) {
++            a6k_traza("termica_sin_base",
++                      "barrido=0x%08" HWADDR_PRIx " latido=%u",
++                      (uint64_t)s->termica_barrido, s->termica_n);
++        }
++        s->termica_n++;
++        timer_mod(s->termica_t, qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL) +
++                  A6K_TERMICA_PERIODO_MS);
++        return;
++    }
++    a6k_termica_mide(s);
++    a6k_termica_sombra(m, &r);
++    s->termica_n++;
++    cambio = memcmp(&antes, m, sizeof(antes)) != 0;
++    factor = m->kind == 1 && m->level >= 3;
++    if (cambio || s->termica_n % A6K_TERMICA_LATIDO == 0 || factor) {
++        a6k_traza(cambio ? "termica" : "termica_latido",
++                  "base=0x%08" HWADDR_PRIx " caja=%d(0x%04x) msg=0x%08x msg_t=%d "
++                  "gate=%u copia=%d bat=%u bat_copia=%u "
++                  "juego=%c grupo=%s T=%u,%u,%u,%u,%u "
++                  "est=%u/%u/%u sombra=%d/%d/%d nivel=%u sombra_nivel=%d "
++                  "kind=%u factor19=%s motivo=%s "
++                  "sel=%02x%02x%02x%02x g3d4=%u g498=%u g356=%u g41a=%u "
++                  "g2e5=%u t350=%u uno=%u est_bat=%u/%u/%u",
++                  (uint64_t)s->termica_base, (int16_t)m->box, m->box,
++                  m->msg4, m->msg_t, m->gate, (int16_t)m->copia, m->batt,
++                  m->batt_copia,
++                  r.juego >= 0 ? a6k_termica_juego_nombre[r.juego] : '-',
++                  r.grupo_cd ? "C/D" : "A/B",
++                  r.t[0], r.t[1], r.t[2], r.t[3], r.t[4],
++                  m->est[0], m->est[1], m->est[2],
++                  r.est[0], r.est[1], r.est[2],
++                  m->level, r.nivel, m->kind, factor ? "si" : "no", r.motivo,
++                  m->sel[0], m->sel[1], m->sel[2], m->sel[3],
++                  m->g3d4, m->g498, m->g356, m->g41a, m->g2e5, m->t350,
++                  m->uno, m->est_bat[0], m->est_bat[1], m->est_bat[2]);
++    }
++    timer_mod(s->termica_t, qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL) +
++              A6K_TERMICA_PERIODO_MS);
++}
++
++/* `termica=si[,pa:0x...]`: arma la traza (necesita `trazas=FILE`). */
++static void a6k_termica_init(A6KMachineState *s)
++{
++    const char *p;
++
++    if (!s->termica || !strcmp(s->termica, "no") || !strcmp(s->termica, "off")) {
++        return;
++    }
++    if (strncmp(s->termica, "si", 2) && strncmp(s->termica, "on", 2)) {
++        error_report("sony-a6000: termica=%s (no|si[,pa:0x...])", s->termica);
++        exit(1);
++    }
++    p = strstr(s->termica, "pa:");
++    if (p) {
++        s->termica_pa = strtoull(p + 3, NULL, 0);
++    }
++    if (!a6k_traza_activa()) {
++        error_report("sony-a6000: termica=si necesita trazas=FILE");
++        exit(1);
++    }
++    s->termica_on = true;
++    s->termica_barrido = A6K_DDR_BASE;
++    s->termica_t = timer_new_ms(QEMU_CLOCK_VIRTUAL, a6k_termica_tick, s);
++    timer_mod(s->termica_t, qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL) +
++              A6K_TERMICA_PERIODO_MS);
++}
++
+ static void a6k_init(MachineState *ms)
+ {
+     A6KMachineState *s = A6K_MACHINE(ms);
+@@ -3682,6 +4081,7 @@
+     qemu_irq pic[A6K_NUM_IRQ - 32];
+ 
+     a6k_estrictez_init(s);
++    a6k_termica_init(s);
+     if (ms->ram_size != A6K_DDR_SIZE) {
+         error_report("sony-a6000: RAM is fixed at 1G");
+         exit(1);
+@@ -4810,6 +5210,17 @@
+     A6K_MACHINE(o)->loader = g_strdup(v);
+ }
+ 
++static char *a6k_get_termica(Object *o, Error **errp)
++{
++    return g_strdup(A6K_MACHINE(o)->termica);
++}
++
++static void a6k_set_termica(Object *o, const char *v, Error **errp)
++{
++    g_free(A6K_MACHINE(o)->termica);
++    A6K_MACHINE(o)->termica = g_strdup(v);
++}
++
+ static char *a6k_get_trazas(Object *o, Error **errp)
+ {
+     return g_strdup(A6K_MACHINE(o)->trazas);
+@@ -4910,6 +5321,14 @@
+                                   a6k_set_loader);
+     object_class_property_set_description(oc, "loader",
+         "Stage-1 loader initramfs (bootloader NAND duties), see docs/reference/BOOT.md");
++    object_class_property_add_str(oc, "termica", a6k_get_termica,
++                                  a6k_set_termica);
++    object_class_property_set_description(oc, "termica",
++        "no (default) | si[,pa:0x...]: trace in the `trazas` file upm's thermal "
++        "decision (box code in, threshold set chosen, states, level and the "
++        "off factor it yields) reading the guest's own upm.ko .data; "
++        "read-only, the guest behaviour does not change "
++        "(reports/emu-wbi-100/tema-30-off19.md)");
+     object_class_property_add_str(oc, "trazas", a6k_get_trazas,
+                                   a6k_set_trazas);
+     object_class_property_set_description(oc, "trazas",
