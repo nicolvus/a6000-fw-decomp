@@ -1,0 +1,47 @@
+# Orden de aplicación de la pila de parches del arnés (montar.sh lo lee tal cual).
+#
+# Un nombre de parche por línea; las líneas vacías y las que empiezan por # se
+# ignoran. Todo *.patch de este directorio tiene que estar aquí exactamente una
+# vez, y la lista solo puede nombrar parches que existan: montar.sh aborta si no
+# cuadra, y tests/test_emu_wbi_25_integracion.py lo comprueba sobre un árbol
+# recién extraído de 28455f9 con `git apply --check` y `patch -p1 --dry-run`.
+#
+# Criterio del orden (informe reports/emu-wbi-100/tema-25-integracion.md §2):
+#   1. 01-loader3-escalera-wbi: la máquina base del arnés; todo lo demás parte de ella.
+#   2. 12, 17, 15: insertan campos y valores en los dos puntos calientes del fichero
+#      (struct A6KMachineState y cola de a6k_instance_init); van antes que quien los
+#      rodea para que su contexto siga siendo el original.
+#   3. 116-pmic: funciones y propiedades PMIC en zonas propias, aún sin tocar.
+#   4. 121-anillo-boottime-etapa: conserva en cada reset los dos anillos de log
+#      (boottime y klog) que el cmdline de la cámara declara.
+#   5. 119-estrictez: traza y trampa de MMIO; atraviesa todo sony_a6000.c.
+#   6. 126-bloque-f2a: se engancha a la traza de 119 (a6k_traza, a6k_estrictez_init),
+#      así que solo aplica detrás de ella.
+#   7. 118-darwin-sio-real: CRC y estado Upd de Darwin (el otro parche grande).
+#   8. 117-cec-standby, 13-termicos, 11-submicro-vivo: periféricos y micro.
+#   9. 111, 113, 114, 127, 115: NAND, L2X0 y escalera/compresor (ficheros propios);
+#      127-nand-huecos depende de 114 (mismo cxd90014_nand.c).
+#  10. 16-backup-modelo: ficheros de provision/ (a6kcopy.c, loader.sh).
+#
+# Fuera de la lista a propósito: 112-bloque-anadido-autorrelativo NO es un parche del
+# árbol de QEMU (tocaba scripts/wbi/audita_wbi.py de este repositorio) y su cambio ya
+# está en ese fichero desde e3723a33; ver el informe §3.1.
+01-loader3-escalera-wbi.patch
+12-bateria-ib.patch
+17-loader3-fiel.patch
+15-upm-boot-factor.patch
+116-pmic.patch
+121-anillo-boottime-etapa.patch
+122-gic-ldec-en-vuelo.patch
+119-estrictez.patch
+126-bloque-f2a.patch
+118-darwin-sio-real.patch
+117-cec-standby.patch
+13-termicos.patch
+11-submicro-vivo.patch
+111-nand-devinfo-camara.patch
+113-contexto-cpu.patch
+114-nand-fiel.patch
+127-nand-huecos.patch
+115-escalera-compresor.patch
+16-backup-modelo.patch

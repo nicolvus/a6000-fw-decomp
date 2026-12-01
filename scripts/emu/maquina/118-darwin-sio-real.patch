@@ -1,7 +1,7 @@
-diff --color -ruN a/qemu/hw/arm/sony_a6000.c b/qemu/hw/arm/sony_a6000.c
+diff -ruN a/qemu/hw/arm/sony_a6000.c b/qemu/hw/arm/sony_a6000.c
 --- a/qemu/hw/arm/sony_a6000.c
 +++ b/qemu/hw/arm/sony_a6000.c
-@@ -253,6 +253,9 @@
+@@ -288,6 +288,9 @@
      uint8_t dw_state;
      uint32_t dw_size, dw_next;
      uint8_t *dw_img;
@@ -10,8 +10,8 @@ diff --color -ruN a/qemu/hw/arm/sony_a6000.c b/qemu/hw/arm/sony_a6000.c
 +    bool darwin_upd;                /* -M darwin-upd=on|off (E24-04 scenario D) */
      char *ddr_dump;                 /* -M ddr-dump=PREFIX: write each bootloader-entry DDR to PREFIX.N */
      int ddr_dumps;
-     char *cmdline;
-@@ -527,6 +530,25 @@
+     bool led_crash;                 /* last boot ended in an LED error (Loader3 keeps the log) */
+@@ -675,6 +678,25 @@
  }
  
  /*
@@ -37,7 +37,7 @@ diff --color -ruN a/qemu/hw/arm/sony_a6000.c b/qemu/hw/arm/sony_a6000.c
   * The media-slot switches are read by the sub-micro and reported in slot A:
   * byte 2 bit4 = slot 0 (SD/MS combo) card present, bit0 = slot 0 second
   * flag [? lock], bit5/bit1 = slot 1 (av-cam 439161D4/439162A8, used when the
-@@ -1230,6 +1252,21 @@
+@@ -1413,6 +1435,21 @@
      if (len < 128 || buf[0] < 0x11 || buf[0] > 0x16) {
          return false;
      }
@@ -59,7 +59,7 @@ diff --color -ruN a/qemu/hw/arm/sony_a6000.c b/qemu/hw/arm/sony_a6000.c
      switch (buf[0]) {
      case 0x11:
          s->dw_state = buf[1];
-@@ -1238,6 +1275,15 @@
+@@ -1421,6 +1458,15 @@
          stw_le_p(r + 6, 0x0100);            /* core version */
          info_report("sony-a6000: Darwin: state %u%s", buf[1],
                      buf[1] == 4 ? " (update mode)" : buf[1] == 3 ? " (reboot)" : "");
@@ -75,8 +75,8 @@ diff --color -ruN a/qemu/hw/arm/sony_a6000.c b/qemu/hw/arm/sony_a6000.c
          if (buf[1] == 3 && s->poff_t && !timer_pending(s->poff_t)) {
              /* ud_darwin_reboot: state 3 + XPWR_OFF; the micro removes power and starts the camera again
               * (E24-02 §2) -> power cycle, DDR lost */
-@@ -3689,6 +3735,16 @@
-     A6K_MACHINE(o)->submicro = v;
+@@ -4476,6 +4522,16 @@
+     A6K_MACHINE(o)->pack_npfw50 = v;
  }
  
 +static bool a6k_get_darwinupd(Object *o, Error **errp)
@@ -92,7 +92,7 @@ diff --color -ruN a/qemu/hw/arm/sony_a6000.c b/qemu/hw/arm/sony_a6000.c
  static char *a6k_get_fb(Object *o, Error **errp)
  {
      return g_strdup(A6K_MACHINE(o)->fb);
-@@ -3856,6 +3912,14 @@
+@@ -4681,6 +4737,14 @@
          "HOST:PORT of the A6KU USB cable server (docs/reference/RE_USB_HOST_PATH.md); "
          "a connected client = cable plugged");
  
@@ -107,8 +107,8 @@ diff --color -ruN a/qemu/hw/arm/sony_a6000.c b/qemu/hw/arm/sony_a6000.c
      object_class_property_add_str(oc, "nfc", a6k_get_nfc, a6k_set_nfc);
      object_class_property_set_description(oc, "nfc",
          "-chardev id of the NFC virtual phone (line protocol: field on|off, "
-@@ -3882,6 +3946,7 @@
-     A6K_MACHINE(o)->reset_kind = A6K_RESET_POWER;  /* first power-on: nothing retained (RMEM#0) */
+@@ -4708,6 +4772,7 @@
+     a6k_pmic_power_up(A6K_MACHINE(o));             /* PMIC status zero, R_REQ#0 */
      A6K_MACHINE(o)->warm_resume = true;     /* stock: HOT resume */
      A6K_MACHINE(o)->mode_dial = 3;          /* P: a real dial always rests somewhere */
 +    A6K_MACHINE(o)->darwin_upd = true;      /* stock: Darwin reaches Upd */

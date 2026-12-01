@@ -1,0 +1,177 @@
+--- a/qemu/hw/arm/sony_a6000.c
++++ b/qemu/hw/arm/sony_a6000.c
+@@ -91,6 +91,17 @@
+  */
+ #define A6K_TRAMPA_BASE     0xF0000000ULL
+ #define A6K_TRAMPA_SIZE     0x10000000ULL
++/*
++ * Prioridad de la trampa: por DEBAJO de toda region real de la maquina.  El
++ * tema 19 la puso en -1 y eso la dejaba por encima de los modelos mapeados con
++ * `sysbus_mmio_map_overlap`: las trampas de reloj `clkgen` van a -500 y las
++ * ventanas de registro-basura io-f0/io-f8/io-fa/io-38 a -1000.  MEDIDO: con
++ * -1 la trampa se comia 0xF2A01004 (generador de reloj YA modelado, cuyo
++ * +0x004 devuelve el bit de lock) y el invitado leia 0 en vez de 1, quedandose
++ * 129 658 880 lecturas en bucle; con INT32_MIN solo ve lo que no decodifica
++ * ninguna region.  reports/emu-wbi-100/tema-26-bloque-f2a.md.
++ */
++#define A6K_TRAMPA_PRIO     INT32_MIN
+ /* 0 = como QEMU (un acceso sin decodificar devuelve 0), 1 = anotarlo,
+  * 2 = devolver MEMTX_DECODE_ERROR (el data abort externo del CXD90014) */
+ enum { A6K_ESTRICTO_NO = 0, A6K_ESTRICTO_TRAMPA, A6K_ESTRICTO_ABORTO };
+@@ -329,8 +340,9 @@
+  * Zona de perifericos sin decodificar.  En la camara un acceso a una direccion
+  * que el SoC no decodifica es un data abort externo; QEMU devuelve 0.  Con
+  * estricto=trampa se anota, con estricto=aborto se devuelve DECODE_ERROR (ARM
+- * lo convierte en el mismo abort).  Prioridad -1: cualquier dispositivo
+- * mapeado gana.
++ * lo convierte en el mismo abort).  Prioridad A6K_TRAMPA_PRIO (INT32_MIN):
++ * cualquier region mapeada gana, incluidas las de prioridad -500 (clkgen) y
++ * -1000 (registro-basura io-f0 y compania).
+  */
+ static uint64_t a6k_trampa_pc(void)
+ {
+@@ -611,8 +623,19 @@
+     }
+ }
+ 
++/*
++ * Con `estricto=trampa|aborto` las ventanas de registro-basura (io-f0/io-f8/
++ * io-fa/io-38) anotan cada acceso que cae en ellas: son los perifericos que la
++ * camara si decodifica pero el emulador solo intenta (devuelve lo ultimo
++ * escrito).  Es solo observacion: el invitado ve lo mismo, y NO se aborta
++ * porque en la camara esos accesos estan decodificados.  Lo arma
++ * `a6k_estrictez_init`; reports/emu-wbi-100/tema-26-bloque-f2a.md.
++ */
++static bool a6k_regfile_vigila;
++
+ static void a6k_regfile_ex(const char *name, hwaddr base, uint64_t size,
+-                           const char *init, const char *autoclear, int prio)
++                           const char *init, const char *autoclear, int prio,
++                           bool vigila)
+ {
+     DeviceState *d = qdev_new("cxd90014-regfile");
+     qdev_prop_set_string(d, "name", name);
+@@ -624,13 +647,16 @@
+     if (autoclear) {
+         qdev_prop_set_string(d, "autoclear", autoclear);
+     }
++    if (vigila) {
++        qdev_prop_set_bit(d, "vigila", true);
++    }
+     sysbus_realize_and_unref(SYS_BUS_DEVICE(d), &error_fatal);
+     sysbus_mmio_map_overlap(SYS_BUS_DEVICE(d), 0, base, prio);
+ }
+ 
+ static void a6k_regfile(const char *name, hwaddr base, uint64_t size)
+ {
+-    a6k_regfile_ex(name, base, size, NULL, NULL, -1000);
++    a6k_regfile_ex(name, base, size, NULL, NULL, -1000, a6k_regfile_vigila);
+ }
+ 
+ /*
+@@ -2852,7 +2878,8 @@
+         memory_region_init_io(&s->trampa, OBJECT(s), &a6k_trampa_ops, s,
+                               "a6k-mmio-trampa", A6K_TRAMPA_SIZE);
+         memory_region_add_subregion_overlap(get_system_memory(), A6K_TRAMPA_BASE,
+-                                            &s->trampa, -1);
++                                            &s->trampa, A6K_TRAMPA_PRIO);
++        a6k_regfile_vigila = true;
+     }
+ }
+ 
+--- a/qemu/hw/misc/cxd90014_regfile.c
++++ b/qemu/hw/misc/cxd90014_regfile.c
+@@ -18,6 +18,8 @@
+ #include "qemu/cutils.h"
+ #include "qemu/module.h"
+ #include "qom/object.h"
++#include "hw/core/cpu.h"
++#include "hw/arm/a6k_traza.h"
+ 
+ #define TYPE_CXD_REGFILE "cxd90014-regfile"
+ OBJECT_DECLARE_SIMPLE_TYPE(CXDRegfileState, CXD_REGFILE)
+@@ -30,11 +32,56 @@
+     uint64_t base;          /* for log messages only */
+     char *name;
+     bool clkgen;        /* PLL/clock-generator semantics, see below */
++    bool vigila;        /* anota cada acceso en la traza de estrictez */
+     char *init;         /* "off=val,..." reset values */
+     char *autoclear;    /* "off=mask,...": bits that self-clear on write */
+     GHashTable *acl;
++    /* contabilidad de `vigila` (misma linea/tope que la trampa de MMIO) */
++    uint64_t vig_n;
++    struct { hwaddr off; uint64_t pc; uint64_t n; } vig_top[32];
++    int vig_ntop;
+ };
+ 
++/*
++ * `vigila`: la region es una ventana de perifericos que la camara SI decodifica
++ * pero que el emulador solo intenta (registro que devuelve lo ultimo escrito).
++ * Con la propiedad puesta cada acceso se anota en la traza de estrictez con la
++ * misma linea que la trampa de MMIO (`ev=mmio_sin_mapear`), y el invitado ve
++ * exactamente lo mismo: es observacion, no un cambio de comportamiento.  No se
++ * aborta nunca aqui: en la camara esos accesos estan decodificados.
++ * reports/emu-wbi-100/tema-26-bloque-f2a.md
++ */
++#define RF_VIG_TOPE 8
++
++static void rf_vigila(CXDRegfileState *s, hwaddr off, unsigned size)
++{
++    uint64_t pc = current_cpu ? CPU_GET_CLASS(current_cpu)->get_pc(current_cpu) : 0;
++    int i;
++
++    s->vig_n++;
++    for (i = 0; i < s->vig_ntop; i++) {
++        if (s->vig_top[i].off == off && s->vig_top[i].pc == pc) {
++            break;
++        }
++    }
++    if (i == s->vig_ntop) {
++        if (s->vig_ntop == G_N_ELEMENTS(s->vig_top)) {
++            return;
++        }
++        s->vig_top[i].off = off;
++        s->vig_top[i].pc = pc;
++        s->vig_top[i].n = 0;
++        s->vig_ntop++;
++    }
++    s->vig_top[i].n++;
++    if (s->vig_top[i].n <= RF_VIG_TOPE || s->vig_top[i].n % 4096 == 0) {
++        a6k_traza("mmio_sin_mapear", "pa=0x%08" HWADDR_PRIx " pc=0x%08" PRIx64
++                  " n=%" PRIu64 " total=%" PRIu64 " aborto=0 reg=%s sz=%u",
++                  s->base + off, pc, s->vig_top[i].n, s->vig_n,
++                  s->name ? s->name : "?", size);
++    }
++}
++
+ static void parse_pairs(const char *spec, GHashTable *h)
+ {
+     if (!spec) {
+@@ -79,6 +126,9 @@
+     if (size < 4) {
+         v &= (1u << (size * 8)) - 1;
+     }
++    if (s->vigila) {
++        rf_vigila(s, off & ~3ULL, size);
++    }
+     qemu_log_mask(LOG_UNIMP, "%s: rd%u 0x%08" HWADDR_PRIx " -> 0x%x\n",
+                   s->name, size, s->base + off, v);
+     return v;
+@@ -97,6 +147,9 @@
+                             GUINT_TO_POINTER((guint)w)));
+     g_hash_table_insert(s->regs, GUINT_TO_POINTER((guint)w),
+                         GUINT_TO_POINTER(nv));
++    if (s->vigila) {
++        rf_vigila(s, w, size);
++    }
+     qemu_log_mask(LOG_UNIMP, "%s: wr%u 0x%08" HWADDR_PRIx " = 0x%" PRIx64
+                   "\n", s->name, size, s->base + off, v);
+ }
+@@ -131,6 +184,7 @@
+     DEFINE_PROP_UINT64("base", CXDRegfileState, base, 0),
+     DEFINE_PROP_STRING("name", CXDRegfileState, name),
+     DEFINE_PROP_BOOL("clkgen", CXDRegfileState, clkgen, false),
++    DEFINE_PROP_BOOL("vigila", CXDRegfileState, vigila, false),
+     DEFINE_PROP_STRING("init", CXDRegfileState, init),
+     DEFINE_PROP_STRING("autoclear", CXDRegfileState, autoclear),
+ };

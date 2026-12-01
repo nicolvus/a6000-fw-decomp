@@ -1,0 +1,103 @@
+diff --color -ruN a/qemu/hw/block/cxd90014_nand.c b/qemu/hw/block/cxd90014_nand.c
+--- a/qemu/hw/block/cxd90014_nand.c	2026-11-30 22:40:00.000000000 -0300
++++ b/qemu/hw/block/cxd90014_nand.c	2026-11-30 22:40:00.000000000 -0300
+@@ -85,6 +85,20 @@
+     uint32_t blk, page, code;
+ } A6KFallo;
+ 
++/*
++ * Factory bad blocks ("bloques-malos" property, see nand_marcas_fabrica).
++ * The camera's NAND has exactly six, the first six: the Sony loader finds them
++ * marked in the extra area and leaves the list at on-chip RAM PA 0xC0000C00
++ * ("00 00 01 00 02 00 03 00 04 00 05 00 ff ff"), which is the same list nand.ko
++ * reserves (.rodata+0x10).  Read off the camera in two SWD dumps of a different
++ * session each: analysis/camera-dumps/20261103-swd-nflasha0-clave/
++ * sram_c0000000_64k.bin and 20261108-swd-344a/esram-0xc0000000.bin, both +0xC00;
++ * the entry count (6) is in the ARM7 SRAM at 0x3F0C
++ * (regiones-20261020/arm7sram_0x0_0x4000.bin).  No user-area block carries a
++ * mark, so MUMIN's census (cmd 4 over 0x0c..0x7ff) finds nothing to add.
++ */
++static const uint32_t bad_pblks_fabrica[] = { 0, 1, 2, 3, 4, 5 };
++
+ struct CXDNandState {
+     SysBusDevice parent_obj;
+     MemoryRegion reg_mr, arm7io_mr, clkrst_mr;
+@@ -97,6 +111,7 @@
+     char *fallos;            /* fault injection list, see A6KFallo */
+     A6KFallo fallo[MAX_FALLOS];
+     int nfallo;
++    char *bloques_malos;     /* factory bad blocks, NULL = bad_pblks_fabrica */
+     uint8_t *mem;            /* mmap of the backing file */
+     uint8_t scratch[0x20000];
+ };
+@@ -213,6 +228,46 @@
+     }
+ }
+ 
++/* ---------------- factory bad-block marks ---------------- */
++
++/*
++ * A virgin chip carries its factory bad-block marks in the extra (spare) area of
++ * the first page of each bad block, and the loader turns them into the list it
++ * leaves for MUMIN.  The exact marker bytes are not observable (there is no raw
++ * chip dump, only the logical /dev/nflasha), so this model writes 0x00 -- the
++ * only value the firmware itself writes (mark_bad_pblk, cmd 3, with the zeroed
++ * buffer MUMIN hands it).  The page is NOT marked as programmed: a factory mark
++ * is not a program, and reads of the block stay "blank", like a real bad block
++ * the FTL never touches.
++ */
++static void nand_marca_mala(CXDNandState *s, uint32_t blk)
++{
++    if (blk >= NBLK) {
++        return;
++    }
++    memset(pg_extra(s, blk, 0), 0x00, XSZ);
++}
++
++static void nand_marcas_fabrica(CXDNandState *s)
++{
++    if (!s->bloques_malos) {
++        for (size_t i = 0; i < ARRAY_SIZE(bad_pblks_fabrica); i++) {
++            nand_marca_mala(s, bad_pblks_fabrica[i]);
++        }
++        return;
++    }
++    if (!*s->bloques_malos || !g_strcmp0(s->bloques_malos, "-")) {
++        return;                                     /* ninguna marca */
++    }
++    g_auto(GStrv) items = g_strsplit(s->bloques_malos, ",", -1);
++    for (int i = 0; items[i]; i++) {
++        const char *item = g_strstrip(items[i]);
++        if (*item) {
++            nand_marca_mala(s, g_ascii_strtoull(item, NULL, 0));
++        }
++    }
++}
++
+ /* ---------------- guest memory helpers (DDR physical) ---------------- */
+ 
+ static uint32_t g32(hwaddr pa)
+@@ -879,6 +934,7 @@
+         }
+         memset(s->mem, 0xff, DATA_SIZE + XTRA_SIZE);
+         memset(s->mem + DATA_SIZE + XTRA_SIZE, 0, BMAP_SIZE);
++        nand_marcas_fabrica(s);                 /* chip nuevo: marcas de fábrica */
+         return;
+     }
+     bool fresh = false;
+@@ -889,6 +945,7 @@
+     if (fresh) {
+         memset(s->mem, 0xff, DATA_SIZE + XTRA_SIZE);   /* factory erased */
+         memset(s->mem + DATA_SIZE + XTRA_SIZE, 0, BMAP_SIZE);
++        nand_marcas_fabrica(s);                        /* marcas de fábrica */
+     }
+ }
+ 
+@@ -909,6 +966,7 @@
+ static const Property nand_props[] = {
+     DEFINE_PROP_STRING("file", CXDNandState, file),
+     DEFINE_PROP_STRING("fallos", CXDNandState, fallos),
++    DEFINE_PROP_STRING("bloques-malos", CXDNandState, bloques_malos),
+ };
+ 
+ static void nand_class_init(ObjectClass *klass, const void *data)

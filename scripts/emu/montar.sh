@@ -18,17 +18,29 @@ if [ ! -d "$E" ]; then
   echo "montar: copiando a6k-emulator → $E"
   cp -a "$REF/a6000-qemu" "$E"
 fi
-cambio=0
+# El orden de la pila está en maquina/orden.txt (una línea por parche): no es alfabético porque varios
+# parches insertan en los mismos dos puntos de sony_a6000.c (struct y cola de a6k_instance_init). El orden
+# y los contextos se comprueban con tests/test_emu_wbi_25_integracion.py sobre 28455f9.
+LISTA="$REPO/scripts/emu/maquina/orden.txt"
+[ -f "$LISTA" ] || { echo "montar: falta $LISTA" >&2; exit 1; }
 for p in "$REPO"/scripts/emu/maquina/*.patch; do
-  marca="$E/.aplicado-$(basename "$p").$(sha256sum "$p" | cut -c1-12)"
-  [ -f "$marca" ] && continue
-  echo "montar: parche $(basename "$p")"
-  (cd "$E" && patch -p1 -N -s < "$p") || (cd "$E" && patch -p1 -R --dry-run -s < "$p" >/dev/null) ||
-    { echo "montar: $(basename "$p") no aplica" >&2; exit 1; }
-  touch "$marca"; cambio=1
+  grep -qxF "$(basename "$p")" "$LISTA" || { echo "montar: $(basename "$p") no está en orden.txt" >&2; exit 1; }
 done
+cambio=0
+while IFS= read -r nombre; do
+  case "$nombre" in ''|'#'*) continue ;; esac
+  p="$REPO/scripts/emu/maquina/$nombre"
+  [ -f "$p" ] || { echo "montar: orden.txt nombra $nombre y no existe" >&2; exit 1; }
+  marca="$E/.aplicado-$nombre.$(sha256sum "$p" | cut -c1-12)"
+  [ -f "$marca" ] && continue
+  echo "montar: parche $nombre"
+  (cd "$E" && patch -p1 -N -s --fuzz=0 < "$p") || (cd "$E" && patch -p1 -R --dry-run -s < "$p" >/dev/null) ||
+    { echo "montar: $nombre no aplica (orden y contextos: scripts/emu/maquina/orden.txt)" >&2; exit 1; }
+  touch "$marca"; cambio=1
+done < "$LISTA"
 cp "$REPO/scripts/emu/maquina/mknand_synth.py" "$E/tools/mknand_synth.py"
-chmod +x "$E/provision/build-a6kcopy.sh" "$E/escalera.sh" "$E/vuelca_wbi.sh"   # patch no conserva el modo
+chmod +x "$E/provision/build-a6kcopy.sh" "$E/escalera.sh" "$E/vuelca_wbi.sh" \
+         "$E/tools/traza.py"   # patch no conserva el modo (traza.py lo crea 119-estrictez)
 mkdir -p "$E/firmware" "$E/qemu/build" "$E/state"   # provision.sh escribe su log en state/
 ln -sfn "$FW" "$E/firmware/unpacked"
 if [ ! -x "$E/qemu/build/qemu-system-arm" ] || [ $cambio = 1 ]; then

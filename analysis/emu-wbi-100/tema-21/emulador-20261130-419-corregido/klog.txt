@@ -1,0 +1,290 @@
+klog
+0000 @ 8E680000
+[    0.000000] reserve area 3: 24000000 @ 9C000000
+[    0.000000] Memory policy: ECC disabled, Data cache writealloc
+[    0.000000] CPUID: 0x00000500
+[    0.000000] L310 cache controller enabled
+[    0.000000] l2x0: 8 ways, CACHE_ID 0x410000c8, AUX_CTRL 0x02420000, Cache size: 131072 B
+[    0.000000] L2 cache controller: enabled
+[    0.000000] 	Lockdown by master
+[    0.000000] 	Ignore shared
+[    0.000000] 	Way-size = 16KB
+[    0.000000] 	8-way
+[    0.000000] 	Tag RAM latency = 000
+[    0.000000] 	Data RAM latency = 000
+[    0.000000] bootmem_init: max_low=0x786432, max_high=0x786432
+[    0.000000] memclr: 0x80031000-0x80031fff
+[    0.000000] memclr: 0x803b8000-0x80627fff
+[    0.000000] memclr: 0x80e28000-0x82d8ffff
+[    0.000000] memclr: 0x84141000-0x8e67efff
+[    0.000000] high_memory: 80000000
+[    0.000000] Zone PFN ranges:
+[    0.000000]   Normal   0x00080000 -> 0x000c0000
+[    0.000000] Movable zone start PFN for each node
+[    0.000000] early_node_map[2] active PFN ranges
+[    0.000000]     0: 0x00080000 -> 0x00090000
+[    0.000000]     2: 0x0009c000 -> 0x000c0000
+[    0.000000]   Normal zone: 1296 pages exceeds realsize 0
+[    0.298643] PERCPU: Embedded 7 pages/cpu @41360000 s5376 r8192 d15104 u32768
+[    0.303006] Built 2 zonelists in Node order, mobility grouping on.  Total pages: 53351
+[    0.303058] Policy zone: Normal
+[    0.303940] Kernel command line: ramdisk_size=8192 rw noatime noalign lpj=1671168 heap_profile.records=0 dma_mapping.l2th=0x80000 snsc_workqueue.kipid=130 manage.irqd=129 softirq.sirqd=128 exception.reboot=1 softlockup_panic=0 softlockup_thresh=30 cfg.uart=5 wdt.timeout=500 warm.mode=2 warm.tmo=50000 warm.resume_drop=0 warm.boot_drop=0 warm.ignore_drop=1 basic.prof_path=/log/ssbi_prof.bin cfg.poff=0,10 error.led=0,0 page_alloc.minkb=256 console=ttynull xrstreq=1 wdt.mode=1 stack_usage=n cxd90014.bam=N ip=off cmpr.path=/system/sabin/ssboot.bin cmpr.path2=/system/sabin/ssboot_any.bin tmonitor.addr=0x82000000 tmonitor.size=0x500000 tmonitor.mask=0 rootfstype=ext2 root=/dev/ram0 init=/sbin/init initrd=0x80628000,8M pm.resume=0x80021054 pm.sus_error=0x80021060 wbi_memclr=0x800210e8 wbimem=0x1000@0x80021000 wbimem=0xE5000@0x82D90000 wbimem=0x8000@0x82EAE000 wbimem=0x500000@0x82FC0000 wbimem=0x30000@0x96800000 wbimem=0x80000@0x8E680000 wbimem=0x384E000@0x8F708000 wbimem=0x1E000@0x9334F000 wbimem=0x2000@0x93383000 wbimem=0x6
+[    0.308138] wbi: added region 0x00001000@80021000
+[    0.308345] wbi: added region 0x000e5000@82d90000
+[    0.308380] memclr: 0x82d90000-0x82e74fff
+[    0.309134] wbi: added region 0x00008000@82eae000
+[    0.309159] memclr: 0x82eae000-0x82eb5fff
+[    0.309225] wbi: added region 0x00500000@82fc0000
+[    0.309243] memclr: 0x82fc0000-0x834bffff
+[    0.312892] wbi: added region 0x00030000@96800000
+[    0.312922] memclr: 0x96800000-0x9682ffff
+[    0.313115] wbi: added region 0x00080000@8e680000
+[    0.313134] memclr: 0x8e680000-0x8e6fffff
+[    0.313538] wbi: added region 0x0384e000@8f708000
+[    0.313557] memclr: 0x8f708000-0x92f55fff
+[    0.353283] wbi: added region 0x0001e000@9334f000
+[    0.353313] memclr: 0x9334f000-0x9336cfff
+[    0.353458] wbi: added region 0x00002000@93383000
+[    0.353478] memclr: 0x93383000-0x93384fff
+[    0.353526] wbi: added region 0x00680000@933ad000
+[    0.353542] memclr: 0x933ad000-0x93a2cfff
+[    0.358336] wbi: added region 0x000ec000@96083000
+[    0.358366] memclr: 0x96083000-0x9616efff
+[    0.359110] wbi: added region 0x00200000@96600000
+[    0.359134] memclr: 0x96600000-0x967fffff
+[    0.361012] alog.addr is : 8345ffc0
+[    0.361205] alog.size is: 384K
+[    0.361513] logger: logger_clock_src is 'cpu'
+[    0.363260] PID hash table entries: 1024 (order: 0, 4096 bytes)
+[    0.363695] Dentry cache hash table entries: 32768 (order: 5, 131072 bytes)
+[    0.364255] Inode-cache hash table entries: 16384 (order: 4, 65536 bytes)
+[    0.393098] Memory: 256MB 576MB = 832MB total
+[    0.393261] Memory: 195764k/195764k available, 656204k reserved, 0K highmem
+[    0.393527] Virtual kernel memory layout:
+[    0.393540]     vector  : 0xffff0000 - 0xffff1000   (   4 kB)
+[    0.393550]     fixmap  : 0xfff00000 - 0xfffe0000   ( 896 kB)
+[    0.393560]     DMA     : 0xffc00000 - 0xffe00000   (   2 MB)
+[    0.393570]     vmalloc : 0xc2800000 - 0xef800000   ( 720 MB)
+[    0.393581]     lowmem  : 0x40000000 - 0x80000000   (1024 MB)
+[    0.393592]     modules : 0x3f000000 - 0x40000000   (  16 MB)
+[    0.393602]       .text : 0x40038000 - 0x40333024   (3053 kB)
+[    0.393612]       .init : 0x40334000 - 0x4035c500   ( 162 kB)
+[    0.393621]       .data : 0x4035e000 - 0x40389580   ( 174 kB)
+[    0.393640]        .bss : 0x40389580 - 0x403b5228   ( 176 kB)
+[    0.407376] NR_IRQS:256
+[    0.418346] sched_clock: 32 bits at 2000kHz, resolution 500ns, wraps every 2147483ms
+[    0.419477] cxd4115_clocksource_init: 4194304000 23 
+[    0.456523] allocated 4718592 bytes of page_cgroup
+[    0.457557] please try 'cgroup_disable=memory' option if you don't want memory cgroups
+[    0.459580] Calibrating delay loop (skipped) preset value.. 334.23 BogoMIPS (lpj=1671168)
+[    0.459893] pid_max: default: 4096 minimum: 301
+[    0.464725] Mount-cache hash table entries: 512
+[    0.485029] Initializing cgroup subsys memory
+[    0.487933] CPU: Testing write buffer coherency: ok
+[    0.678334] CPU1: Booted secondary processor
+[    0.687758] CPU2: Booted secondary processor
+[    0.692886] CPU3: Booted secondary processor
+[    0.693845] Brought up 4 CPUs
+[    0.693954] SMP: Total of 4 processors activated.
+[    0.754839] NET: Registered protocol family 16
+[    0.763423] resume vector: 0x80021054
+[    0.763476] resume entry:  0x800523cc
+[    0.763561] sus_error address: 0x80021060
+[    0.826439] bio: create slab <bio-0> at 0
+[    0.847429] Switching to clocksource cxd4105-freerun-timer
+[    0.859791] NET: Registered protocol family 2
+[    0.864695] IP route cache hash table entries: 2048 (order: 1, 8192 bytes)
+[    0.872349] TCP established hash table entries: 8192 (order: 4, 65536 bytes)
+[    0.873587] TCP bind hash table entries: 8192 (order: 6, 262144 bytes)
+[    0.875158] TCP: Hash tables configured (established 8192 bind 8192)
+[    0.875517] TCP reno registered
+[    0.880183] NET: Registered protocol family 1
+[    0.895952] Trying to unpack rootfs image as initramfs...
+[    1.030537] Freeing initrd memory: 8192K
+[    1.032050] PMU: registered new PMU device of type 0
+[    1.035455] hwtimer cpu0 OK
+[    1.036475] hwtimer cpu1 OK
+[    1.036659] hwtimer cpu2 OK
+[    1.036777] hwtimer cpu3 OK
+[    1.037273] hwtimer jitter 113
+[    1.046721] klog: initialize logging buffer: 0x00020000@0x834e0000, magic wrong nbit: 20(0x00000000)
+[    1.062073] console [klog0] enabled
+[    1.068044] ashmem: initialized
+[    1.076721] fuse init (API version 7.16)
+[    1.079125] msgmni has been set to 398
+[    1.085676] io scheduler noop registered (default)
+[    1.087111] pci_hotplug: PCI Hot Plug PCI Core version: 0.5
+[    1.087435] pciehp: PCI Express Hot Plug Controller Driver version: 0.4
+[    1.090357] uart0: ttyAM0 at MMIO 0xf2000000 (irq = 150) is a AMBA/PL011
+[    1.093215] uart2: ttyAM1 at MMIO 0xf2002000 (irq = 152) is a AMBA/PL011
+[    1.095168] console [ttynull0] enabled
+[    1.095449] ttynull: NULL console driver $Revision: 1.1.2.1 $
+[    1.107663] brd: module loaded
+[    1.116602] loop: module loaded
+[    1.117137] CompSwap: num_devices not specified. Using default: 1
+[    1.117353] CompSwap: Creating 1 devices ...
+[    1.119908] Register CompSwap LZO compressor/decompressor
+[    1.140406] mousedev: PS/2 mouse device common for all mice
+[    1.148775] Logger@Get alog.addr: 8345ffc0 & alog.size: 384K
+[    1.149066] log_main start: 4345ffc0-trailer: 4349ffc0-nxt addr: 4349ffe0-magic: MAIN
+[    1.149351] log_events start: 4349ffe0-trailer: 434bffe0-nxt addr: 434c0000-magic: EVENTS
+[    1.150101] logger: created 256K log 'log_main'
+[    1.150541] logger: created 128K log 'log_events'
+[    1.151020] logger: created 64K log 'log_radio'
+[    1.153342] IPv4 over IPv4 tunneling driver
+[    1.157503] GRE over IPv4 demultiplexor driver
+[    1.157759] GRE over IPv4 tunneling driver
+[    1.162570] ip_tables: (C) 2000-2006 Netfilter Core Team
+[    1.168802] TCP cubic registered
+[    1.169060] NET: Registered protocol family 17
+[    1.169698] lib80211: common routines for IEEE802.11 drivers
+[    1.175026] VFP support v0.3: implementor 41 architecture 2 part 30 variant 5 rev 1
+[    1.210487] sony_usb_init: CXD4132
+[    1.218920] f_usb20hdc_udc f_usb20hdc_udc.0: F_USB20HDC UDC driver (version 1.0.5) is registered.
+[    1.224605] drivers/rtc/hctosys.c: unable to open rtc device (rtc0)
+[    1.329159] Freeing init memory: 160K
+[    1.345350] memplug: section group (id: 1, size: 800000, start: 90000000)added
+[    1.347418] memplug: section group (id: 1, size: 800000, start: 90800000)added
+[    1.348726] memplug: section group (id: 1, size: 800000, start: 91000000)added
+[    1.351010] memplug: section group (id: 1, size: 800000, start: 91800000)added
+[    1.352275] memplug: section group (id: 1, size: 800000, start: 92000000)added
+[    1.354347] memplug: section group (id: 1, size: 800000, start: 92800000)added
+[    1.355747] memplug: section group (id: 1, size: 800000, start: 93000000)added
+[    1.357610] memplug: section group (id: 1, size: 800000, start: 93800000)added
+[    1.359005] memplug: section group (id: 1, size: 800000, start: 94000000)added
+[    1.360414] memplug: section group (id: 1, size: 800000, start: 94800000)added
+[    1.361765] memplug: section group (id: 1, size: 800000, start: 95000000)added
+[    1.364700] memplug: section group (id: 1, size: 800000, start: 95800000)added
+[    1.366300] memplug: section group (id: 1, size: 800000, start: 96000000)added
+[    1.367797] memplug: section group (id: 1, size: 800000, start: 96800000)added
+[    1.369017] memplug: section group (id: 1, size: 800000, start: 97000000)added
+[    1.370417] memplug: section group (id: 1, size: 800000, start: 97800000)added
+[    1.371874] memplug: section group (id: 1, size: 800000, start: 98000000)added
+[    1.373467] memplug: section group (id: 1, size: 800000, start: 98800000)added
+[    1.374825] memplug: section group (id: 1, size: 800000, start: 99000000)added
+[    1.377271] memplug: section group (id: 1, size: 800000, start: 99800000)added
+[    1.378848] memplug: section group (id: 1, size: 800000, start: 9a000000)added
+[    1.381106] memplug: section group (id: 1, size: 800000, start: 9a800000)added
+[    1.382256] memplug: section group (id: 1, size: 800000, start: 9b000000)added
+[    1.383753] memplug: section group (id: 1, size: 800000, start: 9b800000)added
+[    1.384441] default_nodeorder is not valid. Force it to 0.
+[    1.618360] devno: module license 'unspecified' taints kernel.
+[    1.618778] Disabling lock debugging due to kernel taint
+[    1.839990] 
+[    1.840168]  nflasha0: p1 p2 p3 p4 p5 p6 p7 p10 p11 p15 p16 p17 p18 p23wb_default_device: sector_size=0x40000,phys_sector_size=0x200
+[    1.859318] WBI partition[5]: id=2, start_secor=0, num_sectors=121344
+[    6.632979] Disabling non-boot CPUs ...
+[    6.648928] CPU1: shutdown
+[    6.649009] CPU1: shutdown
+[    6.658265] CPU2: shutdown
+[    6.658307] CPU2: shutdown
+[    6.663348] CPU3: shutdown
+[    6.663394] CPU3: shutdown
+[    6.666333] Restarting system.
+[    0.000000] WARMBOOT
+[    0.004337] klog: keep logging buffer: 0x00020000@0x834e0000, magic wrong nbit: 0
+[    0.006310] Enabling non-boot CPUs ...
+[    0.053529] CPU1: Booted secondary processor
+[    0.072567] CPU1 is up
+[    0.077229] CPU2: Booted secondary processor
+[    0.079356] CPU2 is up
+[    0.083008] CPU3: Booted secondary processor
+[    0.085094] CPU3 is up
+[    0.087008] PM: early resume of devices complete after 1.247 msecs
+[    6.707930] freeing section_data: c3271000
+[    6.708479] UDIF: resume start: unified drivers
+[    6.708593] UDIF: resume start: gpio
+[    6.709026] UDIF: resume end: gpio
+[    6.709140] UDIF: resume start: hwtimer
+[    6.709525] UDIF: resume end: hwtimer
+[    6.709543] UDIF: resume start: fusb_otg
+[    6.723497] UDIF: resume end: fusb_otg
+[    6.723534] UDIF: resume start: dmac
+[    6.723795] UDIF: resume end: dmac
+[    6.723819] UDIF: resume start: ldec
+[    6.723878] UDIF: resume end: ldec
+[    6.723895] UDIF: resume start: lld
+[    6.724074] UDIF: resume end: lld
+[    6.724089] UDIF: resume start: mumindrv
+[    6.731914] UDIF: resume end: mumindrv
+[    6.731957] UDIF: resume start: b-252
+[    6.732908] invalidate b-252 partition 2
+[    6.740781] invalidate b-252 partition 10
+[    6.741704] invalidate b-252 partition 11
+[    6.742168] invalidate b-252 partition 18
+[    6.742220] UDIF: resume end: b-252
+[    6.742245] UDIF: resume start: b-252
+[    6.742279] UDIF: resume end: b-252
+[    6.742292] UDIF: resume start: b-252
+[    6.742314] UDIF: resume end: b-252
+[    6.742326] UDIF: resume start: b-252
+[    6.742348] UDIF: resume end: b-252
+[    6.742360] UDIF: resume start: b-252
+[    6.742382] UDIF: resume end: b-252
+[    6.742394] UDIF: resume start: utm
+[    6.742405] UDIF: resume end: utm
+[    6.742416] UDIF: resume start: uipc
+[    6.742426] UDIF: resume end: uipc
+[    6.742436] UDIF: resume start: utimer
+[    6.747522] UDIF: resume end: utimer
+[    6.747552] UDIF: resume start: backup
+[    6.785103] UDIF: resume end: backup
+[    6.785177] UDIF: resume start: ulogio
+[    6.814061] UDIF: resume end: ulogio
+[    6.814140] UDIF: resume start: input
+[    6.815000] UDIF: resume end: input
+[    6.815047] UDIF: resume start: udate
+[    6.816008] UDIF: resume end: udate
+[    6.816040] UDIF: resume start: indctr
+[    6.816204] UDIF: resume end: indctr
+[    6.816217] UDIF: resume start: i2c_uipc
+[    6.816530] UDIF: resume end: i2c_uipc
+[    6.816548] UDIF: resume start: sircs
+[    6.816558] UDIF: resume end: sircs
+[    6.816570] UDIF: resume start: stream
+[    6.816580] UDIF: resume end: stream
+[    6.816591] UDIF: resume start: stream2
+[    6.816601] UDIF: resume end: stream2
+[    6.816612] UDIF: resume start: usbprtm
+[    6.816923] UDIF: resume end: usbprtm
+[    6.816939] UDIF: resume start: kikilog
+[    6.817075] kikilog_resume_drv: queue cleanup
+[    6.817212] UDIF: resume end: kikilog
+[    6.817231] UDIF: resume start: dmm
+[    6.817476] UDIF: resume end: dmm
+[    6.817493] UDIF: resume start: UPM
+[    6.822415] UDIF: resume end: UPM
+[    6.822449] UDIF: resume start: nfc_rsrc
+[    6.825694] UDIF: resume end: nfc_rsrc
+[    6.825732] UDIF: resume start: grm_ma
+[    6.825797] UDIF: resume end: grm_ma
+[    6.825811] UDIF: resume start: hdmi
+[    6.829242] UDIF: resume end: hdmi
+[    6.829302] UDIF: resume start: cec
+[    6.829670] UDIF: resume end: cec
+[    6.829703] UDIF: resume start: accel
+[    6.831147] UDIF: resume end: accel
+[    6.831189] UDIF: resume start: mag
+[    6.831791] UDIF: resume end: mag
+[    6.831814] UDIF: resume start: compass_rsrc1.0
+[    6.831901] UDIF: resume end: compass_rsrc1.0
+[    6.831914] UDIF: resume start: mcmn_drv
+[    6.841007] p_reg c2804d00
+[    6.841074] UDIF: resume end: mcmn_drv
+[    6.841101] UDIF: resume start: ms_drv
+[    6.844476] UDIF: resume end: ms_drv
+[    6.844512] UDIF: resume start: mmc_drv
+[    6.844610] UDIF: resume end: mmc_drv
+[    6.844625] UDIF: resume start: sprop
+[    6.844635] UDIF: resume end: sprop
+[    6.844646] UDIF: resume start: liro
+[    6.844694] [LIRO]: liro resume
+[    6.844771] [LIRO]: liro resume (WBI)
+[    6.844796] ft_backup c2af6000 size:836 (435410d8-4354141c)
+[    6.844818] cp_backup c30ff000 size:1416487 (43f430d9-4409ce00)
+[    6.848962] [LIRO]: entry_resume:43541078(1) 
+[    7.008633] [LIRO]: liro resume complete
+[    7.008719] UDIF: resume end: liro
+[    7.008783] UDIF: resume end:   unified drivers
+[    7.015865] PM: resume of devices complete after 6.702 msecs
+[    7.028026] Restarting tasks ... done.

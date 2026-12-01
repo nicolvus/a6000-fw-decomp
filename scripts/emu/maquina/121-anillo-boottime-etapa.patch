@@ -1,0 +1,129 @@
+Anillo de boottime: sobrevive al salto de etapa, como en la camara (EMU-WBI-100 tema 21).
+El camino de "LD3: Load Image" de un WBI con RMEM#0 ponia a cero los 1 GiB de DDR y despues
+restauraba las secciones de la imagen. La camara no hace eso con el anillo de boottime
+(boottime=0x20000@0x834C0000) ni con el klog (0x834E0000+0x20000): Loader3 los inicializa
+(c01fc314) y escribe sus "L:" (c01fc2b8) ANTES de "L: load image" y el kernel los adopta; los
+doce wbimem= de esa misma linea de ordenes no los cubren (el ultimo acaba justo en 0x834C0000),
+asi que el cargador de la camara no los borra. Al borrarse, la cabecera se quedaba con fin=0 y
+boot_time_add (0x4018eed8) envolvia en el primer registro: todo caia en la ranura 0x18 y solo se
+leia la ultima linea ("EV PIN_NOTIFY"); el klog se reinicializaba ("initialize logging buffer")
+en vez de conservarse. Ahora se guardan y se reponen los dos anillos alrededor del borrado.
+El tercer bufer de log (alog=0x8345ffc0+0x60040) cae dentro de wbimem=0x500000@0x82FC0000 y se
+sigue borrando, como en la camara. Aplica despues de 01-loader3-escalera-wbi.patch; es
+independiente de 17-loader3-fiel.patch (los dos ordenes aplican limpios).
+
+--- a/qemu/hw/arm/sony_a6000.c	2026-11-30 22:57:03.914242067 -0300
++++ b/qemu/hw/arm/sony_a6000.c	2026-11-30 23:01:05.388594798 -0300
+@@ -2274,6 +2274,91 @@
+ 
+ #define A6K_PROF_HANG 0x80026800u     /* free DDR below the image: `b .` */
+ 
++/*
++ * The two log rings the camera's kernel command line declares outside every
++ * wbimem= window: "boottime=0x20000@0x834C0000 klog.addr=0x834E0000
++ * klog.size=0x20000" (analysis/camera-dumps/.../cmdline.txt and
++ * docs/reference/BOOT.md; the same line reaches both kernels, so the boot-time
++ * driver resolves those addresses in both stages).  The third log buffer,
++ * "alog.addr=0x8345ffc0 alog.size=0x60040", lies inside wbimem=0x500000@0x82FC0000
++ * and must keep being cleared like the camera clears it: it is not kept here.
++ *
++ * The boot-time ring survives the step from Loader3 to the kernel on the camera:
++ * the cold boot capture analysis/camera-dumps/20261128-411-bis/bt-encendio.bin
++ * starts with "L: BOOT (VER 01.90)" and its header keeps fin = 0x1FFF8 written by
++ * c01fc314 before "L: load image", and the twelve wbimem= windows of that same
++ * line do not cover it (the last one ends exactly at 0x834C0000).  So the DDR the
++ * loader finds must keep it: the 1 GiB zeroing of the "DDR lost (RMEM#0)" branch
++ * below was not what the bootloader does and it wiped the stage-1 ring, leaving a
++ * header whose fin = 0 makes boot_time_add (0x4018eed8) wrap on the first record
++ * and overwrite slot 0x18 for ever (EMU-WBI-100 tema 21).
++ */
++#define A6K_LOG_WIN_MAX 2
++
++typedef struct {
++    uint32_t pa, len;
++    uint8_t *save;
++} A6KLogWin;
++
++static bool a6k_cmd_u32(const char *cl, const char *key, uint32_t *out)
++{
++    const char *p = cl ? strstr(cl, key) : NULL;
++    char *end;
++    unsigned long long v;
++
++    if (!p) {
++        return false;
++    }
++    p += strlen(key);
++    v = strtoull(p, &end, 0);
++    if (end == p) {
++        return false;
++    }
++    *out = (uint32_t)v;
++    return true;
++}
++
++/* save = false only counts the windows (for logging) */
++static int a6k_log_windows(A6KMachineState *s, A6KLogWin *w, bool save)
++{
++    AddressSpace *as = &address_space_memory;
++    uint32_t len, pa;
++    const char *p;
++    char *end;
++    int n = 0;
++
++    /* boottime=<len>@<pa> */
++    p = s->cmdline ? strstr(s->cmdline, "boottime=") : NULL;
++    if (p) {
++        p += strlen("boottime=");
++        len = (uint32_t)strtoull(p, &end, 0);
++        if (end != p && *end == '@') {
++            pa = (uint32_t)strtoull(end + 1, NULL, 0);
++            if (len && a6k_ddr_range(pa, len)) {
++                w[n].pa = pa;
++                w[n].len = len;
++                n++;
++            }
++        }
++    }
++    if (n < A6K_LOG_WIN_MAX &&
++        a6k_cmd_u32(s->cmdline, "klog.addr=", &pa) &&
++        a6k_cmd_u32(s->cmdline, "klog.size=", &len) &&
++        len && a6k_ddr_range(pa, len)) {
++        w[n].pa = pa;
++        w[n].len = len;
++        n++;
++    }
++    if (!save) {
++        return n;
++    }
++    for (int i = 0; i < n; i++) {
++        w[i].save = g_malloc(w[i].len);
++        address_space_read(as, w[i].pa, MEMTXATTRS_UNSPECIFIED, w[i].save, w[i].len);
++    }
++    return n;
++}
++
+ static bool a6k_wbi_boot(A6KMachineState *s)
+ {
+     AddressSpace *as = &address_space_memory;
+@@ -2288,6 +2373,9 @@
+         return false;
+     }
+     address_space_write(as, A6K_WBI_DESC, MEMTXATTRS_UNSPECIFIED, &zero, 4);
++    /* the loader's own log rings outlive the load: keep them across the DDR clear */
++    A6KLogWin logs[A6K_LOG_WIN_MAX] = { { 0 } };
++    int nlog = a6k_log_windows(s, logs, true);
+     uint32_t spa = d[1], slen = d[2], mode = d[3], nk = d[4];
+     if (!a6k_ddr_range(spa, slen) || slen < 0x40000 || nk > A6K_WBI_KEEP_MAX) {
+         error_report("sony-a6000: bad A6KW descriptor");
+@@ -2317,6 +2405,10 @@
+     } else {
+         address_space_set(as, A6K_DDR_BASE, 0, A6K_DDR_SIZE, MEMTXATTRS_UNSPECIFIED);
+     }
++    for (int i = 0; i < nlog; i++) {
++        address_space_write(as, logs[i].pa, MEMTXATTRS_UNSPECIFIED, logs[i].save, logs[i].len);
++        g_free(logs[i].save);
++    }
+     bool retained = s->ddr_keep != NULL;
+     g_free(s->ddr_keep);
+     s->ddr_keep = NULL;

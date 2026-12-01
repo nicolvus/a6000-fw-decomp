@@ -1,6 +1,7 @@
+diff -ruN a/qemu/hw/arm/sony_a6000.c b/qemu/hw/arm/sony_a6000.c
 --- a/qemu/hw/arm/sony_a6000.c
 +++ b/qemu/hw/arm/sony_a6000.c
-@@ -196,6 +196,12 @@
+@@ -211,6 +211,12 @@
      uint32_t caif_exp_reads;            /* port 0 reads at the last step */
      unsigned caif_exp_wait;
      uint8_t *submicro_frames;
@@ -10,10 +11,10 @@
 +     * captured frame. */
 +    int submicro_box_temp;
 +    int submicro_batt_temp;
+     bool pack_npfw50;
      int adc_key[4];                 /* qcode holding each ADC key ladder */
      int mode_dial;                  /* A6000 KEY_POS_MODE_DIAL value, 0 = none */
-     bool key_shift;                 /* host Shift held (zoom speed) */
-@@ -762,6 +768,18 @@
+@@ -968,6 +974,18 @@
      } else {
          memcpy(out, s->submicro_frames, 128);
          out[6] = 2;                 /* clock valid (bit 1 = write ack) */
@@ -32,7 +33,7 @@
          if (s->rtc_ack > 0) {
              s->rtc_ack--;
              memcpy(out + 7, s->rtc_set, 6);
-@@ -3647,6 +3665,41 @@
+@@ -4495,6 +4513,41 @@
      return g_strdup("");
  }
  
@@ -74,7 +75,7 @@
  static void a6k_set_smpoke(Object *o, const char *v, Error **errp)
  {
      A6KMachineState *s = A6K_MACHINE(o);
-@@ -3769,6 +3822,12 @@
+@@ -4662,6 +4715,12 @@
                                    a6k_set_gpoke);
      object_class_property_set_description(oc, "gpio-poke",
          "Debug: PORT.PIN=LEVEL drives an external GPIO input");
@@ -87,10 +88,10 @@
      object_class_property_add_str(oc, "submicro-poke", a6k_get_smpoke,
                                    a6k_set_smpoke);
      object_class_property_set_description(oc, "submicro-poke",
-@@ -3882,6 +3941,8 @@
-     A6K_MACHINE(o)->reset_kind = A6K_RESET_POWER;  /* first power-on: nothing retained (RMEM#0) */
+@@ -4803,6 +4862,8 @@
      A6K_MACHINE(o)->warm_resume = true;     /* stock: HOT resume */
      A6K_MACHINE(o)->mode_dial = 3;          /* P: a real dial always rests somewhere */
+     A6K_MACHINE(o)->darwin_upd = true;      /* stock: Darwin reaches Upd */
 +    A6K_MACHINE(o)->submicro_box_temp = -1;   /* replay the captured frame */
 +    A6K_MACHINE(o)->submicro_batt_temp = -1;
  }

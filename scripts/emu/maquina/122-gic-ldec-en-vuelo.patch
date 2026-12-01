@@ -1,0 +1,42 @@
+--- a/qemu/hw/misc/cxd90014_ldec.c
++++ b/qemu/hw/misc/cxd90014_ldec.c
+@@ -176,11 +176,12 @@
+     case 0x04:
+         if (v & 1) {                    /* hold / reset */
+             s->running = false;
++            s->inlen = 0;               /* el hold reinicia el motor, no el release */
+             R(0x34) = 0;
+         } else if (R(0x04) & 1) {       /* released: start a new job */
+-            s->inlen = 0;
+             s->running = true;
+             R(0x34) = 0;
++            ldec_try(s);                /* el flujo pudo llegar entero antes del release */
+         }
+         break;
+     case 0x24:
+@@ -194,13 +195,24 @@
+         return;
+     }
+     R(off) = v;
++    if (s->running && (off == 0x0c || off == 0x10)) {
++        ldec_try(s);                    /* páginas o destino programados tras el flujo */
++    }
+     ldec_update(s);
+ }
+ 
+ static void win_write(void *opaque, hwaddr off, uint64_t v, unsigned size)
+ {
+     LdecState *s = opaque;
+-    if (!s->running || s->inlen + size > LDEC_MAX_IN) {
++    /*
++     * El DMAC puede entregar el flujo mientras el motor está retenido: ldec.ko
++     * (boss_hw_ldec_set, offset 0xd38) escribe primero 0x04 = 1 (hold), luego
++     * 0x0C/0x10 y solo al final 0x04 = 0 (release).  La BRAM real no descarta lo
++     * que llega antes del release; descartarlo aquí dejaba el trabajo sin
++     * decodificar para siempre (la IRQ se queda alta, el driver no llega a su
++     * boss_hw_ldec_wait y la línea viaja habilitada en la WBI: MEDIDO).
++     */
++    if (!(s->running || (R(0x04) & 1)) || s->inlen + size > LDEC_MAX_IN) {
+         return;
+     }
+     for (unsigned i = 0; i < size; i++) {

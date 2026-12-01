@@ -1,3 +1,4 @@
+diff -ruN a/qemu/hw/arm/sony_a6000.c b/qemu/hw/arm/sony_a6000.c
 --- a/qemu/hw/arm/sony_a6000.c
 +++ b/qemu/hw/arm/sony_a6000.c
 @@ -41,6 +41,7 @@
@@ -5,10 +6,10 @@
  #include "hw/misc/unimp.h"
  #include "hw/arm/boot.h"
 +#include "hw/arm/a6k_traza.h"
- #include "hw/sd/sdhci.h"
- #include "hw/misc/cxd90014_adc.h"
- #include "hw/misc/cxd90014_jog.h"
-@@ -83,6 +84,17 @@
+ 
+ /* set by the CXD4115 watchdog channel when it resets the SoC (R_REQ) */
+ extern bool cxd4115_wdt_reset_requested;
+@@ -86,6 +87,17 @@
  #define A6K_L2C_BASE        0xF8002000ULL
  #define A6K_UART_BASE       0xF2000000ULL
  #define A6K_TIMER_BASE      0xF2403000ULL
@@ -26,7 +27,7 @@
  #define A6K_NUM_IRQ         256
  
  #define GIC_ID(n)           ((n) - 32)
-@@ -232,6 +244,14 @@
+@@ -247,6 +259,14 @@
      uint8_t off_info[0x22];         /* slot-A TX +0x13..+0x21 (frame offs) */
      bool off_info_valid;            /* latched; cleared on power-on */
      bool powered_off;               /* VM suspended = camera off */
@@ -41,7 +42,7 @@
      bool lever_on;                  /* power slide switch, kept on reset */
      Notifier wakeup;
      Notifier suspend;
-@@ -272,6 +292,118 @@
+@@ -288,6 +308,118 @@
  #define ATAG_INITRD2 0x54420005
  #define ATAG_CMDLINE 0x54410009
  
@@ -160,7 +161,7 @@
  static void a6k_write_atags(const char *cmdline, uint32_t initrd_size)
  {
      uint32_t buf[1024];
-@@ -752,6 +884,11 @@
+@@ -798,6 +930,11 @@
                  o[A6K_OFF_NEXT] == A6K_OFF_NEXT_RESTART ? "restart" : "off",
                  (o[A6K_OFF_WARM] & 1) ? "warm" : "cold", o[A6K_OFF_WAKE],
                  o[A6K_OFF_WAKE + 1], o[A6K_OFF_WAKE + 2]);
@@ -172,7 +173,7 @@
  }
  
  static void a6k_submicro_slot_a(A6KMachineState *s, const uint8_t *tx,
-@@ -1740,6 +1877,7 @@
+@@ -1886,6 +2023,7 @@
  
      info_report("sony-a6000: sub-micro power cycle (factor %d)",
                  a6k_off_factor(s));
@@ -180,7 +181,7 @@
      /* OFF_BY_BIS (factor 0x27): the micro restarts the SoC with DDR in self-refresh, the bootloader
       * reports RMEM#27 and resumes the image (reports/film-pb-1-wbi-horneado-auditoria-20261129.md §2.5) */
      s->reset_kind = s->bis_retain && a6k_off_factor(s) == 0x27 ? A6K_RESET_RETAIN : A6K_RESET_POWER;
-@@ -1775,6 +1913,8 @@
+@@ -1924,6 +2062,8 @@
       * will resume from it (docs/reference/RE_WARM_RESUME.md 1.3, 3.1).  sus_error is
       * the bootloader's check; it is read here and again at power-on.
       */
@@ -189,7 +190,7 @@
      s->dram_retained = false;
      if (s->warm_resume && s->off_info_valid && (o[A6K_OFF_WARM] & 1)) {
          uint32_t sus_error = ldl_le_phys(&address_space_memory,
-@@ -1796,6 +1936,7 @@
+@@ -1957,6 +2097,7 @@
          return;
      }
      info_report("sony-a6000: sub-micro power on (%s)", why);
@@ -197,19 +198,17 @@
      qemu_system_wakeup_request(QEMU_WAKEUP_REASON_OTHER, NULL);
  }
  
-@@ -1917,8 +2058,11 @@
+@@ -2411,6 +2552,9 @@
      if (sus_error || !a6k_ddr_range(entry, 4) || (entry & 3)) {
          info_report("sony-a6000: HOT resume refused (resume vector 0x%08x, "
                      "sus_error %u), cold boot", entry, sus_error);
 +        a6k_traza("hot", "rechazado resume=0x%08x sus_error=%u", entry,
 +                  sus_error);
++    a6k_traza("hot", "aceptado resume=0x%08x", entry);
          return false;
      }
-+    a6k_traza("hot", "aceptado resume=0x%08x", entry);
      s->hot_entry = entry;
-     return true;
- }
-@@ -1988,6 +2132,10 @@
+@@ -2489,6 +2633,10 @@
                  s->off_info_valid ? "latched" : "none",
                  s->off_info_valid ? s->off_info[A6K_OFF_NEXT] : 0,
                  ldl_le_phys(&address_space_memory, A6K_HANDOFF_SUS_ERR));
@@ -220,9 +219,9 @@
      if (restart) {
          timer_mod(s->poff_t, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) +
                    A6K_POFF_DELAY_MS * SCALE_MS);
-@@ -2395,6 +2543,9 @@
- 
-     bool hot = s->reset_kind == A6K_RESET_HOT;
+@@ -2923,6 +3071,9 @@
+         s->pmic_r_req = true;
+     }
  
 +    a6k_traza("reset", "tipo=%s", s->reset_kind == A6K_RESET_HOT ? "hot" :
 +              s->reset_kind == A6K_RESET_RETAIN ? "retain" :
@@ -230,8 +229,8 @@
      if (hot) {
          /*
           * HOT power-on (docs/reference/RE_WARM_RESUME.md 3.2): DDR stayed in
-@@ -2671,6 +2822,40 @@
-                                 qdev_get_gpio_in_named(card, "vdd", 1));
+@@ -3250,6 +3401,40 @@
+     timer_mod(a6k_boottime_t, qemu_clock_get_ms(QEMU_CLOCK_REALTIME) + 200);
  }
  
 +/* `trazas=` abre el fichero de eventos y `estricto=` arma la trampa de MMIO. */
@@ -271,7 +270,7 @@
  static void a6k_init(MachineState *ms)
  {
      A6KMachineState *s = A6K_MACHINE(ms);
-@@ -2679,6 +2864,7 @@
+@@ -3258,6 +3443,7 @@
      DeviceState *mp, *dev;
      qemu_irq pic[A6K_NUM_IRQ - 32];
  
@@ -279,7 +278,7 @@
      if (ms->ram_size != A6K_DDR_SIZE) {
          error_report("sony-a6000: RAM is fixed at 1G");
          exit(1);
-@@ -3711,6 +3897,28 @@
+@@ -4312,6 +4498,28 @@
      A6K_MACHINE(o)->loader = g_strdup(v);
  }
  
@@ -308,7 +307,7 @@
  static char *a6k_get_poff(Object *o, Error **errp)
  {
      return g_strdup(A6K_MACHINE(o)->poff);
-@@ -3780,6 +3988,19 @@
+@@ -4384,6 +4592,19 @@
                                    a6k_set_loader);
      object_class_property_set_description(oc, "loader",
          "Stage-1 loader initramfs (bootloader NAND duties), see docs/reference/BOOT.md");
@@ -328,6 +327,7 @@
      object_class_property_add_str(oc, "poff", a6k_get_poff, a6k_set_poff);
      object_class_property_set_description(oc, "poff",
          "auto|restart|off: what the sub-micro does when the power-off line "
+diff -ruN a/qemu/hw/timer/cxd4115_timer.c b/qemu/hw/timer/cxd4115_timer.c
 --- a/qemu/hw/timer/cxd4115_timer.c
 +++ b/qemu/hw/timer/cxd4115_timer.c
 @@ -31,6 +31,7 @@
@@ -338,16 +338,17 @@
  #include "qemu/log.h"
  #include "qemu/error-report.h"
  #include "hw/core/cpu.h"
-@@ -127,6 +128,9 @@
+@@ -135,6 +136,9 @@
                      now / SCALE_MS, (now - c->base_ns) / SCALE_MS, c->cmp,
                      chan_hz(c), cpu0 ? CPU_GET_CLASS(cpu0)->get_pc(cpu0) : 0,
                      cpu0 && cpu0->halted ? " (halted)" : "");
 +        a6k_traza("wdt", "expira a %" PRId64 " ms (cmp %u a %" PRIu64
 +                  " Hz) pc=0x%08" PRIx64 " reset", now / SCALE_MS, c->cmp,
 +                  chan_hz(c), cpu0 ? CPU_GET_CLASS(cpu0)->get_pc(cpu0) : 0);
-         qemu_system_reset_request(SHUTDOWN_CAUSE_GUEST_RESET);
-         c->running = false;
-         return;
+         /*
+          * The camera's stage-1 Loader3 logs "R_REQ#1" on the boot after a reset
+          * the SoC asked for (BUG wdt.c:182); the board's power supervisor reads
+diff -ruN a/qemu/hw/misc/cxd90014_sysctl.c b/qemu/hw/misc/cxd90014_sysctl.c
 --- a/qemu/hw/misc/cxd90014_sysctl.c
 +++ b/qemu/hw/misc/cxd90014_sysctl.c
 @@ -19,6 +19,7 @@
@@ -366,6 +367,7 @@
              qemu_system_reset_request(SHUTDOWN_CAUSE_GUEST_RESET);
          }
          break;
+diff -ruN /dev/null b/qemu/include/hw/arm/a6k_traza.h
 --- /dev/null
 +++ b/qemu/include/hw/arm/a6k_traza.h
 @@ -0,0 +1,23 @@
@@ -392,6 +394,7 @@
 +void a6k_traza(const char *evento, const char *fmt, ...) G_GNUC_PRINTF(2, 3);
 +
 +#endif
+diff -ruN /dev/null b/tools/traza.py
 --- /dev/null
 +++ b/tools/traza.py
 @@ -0,0 +1,364 @@

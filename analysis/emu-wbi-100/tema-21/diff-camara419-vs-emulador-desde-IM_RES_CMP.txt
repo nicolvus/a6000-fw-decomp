@@ -1,0 +1,442 @@
+# Diff del registro de arranque (bt)
+
+A: `analysis/camera-dumps/20261130-419-reflash/lectura/0001-203730/bt.txt` — 790 líneas (320 hitos), 29 cadenas del anillo descartadas
+B: `analysis/emu-wbi-100/tema-21/emulador-20261130-419-corregido/bt.txt` — 284 líneas (113 hitos), 6 cadenas del anillo descartadas
+
+Normalizado: marca de tiempo y duraciones, PID/TID, direcciones de heap, prefijo de núcleo
+
+## Clases
+
+clase                  A     B
+MODULO               312   157
+DRIVER               271    79
+LAYOUT               112    14
+OBJETO                46     0
+PIN_NOTIFY            12    16
+INIT_ACCION            8     8
+EV OFF:otro           10     1
+EV OFF:contador        6     3
+MEDIA_MOUNT            4     4
+EV OFF:factor          3     0
+EV OFF:ACT_ALL         1     1
+EV OFF:APP_ON          1     1
+EV OFF:SUS_ERROR       1     0
+EV OFF:inact_app       1     0
+KERNEL:resume          1     0
+LC                     1     0
+
+## Alcance
+
+Último hito común: A:583 `3:   29 E  EV PIN_NOTIFY`
+Hitos solo en A: 243; solo en B: 36
+
+## Primera divergencia
+
+  = A:12    0:   94 E  Ia 094_act_all
+  = A:13    0:   94 M  EV OFF: act_cmp: 102, act_count:2
+  = A:14    0:   94 M  EV OFF: act_cmp: 155, act_count:1
+  - A:15    2:    3 B  LC start.    [LC]
+  - A:16    2:   92 M  EV OFF add_off_factor: 0x13   [EV OFF:factor]
+  (B no tiene nada en ese punto)
+
+## Secuencias alineadas (hitos, ventana ±24 alrededor de la primera divergencia)
+
+#A     A                                                              #B     B                                                              marca
+1      1:   92 M  EV OFF IM_RES_CMP -> ACT_ALL                        1      0:   92 M  EV OFF IM_RES_CMP -> ACT_ALL                        =
+2      0:   94 B  Ia 094_act_all                                      2      0:   94 B  Ia 094_act_all                                      =
+3      0:   94 B  Ia 102_CameraBackground_act                         3      0:   94 B  Ia 102_CameraBackground_act                         =
+4      0:   94 E  Ia 102_CameraBackground_act                         4      0:   94 E  Ia 102_CameraBackground_act                         =
+5      0:   94 B  Ia 155_SyncAndroid_act                              5      0:   94 B  Ia 155_SyncAndroid_act                              =
+6      0:  155 B  SAS:res_android                                     6      0:  155 B  SAS:res_android                                     =
+7      0:  155 M      dgd,uug: deleting packages.xml,list             7      0:  155 M      dgd,uug: deleting packages.xml,list             =
+8      0:  155 E  SAS:res_android                                     8      0:  155 E  SAS:res_android                                     =
+9      0:   94 E  Ia 155_SyncAndroid_act                              9      0:   94 E  Ia 155_SyncAndroid_act                              =
+10     0:   94 B  Ia 0f8_InfraMediaPwrMgr_act                         10     0:   94 B  Ia 0f8_InfraMediaPwrMgr_act                         =
+11     0:   94 E  Ia 0f8_InfraMediaPwrMgr_act                         11     0:   94 E  Ia 0f8_InfraMediaPwrMgr_act                         =
+12     0:   94 E  Ia 094_act_all                                      12     0:   94 E  Ia 094_act_all                                      =
+13     0:   94 M  EV OFF: act_cmp: 102, act_count:2                   13     0:   94 M  EV OFF: act_cmp: 102, act_count:2                   =
+14     0:   94 M  EV OFF: act_cmp: 155, act_count:1                   14     0:   94 M  EV OFF: act_cmp: 155, act_count:1                   =
+15     2:    3 B  LC start.                                                                                                                 -
+16     2:   92 M  EV OFF add_off_factor: 0x13                                                                                               -
+17     0:   94 M  EV OFF: act_cmp: f8, act_count:0                    15     0:   94 M  EV OFF: act_cmp: f8, act_count:0                    =
+18     2:   92 M  EV OFF UNSET_TIMEOUT                                16     2:   92 M  EV OFF UNSET_TIMEOUT                                =
+19     2:   92 M  EV OFF ON_CMP -> APP_ON, go active(res)             17     2:   92 M  EV OFF ON_CMP -> APP_ON, go active(res)             =
+20     2:   92 M  EV OFF SET_TIMEOUT: sec:0x0                                                                                               -
+21     2:   92 M  EV OFF go inact_app(active) by check: 0x1                                                                                 -
+22     2:   83 E  Ts                                                  18     3:   83 E  Ts                                                  =
+23     2:   83 B  Tr                                                  19     3:   83 B  Tr                                                  =
+24     2:   83 B  Vn 06A_viewUnified2.so                              20     3:   83 B  Vn 06A_viewUnified2.so                              =
+25     0:   83 E  Vn 06A_viewUnified2.so                              21     3:   83 E  Vn 06A_viewUnified2.so                              =
+27     0:   83 B  Vn 06C_viewUnified2.so                              23     3:   83 B  Vn 06C_viewUnified2.so                              =
+28     1:   83 E  Vn 06C_viewUnified2.so                              24     2:   83 E  Vn 06C_viewUnified2.so                              =
+29     1:   83 B  Vn 06B_viewUnified2.so                              25     2:   83 B  Vn 06B_viewUnified2.so                              =
+30     1:   83 E  Vn 06B_viewUnified2.so                              26     2:   83 E  Vn 06B_viewUnified2.so                              =
+34     0:   83 M  Root Draw                                           30     1:   83 M  Root Draw                                           =
+39     1:   87 B  Or 001_ObjMic                                       35     3:   87 B  Or 001_ObjMic                                       =
+40     1:   87 B  Or 002_ObjAudioProcessor                            36     3:   87 B  Or 002_ObjAudioProcessor                            =
+41     1:   87 B  Or 003_ObjDisplay                                   37     3:   87 B  Or 003_ObjDisplay                                   =
+42     1:   87 B  Or 004_ObjMixer                                     38     3:   87 B  Or 004_ObjMixer                                     =
+                                                                      39     3:   87 E  Or 004_ObjMixer                                     +
+43     3:   87 E  Or 003_ObjDisplay                                   40     2:   87 E  Or 003_ObjDisplay                                   =
+                                                                      41     3:   87 B  Or 005_ObjRenderer                                  +
+44     2:   87 E  Or 002_ObjAudioProcessor                            42     1:   87 E  Or 002_ObjAudioProcessor                            =
+45     1:   87 E  Or 004_ObjMixer                                                                                                           -
+
+## Divergencias (hitos)
+
+- **solo en A** tras A:14 ← primera
+    - A:15 2:    3 B  LC start.    [LC]
+    - A:16 2:   92 M  EV OFF add_off_factor: 0x13   [EV OFF:factor]
+- **solo en A** tras A:19
+    - A:20 2:   92 M  EV OFF SET_TIMEOUT: sec:0x0   [EV OFF:otro]
+    - A:21 2:   92 M  EV OFF go inact_app(active) by check: 0x1   [EV OFF:inact_app]
+- **solo en B** tras A:42
+    + B:39 3:   87 E  Or 004_ObjMixer   [DRIVER]
+- **solo en B** tras A:43
+    + B:41 3:   87 B  Or 005_ObjRenderer   [DRIVER]
+- **solo en A** tras A:44
+    - A:45 1:   87 E  Or 004_ObjMixer   [DRIVER]
+    - A:46 1:   87 B  Or 005_ObjRenderer   [DRIVER]
+- **solo en A** tras A:47
+    - A:48 0:   87 E  Or 001_ObjMic   [DRIVER]
+- **solo en A** tras A:49
+    - A:50 3:   87 E  Or 006_ObjSpeaker   [DRIVER]
+    - A:51 1:   87 E  Or 007_ObjSystemSound   [DRIVER]
+- **solo en A** tras A:52
+    - A:53 2:   87 E  Or 005_ObjRenderer   [DRIVER]
+- **solo en B** tras A:55
+    + B:48 2:   87 E  Or 009_ObjEffect   [DRIVER]
+- **cambia** tras A:56
+    - A:57 3:   87 E  Or 009_ObjEffect   [DRIVER]
+    + B:50 2:   87 E  Or 00A_ObjMovieRecorder   [DRIVER]
+    + B:51 2:   87 B  Or 00B_ObjStillRecorder   [DRIVER]
+    + B:52 2:   87 E  Or 00B_ObjStillRecorder   [DRIVER]
+    + B:53 0:   87 E  Or 006_ObjSpeaker   [DRIVER]
+- **solo en A** tras A:59
+    - A:60 1:   87 B  Or 00B_ObjStillRecorder   [DRIVER]
+    - A:61 1:   87 E  Or 00B_ObjStillRecorder   [DRIVER]
+    - A:62 0:   87 E  Or 00A_ObjMovieRecorder   [DRIVER]
+- **solo en B** tras A:63
+    + B:57 0:   87 E  Or 007_ObjSystemSound   [DRIVER]
+- **solo en B** tras A:65
+    + B:60 2:   87 E  Or 001_ObjMic   [DRIVER]
+    + B:61 0:   87 E  Or 00F_ObjCntMgr   [DRIVER]
+- **cambia** tras A:66
+    - A:67 2:   87 E  Or 00F_ObjCntMgr   [DRIVER]
+    + B:63 2:   87 E  Or 005_ObjRenderer   [DRIVER]
+- **solo en B** tras A:72
+    + B:69 3:   87 B  Or 02E_ObjFaceRecorder   [DRIVER]
+    + B:70 3:   87 B  Or 038_ObjRemote   [DRIVER]
+- **cambia** tras A:73
+    - A:74 2:   87 B  Or 02E_ObjFaceRecorder   [DRIVER]
+    + B:72 3:   87 B  Or 039_ObjCntMgr   [DRIVER]
+    + B:73 3:   87 B  Or 03A_ObjMedia   [DRIVER]
+    + B:74 3:   87 B  Or 03D_ObjHandover   [DRIVER]
+- **cambia** tras A:75
+    - A:76 2:   87 B  Or 038_ObjRemote   [DRIVER]
+    - A:77 2:   87 B  Or 039_ObjCntMgr   [DRIVER]
+    + B:76 0:   87 E  Or 039_ObjCntMgr   [DRIVER]
+    + B:77 1:   87 E  Or 03A_ObjMedia   [DRIVER]
+    + B:78 1:   87 E  Or 015_ObjMedia   [DRIVER]
+    + B:79 0:   87 E  Or 014_ObjMedia   [DRIVER]
+    + B:80 2:   87 E  Or 024_ObjMedia   [DRIVER]
+- **solo en A** tras A:78
+    - A:79 2:   87 B  Or 03A_ObjMedia   [DRIVER]
+    - A:80 0:   87 E  Or 039_ObjCntMgr   [DRIVER]
+    - A:81 2:   87 B  Or 03D_ObjHandover   [DRIVER]
+    - A:82 1:   87 E  Or 03A_ObjMedia   [DRIVER]
+- **solo en A** tras A:83
+    - A:84 2:   87 E  Or 015_ObjMedia   [DRIVER]
+    - A:85 1:   87 E  Or 024_ObjMedia   [DRIVER]
+    - A:86 0:   87 E  Or 014_ObjMedia   [DRIVER]
+    - A:87 1:   31 B  MediaMount /dev/nflasha23   [MEDIA_MOUNT]
+- **cambia** tras A:89
+    - A:90 2:   31 E  MediaMount /dev/nflasha23   [MEDIA_MOUNT]
+    + B:85 3:   31 B  MediaMount /dev/nflasha23   [MEDIA_MOUNT]
+- **solo en B** tras A:92
+    + B:88 0:   31 E  MediaMount /dev/nflasha23   [MEDIA_MOUNT]
+- **solo en A** tras A:97
+    - A:107 2:   83 B  Vn 011_viewUnified2.so   [DRIVER]
+    - A:108 2:   83 E  Vn 011_viewUnified2.so   [DRIVER]
+- **solo en A** tras A:112
+    - A:114 1:   31 E  FsysMount /dev/nflasha23   [DRIVER]
+    - A:117 3:   92 M  EV OFF add_off_factor: 0x1d   [EV OFF:factor]
+    - A:118 3:   92 M  EV OFF setting SUS_ERROR   [EV OFF:SUS_ERROR]
+- **solo en B** tras A:193
+    + B:131 1:   29 B  EV PIN_NOTIFY   [PIN_NOTIFY]
+    + B:132 1:   29 E  EV PIN_NOTIFY   [PIN_NOTIFY]
+- **solo en B** tras A:194
+    + B:138 3:   31 E  FsysMount /dev/nflasha23   [DRIVER]
+    + B:140 0:   29 B  EV PIN_NOTIFY   [PIN_NOTIFY]
+    + B:141 1:   29 E  EV PIN_NOTIFY   [PIN_NOTIFY]
+    + B:142 1:   29 B  EV PIN_NOTIFY   [PIN_NOTIFY]
+- **solo en B** tras A:201
+    + B:145 3:   2A B  EV SET_PANEL_OUT   [DRIVER]
+    + B:146 3:   2A B  EV SET_PANEL_OUT   [DRIVER]
+    + B:150 3:   29 E  EV PIN_NOTIFY   [PIN_NOTIFY]
+- **solo en A** tras A:205
+    - A:206 3:   92 M  EV OFF add_off_factor: 0x13   [EV OFF:factor]
+- **solo en B** tras A:219
+    + B:153 2:   2A B  EV SET_PANEL_OUT   [DRIVER]
+    + B:154 1:   2A B  EV SET_PANEL_OUT   [DRIVER]
+- **cambia** tras A:223
+    - A:224 1:   29 B  EV PIN_NOTIFY   [PIN_NOTIFY]
+    - A:225 1:   29 E  EV PIN_NOTIFY   [PIN_NOTIFY]
+    + B:188 1:   83 B  Vn 040_viewUnified6.so   [DRIVER]
+    + B:189 3:   83 E  Vn 040_viewUnified6.so   [DRIVER]
+- **solo en A** tras A:373
+    - A:374 0:   83 B  Ts   [DRIVER]
+    - A:531 3:   92 M  EV OFF I_INV_CMP go inact_app2(inact_app)   [EV OFF:otro]
+    - A:541 2:    2 B  EV onSuspending   [DRIVER]
+- **solo en A** tras A:583
+    - A:585 0:    2 E  EV onSuspending   [DRIVER]
+    - A:587 3:   92 M  EV OFF OFF_CMP go inact_im(inact_app2)   [EV OFF:otro]
+    - A:588 0:   94 B  In 094_inact_all   [DRIVER]
+    - A:589 0:   94 B  In 0f8_InfraMediaPwrMgr_inact   [DRIVER]
+    - A:590 0:   94 E  In 0f8_InfraMediaPwrMgr_inact   [DRIVER]
+    - A:591 0:   94 B  In 155_SyncAndroid_inact   [DRIVER]
+    - A:592 0:   94 E  In 155_SyncAndroid_inact   [DRIVER]
+    - A:593 0:   94 B  In 102_CameraBackground_inact   [DRIVER]
+    - A:594 0:   94 E  In 102_CameraBackground_inact   [DRIVER]
+    - A:595 0:   94 E  In 094_inact_all   [DRIVER]
+    - A:596 0:   94 M  EV OFF: inact_cmp: 155, inact_count:2   [EV OFF:contador]
+    - A:597 0:  155 B  SAS:sus_android   [DRIVER]
+    - A:598 0:   94 M  EV OFF: inact_cmp: f8, inact_count:1   [EV OFF:contador]
+    - A:599 0:   94 M  EV OFF: inact_cmp: 102, inact_count:0   [EV OFF:contador]
+    - A:600 3:   92 M  EV OFF OFF_CMP, go inact(inacting_im)   [EV OFF:otro]
+    - A:601 0:   94 B  In 094_sus_all_i   [DRIVER]
+    - A:602 0:   94 B  Is 12f_dig_level_sus   [DRIVER]
+    - A:603 0:   94 E  Is 12f_dig_level_sus   [DRIVER]
+    - A:604 0:   94 B  Is 15a_HapiLib_Sus   [DRIVER]
+    - A:605 0:   94 E  Is 15a_HapiLib_Sus   [DRIVER]
+    - A:606 0:   94 B  Is 155_SyncAndroid_sus   [DRIVER]
+    - A:607 0:  155 B  osal_wait_thread_exit   [DRIVER]
+    - A:608 3:  155 E  SAS:sus_android   [DRIVER]
+    - A:609 3:  155 M  done umount data/data   [DRIVER]
+    - A:610 3:  155 M  done umount data/system   [DRIVER]
+    - A:611 3:  155 B  Backup /data/data   [DRIVER]
+    - A:612 3:  155 E  Backup /data/data   [DRIVER]
+    - A:613 3:  155 B  Backup /data/system   [DRIVER]
+    - A:614 3:  155 E  Backup /data/system   [DRIVER]
+    - A:615 3:  155 M  Android Loaded file bk1   [DRIVER]
+    - A:616 0:  155 E  osal_wait_thread_exit   [DRIVER]
+    - A:617 0:   94 E  Is 155_SyncAndroid_sus   [DRIVER]
+    - A:618 0:   94 B  Is 0a0_geo_sus   [DRIVER]
+    - A:619 0:   94 E  Is 0a0_geo_sus   [DRIVER]
+    - A:620 0:   94 B  Is 0a2_compass_sus   [DRIVER]
+    - A:621 0:   94 E  Is 0a2_compass_sus   [DRIVER]
+    - A:622 0:   94 B  Is 154_ScalarDaemon_Sus   [DRIVER]
+    - A:623 0:   94 E  Is 154_ScalarDaemon_Sus   [DRIVER]
+    - A:624 0:   94 B  Is 0a1_gps_sus   [DRIVER]
+    - A:625 0:   94 E  Is 0a1_gps_sus   [DRIVER]
+    - A:626 0:   94 B  Is 14a_input_servant_sus   [DRIVER]
+    - A:627 0:   94 E  Is 14a_input_servant_sus   [DRIVER]
+    - A:628 0:   94 B  Is 108_gps_rsrc_sus   [DRIVER]
+    - A:629 0:   94 E  Is 108_gps_rsrc_sus   [DRIVER]
+    - A:630 0:   94 B  Is 147_InfraNetDeviceInfo_Sus   [DRIVER]
+    - A:631 0:   94 E  Is 147_InfraNetDeviceInfo_Sus   [DRIVER]
+    - A:632 0:   94 B  Is 119_infra_lanc_sus   [DRIVER]
+    - A:633 0:   94 E  Is 119_infra_lanc_sus   [DRIVER]
+    - A:634 0:   94 B  Is 13e_netservice_sus   [DRIVER]
+    - A:635 0:   94 E  Is 13e_netservice_sus   [DRIVER]
+    - A:636 0:   94 B  Is 0af_InfraMediaDetect_Suspend   [DRIVER]
+    - A:637 0:   94 E  Is 0af_InfraMediaDetect_Suspend   [DRIVER]
+    - A:638 0:   94 B  Is 11b_infra_dial_sus   [DRIVER]
+    - A:639 0:   94 E  Is 11b_infra_dial_sus   [DRIVER]
+    - A:640 0:   94 B  Is 157_WlanAdjust_Sus   [DRIVER]
+    - A:641 0:   94 E  Is 157_WlanAdjust_Sus   [DRIVER]
+    - A:642 0:   94 B  Is 07d_infra_sircs_sus   [DRIVER]
+    - A:643 0:   94 E  Is 07d_infra_sircs_sus   [DRIVER]
+    - A:644 0:   94 B  Is 07c_infra_hotshoe_sus   [DRIVER]
+    - A:645 0:   94 E  Is 07c_infra_hotshoe_sus   [DRIVER]
+    - A:646 0:   94 B  Is 104_InfraEyeFiControl_Suspend   [DRIVER]
+    - A:647 0:   94 E  Is 104_InfraEyeFiControl_Suspend   [DRIVER]
+    - A:648 0:   94 B  Is 16c_rsrc_hotshoe_sus   [DRIVER]
+    - A:649 0:   94 E  Is 16c_rsrc_hotshoe_sus   [DRIVER]
+    - A:650 0:   94 B  Is 0a5_wlanResource_sus   [DRIVER]
+    - A:651 0:   94 E  Is 0a5_wlanResource_sus   [DRIVER]
+    - A:652 0:   94 B  Is 07b_infra_tp_sus   [DRIVER]
+    - A:653 0:   94 E  Is 07b_infra_tp_sus   [DRIVER]
+    - A:654 0:   94 B  Is 181_infra_nfc_sus   [DRIVER]
+    - A:655 0:   94 E  Is 181_infra_nfc_sus   [DRIVER]
+    - A:656 0:   94 B  Is 04e_infra_indctr_sus   [DRIVER]
+    - A:657 0:   94 E  Is 04e_infra_indctr_sus   [DRIVER]
+    - A:658 0:   94 B  Is 14d_infra_airplane_mode_sus   [DRIVER]
+    - A:659 0:   94 E  Is 14d_infra_airplane_mode_sus   [DRIVER]
+    - A:660 0:   94 B  Is 09c_CEC_sus   [DRIVER]
+    - A:661 0:   94 E  Is 09c_CEC_sus   [DRIVER]
+    - A:662 0:   94 B  Is 0d5_mcmn_suspend   [DRIVER]
+    - A:663 0:   94 E  Is 0d5_mcmn_suspend   [DRIVER]
+    - A:664 0:   94 B  Is 09a_HDMI_sus   [DRIVER]
+    - A:665 0:   94 E  Is 09a_HDMI_sus   [DRIVER]
+    - A:666 0:   94 B  Is 0cf_InfraMediaConfig_Suspend   [DRIVER]
+    - A:667 0:   94 E  Is 0cf_InfraMediaConfig_Suspend   [DRIVER]
+    - A:668 0:   94 B  Is 0c8_Hotplug_Suspend   [DRIVER]
+    - A:669 0:   94 E  Is 0c8_Hotplug_Suspend   [DRIVER]
+    - A:670 0:   94 B  Is 0ca_UsbControl_Suspend   [DRIVER]
+    - A:671 0:   94 E  Is 0ca_UsbControl_Suspend   [DRIVER]
+    - A:672 0:   94 B  Is 03d_senser_sus   [DRIVER]
+    - A:673 0:   94 E  Is 03d_senser_sus   [DRIVER]
+    - A:674 0:   94 B  Is 121_UsbBusPower_Suspend   [DRIVER]
+    - A:675 0:   94 E  Is 121_UsbBusPower_Suspend   [DRIVER]
+    - A:676 0:   94 B  Is 055_InfraAvbbc_Sus   [DRIVER]
+    - A:677 0:   94 E  Is 055_InfraAvbbc_Sus   [DRIVER]
+    - A:678 0:   94 B  Is 090_udate_sus   [DRIVER]
+    - A:679 0:   94 E  Is 090_udate_sus   [DRIVER]
+    - A:680 0:   94 E  In 094_sus_all_i   [DRIVER]
+    - A:681 3:   92 M  EV OFF OFF_CMP do liro_sus(inact)   [EV OFF:otro]
+    - A:682 3:   92 M  EV OFF LIRO OFF_CMP do im_gi_sus(inact)   [EV OFF:otro]
+    - A:683 0:   94 B  In 094_sus_all_u   [DRIVER]
+    - A:684 0:   94 B  Is 063_Selector_sus   [DRIVER]
+    - A:685 0:   94 E  Is 063_Selector_sus   [DRIVER]
+    - A:686 0:   94 B  Is 07f_uxengine_sus   [DRIVER]
+    - A:687 0:   94 E  Is 07f_uxengine_sus   [DRIVER]
+    - A:688 0:   94 B  Is 05c_DDSUserSus   [DRIVER]
+    - A:689 0:   94 E  Is 05c_DDSUserSus   [DRIVER]
+    - A:690 0:   94 B  Is 14b_gs_sus   [DRIVER]
+    - A:691 0:   94 E  Is 14b_gs_sus   [DRIVER]
+    - A:692 0:   94 B  Is 080_grm_sus   [DRIVER]
+    - A:693 0:   94 E  Is 080_grm_sus   [DRIVER]
+    - A:694 0:   94 B  Is 16f_jiritsu_sus   [DRIVER]
+    - A:695 0:   94 E  Is 16f_jiritsu_sus   [DRIVER]
+    - A:696 0:   94 B  Is 07a_infra_input_sus   [DRIVER]
+    - A:697 0:   94 E  Is 07a_infra_input_sus   [DRIVER]
+    - A:698 0:   94 B  Is 149_ABT_sus   [DRIVER]
+    - A:699 0:   94 E  Is 149_ABT_sus   [DRIVER]
+    - A:700 0:   94 B  Is 110_KikiLogGenerator_sus   [DRIVER]
+    - A:701 0:   94 E  Is 110_KikiLogGenerator_sus   [DRIVER]
+    - A:702 0:   94 B  Is 0bd_odl_sus   [DRIVER]
+    - A:703 0:   94 E  Is 0bd_odl_sus   [DRIVER]
+    - A:704 0:   94 E  In 094_sus_all_u   [DRIVER]
+    - A:705 3:   92 M  EV OFF GI_CMP do dmm_pre_suspend()   [EV OFF:otro]
+    - A:706 3:   92 M  EV OFF dmm_pre_suspend() done. go sus(ina   [EV OFF:otro]
+    - A:707 0: 008E B unified drivers   [DRIVER]
+    - A:708 0: 008E B liro   [DRIVER]
+    - A:709 0: 008E E liro   [DRIVER]
+    - A:710 0: 008E B sprop   [DRIVER]
+    - A:711 0: 008E E sprop   [DRIVER]
+    - A:712 0: 008E B mmc_drv   [DRIVER]
+    - A:713 0: 008E E mmc_drv   [DRIVER]
+    - A:714 0: 008E B ms_drv   [DRIVER]
+    - A:715 0: 008E E ms_drv   [DRIVER]
+    - A:716 0: 008E B mcmn_drv   [DRIVER]
+    - A:717 0: 008E E mcmn_drv   [DRIVER]
+    - A:718 0: 008E B compass_rsrc1.0   [DRIVER]
+    - A:719 0: 008E E compass_rsrc1.0   [DRIVER]
+    - A:720 0: 008E B mag   [DRIVER]
+    - A:721 0: 008E E mag   [DRIVER]
+    - A:722 0: 008E B accel   [DRIVER]
+    - A:723 0: 008E E accel   [DRIVER]
+    - A:724 0: 008E B cec   [DRIVER]
+    - A:725 0: 008E E cec   [DRIVER]
+    - A:726 0: 008E B hdmi   [DRIVER]
+    - A:727 0: 008E E hdmi   [DRIVER]
+    - A:728 0: 008E B grm_ma   [DRIVER]
+    - A:729 0: 008E E grm_ma   [DRIVER]
+    - A:730 0: 008E B nfc_rsrc   [DRIVER]
+    - A:731 0: 008E E nfc_rsrc   [DRIVER]
+    - A:732 0: 008E B UPM   [DRIVER]
+    - A:733 0:   92 M  EV OFF UNSET_TIMEOUT   [EV OFF:otro]
+    - A:734 0: 008E E UPM   [DRIVER]
+    - A:735 0: 008E B dmm   [DRIVER]
+    - A:736 0: 008E E dmm   [DRIVER]
+    - A:737 0: 008E B kikilog   [DRIVER]
+    - A:738 0: 008E E kikilog   [DRIVER]
+    - A:739 0: 008E B usbprtm   [DRIVER]
+    - A:740 0: 008E E usbprtm   [DRIVER]
+    - A:741 0: 008E B stream2   [DRIVER]
+    - A:742 0: 008E E stream2   [DRIVER]
+    - A:743 0: 008E B stream   [DRIVER]
+    - A:744 0: 008E E stream   [DRIVER]
+    - A:745 0: 008E B sircs   [DRIVER]
+    - A:746 0: 008E E sircs   [DRIVER]
+    - A:747 0: 008E B i2c_uipc   [DRIVER]
+    - A:748 0: 008E E i2c_uipc   [DRIVER]
+    - A:749 0: 008E B indctr   [DRIVER]
+    - A:750 0: 008E E indctr   [DRIVER]
+    - A:751 0: 008E B udate   [DRIVER]
+    - A:752 0: 008E E udate   [DRIVER]
+    - A:753 0: 008E B input   [DRIVER]
+    - A:754 0: 008E E input   [DRIVER]
+    - A:755 0: 008E B ulogio   [DRIVER]
+    - A:756 0: 008E E ulogio   [DRIVER]
+    - A:757 0: 008E B backup   [DRIVER]
+    - A:758 0: 008E E backup   [DRIVER]
+    - A:759 0: 008E B utimer   [DRIVER]
+    - A:760 0: 008E E utimer   [DRIVER]
+    - A:761 0: 008E B uipc   [DRIVER]
+    - A:762 0: 008E E uipc   [DRIVER]
+    - A:763 0: 008E B utm   [DRIVER]
+    - A:764 0: 008E E utm   [DRIVER]
+    - A:765 0: 008E B b-252   [DRIVER]
+    - A:766 0: 008E E b-252   [DRIVER]
+    - A:767 0: 008E B b-252   [DRIVER]
+    - A:768 0: 008E E b-252   [DRIVER]
+    - A:769 0: 008E B b-252   [DRIVER]
+    - A:770 0: 008E E b-252   [DRIVER]
+    - A:771 0: 008E B b-252   [DRIVER]
+    - A:772 0: 008E E b-252   [DRIVER]
+    - A:773 0: 008E B b-252   [DRIVER]
+    - A:774 0: 008E E b-252   [DRIVER]
+    - A:775 0: 008E B mumindrv   [DRIVER]
+    - A:776 0: 008E E mumindrv   [DRIVER]
+    - A:777 0: 008E B lld   [DRIVER]
+    - A:778 0: 008E E lld   [DRIVER]
+    - A:779 0: 008E B ldec   [DRIVER]
+    - A:780 0: 008E E ldec   [DRIVER]
+    - A:781 0: 008E B dmac   [DRIVER]
+    - A:782 0: 008E E dmac   [DRIVER]
+    - A:783 0: 008E B fusb_otg   [DRIVER]
+    - A:784 0: 008E E fusb_otg   [DRIVER]
+    - A:785 0: 008E B hwtimer   [DRIVER]
+    - A:786 0: 008E E hwtimer   [DRIVER]
+    - A:787 0: 008E B gpio   [DRIVER]
+    - A:788 0: 008E E gpio   [DRIVER]
+    - A:789 0: 008E E unified drivers   [DRIVER]
+    - A:790 0: PM: suspend enter   [KERNEL:resume]
+
+# Diff del registro de arranque (klog)
+
+A: `analysis/camera-dumps/20261130-419-reflash/lectura/0001-203730/kl.txt` — 219 líneas (7 hitos)
+B: `analysis/emu-wbi-100/tema-21/emulador-20261130-419-corregido/klog.txt` — 289 líneas (4 hitos), 1 cadenas del anillo descartadas
+
+Normalizado: marca de tiempo y duraciones, PID/TID, direcciones de heap, prefijo de núcleo
+
+## Clases
+
+clase                  A     B
+KERNEL               211   284
+KERNEL:resume          7     3
+CABECERA               1     1
+KERNEL:fallo           0     1
+
+## Alcance
+
+Último hito común: A:107 `[    2.923612] PM: resume of devices complete after 0.695 msecs`
+Hitos solo en A: 4; solo en B: 1
+
+## Primera divergencia
+
+  + B:30    [    0.303940] Kernel command line: ramdisk_size=8192 rw noatime noalign lpj=1671168 heap_profile.records=0 dma_mapping.l2th=0x80000 snsc_workqueue.kipid=130 manage.irqd=129 softirq.sirqd=128 exception.reboot=1 softlockup_panic=0 softlockup_thresh=30 cfg.uart=5 wdt.timeout=500 warm.mode=2 warm.tmo=50000 warm.resume_drop=0 warm.boot_drop=0 warm.ignore_drop=1 basic.prof_path=/log/ssbi_prof.bin cfg.poff=0,10 error.led=0,0 page_alloc.minkb=256 console=ttynull xrstreq=1 wdt.mode=1 stack_usage=n cxd90014.bam=N ip=off cmpr.path=/system/sabin/ssboot.bin cmpr.path2=/system/sabin/ssboot_any.bin tmonitor.addr=0x82000000 tmonitor.size=0x500000 tmonitor.mask=0 rootfstype=ext2 root=/dev/ram0 init=/sbin/init initrd=0x80628000,8M pm.resume=0x80021054 pm.sus_error=0x80021060 wbi_memclr=0x800210e8 wbimem=0x1000@0x80021000 wbimem=0xE5000@0x82D90000 wbimem=0x8000@0x82EAE000 wbimem=0x500000@0x82FC0000 wbimem=0x30000@0x96800000 wbimem=0x80000@0x8E680000 wbimem=0x384E000@0x8F708000 wbimem=0x1E000@0x9334F000 wbimem=0x2000@0x93383000 wbimem=0x6   [KERNEL:fallo]
+
+## Secuencias alineadas (hitos, ventana ±24 alrededor de la primera divergencia)
+
+#A     A                                                              #B     B                                                              marca
+                                                                      30     [    0.303940] Kernel command line: ramdisk_size=8192 rw noati +
+2      [    2.808932] WARMBOOT                                        183    [    0.000000] WARMBOOT                                        =
+11     [    2.823034] PM: early resume of devices complete after 0.26 192    [    0.087008] PM: early resume of devices complete after 1.24 =
+107    [    2.923612] PM: resume of devices complete after 0.695 msec 288    [    7.015865] PM: resume of devices complete after 6.702 msec =
+109    [   12.877772] PM: Syncing filesystems ... done.                                                                                     -
+113    [    2.884553] WARMBOOT                                                                                                              -
+122    [    2.898599] PM: early resume of devices complete after 0.26                                                                       -
+218    [    2.999164] PM: resume of devices complete after 0.692 msec                                                                       -
+
+## Divergencias (hitos)
+
+- **solo en B** tras A:- ← primera
+    + B:30 [    0.303940] Kernel command line: ramdisk_size=8192 rw noatime noalign lpj=1671168 heap_profile.records=0 dma_mapping.l2th=0x80000 snsc_workqueue.kipid=130 manage.irqd=129 softirq.sirqd=128 exception.reboot=1 softlockup_panic=0 softlockup_thresh=30 cfg.uart=5 wdt.timeout=500 warm.mode=2 warm.tmo=50000 warm.resume_drop=0 warm.boot_drop=0 warm.ignore_drop=1 basic.prof_path=/log/ssbi_prof.bin cfg.poff=0,10 error.led=0,0 page_alloc.minkb=256 console=ttynull xrstreq=1 wdt.mode=1 stack_usage=n cxd90014.bam=N ip=off cmpr.path=/system/sabin/ssboot.bin cmpr.path2=/system/sabin/ssboot_any.bin tmonitor.addr=0x82000000 tmonitor.size=0x500000 tmonitor.mask=0 rootfstype=ext2 root=/dev/ram0 init=/sbin/init initrd=0x80628000,8M pm.resume=0x80021054 pm.sus_error=0x80021060 wbi_memclr=0x800210e8 wbimem=0x1000@0x80021000 wbimem=0xE5000@0x82D90000 wbimem=0x8000@0x82EAE000 wbimem=0x500000@0x82FC0000 wbimem=0x30000@0x96800000 wbimem=0x80000@0x8E680000 wbimem=0x384E000@0x8F708000 wbimem=0x1E000@0x9334F000 wbimem=0x2000@0x93383000 wbimem=0x6   [KERNEL:fallo]
+- **solo en A** tras A:107
+    - A:109 [   12.877772] PM: Syncing filesystems ... done.   [KERNEL:resume]
+    - A:113 [    2.884553] WARMBOOT   [KERNEL:resume]
+    - A:122 [    2.898599] PM: early resume of devices complete after 0.267 msecs   [KERNEL:resume]
+    - A:218 [    2.999164] PM: resume of devices complete after 0.692 msecs   [KERNEL:resume]

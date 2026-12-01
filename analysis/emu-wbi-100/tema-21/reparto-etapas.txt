@@ -1,0 +1,21 @@
+Reparto del anillo de boottime (bt.bin) del emulador con el parche 121
+
+fichero: analysis/emu-wbi-100/tema-21/emulador-20261130-419-corregido/bt.bin
+cabecera: WCUN start=0x18 wpos=0xdd28 fin=0x1fff8 texto=0x40 entradas=786
+
+entradas escritas hasta wpos ................... 786  (coincide con la cabecera: 786)
+etapa 1: arranque en frio del kernel del cargador 297  (ranuras 1-297)
+  primera: 0: setup_arch
+  ultima : 0: 008E E unified register thread
+etapa 2: reanudacion de la WBI ................. 489  (ranuras 298-786)
+  primera: 0: PM: resume start
+  EV OFF : 8 lineas (antes del parche no se leia ninguna)
+  ultima : 0:   29 E  EV PIN_NOTIFY
+
+El texto de bt.txt sale de `strings -n 4` sobre los 128 KiB, de ahi que de 816 cadenas:
+incluye la cola de las ranuras no escritas. El reparto de arriba es el de las ranuras
+declaradas por la cabecera.
+
+Sin el parche (analysis/emu-wbi-100/tema-08/emulador-20261130-419/bt-despues-del-reset.bin):
+cabecera WCUN con fin=0, wpos=0x18, 0xd4 entradas y una sola cadena legible: todas las
+escrituras pisan la ranura 0x18.
