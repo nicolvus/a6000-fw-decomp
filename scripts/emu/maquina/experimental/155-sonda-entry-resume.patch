@@ -1,0 +1,137 @@
+--- a/qemu/hw/arm/sony_a6000.c
++++ b/qemu/hw/arm/sony_a6000.c
+@@ -57,6 +57,7 @@
+ #include "system/blockdev.h"
+ #include "system/block-backend.h"
+ #include "system/system.h"
++#include "hw/core/cpu.h"
+ #include "system/address-spaces.h"
+ #include "system/reset.h"
+ #include "system/runstate.h"
+@@ -4382,6 +4383,110 @@
+     timer_mod(a6k_ti_t, qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL) + A6K_TI_PERIODO_MS);
+ }
+ 
++/*
++ * Sonda del reparto del tiempo de la reanudacion (reports/emu-wbi-100/
++ * tema-55-despacho.md).  La camara vuelve de `entry_resume:43541078` en
++ * 13,2 ms y el arnes en 94,5-111,7 ms (temas 52 y 54), y el muestreo del PC
++ * dice que el invitado pasa la mayor parte de esa espera dormido: no es
++ * trabajo de mas, es una espera que en la camara se satisface y aqui no.  Por
++ * eso la sonda fecha, cada A6K_R55_PER_US microsegundos de reloj virtual, el
++ * PC y el `halted` de cada CPU, y con A6K_R55_IRQ=1 cada flanco de las 224
++ * lineas del GIC (numero y nivel), que es la unica cosa que puede despertar a
++ * un invitado dormido.  Solo lectura: no escribe ni un byte del invitado y sin
++ * A6K_RESUME_INST=1 no se crea ni el temporizador.
++ *
++ * Ventana: A6K_R55_DESDE..A6K_R55_HASTA en ms de reloj virtual (2000..8000).
++ */
++#define A6K_R55_MAXCPU     4
++#define A6K_R55_NIRQ       (A6K_NUM_IRQ - 32)
++
++static QEMUTimer *a6k_r55_t;
++static int64_t a6k_r55_fin;
++static int64_t a6k_r55_desde;
++static unsigned a6k_r55_ncpu;
++static unsigned a6k_r55_per_us = 1000;
++static bool a6k_r55_on;
++static bool a6k_r55_irq_on;
++static qemu_irq a6k_r55_orig[A6K_R55_NIRQ];
++
++static void a6k_r55_tick(void *opaque)
++{
++    int64_t ahora = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++    GString *l = g_string_new(NULL);
++
++    for (unsigned i = 0; i < a6k_r55_ncpu; i++) {
++        CPUState *cs = qemu_get_cpu(i);
++        vaddr pc = cs && cs->cc->get_pc ? cs->cc->get_pc(cs) : 0;
++        bool parado = cs && cs->halted;
++
++        g_string_append_printf(l, " c%u=%c%08" PRIx64, i, parado ? 'H' : 'R',
++                               (uint64_t)pc);
++    }
++    info_report("a6k155: t=%.3f%s", ahora / 1e6, l->str);
++    g_string_free(l, true);
++    if (a6k_r55_on &&
++        ahora + (int64_t)a6k_r55_per_us * 1000 <= a6k_r55_fin) {
++        timer_mod(a6k_r55_t, ahora + (int64_t)a6k_r55_per_us * 1000);
++    } else {
++        a6k_r55_on = false;
++    }
++}
++
++/* linea del GIC: se apunta el flanco y se reenvia al de verdad */
++static void a6k_r55_irq(void *opaque, int line, int level)
++{
++    int64_t ahora = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++
++    if (a6k_r55_irq_on && ahora >= a6k_r55_desde && ahora <= a6k_r55_fin) {
++        info_report("a6k155irq: t=%.3f irq=%d nivel=%d", ahora / 1e6,
++                    line + 32, level);
++    }
++    qemu_set_irq(a6k_r55_orig[line], level);
++}
++
++static void a6k_r55_init(unsigned ncpu)
++{
++    const char *v = getenv("A6K_RESUME_INST");
++    const char *e;
++    int64_t ahora;
++
++    if (!v || !*v || !strcmp(v, "0") || !strcmp(v, "no") || !strcmp(v, "off")) {
++        return;
++    }
++    a6k_r55_ncpu = MIN(ncpu, A6K_R55_MAXCPU);
++    if ((e = getenv("A6K_R55_PER_US"))) {
++        a6k_r55_per_us = MAX(1, atoi(e));
++    }
++    e = getenv("A6K_R55_IRQ");
++    a6k_r55_irq_on = e && *e && strcmp(e, "0") && strcmp(e, "no") &&
++                     strcmp(e, "off");
++    ahora = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++    a6k_r55_t = timer_new_ns(QEMU_CLOCK_VIRTUAL, a6k_r55_tick, NULL);
++    a6k_r55_fin = ahora +
++        (int64_t)(getenv("A6K_R55_HASTA") ? atoi(getenv("A6K_R55_HASTA"))
++                                          : 8000) * 1000000;
++    a6k_r55_on = true;
++    a6k_r55_desde = ahora +
++        (int64_t)(getenv("A6K_R55_DESDE") ? atoi(getenv("A6K_R55_DESDE"))
++                                          : 2000) * 1000000;
++    timer_mod(a6k_r55_t, a6k_r55_desde);
++}
++
++/* envuelve las 224 lineas del GIC para ver los flancos */
++static void a6k_r55_pic(qemu_irq *pic)
++{
++    qemu_irq *env;
++
++    if (!a6k_r55_irq_on) {
++        return;
++    }
++    memcpy(a6k_r55_orig, pic, sizeof(a6k_r55_orig));
++    env = qemu_allocate_irqs(a6k_r55_irq, NULL, A6K_R55_NIRQ);
++    for (unsigned i = 0; i < A6K_R55_NIRQ; i++) {
++        pic[i] = env[i];
++    }
++}
++
+ static void a6k_init(MachineState *ms)
+ {
+     A6KMachineState *s = A6K_MACHINE(ms);
+@@ -4393,6 +4498,7 @@
+     a6k_estrictez_init(s);
+     a6k_termica_init(s);
+     a6k_ti_init();
++    a6k_r55_init(ncpu);
+     if (ms->ram_size != A6K_DDR_SIZE) {
+         error_report("sony-a6000: RAM is fixed at 1G");
+         exit(1);
+@@ -4500,6 +4606,7 @@
+     for (int i = 0; i < A6K_NUM_IRQ - 32; i++) {
+         pic[i] = qdev_get_gpio_in(mp, i);
+     }
++    a6k_r55_pic(pic);
+ 
+     sysbus_create_varargs("l2x0", A6K_L2C_BASE, NULL);
+ 

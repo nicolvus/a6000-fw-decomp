@@ -1109,3 +1109,4 @@ el orquestador: [correcciones](../reports/emu-wbi-100/correcciones.md). Informes
 | T54-3 | ABIERTO (tema 54) | `av-cam.bin` difiere en 34 regiones entre el sello del PC y el de la cámara, con dos tablas nuevas en la zona de las 16 celdas del tema 52. Cierre: identificar qué tablas son y si cambian el despacho. |
 | T53-1 | ABIERTO (tema 53) | Rebasear el criterio 1 sobre los anillos de la **4.11 real** (no la captura del 4.09). |
 | T53-2 | ABIERTO (tema 53) | Reetiquetar la captura del 4.09 en el brief y en 13 informes (05, 08, 10, 16, 19, 29, 33, 34, 41, 42, 49, 51, 52). |
+| T55-1 | BLOQUEANTE (tema 55) | `entry_resume` del emulador tarda 89,7 ms (42,1 de trabajo + 47,3 dormido con tick cada 4-6 ms) frente a ~13 ms de la cámara; consecuencia medida: la 4.11 del arnés también dispara la cadena. Cierre: `thread_resume` ~9 ms como la cámara y entonces la 4.11 pierde la ventana del 0x13 mientras la 4.20 conserva la cadena (medido, no inferido). |

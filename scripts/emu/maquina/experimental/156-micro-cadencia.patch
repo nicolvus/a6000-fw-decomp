@@ -1,0 +1,31 @@
+--- a/qemu/hw/arm/sony_a6000.c
++++ b/qemu/hw/arm/sony_a6000.c
+@@ -1787,6 +1787,19 @@
+     memcpy(buf, out, MIN(len, 256));
+ }
+ 
++/* tema 55: cadencia de la pulsacion de estado del micro (modelo: 50 ms; la
++ * camara no la mide, pero el enlace real responde en us).  A6K_SUBMICRO_TICK_MS
++ * solo existe para medir si la espera de la reanudacion es esta. */
++static int64_t a6k_smc_tick_ms(void)
++{
++    static int v;
++    if (!v) {
++        const char *e = getenv("A6K_SUBMICRO_TICK_MS");
++        v = e ? MAX(1, atoi(e)) : 50;
++    }
++    return v;
++}
++
+ static void a6k_submicro_tick(void *opaque)
+ {
+     A6KMachineState *s = opaque;
+@@ -1794,7 +1807,7 @@
+         return;
+     }
+     timer_mod(s->submicro_t, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) +
+-              50 * SCALE_MS);
++              a6k_smc_tick_ms() * SCALE_MS);
+     if (s->caif_s2req || s->caif_active || s->caif_cmd_mode ||
+         s->caif_slot_b_due || s->caif_head != s->caif_tail ||
+         qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) < s->link_busy_until) {
