@@ -1,0 +1,761 @@
+--- a/qemu/hw/arm/sony_a6000.c
++++ b/qemu/hw/arm/sony_a6000.c
+@@ -41,6 +41,7 @@
+ #include "hw/cpu/a9mpcore.h"
+ #include "hw/misc/unimp.h"
+ #include "hw/arm/boot.h"
++#include "hw/arm/a6k_traza.h"
+ #include "hw/sd/sdhci.h"
+ #include "hw/misc/cxd90014_adc.h"
+ #include "hw/misc/cxd90014_jog.h"
+@@ -83,6 +84,17 @@
+ #define A6K_L2C_BASE        0xF8002000ULL
+ #define A6K_UART_BASE       0xF2000000ULL
+ #define A6K_TIMER_BASE      0xF2403000ULL
++
++/*
++ * Estrictez (reports/emu-wbi-100/tema-19-estrictez.md): espacio de perifericos
++ * 0xF0000000..0xFFFFFFFF.  Con estricto=no (por omision) no se crea nada.
++ */
++#define A6K_TRAMPA_BASE     0xF0000000ULL
++#define A6K_TRAMPA_SIZE     0x10000000ULL
++/* 0 = como QEMU (un acceso sin decodificar devuelve 0), 1 = anotarlo,
++ * 2 = devolver MEMTX_DECODE_ERROR (el data abort externo del CXD90014) */
++enum { A6K_ESTRICTO_NO = 0, A6K_ESTRICTO_TRAMPA, A6K_ESTRICTO_ABORTO };
++
+ #define A6K_NUM_IRQ         256
+ 
+ #define GIC_ID(n)           ((n) - 32)
+@@ -232,6 +244,14 @@
+     uint8_t off_info[0x22];         /* slot-A TX +0x13..+0x21 (frame offs) */
+     bool off_info_valid;            /* latched; cleared on power-on */
+     bool powered_off;               /* VM suspended = camera off */
++    /* traza de estrictez y accesos MMIO sin decodificar */
++    char *trazas;                   /* -M trazas=FILE (nop si NULL) */
++    char *estricto;                 /* -M estricto=no|trampa|aborto */
++    int estricto_modo;              /* A6K_ESTRICTO_* */
++    MemoryRegion trampa;
++    uint64_t trampa_n;              /* accesos totales, sin duplicar lineas */
++    struct { hwaddr pa; uint64_t pc; uint64_t n; } trampa_top[64];
++    int trampa_ntop;
+     bool lever_on;                  /* power slide switch, kept on reset */
+     Notifier wakeup;
+     Notifier suspend;
+@@ -272,6 +292,118 @@
+ #define ATAG_INITRD2 0x54420005
+ #define ATAG_CMDLINE 0x54410009
+ 
++/*
++ * Traza de estrictez (reports/emu-wbi-100/tema-19-estrictez.md).  Con
++ * `-M sony-a6000,trazas=FILE` la maquina anota en el anfitrion los eventos que
++ * en la camara solo se ven por el boottime (datos de apagado del micro, orden
++ * de apagado, reset, SUS_ERROR, WDT, accesos MMIO sin decodificar).  Sin la
++ * propiedad todas las llamadas son nop y el invitado no ve nada distinto.
++ * Formato: `t=<ms de reloj virtual> ev=<evento> <detalles>`.
++ */
++static FILE *a6k_traza_f;
++static int64_t a6k_traza_t0;
++
++bool a6k_traza_activa(void)
++{
++    return a6k_traza_f != NULL;
++}
++
++void a6k_traza(const char *evento, const char *fmt, ...)
++{
++    va_list ap;
++
++    if (!a6k_traza_f) {
++        return;
++    }
++    fprintf(a6k_traza_f, "t=%" PRId64 " ev=%s ",
++            (qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL) - a6k_traza_t0) / 1000,
++            evento);
++    va_start(ap, fmt);
++    vfprintf(a6k_traza_f, fmt, ap);
++    va_end(ap);
++    fputc('\n', a6k_traza_f);
++    fflush(a6k_traza_f);       /* se puede seguir con tail durante la sesion */
++}
++
++/*
++ * Zona de perifericos sin decodificar.  En la camara un acceso a una direccion
++ * que el SoC no decodifica es un data abort externo; QEMU devuelve 0.  Con
++ * estricto=trampa se anota, con estricto=aborto se devuelve DECODE_ERROR (ARM
++ * lo convierte en el mismo abort).  Prioridad -1: cualquier dispositivo
++ * mapeado gana.
++ */
++static uint64_t a6k_trampa_pc(void)
++{
++    return current_cpu ? ARM_CPU(current_cpu)->env.regs[15] : 0;
++}
++
++/*
++ * El invitado puede quedarse sondeando un registro sin decodificar en bucle
++ * (medido: 3,5 M lecturas de 0xF2A01004 en 40 s).  Por direccion+pc se anotan
++ * los primeros A6K_TRAMPA_TOPE accesos y luego uno de cada 4096, con el total:
++ * el fichero queda legible y la condicion sigue siendo visible.
++ */
++#define A6K_TRAMPA_TOPE 8
++
++static void a6k_trampa_anota(A6KMachineState *s, hwaddr pa, uint64_t pc)
++{
++    int i;
++
++    for (i = 0; i < s->trampa_ntop; i++) {
++        if (s->trampa_top[i].pa == pa && s->trampa_top[i].pc == pc) {
++            break;
++        }
++    }
++    if (i == s->trampa_ntop) {
++        if (s->trampa_ntop == G_N_ELEMENTS(s->trampa_top)) {
++            return;                     /* tabla llena: solo cuenta el total */
++        }
++        s->trampa_top[i].pa = pa;
++        s->trampa_top[i].pc = pc;
++        s->trampa_top[i].n = 0;
++        s->trampa_ntop++;
++    }
++    s->trampa_top[i].n++;
++    if (s->trampa_top[i].n <= A6K_TRAMPA_TOPE ||
++        s->trampa_top[i].n % 4096 == 0) {
++        a6k_traza("mmio_sin_mapear", "pa=0x%08" HWADDR_PRIx " pc=0x%08" PRIx64
++                  " n=%" PRIu64 " total=%" PRIu64 " aborto=%d", (uint64_t)pa,
++                  pc, s->trampa_top[i].n, s->trampa_n,
++                  s->estricto_modo == A6K_ESTRICTO_ABORTO);
++    }
++}
++
++static MemTxResult a6k_trampa_read(void *opaque, hwaddr off, uint64_t *data,
++                                   unsigned size, MemTxAttrs attrs)
++{
++    A6KMachineState *s = opaque;
++
++    s->trampa_n++;
++    a6k_trampa_anota(s, A6K_TRAMPA_BASE + off, a6k_trampa_pc());
++    *data = 0;
++    return s->estricto_modo == A6K_ESTRICTO_ABORTO ? MEMTX_DECODE_ERROR
++                                                   : MEMTX_OK;
++}
++
++static MemTxResult a6k_trampa_write(void *opaque, hwaddr off, uint64_t value,
++                                    unsigned size, MemTxAttrs attrs)
++{
++    A6KMachineState *s = opaque;
++
++    s->trampa_n++;
++    a6k_trampa_anota(s, A6K_TRAMPA_BASE + off, a6k_trampa_pc());
++    return s->estricto_modo == A6K_ESTRICTO_ABORTO ? MEMTX_DECODE_ERROR
++                                                   : MEMTX_OK;
++}
++
++static const MemoryRegionOps a6k_trampa_ops = {
++    .read_with_attrs = a6k_trampa_read,
++    .write_with_attrs = a6k_trampa_write,
++    .endianness = DEVICE_LITTLE_ENDIAN,
++    .valid = { .min_access_size = 1, .max_access_size = 8 },
++    .impl = { .min_access_size = 1, .max_access_size = 8 },
++};
++
+ static void a6k_write_atags(const char *cmdline, uint32_t initrd_size)
+ {
+     uint32_t buf[1024];
+@@ -752,6 +884,11 @@
+                 o[A6K_OFF_NEXT] == A6K_OFF_NEXT_RESTART ? "restart" : "off",
+                 (o[A6K_OFF_WARM] & 1) ? "warm" : "cold", o[A6K_OFF_WAKE],
+                 o[A6K_OFF_WAKE + 1], o[A6K_OFF_WAKE + 2]);
++    a6k_traza("off_datos", "factor=0x%02x next=0x%02x %s %s wake=%02x%02x%02x",
++              o[A6K_OFF_FACTOR], o[A6K_OFF_NEXT],
++              o[A6K_OFF_NEXT] == A6K_OFF_NEXT_RESTART ? "restart" : "off",
++              (o[A6K_OFF_WARM] & 1) ? "warm" : "cold", o[A6K_OFF_WAKE],
++              o[A6K_OFF_WAKE + 1], o[A6K_OFF_WAKE + 2]);
+ }
+ 
+ static void a6k_submicro_slot_a(A6KMachineState *s, const uint8_t *tx,
+@@ -1740,6 +1877,7 @@
+ 
+     info_report("sony-a6000: sub-micro power cycle (factor %d)",
+                 a6k_off_factor(s));
++    a6k_traza("ciclo", "factor=%d", a6k_off_factor(s));
+     /* OFF_BY_BIS (factor 0x27): the micro restarts the SoC with DDR in self-refresh, the bootloader
+      * reports RMEM#27 and resumes the image (reports/film-pb-1-wbi-horneado-auditoria-20261129.md §2.5) */
+     s->reset_kind = s->bis_retain && a6k_off_factor(s) == 0x27 ? A6K_RESET_RETAIN : A6K_RESET_POWER;
+@@ -1775,6 +1913,8 @@
+      * will resume from it (docs/reference/RE_WARM_RESUME.md 1.3, 3.1).  sus_error is
+      * the bootloader's check; it is read here and again at power-on.
+      */
++    a6k_traza("poff", "factor=%d valid=%d", a6k_off_factor(s),
++              s->off_info_valid);
+     s->dram_retained = false;
+     if (s->warm_resume && s->off_info_valid && (o[A6K_OFF_WARM] & 1)) {
+         uint32_t sus_error = ldl_le_phys(&address_space_memory,
+@@ -1796,6 +1936,7 @@
+         return;
+     }
+     info_report("sony-a6000: sub-micro power on (%s)", why);
++    a6k_traza("pon", "motivo=%s", why);
+     qemu_system_wakeup_request(QEMU_WAKEUP_REASON_OTHER, NULL);
+ }
+ 
+@@ -1917,8 +2058,11 @@
+     if (sus_error || !a6k_ddr_range(entry, 4) || (entry & 3)) {
+         info_report("sony-a6000: HOT resume refused (resume vector 0x%08x, "
+                     "sus_error %u), cold boot", entry, sus_error);
++        a6k_traza("hot", "rechazado resume=0x%08x sus_error=%u", entry,
++                  sus_error);
+         return false;
+     }
++    a6k_traza("hot", "aceptado resume=0x%08x", entry);
+     s->hot_entry = entry;
+     return true;
+ }
+@@ -1988,6 +2132,10 @@
+                 s->off_info_valid ? "latched" : "none",
+                 s->off_info_valid ? s->off_info[A6K_OFF_NEXT] : 0,
+                 ldl_le_phys(&address_space_memory, A6K_HANDOFF_SUS_ERR));
++    a6k_traza("decision_off", "accion=%s next=0x%02x sus_error=%u",
++              restart ? "ciclo" : "apagado",
++              s->off_info_valid ? s->off_info[A6K_OFF_NEXT] : 0,
++              ldl_le_phys(&address_space_memory, A6K_HANDOFF_SUS_ERR));
+     if (restart) {
+         timer_mod(s->poff_t, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) +
+                   A6K_POFF_DELAY_MS * SCALE_MS);
+@@ -2395,6 +2543,9 @@
+ 
+     bool hot = s->reset_kind == A6K_RESET_HOT;
+ 
++    a6k_traza("reset", "tipo=%s", s->reset_kind == A6K_RESET_HOT ? "hot" :
++              s->reset_kind == A6K_RESET_RETAIN ? "retain" :
++              s->reset_kind == A6K_RESET_POWER ? "power" : "soc");
+     if (hot) {
+         /*
+          * HOT power-on (docs/reference/RE_WARM_RESUME.md 3.2): DDR stayed in
+@@ -2671,6 +2822,40 @@
+                                 qdev_get_gpio_in_named(card, "vdd", 1));
+ }
+ 
++/* `trazas=` abre el fichero de eventos y `estricto=` arma la trampa de MMIO. */
++static void a6k_estrictez_init(A6KMachineState *s)
++{
++    if (s->estricto) {
++        if (!strcmp(s->estricto, "no") || !strcmp(s->estricto, "off")) {
++            s->estricto_modo = A6K_ESTRICTO_NO;
++        } else if (!strcmp(s->estricto, "trampa")) {
++            s->estricto_modo = A6K_ESTRICTO_TRAMPA;
++        } else if (!strcmp(s->estricto, "aborto")) {
++            s->estricto_modo = A6K_ESTRICTO_ABORTO;
++        } else {
++            error_report("sony-a6000: estricto=%s (no|trampa|aborto)",
++                         s->estricto);
++            exit(1);
++        }
++    }
++    if (s->trazas) {
++        a6k_traza_f = fopen(s->trazas, "ae");
++        if (!a6k_traza_f) {
++            error_report("sony-a6000: trazas=%s: %s", s->trazas,
++                         strerror(errno));
++            exit(1);
++        }
++        a6k_traza_t0 = qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL);
++        a6k_traza("inicio", "estricto=%s", s->estricto ? s->estricto : "no");
++    }
++    if (s->estricto_modo != A6K_ESTRICTO_NO) {
++        memory_region_init_io(&s->trampa, OBJECT(s), &a6k_trampa_ops, s,
++                              "a6k-mmio-trampa", A6K_TRAMPA_SIZE);
++        memory_region_add_subregion_overlap(get_system_memory(), A6K_TRAMPA_BASE,
++                                            &s->trampa, -1);
++    }
++}
++
+ static void a6k_init(MachineState *ms)
+ {
+     A6KMachineState *s = A6K_MACHINE(ms);
+@@ -2679,6 +2864,7 @@
+     DeviceState *mp, *dev;
+     qemu_irq pic[A6K_NUM_IRQ - 32];
+ 
++    a6k_estrictez_init(s);
+     if (ms->ram_size != A6K_DDR_SIZE) {
+         error_report("sony-a6000: RAM is fixed at 1G");
+         exit(1);
+@@ -3711,6 +3897,28 @@
+     A6K_MACHINE(o)->loader = g_strdup(v);
+ }
+ 
++static char *a6k_get_trazas(Object *o, Error **errp)
++{
++    return g_strdup(A6K_MACHINE(o)->trazas);
++}
++
++static void a6k_set_trazas(Object *o, const char *v, Error **errp)
++{
++    g_free(A6K_MACHINE(o)->trazas);
++    A6K_MACHINE(o)->trazas = g_strdup(v);
++}
++
++static char *a6k_get_estricto(Object *o, Error **errp)
++{
++    return g_strdup(A6K_MACHINE(o)->estricto);
++}
++
++static void a6k_set_estricto(Object *o, const char *v, Error **errp)
++{
++    g_free(A6K_MACHINE(o)->estricto);
++    A6K_MACHINE(o)->estricto = g_strdup(v);
++}
++
+ static char *a6k_get_poff(Object *o, Error **errp)
+ {
+     return g_strdup(A6K_MACHINE(o)->poff);
+@@ -3780,6 +3988,19 @@
+                                   a6k_set_loader);
+     object_class_property_set_description(oc, "loader",
+         "Stage-1 loader initramfs (bootloader NAND duties), see docs/reference/BOOT.md");
++    object_class_property_add_str(oc, "trazas", a6k_get_trazas,
++                                  a6k_set_trazas);
++    object_class_property_set_description(oc, "trazas",
++        "FILE: append one host-side event line per model event (off data, "
++        "power off/on, reset, SUS_ERROR decision, WDT, unmapped MMIO); "
++        "guest-transparent, the guest behaviour does not change "
++        "(reports/emu-wbi-100/tema-19-estrictez.md)");
++    object_class_property_add_str(oc, "estricto", a6k_get_estricto,
++                                  a6k_set_estricto);
++    object_class_property_set_description(oc, "estricto",
++        "no (default, QEMU behaviour) | trampa (log unmapped peripheral "
++        "accesses) | aborto (unmapped peripheral access = external data abort, "
++        "like the SoC)");
+     object_class_property_add_str(oc, "poff", a6k_get_poff, a6k_set_poff);
+     object_class_property_set_description(oc, "poff",
+         "auto|restart|off: what the sub-micro does when the power-off line "
+--- a/qemu/hw/timer/cxd4115_timer.c
++++ b/qemu/hw/timer/cxd4115_timer.c
+@@ -31,6 +31,7 @@
+ #include "hw/qdev-properties.h"
+ #include "migration/vmstate.h"
+ #include "qemu/timer.h"
++#include "hw/arm/a6k_traza.h"
+ #include "qemu/log.h"
+ #include "qemu/error-report.h"
+ #include "hw/core/cpu.h"
+@@ -127,6 +128,9 @@
+                     now / SCALE_MS, (now - c->base_ns) / SCALE_MS, c->cmp,
+                     chan_hz(c), cpu0 ? CPU_GET_CLASS(cpu0)->get_pc(cpu0) : 0,
+                     cpu0 && cpu0->halted ? " (halted)" : "");
++        a6k_traza("wdt", "expira a %" PRId64 " ms (cmp %u a %" PRIu64
++                  " Hz) pc=0x%08" PRIx64 " reset", now / SCALE_MS, c->cmp,
++                  chan_hz(c), cpu0 ? CPU_GET_CLASS(cpu0)->get_pc(cpu0) : 0);
+         qemu_system_reset_request(SHUTDOWN_CAUSE_GUEST_RESET);
+         c->running = false;
+         return;
+--- a/qemu/hw/misc/cxd90014_sysctl.c
++++ b/qemu/hw/misc/cxd90014_sysctl.c
+@@ -19,6 +19,7 @@
+ #include "hw/qdev-properties.h"
+ #include "qemu/log.h"
+ #include "qemu/module.h"
++#include "hw/arm/a6k_traza.h"
+ #include "qom/object.h"
+ #include "system/runstate.h"
+ 
+@@ -69,6 +70,7 @@
+         if ((v & 0x11) == 0x11) {
+             qemu_log_mask(LOG_GUEST_ERROR, "cxd90014-sysctl: reset request "
+                           "0x%02" PRIx64 "\n", v);
++            a6k_traza("reset_soc", "peticion=0x%02" PRIx64, v);
+             qemu_system_reset_request(SHUTDOWN_CAUSE_GUEST_RESET);
+         }
+         break;
+--- /dev/null
++++ b/qemu/include/hw/arm/a6k_traza.h
+@@ -0,0 +1,23 @@
++/*
++ * Traza de estrictez de la maquina sony-a6000 (no es hardware: el invitado no
++ * la ve).  La maquina abre el fichero con `-M sony-a6000,trazas=FILE`; sin esa
++ * propiedad todas las llamadas son nop y el comportamiento del invitado es
++ * identico.  Lo usan los modelos que pueden detectar una condicion que en la
++ * camara es fatal (WDT, peticion de reset del SoC) o que solo se ve por el
++ * boottime (datos de apagado del micro, SUS_ERROR).
++ *
++ * Herramienta que lo lee: tools/traza.py.
++ * Informe: reports/emu-wbi-100/tema-19-estrictez.md (repo a6000).
++ */
++#ifndef HW_ARM_A6K_TRAZA_H
++#define HW_ARM_A6K_TRAZA_H
++
++#include <stdbool.h>
++
++/* Hay sumidero? (para no formatear en el camino caliente) */
++bool a6k_traza_activa(void);
++
++/* Una linea `t=<ms> ev=<evento> <detalles>`; nop si no hay sumidero. */
++void a6k_traza(const char *evento, const char *fmt, ...) G_GNUC_PRINTF(2, 3);
++
++#endif
+--- /dev/null
++++ b/tools/traza.py
+@@ -0,0 +1,364 @@
++#!/usr/bin/env python3
++"""Traza y diagnóstico de estrictez de la cámara emulada (máquina `sony-a6000`).
++
++Lee lo que en la cámara solo se ve por el boottime, sin tocar al invitado, y lo cruza con los eventos que el
++modelo escribe en el anfitrión:
++
++  boottime   0x834C0000 + 0x20000   (cmdline `boottime=0x20000@0x834C0000`)
++  klog       0x834E0000 + 0x20000   (cmdline `klog.addr=0x834E0000`)
++  alog       0x8345FFC0 + 0x60040   (cmdline `alog.addr=0x8345ffc0`)
++  SUS_ERROR  0x80021060             (cmdline `pm.sus_error=`, página de hand-off +0x60)
++  modelo     `-M sony-a6000,trazas=FILE`  (ev=off_datos, poff, pon, reset, wdt, mmio_sin_mapear…)
++  QEMU       warn_report del WDT y `cxd90014-sysctl: reset request` en el -D / qemu.log
++
++Fuentes: `--sesion CARPETA` (sesión de completa.py → CARPETA/vm/mon.sock), `--socket SOCK` (monitor HMP) o los
++volcados ya hechos (`--bt/--kl/--alog/--handoff/--maquina/--qemu-log`). Por HMP solo se usa `pmemsave`: es lectura
++pura de la DDR, el invitado no se entera.
++
++Órdenes:
++  leer       línea de tiempo decodificada
++  veredicto  condiciones fatales de la cámara + divergencias de estrictez (0 = ninguna, 1 = fatal, 2 = sin evidencia)
++  sondas     línea `-plugin` del TCG (tools/a6ktrace.c) para `osal_snd_msg` a la cola 0x920021 y similares
++
++Ejemplos (raíz del árbol de QEMU):
++  tools/traza.py veredicto --sesion ~/.cache/a6000-emu/completo/arnes/bt420
++  tools/traza.py veredicto --bt ../../analysis/camera-dumps/20261130-420-instalacion/lectura/*/bt.bin
++  tools/traza.py sondas --simbolos /tmp/kallsyms --qid 0x920021
++"""
++from __future__ import annotations
++
++import argparse
++import json
++import re
++import socket
++import sys
++import tempfile
++from dataclasses import dataclass, field
++from pathlib import Path
++
++BT_PA, KL_PA, AL_PA, TAM = 0x834C0000, 0x834E0000, 0x8345FFC0, 0x20000
++AL_TAM = 0x60040
++SUS_ERR_PA = 0x80021060
++
++M_TEXTO = re.compile(rb"[\x20-\x7e\t]{4,}")
++
++# --- eventos del invitado (boottime/klog/alog) ------------------------------
++
++# `3:   92 M  EV OFF add_off_factor: 0x13` (ciclo, ticks, marca, texto)
++M_PREFIJO = re.compile(r"^(?P<ciclo>\d+):\s+(?P<ticks>\d+)\s+(?P<op>[BEM])\s+(?P<texto>.*)$")
++
++EVENTOS = (
++    ("off_factor", re.compile(r"EV OFF add_off_factor: (0x[0-9a-fA-F]+)")),
++    ("inact_app", re.compile(r"EV OFF go inact_app\w*\([^)]*\) by (\w+): (0x[0-9a-fA-F]+)")),
++    ("sus_error", re.compile(r"EV OFF setting SUS_ERROR")),
++    ("off_otros", re.compile(r"EV OFF (OFF_CMP|I_INV_CMP|OFF_BY_BIS|IM_RES_CMP -> ACT_ALL)")),
++    ("app_on", re.compile(r"\bAPP_ON\b")),
++    ("sellado", re.compile(r"SSBI Create Completed!")),
++    ("pin_notify", re.compile(r"EV PIN_NOTIFY")),
++    ("os", re.compile(r"\bOs\b|\bOr\b")),
++)
++
++# --- condiciones que en la cámara son fatales -------------------------------
++# Cada regla cita dónde está medida; el veredicto solo usa reglas con evidencia.
++FATALES = (
++    # MEDIDO 30-11-2026, cámara 4.19/4.20: tras `add_off_factor: 0x1d` escribe esta marca y se apaga (CAM-418)
++    # (analysis/camera-dumps/20261130-420-instalacion/lectura/0001-211628/bt.txt:332)
++    ("sus_error_marca", re.compile(r"setting SUS_ERROR"), "la app marca SUS_ERROR: la cámara se apaga"),
++    # MEDIDO 29-11-2026, cámara 4.13: la primera vista muere con `BUG wdt.c:182` (knowledge/CURRENT.md)
++    ("bug_wdt", re.compile(r"BUG wdt\.c|wdt\.c:\d+"), "BUG() del watchdog del kernel"),
++    # Linux 3.0: un oops/panic deja el sistema muerto; la cámara reinicia o se queda en el monitor
++    ("panic", re.compile(r"Kernel panic|Unable to handle kernel|Internal error: Oops|BUG: unable|"
++                         r"note: .* exited with preempt_count|soft lockup"), "oops/panic del kernel"),
++)
++
++FATALES_MAQUINA = (
++    # warn_report de hw/timer/cxd4115_timer.c: chan_tick() con CTRL bit31 pide reset del SoC
++    ("wdt", re.compile(r"cxd4115-wdt: watchdog expired"), "el watchdog del SoC expira y resetea (cámara: igual)"),
++    ("reset_soc", re.compile(r"cxd90014-sysctl: reset request 0x11"),
++     "el invitado pide el reset del SoC (cxd90014_reset(1))"),
++)
++
++
++@dataclass
++class Evento:
++    orden: int
++    fuente: str
++    texto: str
++    tipo: str
++    ciclo: int | None = None
++    ticks: int | None = None
++    dato: str = ""
++
++
++def cadenas(datos: bytes) -> list[str]:
++    """Cadenas imprimibles >= 4 B del anillo (lo mismo que `strings -n 4` de los volcados de la cámara)."""
++    return [m.group(0).decode("latin1") for m in M_TEXTO.finditer(datos)]
++
++
++def clasifica(texto: str) -> tuple[str, str]:
++    for tipo, patron in EVENTOS:
++        m = patron.search(texto)
++        if m:
++            return tipo, " ".join(m.groups()) if m.groups() else ""
++    return "", ""
++
++
++def eventos_de_lineas(fuente: str, lineas: list[str], desde: int = 0) -> list[Evento]:
++    out = []
++    for i, linea in enumerate(lineas):
++        tipo, dato = clasifica(linea)
++        if not tipo:
++            continue
++        m = M_PREFIJO.match(linea)
++        out.append(Evento(orden=desde + i, fuente=fuente, texto=linea.strip(),
++                          tipo=tipo, dato=dato,
++                          ciclo=int(m["ciclo"]) if m else None,
++                          ticks=int(m["ticks"]) if m else None))
++    return out
++
++
++# --- lectura de la cámara emulada (monitor HMP, solo lectura) ---------------
++
++def hmp_pmemsave(sock: Path, pa: int, n: int, tmp: Path) -> bytes:
++    """`pmemsave` por el monitor de QEMU: lee la DDR del invitado sin ejecutar nada en él."""
++    s = socket.socket(socket.AF_UNIX)
++    s.settimeout(20)
++    s.connect(str(sock))
++
++    def lee() -> bytes:
++        b = b""
++        while not b.endswith(b"(qemu) "):
++            c = s.recv(65536)
++            if not c:
++                raise OSError("el monitor de QEMU se cerró")
++            b += c
++        return b
++
++    lee()
++    with tempfile.NamedTemporaryFile(dir=tmp, suffix=".bin") as f:
++        s.sendall(f'pmemsave {pa:#x} {n:#x} "{f.name}"\n'.encode())
++        lee()
++        datos = Path(f.name).read_bytes()
++    s.close()
++    return datos
++
++
++def lee_sesion(sock: Path) -> dict[str, bytes]:
++    tmp = Path(tempfile.mkdtemp(prefix="traza-"))
++    return {"bt": hmp_pmemsave(sock, BT_PA, TAM, tmp), "klog": hmp_pmemsave(sock, KL_PA, TAM, tmp),
++            "alog": hmp_pmemsave(sock, AL_PA, AL_TAM, tmp),
++            "handoff": hmp_pmemsave(sock, SUS_ERR_PA & ~0xFFF, 0x1000, tmp)}
++
++
++def sus_error_de_handoff(datos: bytes) -> int:
++    off = SUS_ERR_PA & 0xFFF
++    return int.from_bytes(datos[off:off + 4], "little") if len(datos) >= off + 4 else -1
++
++
++# --- diagnóstico ------------------------------------------------------------
++
++@dataclass
++class Diagnostico:
++    fatal: list[dict] = field(default_factory=list)
++    divergencias: list[str] = field(default_factory=list)
++    timeline: list[Evento] = field(default_factory=list)
++    maquina: list[str] = field(default_factory=list)
++    sus_error: int = -1
++    mmio: list[str] = field(default_factory=list)
++
++    def codigo(self) -> int:
++        if self.fatal:
++            return 1
++        return 0 if self.timeline_existe() else 2
++
++    def timeline_existe(self) -> bool:
++        return bool(self.timeline or self.maquina)
++
++
++def diagnostico(fuentes: dict[str, list[str]], maquina: list[str], qemu_log: list[str],
++                sus_error: int, traza: bool = False) -> Diagnostico:
++    """`traza` = se leyó el canal del modelo (-M trazas=): sin él no hay con qué comparar."""
++    d = Diagnostico(sus_error=sus_error)
++    for nombre, lineas in fuentes.items():
++        d.timeline += eventos_de_lineas(nombre, lineas, desde=len(d.timeline))
++
++    # condiciones fatales del invitado
++    for nombre, lineas in fuentes.items():
++        for i, linea in enumerate(lineas):
++            for regla, patron, porque in FATALES:
++                if patron.search(linea):
++                    d.fatal.append({"regla": regla, "fuente": nombre, "porque": porque,
++                                    "linea": linea.strip()})
++    # condiciones fatales del modelo/host
++    for nombre, lineas in (("qemu", qemu_log), ("maquina", maquina)):
++        for linea in lineas:
++            for regla, patron, porque in FATALES_MAQUINA:
++                if patron.search(linea):
++                    d.fatal.append({"regla": "maquina_" + regla, "fuente": nombre,
++                                    "porque": porque, "linea": linea.strip()})
++    vistos = set()
++    d.fatal = [f for f in d.fatal
++               if not ((f["regla"], f["linea"]) in vistos or vistos.add((f["regla"], f["linea"])))]
++    if sus_error > 0:
++        # MEDIDO (cámara 4.20): `setting SUS_ERROR` deja la palabra != 0 y el arranque siguiente va en frío
++        d.fatal.append({"regla": "sus_error_ram", "fuente": "ram",
++                        "porque": f"pm.sus_error = {sus_error}: el micro/bootloader no reanudaría",
++                        "linea": f"0x{SUS_ERR_PA:08x} = {sus_error}"})
++
++    # divergencias de estrictez entre el invitado y el modelo
++    factores = [e for e in d.timeline if e.tipo == "off_factor"]
++    off_datos = [ln for ln in maquina if " ev=off_datos " in ln]
++    apagados = [ln for ln in maquina if " ev=poff " in ln or "ev=decision_off" in ln]
++    d.mmio = [ln for ln in maquina if " ev=mmio_sin_mapear " in ln]
++    if traza and factores and not off_datos:
++        d.divergencias.append(
++            f"el invitado escribió {len(factores)} `add_off_factor` pero el modelo no latchó datos de "
++            "apagado del micro (ev=off_datos): falta el camino de hardware que los origina")
++    if traza and off_datos and not factores:
++        d.divergencias.append(
++            "el modelo latchó datos de apagado del micro y el invitado no escribió ningún `EV OFF "
++            "add_off_factor`: el emulador no reproduce la traza de la cámara")
++    if traza and apagados and not any(ln for ln in maquina if " ev=poff " in ln):
++        d.divergencias.append("hay decisión de apagado sin orden de apagado (ev=decision_off sin ev=poff)")
++    if d.mmio:
++        d.divergencias.append(
++            f"{len(d.mmio)} accesos MMIO sin decodificar (estricto=trampa): con estricto=aborto el invitado "
++            "recibiría el data abort externo de la cámara")
++    if not d.timeline and not maquina and not traza:
++        d.divergencias.append("sin evidencia: ni boottime del invitado ni trazas del modelo")
++    return d
++
++
++def render_timeline(d: Diagnostico) -> str:
++    out = []
++    for e in d.timeline:
++        ciclo = f"[ciclo {e.ciclo}] " if e.ciclo is not None else ""
++        out.append(f"{e.fuente:5s} {ciclo}{e.tipo:10s} {e.texto}")
++    for ln in d.maquina:
++        out.append(f"maquina     {ln}")
++    return "\n".join(out)
++
++
++# --- sondas del plugin TCG ------------------------------------------------
++
++def lee_simbolos(ruta: Path) -> dict[str, int]:
++    """`kallsyms` (addr tipo nombre) o `nm` (addr tipo nombre) o `nombre addr`."""
++    syms = {}
++    for linea in ruta.read_text(errors="replace").splitlines():
++        p = linea.split()
++        if len(p) < 2:
++            continue
++        try:
++            if p[0].lower().startswith("0x") or re.fullmatch(r"[0-9a-fA-F]{8}", p[0]):
++                syms[p[-1]] = int(p[0], 16)
++            elif p[-1].lower().startswith("0x") or re.fullmatch(r"[0-9a-fA-F]{8}", p[-1]):
++                syms[p[0]] = int(p[-1], 16)
++        except ValueError:
++            continue
++    return syms
++
++
++# --- CLI --------------------------------------------------------------------
++
++def fuentes_de(x) -> tuple[dict[str, list[str]], list[str], list[str], int, bool]:
++    """(anillos del invitado, trazas del modelo, log de QEMU, sus_error, hay canal de trazas)."""
++    fuentes: dict[str, list[str]] = {}
++    maquina: list[str] = []
++    qemu_log: list[str] = []
++    sus_error = -1
++    if x.socket or x.sesion:
++        sock = x.socket or (x.sesion / "vm" / "mon.sock")
++        datos = lee_sesion(sock)
++        sus_error = sus_error_de_handoff(datos["handoff"])
++        if not x.bt:
++            fuentes["bt"] = cadenas(datos["bt"])
++        if not x.kl:
++            fuentes["klog"] = cadenas(datos["klog"])
++    for clave, nombre in (("bt", "bt"), ("kl", "klog"), ("alog", "alog")):
++        ruta = getattr(x, clave)
++        if not ruta:
++            continue
++        ruta = Path(ruta)
++        fuentes[nombre] = (ruta.read_text(errors="replace").splitlines() if ruta.suffix == ".txt"
++                           else cadenas(ruta.read_bytes()))
++    if x.handoff:
++        sus_error = sus_error_de_handoff(Path(x.handoff).read_bytes())
++    elif x.sus_error is not None:
++        sus_error = x.sus_error
++    traza = False
++    if x.maquina:
++        maquina = Path(x.maquina).read_text(errors="replace").splitlines()
++        traza = True
++    elif x.sesion and (x.sesion / "maquina.trazas").exists():
++        maquina = (x.sesion / "maquina.trazas").read_text(errors="replace").splitlines()
++        traza = True
++    if x.qemu_log:
++        qemu_log = Path(x.qemu_log).read_text(errors="replace").splitlines()
++    elif x.sesion and (x.sesion / "vm" / "qemu.log").exists():
++        qemu_log = (x.sesion / "vm" / "qemu.log").read_text(errors="replace").splitlines()
++    return fuentes, maquina, qemu_log, sus_error, traza
++
++
++def main() -> int:
++    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
++    sub = ap.add_subparsers(dest="orden", required=True)
++    for nombre in ("leer", "veredicto"):
++        a = sub.add_parser(nombre)
++        a.add_argument("--socket", type=Path, help="socket del monitor (-monitor unix:SOCK)")
++        a.add_argument("--sesion", type=Path, help="carpeta de una sesión de completa.py")
++        a.add_argument("--bt", type=Path, help="anillo boottime (.bin o .txt)")
++        a.add_argument("--kl", type=Path, help="anillo klog (.bin o .txt)")
++        a.add_argument("--alog", type=Path, help="anillo alog (.bin)")
++        a.add_argument("--handoff", type=Path, help="página de hand-off 0x80021000 (4 KiB)")
++        a.add_argument("--sus-error", type=int, help="valor de pm.sus_error si se conoce")
++        a.add_argument("--maquina", type=Path, help="fichero de trazas del modelo (-M trazas=)")
++        a.add_argument("--qemu-log", type=Path, help="log de QEMU (-D o CARPETA/vm/qemu.log)")
++        a.add_argument("--json", action="store_true")
++        a.add_argument("-o", "--salida", type=Path)
++    s = sub.add_parser("sondas", help="línea -plugin del TCG para osal_snd_msg → 0x920021")
++    s.add_argument("--simbolos", type=Path, required=True, help="kallsyms / nm del kernel o del módulo")
++    s.add_argument("--qid", default="0x920021", help="cola de destino a trazar (por omisión 0x920021, upm.ko)")
++    s.add_argument("--funcion", action="append", default=[], help="nombre del símbolo (osal_snd_msg)")
++    s.add_argument("--plugin", default="liba6ktrace.so", help="ruta del plugin compilado")
++    x = ap.parse_args()
++
++    if x.orden == "sondas":
++        syms = lee_simbolos(x.simbolos)
++        nombres = x.funcion or ["osal_snd_msg"]
++        faltan = [n for n in nombres if n not in syms]
++        if faltan:
++            raise SystemExit(f"traza: no están en {x.simbolos}: {', '.join(faltan)}")
++        sondas = ",".join(f"pc=0x{syms[n]:x},r0={x.qid},str=0" for n in nombres)
++        print(f"-plugin {x.plugin},{sondas} -d plugin")
++        if not Path(x.plugin).exists():
++            print(f"# falta {x.plugin}: compílalo con `meson compile -C qemu/build liba6ktrace` "
++                  "en contrib/plugins o copia tools/a6ktrace.c y `gcc -shared -fPIC`.", file=sys.stderr)
++        return 0
++
++    fuentes, maquina, qemu_log, sus_error, traza = fuentes_de(x)
++    d = diagnostico(fuentes, maquina, qemu_log, sus_error, traza)
++    if x.orden == "leer":
++        texto = render_timeline(d)
++    else:
++        datos = {"fatal": d.fatal, "divergencias": d.divergencias, "sus_error": d.sus_error,
++                 "eventos": [{"fuente": e.fuente, "ciclo": e.ciclo, "tipo": e.tipo, "texto": e.texto}
++                             for e in d.timeline],
++                 "mmio_sin_mapear": len(d.mmio), "codigo": d.codigo()}
++        if x.json:
++            texto = json.dumps(datos, ensure_ascii=False, indent=1)
++        else:
++            lineas = [f"traza: {len(d.timeline)} eventos del invitado, {len(d.maquina)} del modelo, "
++                      f"sus_error={sus_error}"]
++            lineas += [f"FATAL {f['regla']}: {f['porque']} [{f['fuente']}] {f['linea']}" for f in d.fatal]
++            lineas += [f"DIVERGENCIA {v}" for v in d.divergencias]
++            lineas += ["sin condiciones fatales"] if not d.fatal else []
++            texto = "\n".join(lineas)
++    if x.salida:
++        x.salida.write_text(texto + "\n", encoding="latin1")
++    else:
++        print(texto)
++    return d.codigo() if x.orden == "veredicto" else 0
++
++
++if __name__ == "__main__":
++    sys.exit(main())

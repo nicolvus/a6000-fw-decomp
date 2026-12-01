@@ -1,0 +1,98 @@
+--- a/qemu/hw/arm/sony_a6000.c
++++ b/qemu/hw/arm/sony_a6000.c
+@@ -196,6 +196,12 @@
+     uint32_t caif_exp_reads;            /* port 0 reads at the last step */
+     unsigned caif_exp_wait;
+     uint8_t *submicro_frames;
++    /* Thermal codes the micro reports in slot A (report
++     * reports/emu-wbi-100/tema-03-termicos.md): +0x3A u16 = box thermistor
++     * code, +0x3E u8 = InfoLithium temperature code.  -1 = replay the
++     * captured frame. */
++    int submicro_box_temp;
++    int submicro_batt_temp;
+     int adc_key[4];                 /* qcode holding each ADC key ladder */
+     int mode_dial;                  /* A6000 KEY_POS_MODE_DIAL value, 0 = none */
+     bool key_shift;                 /* host Shift held (zoom speed) */
+@@ -762,6 +768,18 @@
+     } else {
+         memcpy(out, s->submicro_frames, 128);
+         out[6] = 2;                 /* clock valid (bit 1 = write ack) */
++        /* Thermal model (tema-03): the camera's micro reports the box
++         * thermistor code (u16, LOWER = HOTTER; 0xffff = no data) and the
++         * InfoLithium temperature code (u8, 0xff = no data) in these bytes.
++         * av-cam forwards them to upm, which keeps them at .data+0x390 and
++         * .data+0x370 and compares them with the per-battery-type tables. */
++        if (s->submicro_box_temp >= 0) {
++            out[0x3a] = s->submicro_box_temp & 0xff;
++            out[0x3b] = (s->submicro_box_temp >> 8) & 0xff;
++        }
++        if (s->submicro_batt_temp >= 0) {
++            out[0x3e] = s->submicro_batt_temp & 0xff;
++        }
+         if (s->rtc_ack > 0) {
+             s->rtc_ack--;
+             memcpy(out + 7, s->rtc_set, 6);
+@@ -3647,6 +3665,41 @@
+     return g_strdup("");
+ }
+ 
++static char *a6k_get_therm(Object *o, Error **errp)
++{
++    A6KMachineState *s = A6K_MACHINE(o);
++
++    return g_strdup_printf("%d,%d", s->submicro_box_temp,
++                           s->submicro_batt_temp);
++}
++
++/* "BOX[,BATT]": thermal codes the micro reports (see a6k_submicro_slot_a).
++ * -1 in either field replays the captured frame, which is the stock
++ * behaviour; the values are raw sensor codes, not degrees (tema-03). */
++static void a6k_set_therm(Object *o, const char *v, Error **errp)
++{
++    A6KMachineState *s = A6K_MACHINE(o);
++    char *e;
++    long box, batt;
++
++    if (!v || !*v) {
++        error_setg(errp, "thermal-codes: expected BOX[,BATT]");
++        return;
++    }
++    box = strtol(v, &e, 0);
++    if (e == v || (*e && *e != ',')) {
++        error_setg(errp, "thermal-codes: expected BOX[,BATT]");
++        return;
++    }
++    batt = *e == ',' ? strtol(e + 1, &e, 0) : -1;
++    if (*e || box < -1 || box > 0xffff || batt < -1 || batt > 0xff) {
++        error_setg(errp, "thermal-codes: BOX -1..0xffff, BATT -1..0xff");
++        return;
++    }
++    s->submicro_box_temp = box;
++    s->submicro_batt_temp = batt;
++}
++
+ static void a6k_set_smpoke(Object *o, const char *v, Error **errp)
+ {
+     A6KMachineState *s = A6K_MACHINE(o);
+@@ -3769,6 +3822,12 @@
+                                   a6k_set_gpoke);
+     object_class_property_set_description(oc, "gpio-poke",
+         "Debug: PORT.PIN=LEVEL drives an external GPIO input");
++    object_class_property_add_str(oc, "thermal-codes", a6k_get_therm,
++                                  a6k_set_therm);
++    object_class_property_set_description(oc, "thermal-codes",
++        "BOX[,BATT]: thermal codes the micro reports in slot A (raw sensor "
++        "codes: box u16 at +0x3A, LOWER = HOTTER, 0xffff = no data; battery "
++        "u8 at +0x3E, 0xff = no data). -1 replays the captured frame");
+     object_class_property_add_str(oc, "submicro-poke", a6k_get_smpoke,
+                                   a6k_set_smpoke);
+     object_class_property_set_description(oc, "submicro-poke",
+@@ -3882,6 +3941,8 @@
+     A6K_MACHINE(o)->reset_kind = A6K_RESET_POWER;  /* first power-on: nothing retained (RMEM#0) */
+     A6K_MACHINE(o)->warm_resume = true;     /* stock: HOT resume */
+     A6K_MACHINE(o)->mode_dial = 3;          /* P: a real dial always rests somewhere */
++    A6K_MACHINE(o)->submicro_box_temp = -1;   /* replay the captured frame */
++    A6K_MACHINE(o)->submicro_batt_temp = -1;
+ }
+ 
+ static const TypeInfo a6k_info = {

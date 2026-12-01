@@ -1,0 +1,442 @@
+Loader3/Loader2 fieles: lo que el real escribe en RAM/IRAM/registros y sus codigos de LED (EMU-WBI-100 tema 7).
+Escribe los registros de boottime ("L: " del arranque), actualiza Backup 0x510020 (NR_RES) como c01f04b6 y da el
+codigo LED de c-01f3b74/c0030c7c en vez de un exit(1) mudo. Se aplica DESPUES de 01-loader3-escalera-wbi.patch.
+
+diff -ruN a/qemu/hw/arm/sony_a6000.c b/qemu/hw/arm/sony_a6000.c
+--- a/qemu/hw/arm/sony_a6000.c	2026-11-30 21:57:47.704988257 -0300
++++ b/qemu/hw/arm/sony_a6000.c	2026-11-30 21:57:47.708040953 -0300
+@@ -255,6 +255,7 @@
+     uint8_t *dw_img;
+     char *ddr_dump;                 /* -M ddr-dump=PREFIX: write each bootloader-entry DDR to PREFIX.N */
+     int ddr_dumps;
++    bool led_crash;                 /* last boot ended in an LED error (Loader3 keeps the log) */
+     char *cmdline;
+     uint8_t *kernel, *initrd;
+     size_t kernel_len, initrd_len;
+@@ -1878,6 +1879,339 @@
+                         p + 0x20, 4);
+     return true;
+ }
++
++/* ------------------------------------------------------------------------- *
++ * Loader3 as the camera runs it: boottime records, Backup properties and the
++ * LED error code.
++ *
++ * Every address and value below comes from the camera's own Loader3 prefix
++ * (bootloader.bin, INFO 5, runtime 0xc01f0000-0xc0205800; E26 R13/R24/R25)
++ * cross-checked against the boottime dumps the camera left in DDR
++ * (analysis/camera-dumps/20261128-411-bis/bt-encendio.bin and siblings).
++ * ------------------------------------------------------------------------- */
++
++/* Boottime ring: base and length are Backup properties 0xFA000B / 0xFA0040,
++ * read by c01f2934 and handed to c01fc314 (ring init).  The camera's Backup
++ * holds 0x834C0000 / 0x20000, which is also the kernel's boottime= argument,
++ * so the board falls back to those when the RAM copy is not there. */
++#define A6K_BT_PA_DEFAULT   0x834C0000u
++#define A6K_BT_LEN_DEFAULT  0x20000u
++#define A6K_BT_MAGIC        0x4e554357u     /* "WCUN" (c01fc32e: =0x4e554357) */
++#define A6K_BT_HDR          0x18u           /* c01fc31c: r5 = 0x18 */
++#define A6K_BT_TEXT         0x40u           /* c01fc31a: r6 = 0x40 */
++#define A6K_BT_REC          (8u + A6K_BT_TEXT)  /* time u64 + text: 0x48 */
++#define A6K_BT_KLOG_PROP    0x00FA000Bu     /* c01f2942 */
++#define A6K_BT_LEN_PROP     0x00FA0040u     /* c01f295a (0xFA000B + 0x35) */
++
++/* Backup properties Loader3 reads and writes on every boot. */
++#define A6K_BK_MODE         0x0051000Fu     /* c01f1944: boot mode (upm reads it back) */
++#define A6K_BK_SELFREF      0x0051001Fu     /* c01f0302: Set SELFREF/DPD value */
++#define A6K_BK_NR_RES       0x00510020u     /* c01f04c4: 0x51001F + 1, resumes count */
++#define A6K_BK_BIS          0x00510027u     /* c01f281e: BIS selector */
++
++/* Loader3 log strings, at their runtime addresses. */
++#define A6K_LD3_BOOT        "L: BOOT (VER 01.90)"      /* c01f0ad4 (VER %s.%s) */
++#define A6K_LD3_ESCAPE      "L: log escape"             /* c01f0b10 */
++#define A6K_LD3_LOADIMAGE   "L: load image"             /* c01f0b54 */
++#define A6K_LD3_NORMAL      "L: normal load config"     /* c01f0c76 */
++#define A6K_LD3_KJUMP       "L: Kernel Jump[MODE#%d NR_RES#%u]"  /* c01f04ee */
++
++/* LED: c01f3b74 (Loader3) and its Loader2 twin c0030c7c drive the SoC's GPIO
++ * out set/clear registers 0xF2910044/0xF2910048 with a fixed pattern. */
++#define A6K_LED_ON          0xF2910048u     /* out clear: LED lit (active low) */
++#define A6K_LED_OFF         0xF2910044u     /* out set */
++
++static bool a6k_backup_hdr(uint32_t *total, uint32_t *ns, uint32_t *np,
++                           uint32_t *ptab, uint32_t *es)
++{
++    AddressSpace *as = &address_space_memory;
++    uint8_t h[0x24];
++
++    address_space_read(as, A6K_BACKUP_PA, MEMTXATTRS_UNSPECIFIED, h, sizeof(h));
++    *ns = ldl_le_p(h + 0x10);
++    *np = ldl_le_p(h + 0x14);
++    uint32_t doff = ldl_le_p(h + 0x18), dsz = ldl_le_p(h + 0x1c);
++    *es = h[0xe] == '4' ? 6 : 5;
++    *ptab = 0x100 + 6 * *ns;
++    *total = doff + dsz;
++    if (ldl_le_p(h) != A6K_BACKUP_PA || h[0xc] != 'B' || h[0xd] != 'K' ||
++        h[0xf] || (h[0xe] != '4' && h[0xe] != '2') || !*ns || !*np ||
++        *ptab + *es * *np > doff || !dsz || *total > 16 * MiB) {
++        return false;
++    }
++    return true;
++}
++
++/* true if property `id` exists; *off is its offset inside the image */
++static bool a6k_backup_find(const uint8_t *p, uint32_t ns, uint32_t np,
++                            uint32_t ptab, uint32_t es, uint32_t total,
++                            uint32_t id, uint32_t *off, uint32_t *sz)
++{
++    uint32_t sub = id >> 16, idx = id & 0xffff;
++
++    if (sub >= ns) {
++        return false;
++    }
++    uint32_t cnt = lduw_le_p(p + 0x100 + 6 * sub);
++    uint32_t first = ldl_le_p(p + 0x100 + 6 * sub + 2);
++    if (idx >= cnt || first + idx >= np) {
++        return false;
++    }
++    uint32_t ptr = ldl_le_p(p + ptab + es * (first + idx) + es - 4);
++    uint32_t o = ptr & 0xffffff, s = ptr >> 24;
++    if (!s || s == 0xff || o < ldl_le_p(p + 0x18) || (uint64_t)o + s > total) {
++        return false;
++    }
++    *off = o;
++    *sz = s;
++    return true;
++}
++
++/* read a 1/2/4-byte property; false if the RAM copy has no such property */
++static bool a6k_backup_get(uint32_t id, uint32_t *v)
++{
++    AddressSpace *as = &address_space_memory;
++    uint32_t total, ns, np, ptab, es, off, sz;
++    uint8_t buf[4];
++
++    *v = 0;
++    if (!a6k_backup_hdr(&total, &ns, &np, &ptab, &es)) {
++        return false;
++    }
++    g_autofree uint8_t *p = g_malloc(total);
++    address_space_read(as, A6K_BACKUP_PA, MEMTXATTRS_UNSPECIFIED, p, total);
++    if (!a6k_backup_find(p, ns, np, ptab, es, total, id, &off, &sz) ||
++        sz > sizeof(buf)) {
++        return false;
++    }
++    memcpy(buf, p + off, sz);
++    for (uint32_t i = 0; i < MIN(sz, 4u); i++) {
++        *v |= (uint32_t)buf[i] << (8 * i);
++    }
++    return true;
++}
++
++/* 4-byte property write, keeping the header checksum (a6kcopy -bkset rule) */
++static bool a6k_backup_put32(uint32_t id, uint32_t v)
++{
++    AddressSpace *as = &address_space_memory;
++    uint32_t total, ns, np, ptab, es, off, sz;
++
++    if (!a6k_backup_hdr(&total, &ns, &np, &ptab, &es)) {
++        return false;
++    }
++    g_autofree uint8_t *p = g_malloc(total);
++    address_space_read(as, A6K_BACKUP_PA, MEMTXATTRS_UNSPECIFIED, p, total);
++    if (!a6k_backup_find(p, ns, np, ptab, es, total, id, &off, &sz) || sz != 4) {
++        return false;
++    }
++    stl_le_p(p + off, v);
++    uint32_t sum = 0;
++    for (uint64_t i = 0; i < total; i++) {
++        sum += (i < 0x20 || i >= 0x24) ? p[i] : 0;
++    }
++    stl_le_p(p + 0x20, sum);
++    address_space_write(as, A6K_BACKUP_PA + off, MEMTXATTRS_UNSPECIFIED,
++                        p + off, 4);
++    address_space_write(as, A6K_BACKUP_PA + 0x20, MEMTXATTRS_UNSPECIFIED,
++                        p + 0x20, 4);
++    return true;
++}
++
++/*
++ * Ring init, c01fc314(base, len): keep a valid header as the camera does (the
++ * kernel's own boottime driver then appends to the same records), otherwise
++ * lay out {"WCUN", 0x18, cursor 0x18, end, 0x40, 0}.  end = 0x18 + 0x48 *
++ * ((len - 0x18) / 0x48).
++ */
++static uint32_t a6k_bt_init(void)
++{
++    AddressSpace *as = &address_space_memory;
++    uint32_t base = A6K_BT_PA_DEFAULT, len = A6K_BT_LEN_DEFAULT, h[6];
++
++    if (a6k_backup_get(A6K_BT_KLOG_PROP, &base) && !base) {
++        base = A6K_BT_PA_DEFAULT;
++    }
++    if (a6k_backup_get(A6K_BT_LEN_PROP, &len) && !len) {
++        len = A6K_BT_LEN_DEFAULT;
++    }
++    if (!len || len > 0x100000 || !a6k_ddr_range(base, len)) {
++        base = A6K_BT_PA_DEFAULT;
++        len = A6K_BT_LEN_DEFAULT;
++    }
++    uint32_t end = A6K_BT_HDR + A6K_BT_REC * ((len - A6K_BT_HDR) / A6K_BT_REC);
++
++    address_space_read(as, base, MEMTXATTRS_UNSPECIFIED, h, sizeof(h));
++    for (int i = 0; i < 6; i++) {
++        h[i] = le32_to_cpu(h[i]);
++    }
++    if (h[0] != A6K_BT_MAGIC || h[1] > end || h[2] > end ||
++        (h[1] & 3) || (h[2] & 3) || h[4] != A6K_BT_TEXT) {
++        uint32_t nh[6] = { cpu_to_le32(A6K_BT_MAGIC), cpu_to_le32(A6K_BT_HDR),
++                           cpu_to_le32(A6K_BT_HDR), cpu_to_le32(end),
++                           cpu_to_le32(A6K_BT_TEXT), 0 };
++        address_space_write(as, base, MEMTXATTRS_UNSPECIFIED, nh, sizeof(nh));
++    }
++    return base;
++}
++
++/* one record, c01fc2b8: {u64 time = timer_us * 1000, char text[0x40]} */
++static void a6k_bt_write(const char *text)
++{
++    AddressSpace *as = &address_space_memory;
++    uint32_t base = a6k_bt_init(), h[6];
++    uint8_t rec[A6K_BT_REC] = { 0 };
++    uint64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) / 1000 * 1000;
++
++    address_space_read(as, base, MEMTXATTRS_UNSPECIFIED, h, sizeof(h));
++    for (int i = 0; i < 6; i++) {
++        h[i] = le32_to_cpu(h[i]);
++    }
++    uint32_t end = h[3], cur = h[2];
++    if (!end || !cur || cur < A6K_BT_HDR || cur >= end) {
++        cur = A6K_BT_HDR;
++    }
++    if (cur + A6K_BT_REC > end) {           /* wrap, c01fc2f6 */
++        cur = A6K_BT_HDR;
++    }
++    stq_le_p(rec, now);
++    g_strlcpy((char *)rec + 8, text, A6K_BT_TEXT);
++    address_space_write(as, base + cur, MEMTXATTRS_UNSPECIFIED, rec, sizeof(rec));
++    uint32_t ncur = cur + A6K_BT_REC;
++    if (ncur + 8 > end) {
++        ncur = A6K_BT_HDR;
++    }
++    uint32_t nh[2] = { cpu_to_le32(ncur), cpu_to_le32(h[5] + 1) };
++    address_space_write(as, base + 8, MEMTXATTRS_UNSPECIFIED, nh, sizeof(nh));
++}
++
++/* c01f297c(text) + the 0x40-byte snprintf buffer of the format calls */
++static void a6k_bt_line(const char *fmt, ...) G_GNUC_PRINTF(1, 2);
++static void a6k_bt_line(const char *fmt, ...)
++{
++    char buf[A6K_BT_TEXT];
++    va_list ap;
++
++    va_start(ap, fmt);
++    vsnprintf(buf, sizeof(buf), fmt, ap);
++    va_end(ap);
++    a6k_bt_write(buf);
++}
++
++/*
++ * L: BOOT (VER 01.90) and, when the previous boot asked for a reset or died at
++ * the LED, "L: log escape": c01f0a3c-0xc01f0b1e keeps the log when
++ * (r_req != 0 || crash != 0) and the WBI header is not exactly "WBI0"
++ * (c01f2be6).
++ */
++static void a6k_ld3_boot(A6KMachineState *s, bool r_req, const char *hdr)
++{
++    a6k_bt_line(A6K_LD3_BOOT);
++    if ((r_req || s->led_crash) && (!hdr || strncmp(hdr, "WBI0", 4))) {
++        a6k_bt_line(A6K_LD3_ESCAPE);
++    }
++    s->led_crash = false;
++}
++
++/*
++ * LED error code.  Loader3 passes the code untouched (c01f1262 -> c01f3b74),
++ * Loader2 adds 1000 first (c00303e4: sub.w r0,r4,#0x3e8) and the BootROM
++ * splits it ((code >> 12) - 1 long, code & 0xfff short, R12/R22).  The groups
++ * are ldr2 = n/1000, lng = (n%1000)/100, sht = n%100.
++ */
++static void a6k_led(int code, const char *who, const char *why)
++{
++    static const char *stages[] = { "BootROM", "Loader2", "Loader3" };
++    int n, ldr2, lng, sht;
++    uint32_t bit = cpu_to_le32(1);
++
++    if (!strcmp(who, stages[0])) {
++        n = -code;
++        ldr2 = (n >> 12) - 1;
++        lng = 0;
++        sht = n & 0xfff;
++    } else {
++        n = -code + (!strcmp(who, stages[1]) ? 1000 : 0);
++        if (n < 0) {
++            n = 0;
++        }
++        ldr2 = n / 1000;
++        lng = (n % 1000) / 100;
++        sht = n % 100;
++    }
++    warn_report("sony-a6000: LED %s: code %d (%s): LDR2=%d LNG=%d SHT=%d",
++                who, code, why, ldr2, lng, sht);
++    /* the first pulse the camera shows (c01f6d18: reg+0x48, wait, reg+0x44) */
++    if (ldr2 || lng || sht) {
++        address_space_write(&address_space_memory, A6K_LED_ON,
++                            MEMTXATTRS_UNSPECIFIED, &bit, 4);
++        address_space_write(&address_space_memory, A6K_LED_OFF,
++                            MEMTXATTRS_UNSPECIFIED, &bit, 4);
++    }
++    exit(1);
++}
++
++/*
++ * L: check POWER[KEY_E#.. KEY_L#.. RMEM#.. HIC#.. R_REQ#.. H/C#..],
++ * L: check POWER[IC#7 VER.B#.. C#..] and
++ * L: check BACKUP[FILE#.. RST#.. ERR#..-.. DATE[..] DDR[..]]
++ * (c01f0590, strings at 0xc020e1b8 / c01f0898 / c01f08cc).  The values are the
++ * camera's: KEY_E/KEY_L and RMEM/H/C per power-on class (bt-encendio,
++ * bt-caliente1, the 20-10 service logs), the PMIC is the camera's IC#7
++ * B 00.46 / C 00.78, and FILE/RST/ERR/DATE/DDR come from the checks of
++ * c01f1650/c01f355e/c01f4afa/c01f4b02/c01f2192/c01f4ae4 (DATE[1] on every
++ * MODE#12 boot, DATE[2] on MODE#1/#2/#11 in 60+ captures).
++ */
++static void a6k_ld3_checks(A6KMachineState *s, uint32_t mode, bool hot,
++                           bool r_req, uint32_t rmem)
++{
++    uint32_t key_e, key_l;
++
++    if (hot) {
++        key_e = 1;
++        key_l = 1;              /* lever off/on: bt-caliente1.txt */
++    } else if (r_req) {
++        key_e = 0;
++        key_l = 0x21;           /* after OFF_BY_BIS: bt-encendio.txt */
++    } else {
++        key_e = 0;
++        key_l = 0x201;          /* battery/power-on: c1-bt-0.bin */
++    }
++    a6k_bt_line("L: check POWER[KEY_E#%X KEY_L#%X RMEM#%X HIC#%x R_REQ#%x "
++                "H/C#%x]", key_e, key_l, rmem, 0, r_req ? 1 : 0, hot ? 1 : 0);
++    a6k_bt_line("L: check POWER[IC#%x VER.B#%02d.%02d C#%02d.%02d]",
++                7, 0, 0x46, 0, 0x78);
++    a6k_bt_line("L: check BACKUP[FILE#%d RST#%d ERR#%u-%u] DATE[%d] DDR[%d]",
++                1, 0, 0, 0, mode == 12 ? 1 : 2, 0);
++}
++
++/*
++ * Kernel Jump, c01f04b6(mode): Backup 0x510020 counts resumes for mode 2 and
++ * mode 10 (+1), any other mode clears it, and the line carries the resulting
++ * value; modes 10/11/12 also take the resume vector from 0xC00E0000.
++ */
++static void a6k_ld3_jump(A6KMachineState *s, uint32_t mode, bool hot,
++                         bool r_req, uint32_t rmem, const char *hdr)
++{
++    uint32_t nr = 0;
++
++    a6k_bt_line(A6K_LD3_NORMAL);
++    a6k_ld3_checks(s, mode, hot, r_req, rmem);
++    if (mode == 3) {
++        return;
++    }
++    if (a6k_backup_get(A6K_BK_NR_RES, &nr)) {
++        nr = (mode == 2 || mode == 10) ? nr + 1 : 0;
++        if (!a6k_backup_put32(A6K_BK_NR_RES, nr)) {
++            warn_report("sony-a6000: LD3: cannot update Backup 0x%08x",
++                        A6K_BK_NR_RES);
++        }
++    } else {
++        nr = 0;
++    }
++    a6k_bt_line(A6K_LD3_KJUMP, (int)mode, nr);
++}
++
+ static void a6k_handoff_keep_live(A6KMachineState *s)
+ {
+     uint8_t *blob = rom_ptr(A6K_HANDOFF_PAGE, A6K_HANDOFF_SIZE);
+@@ -2305,11 +2639,18 @@
+     }
+     uint32_t nsec = ldl_le_p(img + 4), vec = ldl_le_p(img + 12), rdata = ldl_le_p(img + 24);
+     uint64_t tbl = 0x40000ULL + rdata;
++    bool bis = !memcmp(img, "prof", 4) && mode == 12;
++    /* c01f0a1a-c01f0b1e: L: BOOT, [L: log escape] and, for the 1st load of a
++     * WBI0/WBI1 image, "L: load image" (mode 12 reloads with "Load Image 2nd"
++     * and no L: line, reports/film-pb-1-wbi-horneado-auditoria-20261129.md 2.4) */
++    a6k_ld3_boot(s, true, (const char *)img);
++    if (!bis) {
++        a6k_bt_line(A6K_LD3_LOADIMAGE);
++    }
+     if ((memcmp(img, "prof", 4) && memcmp(img, "WBI0", 4) && memcmp(img, "WBI1", 4)) ||
+         tbl + 32ULL * nsec > slen || !a6k_ddr_range(vec, 4)) {
+-        error_report("sony-a6000: LD3_E: Load Image (header %.4s, %u sections, r_data 0x%x)",
+-                     (const char *)img, nsec, rdata);
+-        exit(1);
++        s->led_crash = true;
++        a6k_led(-306, "Loader3", "LD3_E:Load Image: header/sections");
+     }
+     /* DDR as the bootloader found it */
+     if (s->ddr_keep) {
+@@ -2334,8 +2675,8 @@
+         }
+         uint32_t addr = w[0], rlen = w[1], olen = w[4];
+         if (meta != w[7] || off + rlen > tbl || !a6k_ddr_range(addr, olen)) {
+-            error_report("sony-a6000: LD3_E: Sync Ierr, section %u (0x%08x+0x%x)", i, addr, olen);
+-            exit(1);
++            s->led_crash = true;
++            a6k_led(-302, "Loader3", "LD3_E:Sync Ierr");
+         }
+         g_autofree uint8_t *out = g_malloc(olen + 4096);
+         size_t o = 0;
+@@ -2344,15 +2685,15 @@
+             size_t got;
+             long used = a6k_lzpt_record(img + p, off + rlen - p, out + o, olen + 4096 - o, &got);
+             if (used <= 0) {
+-                error_report("sony-a6000: LD3_E: bad LZPT record, section %u at +0x%" PRIx64, i, p);
+-                exit(1);
++                s->led_crash = true;
++                a6k_led(-302, "Loader3", "LD3_E:Sync Ierr (LZPT)");
+             }
+             p += used;
+             o += got;
+         }
+         if (o != olen) {
+-            error_report("sony-a6000: LD3_E: section %u is 0x%zx bytes, expected 0x%x", i, o, olen);
+-            exit(1);
++            s->led_crash = true;
++            a6k_led(-302, "Loader3", "LD3_E:Sync Ierr (size)");
+         }
+         address_space_write(as, addr, MEMTXATTRS_UNSPECIFIED, out, olen);
+         off += rlen;
+@@ -2376,6 +2717,9 @@
+         warn_report("sony-a6000: LD3: prof image with RMEM#0: the camera hangs resuming drivers; CPUs parked");
+     }
+     stl_le_phys(as, A6K_LD3_VECTOR, vec);
++    /* c01f04b6: L: normal load config + the three checks + L: Kernel Jump,
++     * after the image is in DDR and the resume vector in 0xC00E0000 */
++    a6k_ld3_jump(s, mode, false, true, a6k_off_factor(s), (const char *)img);
+     a6k_handoff_keep_live(s);           /* rom_reset must not put the factory page back */
+     s->hot_entry = vec;
+     s->off_info_valid = false;
+@@ -2409,6 +2753,11 @@
+                     "0x%08x", s->hot_entry);
+         if (a6k_backup_set_u8(0x0051000F, 2)) {
+             info_report("sony-a6000: LD3: Kernel Jump MODE#2 (Backup 0x51000F := 2)");
++            /* the camera prints the same seven L: lines on a hot power-on
++             * (analysis/camera-dumps/20261128-411-bis/bt-video.txt: RMEM#7,
++             * R_REQ#0, H/C#1, Kernel Jump[MODE#2 NR_RES#<n>]) */
++            a6k_ld3_boot(s, false, NULL);
++            a6k_ld3_jump(s, 2, true, false, a6k_off_factor(s), NULL);
+         } else {
+             warn_report("sony-a6000: LD3: no RAM Backup at 0x%08x, boot mode "
+                         "left as is", A6K_BACKUP_PA);
+@@ -2526,6 +2875,11 @@
+         }
+         info_report("sony-a6000: stage 2 — kernel %u B, initrd %u B from NAND",
+                     d[2], d[4]);
++        /* Loader3 after the normal load: L: BOOT ... L: Kernel Jump[MODE#1] */
++        uint32_t bmode = 1;
++        a6k_backup_get(A6K_BK_MODE, &bmode);
++        a6k_ld3_boot(s, false, NULL);
++        a6k_ld3_jump(s, bmode, false, false, 0, NULL);
+         kemco = a6k_kemco_from_setting(s);  /* staged in a wbimem window: before the clear */
+         if (kemco && !strstr(kemco, "wbi_memclr=0x800210e8")) {
+             /* the package moved wbi_memclr off the hand-off page (BIS CFW: 0x8029fdc8): the kernel

@@ -1,0 +1,541 @@
+{
+ "generado_de": {
+  "libObj.so": {
+   "sha256": "8e8a937aed23c2783e7bbee8a4afa2fb4bcd897606f190b17dccadd207d05b6a",
+   "bytes": 17436172,
+   "tabla_copias": {
+    "copia_1": "0x00fcc1a0",
+    "copia_2": "0x00fcc350",
+    "entradas": 36,
+    "bytes_entrada": 12,
+    "layout": "[u32 id][u32 indice][u32 ptr_nombre]"
+   },
+   "nombres_seccion": ".rodata (VA==offset en el primer LOAD)"
+  },
+  "upm.ko": {
+   "sha256": "6072d9e516bfb4c9a726d7d2111ecb1d2bb6eeca5b26fe44f3a1f864e1ceca6b",
+   "bytes": 125096
+  }
+ },
+ "acciones": {
+  "base_datos": "bloque anonimo de upm.ko:.data en +0x608 (justo tras g_bf, que ocupa 0x5e8..0x607); su direccion se carga con el literal 0x608",
+  "comun": "add_off_factor(): tipo := 28 si [base+0x44] != 0, si no tipo forzado a 27; encola en la lista de +0x24; registra \"EV OFF add_off_factor: 0x<id>\"; a_is_stronger_off_factor(a,b) = a>b (prioridad = id mayor); get_max_off_factor() = id mayor del spool",
+  "28": "tipo 28 (frio): los handlers inact* copian la peticion a base+0x14 y, si el tipo (base+0x1c) == 0x1c, llaman k_upm_set_sus_error() -> \"EV OFF setting SUS_ERROR\" + escriben 1 en [ [base+0x4c] + 0xc0000000 ]; apagado frio, sello descartado",
+  "27": "tipo 27 (templado): se conserva el camino de suspension (sello/BACKUP retenido); es el tipo al que se cae cualquier peticion que no traiga 27/28",
+  "39": "ademas: msleep(2000) y ssboot_optimizer_stop_profiling antes de encolar"
+ },
+ "factores": [
+  {
+   "id": 5,
+   "id_hex": "0x05",
+   "nombre": "OFF_BY_UNKNOWN",
+   "indice_tabla": 0,
+   "offset_nombre": "0x00d40885",
+   "caution_ui": "no",
+   "emisor": [],
+   "nota": "sin emisor localizado; primer id con nombre de la tabla",
+   "medido_en_capturas": []
+  },
+  {
+   "id": 6,
+   "id_hex": "0x06",
+   "nombre": "OFF_BY_NOTHING",
+   "indice_tabla": 1,
+   "offset_nombre": "0x00d408cb",
+   "caution_ui": "no",
+   "emisor": [],
+   "nota": "sin emisor localizado",
+   "medido_en_capturas": []
+  },
+  {
+   "id": 15,
+   "id_hex": "0x0f",
+   "nombre": "OFF_BY_BATT_THERMAL",
+   "indice_tabla": 2,
+   "offset_nombre": "0x00d40aeb",
+   "caution_ui": "si",
+   "emisor": [
+    {
+     "modulo": "upm.ko",
+     "funcion": "k_upm_apicb_heat_alert_self_get",
+     "sitio": "+0x188 (0x6a8)",
+     "evidencia": "VERIFICADO EN BYTES: solo si dev[+8]==5 (heat alert) y dev[+4]==0 -> factor 15; tipo 0x1c(28), razon 0x21(33)"
+    }
+   ],
+   "nota": "",
+   "medido_en_capturas": []
+  },
+  {
+   "id": 16,
+   "id_hex": "0x10",
+   "nombre": "OFF_BY_BATT_INVALID",
+   "indice_tabla": 3,
+   "offset_nombre": "0x00d40b2e",
+   "caution_ui": "si",
+   "emisor": [
+    {
+     "modulo": "upm.ko",
+     "funcion": "upm_seq_battery_type",
+     "sitio": "+0x444 (0x14b8)",
+     "evidencia": "VERIFICADO EN BYTES: mov r2,#0x10 -> [msg+4]; tipo 28, razon 33"
+    },
+    {
+     "modulo": "upm.ko",
+     "funcion": "upm_seq_battery_authentication",
+     "sitio": "+0x514 (0x19e4)",
+     "evidencia": "VERIFICADO EN BYTES: mov r2,#0x10 -> [msg+4]; tipo 28, razon 33"
+    }
+   ],
+   "nota": "",
+   "medido_en_capturas": []
+  },
+  {
+   "id": 17,
+   "id_hex": "0x11",
+   "nombre": "OFF_BY_AC_INVALID",
+   "indice_tabla": 4,
+   "offset_nombre": "0x00d40b71",
+   "caution_ui": "si",
+   "emisor": [
+    {
+     "modulo": "upm.ko",
+     "funcion": "upm_calc_acv_alert",
+     "sitio": "+0x248 (0x4d1c)",
+     "evidencia": "VERIFICADO EN BYTES: mov r2,#0x11 -> [msg+4]; tipo 28, razon 33"
+    }
+   ],
+   "nota": "",
+   "medido_en_capturas": []
+  },
+  {
+   "id": 18,
+   "id_hex": "0x12",
+   "nombre": "OFF_BY_IM_THERMAL",
+   "indice_tabla": 5,
+   "offset_nombre": "0x00d40bb2",
+   "caution_ui": "si",
+   "emisor": [],
+   "nota": "OFF_BY_IM_THERMAL; sin emisor localizado en upm.ko (candidato: imagen/im o @HEAT_ALERT de userland)",
+   "medido_en_capturas": []
+  },
+  {
+   "id": 19,
+   "id_hex": "0x13",
+   "nombre": "OFF_BY_BOX_THERMAL",
+   "indice_tabla": 6,
+   "offset_nombre": "0x00d40bf3",
+   "caution_ui": "si",
+   "emisor": [
+    {
+     "modulo": "upm.ko",
+     "funcion": "k_upm_apicb_heat_alert_self_get",
+     "sitio": "+0x1fc (0x71c)",
+     "evidencia": "VERIFICADO EN BYTES: con dev[+8]==5 y dev[+4]==1 -> factor 0x13; tipo 0x1c(28), razon 0x21(33)"
+    },
+    {
+     "modulo": "captura",
+     "evidencia": "MEDIDO: analysis/camera-dumps/20261130-419-reflash/lectura/0001-203730/bt.txt:229 \"EV OFF add_off_factor: 0x13\" tras IM_RES_CMP -> ACT_ALL"
+    }
+   ],
+   "nota": "",
+   "medido_en_capturas": [
+    "analysis/camera-dumps/20261130-419-reflash/lectura/0001-203730/bt.txt:229,432,1259,1462 (4 de las 8 apariciones del repo)"
+   ]
+  },
+  {
+   "id": 20,
+   "id_hex": "0x14",
+   "nombre": "OFF_BY_SALVAGE",
+   "indice_tabla": 7,
+   "offset_nombre": "0x00d40c35",
+   "caution_ui": "si",
+   "emisor": [
+    {
+     "modulo": "libObj.so",
+     "funcion": "wrapper UPM_CMD_OFF_FACTOR (0x41b330), llamante 0x426bde",
+     "sitio": "0x426bd8-0x426bde",
+     "evidencia": "VERIFICADO EN BYTES (libObj): movs r0,#0x14; movs r1,#0x1c; movs r2,#0x20; bl 0x41b330 -> factor 20, tipo 28, razon 32"
+    }
+   ],
+   "nota": "",
+   "medido_en_capturas": []
+  },
+  {
+   "id": 21,
+   "id_hex": "0x15",
+   "nombre": "OFF_BY_MECH_ERR",
+   "indice_tabla": 8,
+   "offset_nombre": "0x00d40c73",
+   "caution_ui": "si",
+   "emisor": [],
+   "nota": "OFF_BY_MECH_ERR; sin emisor localizado",
+   "medido_en_capturas": []
+  },
+  {
+   "id": 22,
+   "id_hex": "0x16",
+   "nombre": "OFF_BY_FACTORY",
+   "indice_tabla": 9,
+   "offset_nombre": "0x00d3edc9",
+   "caution_ui": null,
+   "emisor": [],
+   "nota": "OFF_BY_FACTORY; sin emisor localizado",
+   "medido_en_capturas": []
+  },
+  {
+   "id": 23,
+   "id_hex": "0x17",
+   "nombre": "OFF_BY_BATT_END",
+   "indice_tabla": 10,
+   "offset_nombre": "0x00d40cb2",
+   "caution_ui": "si",
+   "emisor": [
+    {
+     "modulo": "upm.ko",
+     "funcion": "upm_calc_battery_unreg_end",
+     "sitio": "+0x3cc (0x45c0)",
+     "evidencia": "VERIFICADO EN BYTES: mov r2,#0x17 -> [msg+4]; tipo 28, razon 33"
+    },
+    {
+     "modulo": "upm.ko",
+     "funcion": "upm_calc_battery_ib_end",
+     "sitio": "+0x3a4 (0x4968)",
+     "evidencia": "VERIFICADO EN BYTES: id 0x17"
+    },
+    {
+     "modulo": "upm.ko",
+     "funcion": "upm_calc_battery_dslr_end",
+     "sitio": "+0x12c (0x4a9c)",
+     "evidencia": "VERIFICADO EN BYTES: id 0x17"
+    },
+    {
+     "modulo": "upm.ko",
+     "funcion": "upm_calc_ul_safe_batt_end1/2/3",
+     "sitio": "+0x2f8 (0x57d4/0x5ad0/0x5dcc)",
+     "evidencia": "VERIFICADO EN BYTES: id 0x17"
+    }
+   ],
+   "nota": "",
+   "medido_en_capturas": []
+  },
+  {
+   "id": 24,
+   "id_hex": "0x18",
+   "nombre": "OFF_BY_BATT_END_FAKE",
+   "indice_tabla": 11,
+   "offset_nombre": "0x00d40cf1",
+   "caution_ui": "si",
+   "emisor": [],
+   "nota": "OFF_BY_BATT_END_FAKE; sin emisor localizado",
+   "medido_en_capturas": []
+  },
+  {
+   "id": 25,
+   "id_hex": "0x19",
+   "nombre": "OFF_BY_LENS_ERR",
+   "indice_tabla": 12,
+   "offset_nombre": "0x00d40d35",
+   "caution_ui": "si",
+   "emisor": [],
+   "nota": "OFF_BY_LENS_ERR; sin emisor localizado",
+   "medido_en_capturas": []
+  },
+  {
+   "id": 12,
+   "id_hex": "0x0c",
+   "nombre": "OFF_BY_SETTING_RESET",
+   "indice_tabla": 13,
+   "offset_nombre": "0x00d40a62",
+   "caution_ui": "no",
+   "emisor": [],
+   "nota": "OFF_BY_SETTING_RESET; sin emisor localizado",
+   "medido_en_capturas": []
+  },
+  {
+   "id": 7,
+   "id_hex": "0x07",
+   "nombre": "OFF_BY_KEY",
+   "indice_tabla": 14,
+   "offset_nombre": "0x00d40911",
+   "caution_ui": "no",
+   "emisor": [
+    {
+     "modulo": "userland (im/libObj, no localizado el sitio)",
+     "evidencia": "MEDIDO: palanca OFF en la cámara -> \"factor 7, warm\" (reports/film-pb-1-wbi-escalera-emulada-20261129.md §6)"
+    }
+   ],
+   "nota": "",
+   "medido_en_capturas": [
+    "analysis/camera-dumps/20261128-reanudacion-normal (1x \"EV OFF add_off_factor: 0x7\")"
+   ]
+  },
+  {
+   "id": 11,
+   "id_hex": "0x0b",
+   "nombre": "OFF_BY_LANC",
+   "indice_tabla": 15,
+   "offset_nombre": "0x00d40a1f",
+   "caution_ui": "no",
+   "emisor": [],
+   "nota": "OFF_BY_LANC; sin emisor localizado",
+   "medido_en_capturas": []
+  },
+  {
+   "id": 13,
+   "id_hex": "0x0d",
+   "nombre": "OFF_BY_UPDATE",
+   "indice_tabla": 16,
+   "offset_nombre": "0x00d40aae",
+   "caution_ui": "no",
+   "emisor": [],
+   "nota": "OFF_BY_UPDATE; lo emite el camino del actualizador (fuera de upm.ko)",
+   "medido_en_capturas": []
+  },
+  {
+   "id": 8,
+   "id_hex": "0x08",
+   "nombre": "OFF_BY_APO1",
+   "indice_tabla": 17,
+   "offset_nombre": "0x00d40953",
+   "caution_ui": "no",
+   "emisor": [
+    {
+     "modulo": "upm.ko",
+     "funcion": "k_upm_mss_apo_cb",
+     "sitio": "+0x114",
+     "evidencia": "VERIFICADO EN BYTES: mov r2,#8 -> str r2,[msg+4]; tipo 0x1a(26), razon 0x21(33)"
+    },
+    {
+     "modulo": "observacion",
+     "evidencia": "MEDIDO: ahorro de energia a los 55 s de reposo -> \"factor 8, warm, wake 01 ff fe\" (§6)"
+    }
+   ],
+   "nota": "",
+   "medido_en_capturas": [
+    "analysis/camera-dumps/mem-20261020-log/log.txt:5141 (\"add_off_factor: 0x8\") + linea 400 (\"[M_ROOT] setCautionOffFactor() OffFactor : OFF_BY_APO1\")",
+    "analysis/camera-dumps/nand-20261105/dev_nflasha10.bin"
+   ]
+  },
+  {
+   "id": 9,
+   "id_hex": "0x09",
+   "nombre": "OFF_BY_APO2",
+   "indice_tabla": 18,
+   "offset_nombre": "0x00d40996",
+   "caution_ui": "no",
+   "emisor": [],
+   "nota": "OFF_BY_APO2: segundo temporizador de ahorro; sin emisor localizado",
+   "medido_en_capturas": []
+  },
+  {
+   "id": 10,
+   "id_hex": "0x0a",
+   "nombre": "OFF_BY_CEC_STB",
+   "indice_tabla": 19,
+   "offset_nombre": "0x00d409d9",
+   "caution_ui": "no",
+   "emisor": [],
+   "nota": "OFF_BY_CEC_STB (HDMI CEC standby); sin emisor localizado",
+   "medido_en_capturas": []
+  },
+  {
+   "id": 29,
+   "id_hex": "0x1d",
+   "nombre": "OFF_BY_MEDIA_THERMAL",
+   "indice_tabla": 20,
+   "offset_nombre": "0x00d40d7c",
+   "caution_ui": "no",
+   "emisor": [
+    {
+     "modulo": "externo a upm.ko",
+     "funcion": "k_upm_set_off_factor_public (0xe8d0, +0xa8) / upm_senser_set_off_factor (0x128a0, +0x140)",
+     "sitio": "--",
+     "evidencia": "VERIFICADO EN BYTES: NINGUN sitio interno de upm.ko envia UPM_CMD_OFF_FACTOR con id 0x1d; las 12 funciones emisoras internas usan 8,15,16,17,19,23,32 o el id del llamante"
+    },
+    {
+     "modulo": "captura",
+     "evidencia": "MEDIDO: bt.txt:334 \"EV OFF add_off_factor: 0x1d\" seguido de \"setting SUS_ERROR\" (bt.txt:335)"
+    }
+   ],
+   "nota": "",
+   "medido_en_capturas": [
+    "analysis/camera-dumps/20261130-419-reflash/lectura/0001-203730/bt.txt:334 (seguido de \"setting SUS_ERROR\" en :335)",
+    "analysis/camera-dumps/20261130-420-instalacion/lectura/0001-211628/bt.txt"
+   ]
+  },
+  {
+   "id": 30,
+   "id_hex": "0x1e",
+   "nombre": "OFF_BY_SYSTEM_ERR",
+   "indice_tabla": 21,
+   "offset_nombre": "0x00d40dc8",
+   "caution_ui": "no",
+   "emisor": [],
+   "nota": "OFF_BY_SYSTEM_ERR; sin emisor localizado",
+   "medido_en_capturas": []
+  },
+  {
+   "id": 31,
+   "id_hex": "0x1f",
+   "nombre": "OFF_BY_BATT_DEAD",
+   "indice_tabla": 22,
+   "offset_nombre": "0x00d40e09",
+   "caution_ui": "si",
+   "emisor": [],
+   "nota": "OFF_BY_BATT_DEAD; sin emisor localizado",
+   "medido_en_capturas": []
+  },
+  {
+   "id": 32,
+   "id_hex": "0x20",
+   "nombre": "OFF_BY_BATT_OVERCURRENT",
+   "indice_tabla": 23,
+   "offset_nombre": "0x00d40e49",
+   "caution_ui": "si",
+   "emisor": [
+    {
+     "modulo": "upm.ko",
+     "funcion": "upm_calc_over_current",
+     "sitio": "+0x214 (0x54d0)",
+     "evidencia": "VERIFICADO EN BYTES: mov r2,#0x20 -> stm [msg]=0x920141,[msg+4]=0x20; tipo 28, razon 33"
+    }
+   ],
+   "nota": "",
+   "medido_en_capturas": []
+  },
+  {
+   "id": 33,
+   "id_hex": "0x21",
+   "nombre": "OFF_BY_5060_CHANGE",
+   "indice_tabla": 24,
+   "offset_nombre": "0x00d40e98",
+   "caution_ui": "no",
+   "emisor": [],
+   "nota": "OFF_BY_5060_CHANGE; sin emisor localizado",
+   "medido_en_capturas": []
+  },
+  {
+   "id": 34,
+   "id_hex": "0x22",
+   "nombre": "OFF_BY_CHARGE_MOTOR_THERMAL",
+   "indice_tabla": 25,
+   "offset_nombre": "0x00d40eda",
+   "caution_ui": "si",
+   "emisor": [],
+   "nota": "OFF_BY_CHARGE_MOTOR_THERMAL; sin emisor localizado",
+   "medido_en_capturas": []
+  },
+  {
+   "id": 26,
+   "id_hex": "0x1a",
+   "nombre": "OFF_BY_USBJ_POWER_TACT",
+   "indice_tabla": 26,
+   "offset_nombre": "0x00d3edd8",
+   "caution_ui": null,
+   "emisor": [],
+   "nota": "OFF_BY_USBJ_POWER_TACT; sin emisor localizado",
+   "medido_en_capturas": []
+  },
+  {
+   "id": 27,
+   "id_hex": "0x1b",
+   "nombre": "OFF_BY_USBJ_POWER_SLIDE",
+   "indice_tabla": 27,
+   "offset_nombre": "0x00d3edef",
+   "caution_ui": null,
+   "emisor": [],
+   "nota": "OFF_BY_USBJ_POWER_SLIDE; sin emisor localizado",
+   "medido_en_capturas": []
+  },
+  {
+   "id": 28,
+   "id_hex": "0x1c",
+   "nombre": "OFF_BY_USBJ_PLAY",
+   "indice_tabla": 28,
+   "offset_nombre": "0x00d3ee07",
+   "caution_ui": null,
+   "emisor": [],
+   "nota": "OFF_BY_USBJ_PLAY; sin emisor localizado",
+   "medido_en_capturas": []
+  },
+  {
+   "id": 35,
+   "id_hex": "0x23",
+   "nombre": "OFF_BY_USBJ",
+   "indice_tabla": 29,
+   "offset_nombre": "0x00d3ee18",
+   "caution_ui": null,
+   "emisor": [],
+   "nota": "OFF_BY_USBJ; sin emisor localizado",
+   "medido_en_capturas": []
+  },
+  {
+   "id": 36,
+   "id_hex": "0x24",
+   "nombre": "OFF_BY_PCAPP_VIA_JET",
+   "indice_tabla": 30,
+   "offset_nombre": "0x00d3ee24",
+   "caution_ui": null,
+   "emisor": [],
+   "nota": "OFF_BY_PCAPP_VIA_JET; sin emisor localizado",
+   "medido_en_capturas": []
+  },
+  {
+   "id": 37,
+   "id_hex": "0x25",
+   "nombre": "OFF_BY_PCAPP_VIA_WIFI",
+   "indice_tabla": 31,
+   "offset_nombre": "0x00d3ee39",
+   "caution_ui": null,
+   "emisor": [],
+   "nota": "OFF_BY_PCAPP_VIA_WIFI; sin emisor localizado",
+   "medido_en_capturas": []
+  },
+  {
+   "id": 38,
+   "id_hex": "0x26",
+   "nombre": "OFF_BY_PCAPP_VIA_USB",
+   "indice_tabla": 32,
+   "offset_nombre": "0x00d3ee4f",
+   "caution_ui": null,
+   "emisor": [],
+   "nota": "OFF_BY_PCAPP_VIA_USB; sin emisor localizado",
+   "medido_en_capturas": []
+  },
+  {
+   "id": 39,
+   "id_hex": "0x27",
+   "nombre": "OFF_BY_BIS",
+   "indice_tabla": 33,
+   "offset_nombre": "0x00d3ee64",
+   "caution_ui": null,
+   "emisor": [],
+   "nota": "OFF_BY_BIS; sin emisor localizado; upm.ko le da trato especial",
+   "medido_en_capturas": [
+    "analysis/camera-dumps/20261128-paso1-captura/c1-bt-10.bin (\"add_off_factor: 0x27\" = OFF_BY_BIS)"
+   ]
+  },
+  {
+   "id": 40,
+   "id_hex": "0x28",
+   "nombre": "OFF_BY_UM",
+   "indice_tabla": 34,
+   "offset_nombre": "0x00d3ee6f",
+   "caution_ui": null,
+   "emisor": [],
+   "nota": "OFF_BY_UM; sin emisor localizado",
+   "medido_en_capturas": []
+  },
+  {
+   "id": 41,
+   "id_hex": "0x29",
+   "nombre": "OFF_BY_DVMODE_CHANGE",
+   "indice_tabla": 35,
+   "offset_nombre": "0x00d3ee79",
+   "caution_ui": null,
+   "emisor": [],
+   "nota": "OFF_BY_DVMODE_CHANGE; sin emisor localizado",
+   "medido_en_capturas": []
+  }
+ ]
+}

@@ -10,6 +10,7 @@ Uso (raíz del repo):
   completa.py arrancar NAND CARPETA [--segundos N]            (copia la NAND; capturas y klog en CARPETA)
   completa.py escalera PAQUETE CARPETA [--setting F ...] [--minutos M] [--sintetica]
   completa.py vuelca NAND SALIDA.bin                           (nflasha5 de una NAND emulada)
+  completa.py registro NAND CARPETA [--segundos N]              (boottime y klog como los deja la cámara)
 PAQUETE es un firmware.tar o un firmware_packed.dat; `-` = la NAND tal cual (sin instalar nada).
 La carpeta de trabajo es $A6000_COMPLETO (por defecto ~/.cache/a6000-emu/completo).
 """
@@ -28,7 +29,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "scripts/emu")]
+sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "scripts/emu"), str(ROOT / "scripts/wbi")]
 MAQ = Path(os.environ.get("A6000_COMPLETO") or
            Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "a6000-emu/completo")
 E = MAQ / "a6000-qemu"
@@ -628,6 +629,10 @@ def main() -> int:
     a.add_argument("--sensor", type=Path)
     a.add_argument("--segundos", type=int, default=150)
     a.add_argument("--dialogos", type=int, default=4, help="diálogos de primera vez que hay que aceptar (NAND con reloj perdido: 4)")
+    a = sub.add_parser("registro", help="arranca la NAND N segundos y guarda boottime y klog como la cámara")
+    a.add_argument("nand", type=Path)
+    a.add_argument("carpeta", type=Path)
+    a.add_argument("--segundos", type=int, default=20)
     a = sub.add_parser("dmesg", help="arranca la NAND N segundos y saca el log_buf del kernel de la RAM")
     a.add_argument("nand", type=Path)
     a.add_argument("carpeta", type=Path)
@@ -658,6 +663,24 @@ def main() -> int:
         r = prueba(x.nand, x.carpeta, sensor=x.sensor, segundos=x.segundos, dialogos=x.dialogos)
         print(json.dumps(r, indent=1, ensure_ascii=False))
         return 0 if r["PASS"] else 1
+    elif x.orden == "registro":
+        # mismos .bin y .txt que deja la cámara al leer por SWD (scripts/wbi está en sys.path)
+        from diff_boottime import volcar  # type: ignore[import-not-found]
+        x.carpeta.mkdir(parents=True, exist_ok=True)
+        copia = x.carpeta / "registro.nand"
+        res = subprocess.run(["cp", "--reflink=auto", str(x.nand), str(copia)], check=False,
+                             capture_output=True, text=True)
+        if res.returncode:
+            copia.unlink(missing_ok=True)
+            raise SystemExit(f"completa.py: no puedo copiar la NAND en {x.carpeta} ({res.stderr.strip()}); "
+                             "hace falta espacio (537 MB, o reflink en el mismo sistema de ficheros)")
+        s = Sesion(copia, x.carpeta / "vm")
+        try:
+            time.sleep(x.segundos)
+            for f in volcar(x.carpeta, s.sock):
+                print(f)
+        finally:
+            s.para()
     elif x.orden == "dmesg":
         x.carpeta.mkdir(parents=True, exist_ok=True)
         copia = x.carpeta / "dmesg.nand"

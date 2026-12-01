@@ -1,0 +1,169 @@
+diff -ruN a/qemu/hw/arm/sony_a6000.c b/qemu/hw/arm/sony_a6000.c
+--- a/qemu/hw/arm/sony_a6000.c	2026-11-30 22:03:58.461428737 -0300
++++ b/qemu/hw/arm/sony_a6000.c	2026-11-30 22:04:29.533892071 -0300
+@@ -239,6 +239,7 @@
+     /* warm off -> HOT resume (docs/reference/RE_WARM_RESUME.md section 3) */
+     bool warm_resume;               /* -M warm-resume=on|off */
+     bool hdmi;                      /* -M hdmi=on|off: cable plugged */
++    bool cec_standby;               /* -M cec-standby=on: the TV asks for standby */
+     char *hdmi_edid;                /* -M hdmi-edid=FILE */
+     DeviceState *hdmi_tx, *cec;
+     bool dram_retained;             /* last off kept DDR in self-refresh */
+@@ -3303,6 +3304,8 @@
+     dev = qdev_new("cxd90014-cec");
+     object_property_add_child(OBJECT(ms), "cec", OBJECT(dev));
+     object_property_set_bool(OBJECT(dev), "connected", s->hdmi, &error_fatal);
++    object_property_set_bool(OBJECT(dev), "standby", s->cec_standby,
++                             &error_fatal);
+     sysbus_realize_and_unref(SYS_BUS_DEVICE(dev), &error_fatal);
+     sysbus_mmio_map(SYS_BUS_DEVICE(dev), 0, 0xF3C10000);
+     s->cec = dev;
+@@ -3631,6 +3634,28 @@
+     }
+ }
+ 
++/*
++ * "cec-standby": the virtual TV asks the camera to go to standby (CEC 0x0F)
++ * once it has a logical address, the way a TV's power-off menu does.  Nothing
++ * happens with -M hdmi=off (no cable, no CEC bus).  Settable at run time
++ * (qom-set /machine cec-standby on) to test the off path of cec.ko without
++ * rebooting.
++ */
++static bool a6k_get_cec_standby(Object *o, Error **errp)
++{
++    return A6K_MACHINE(o)->cec_standby;
++}
++
++static void a6k_set_cec_standby(Object *o, bool v, Error **errp)
++{
++    A6KMachineState *s = A6K_MACHINE(o);
++
++    s->cec_standby = v;
++    if (s->cec) {
++        object_property_set_bool(OBJECT(s->cec), "standby", v, errp);
++    }
++}
++
+ static char *a6k_get_hdmiedid(Object *o, Error **errp)
+ {
+     return g_strdup(A6K_MACHINE(o)->hdmi_edid);
+@@ -3844,6 +3869,11 @@
+     object_class_property_set_description(oc, "hdmi",
+         "HDMI cable plugged into a virtual 1080p TV (default off = no "
+         "cable); settable at run time for hot-plug. Picture on console 1");
++    object_class_property_add_bool(oc, "cec-standby", a6k_get_cec_standby,
++                                    a6k_set_cec_standby);
++    object_class_property_set_description(oc, "cec-standby",
++        "the virtual TV asks for standby (CEC 0x0F) once the camera has a "
++        "logical address; needs hdmi=on (default off)");
+     object_class_property_add_str(oc, "hdmi-edid", a6k_get_hdmiedid,
+                                   a6k_set_hdmiedid);
+     object_class_property_set_description(oc, "hdmi-edid",
+diff -ruN a/qemu/hw/misc/cxd90014_cec.c b/qemu/hw/misc/cxd90014_cec.c
+--- a/qemu/hw/misc/cxd90014_cec.c	2026-11-30 22:03:58.459698889 -0300
++++ b/qemu/hw/misc/cxd90014_cec.c	2026-11-30 22:04:15.949209496 -0300
+@@ -28,6 +28,16 @@
+  * camera adopts the address.  Broadcast frames complete with ACK when the
+  * cable is connected [? no-cable broadcast reported as no ACK, doc §4.2].
+  * Bit timing: 4.5 ms start bit + 24 ms per byte (CEC nominal).
++ *
++ * "standby" (machine -M cec-standby=on): the virtual TV asks the camera to go
++ * to standby (opcode 0x0F, "Standby") once, as soon as the camera adopts its
++ * own logical address (+0xA0 != 15).  The frame enters the same receive path as
++ * any other message (RX buffer + status bit0, gated by the interrupt enable),
++ * which is all cec.ko needs: it has cec_core_rx_Standby / cec_core_analyze_Standby
++ * and the state-chart entries to "power off" (cec_core_status_entry_power_off,
++ * cec_core_vector_table_to_power_off), and the AP factor that comes out of it is
++ * named OFF_BY_CEC_STB in libObj.  With -M hdmi=off (no cable) nothing is
++ * received, as on the camera.
+  */
+ 
+ #include "qemu/osdep.h"
+@@ -74,6 +84,8 @@
+     uint32_t tx_result;
+     bool connected;
+     bool tv;
++    bool standby;                   /* TV asks for standby once (machine knob) */
++    bool standby_sent;
+     CecFrame rxq[RXQ];
+     unsigned rxq_n;
+ };
+@@ -121,6 +133,25 @@
+               (5 + 24 * f->len) * SCALE_MS);
+ }
+ 
++/*
++ * The TV asks for standby (CEC Standby, opcode 0x0F) once the camera has a
++ * logical address of its own: before that there is nobody to address.  A real
++ * TV does the same from its power-off menu; nothing is sent without the cable
++ * (no sink, no CEC bus).
++ */
++static void cec_standby_maybe(CxdCecState *s)
++{
++    static const uint8_t op[] = { 0x0F };       /* Standby */
++
++    unsigned la = R(OWN_LA) & 0xf;
++
++    if (!s->standby || s->standby_sent || la == 15 || !s->connected || !s->tv) {
++        return;
++    }
++    s->standby_sent = true;
++    cec_tv_send(s, la, op, sizeof(op));
++}
++
+ /* The virtual TV's answers to the requests a playback device makes. */
+ static void cec_tv_receive(CxdCecState *s, const uint8_t *b, unsigned len)
+ {
+@@ -256,6 +287,10 @@
+         }
+         cec_rx_deliver(s);
+         return;
++    case OWN_LA:
++        R(w) = (R(w) & ~mask) | v;
++        cec_standby_maybe(s);
++        return;
+     default:
+         R(w) = (R(w) & ~mask) | v;
+         return;
+@@ -283,6 +318,22 @@
+     }
+ }
+ 
++static bool cec_get_standby(Object *obj, Error **errp)
++{
++    return CXD_CEC(obj)->standby;
++}
++
++static void cec_set_standby(Object *obj, bool v, Error **errp)
++{
++    CxdCecState *s = CXD_CEC(obj);
++
++    s->standby = v;
++    s->standby_sent = false;
++    if (v) {
++        cec_standby_maybe(s);
++    }
++}
++
+ static void cec_reset(DeviceState *dev)
+ {
+     CxdCecState *s = CXD_CEC(dev);
+@@ -290,6 +341,7 @@
+     timer_del(s->tx_timer);
+     timer_del(s->rx_timer);
+     s->rxq_n = 0;
++    s->standby_sent = false;        /* the property itself survives a reset */
+ }
+ 
+ static void cec_init(Object *obj)
+@@ -303,6 +355,10 @@
+                              cec_set_connected);
+     object_property_set_description(obj, "connected",
+         "HDMI cable plugged: the CEC line reaches the sink");
++    object_property_add_bool(obj, "standby", cec_get_standby,
++                             cec_set_standby);
++    object_property_set_description(obj, "standby",
++        "the TV asks for standby (CEC 0x0F) once the camera has a logical address");
+ }
+ 
+ static const Property cec_props[] = {

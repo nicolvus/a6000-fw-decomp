@@ -1,0 +1,217 @@
+diff --color -ruN a/qemu/hw/block/cxd90014_nand.c b/qemu/hw/block/cxd90014_nand.c
+--- a/qemu/hw/block/cxd90014_nand.c
++++ b/qemu/hw/block/cxd90014_nand.c
+@@ -60,6 +60,30 @@
+ #define AR_OK        0
+ #define AR_BLANK     13      /* -> 0xFFFDFFF0 */
+ #define AR_PARAM     14
++#define AR_ECC_OK    11      /* -> 0xFFFDFFFA: ECC corrected, data valid */
++#define AR_ECC_BAD   12      /* -> 0xFFFDFFFB: ECC uncorrectable */
++#define AR_DEAD      31      /* -> 0xFFFDFFFF: device failure */
++
++/*
++ * Fault injection ("fallos" property): what the flash reports for the SAME
++ * data, so a test can drive the camera's driver into its error paths without
++ * inventing a different image.  Grammar, comma separated:
++ *   read:BLK:PAGE:CODE   program/read of that page ends with ARM7 result CODE
++ *   write:BLK:PAGE:CODE  program fails, the page is left unwritten
++ *   erase:BLK:CODE       block erase fails (reported in the cmd-11 mask too)
++ *   ecc:BLK:PAGE:STATUS  per-page ECC status handed to MUMIN: 1 corrected,
++ *                        2 uncorrectable (read_extra_of_top_pages/pagegroup)
++ * BLK/PAGE accept "*" (any) and decimal or 0x hex; CODE is an ARM7 result
++ * (11 corrected, 12 uncorrectable, 13 blank, 31 device failure, 34 erase,
++ * 35 program, 36 timeout; see docs/reference/NAND_PROTOCOL.md section 3).
++ * Off by default: with no property the model behaves exactly as before.
++ */
++#define MAX_FALLOS   32
++#define FALLO_ANY    0xFFFFFFFFu
++typedef struct A6KFallo {
++    char op;                    /* 'r' read, 'w' program, 'e' erase, 'c' ECC */
++    uint32_t blk, page, code;
++} A6KFallo;
+ 
+ struct CXDNandState {
+     SysBusDevice parent_obj;
+@@ -70,10 +94,83 @@
+     bool arm7_booting;       /* released from reset, next bell = boot */
+     qemu_irq nand_irq, arm7_irq;
+     char *file;
++    char *fallos;            /* fault injection list, see A6KFallo */
++    A6KFallo fallo[MAX_FALLOS];
++    int nfallo;
+     uint8_t *mem;            /* mmap of the backing file */
+     uint8_t scratch[0x20000];
+ };
+ 
++/* ---------------- fault injection ---------------- */
++
++static void nand_parse_fallos(CXDNandState *s)
++{
++    s->nfallo = 0;
++    if (!s->fallos || !*s->fallos) {
++        return;
++    }
++    g_auto(GStrv) items = g_strsplit(s->fallos, ",", -1);
++    for (int i = 0; items[i]; i++) {
++        const char *item = g_strstrip(items[i]);
++        if (!*item) {
++            continue;
++        }
++        g_auto(GStrv) f = g_strsplit(item, ":", -1);
++        int n = g_strv_length(f);
++        char op = 0;
++        if (!strcmp(f[0], "read")) {
++            op = 'r';
++        } else if (!strcmp(f[0], "write") || !strcmp(f[0], "program")) {
++            op = 'w';
++        } else if (!strcmp(f[0], "erase")) {
++            op = 'e';
++        } else if (!strcmp(f[0], "ecc")) {
++            op = 'c';
++        }
++        if (!op || n < 3 || n > 4 || (op == 'e' ? n != 3 : n != 4)) {
++            qemu_log_mask(LOG_GUEST_ERROR,
++                          "cxd-nand: fallos: %s no vale (read:blk:page:code, write:blk:page:code,"
++                          " erase:blk:code, ecc:blk:page:status)\n", item);
++            continue;
++        }
++        if (s->nfallo == MAX_FALLOS) {
++            qemu_log_mask(LOG_GUEST_ERROR, "cxd-nand: fallos: max %d\n", MAX_FALLOS);
++            break;
++        }
++        A6KFallo *e = &s->fallo[s->nfallo++];
++        e->op = op;
++        e->blk = strcmp(f[1], "*") ? g_ascii_strtoull(f[1], NULL, 0) : FALLO_ANY;
++        if (op == 'e') {
++            e->page = FALLO_ANY;
++            e->code = g_ascii_strtoull(f[2], NULL, 0);
++        } else {
++            e->page = strcmp(f[2], "*") ? g_ascii_strtoull(f[2], NULL, 0) : FALLO_ANY;
++            e->code = g_ascii_strtoull(f[3], NULL, 0);
++        }
++        qemu_log_mask(LOG_UNIMP, "cxd-nand: fallo %c blk %u page %u code %u\n",
++                      e->op, e->blk, e->page, e->code);
++    }
++}
++
++static const A6KFallo *nand_fallo(CXDNandState *s, char op, uint32_t blk, uint32_t page)
++{
++    for (int i = 0; i < s->nfallo; i++) {
++        const A6KFallo *f = &s->fallo[i];
++        if (f->op != op || (f->blk != FALLO_ANY && f->blk != blk) ||
++            (f->page != FALLO_ANY && f->page != page)) {
++            continue;
++        }
++        return f;
++    }
++    return NULL;
++}
++
++static uint8_t nand_ecc_status(CXDNandState *s, uint32_t blk, uint32_t page)
++{
++    const A6KFallo *f = nand_fallo(s, 'c', blk, page);
++    return f ? (uint8_t)f->code : 0;
++}
++
+ /* ---------------- backing store ---------------- */
+ 
+ static inline uint8_t *pg_data(CXDNandState *s, uint32_t blk, uint32_t pg)
+@@ -212,6 +309,10 @@
+         if (!pg_prog(s, blk, page + i)) {
+             res = AR_BLANK;          /* hypothesis: blank-page detection */
+         }
++        const A6KFallo *f = nand_fallo(s, 'r', blk, page + i);
++        if (f) {
++            res = f->code;           /* same data, the chip reports the error */
++        }
+         sg_xfer(&c, pg_data(s, blk, page + i), PSZ, true);
+         if (xbuf) {
+             gwrite(xbuf + 8 * i, pg_extra(s, blk, page + i), XSZ);
+@@ -232,6 +333,11 @@
+     }
+     sg_init(&c, sg);
+     for (uint32_t i = 0; i < n; i++) {
++        const A6KFallo *f = nand_fallo(s, 'w', blk, page + i);
++        if (f) {
++            *done = i;               /* program failure: page left as it was */
++            return f->code;
++        }
+         sg_xfer(&c, tmp, PSZ, false);
+         prog_bytes(pg_data(s, blk, page + i), tmp, PSZ);
+         if (xbuf) {
+@@ -339,6 +445,10 @@
+             if (!pg_prog(s, blk, pp)) {
+                 res = AR_BLANK;
+             }
++            const A6KFallo *fl = nand_fallo(s, 'r', blk, pp);
++            if (fl) {
++                res = fl->code;
++            }
+             memcpy(s->scratch + clen,
+                    pg_data(s, blk, pp) + (sec % (PSZ / 512)) * 512, 512);
+             clen += 512;
+@@ -425,7 +535,7 @@
+         trace_cxd_nand_op("topextra", blk, 0, n);
+         for (uint32_t i = 0; i < n && blk + i < NBLK; i++) {
+             gwrite(x + 8 * i, pg_extra(s, blk + i, 0), XSZ);
+-            address_space_stb(&address_space_memory, st + i, 0,
++            address_space_stb(&address_space_memory, st + i, nand_ecc_status(s, blk + i, 0),
+                               MEMTXATTRS_UNSPECIFIED, NULL);
+         }
+         /* blank pages are not an error here: MUMIN rejects 0xFFFDFFF0
+@@ -442,7 +552,7 @@
+         for (uint32_t p = 0; p < np && p < 2; p++) {
+             blk = grp_blk(g32(a), p, NULL);
+             gwrite(x + 8 * p, pg_extra(s, blk, page), XSZ);
+-            address_space_stb(&address_space_memory, st + p, 0,
++            address_space_stb(&address_space_memory, st + p, nand_ecc_status(s, blk, page),
+                               MEMTXATTRS_UNSPECIFIED, NULL);
+             any |= pg_prog(s, blk, page);
+         }
+@@ -450,16 +560,28 @@
+         (void)any;
+         break;
+     }
+-    case 11:    /* erase_pblkgroup(PBLKGROUP) -> failed-block mask */
++    case 11: {  /* erase_pblkgroup(PBLKGROUP) -> failed-block mask */
++        uint32_t mask = 0;
+         grp_blk(g32(a), 0, &np);
+         for (uint32_t p = 0; p < np && p < 2; p++) {
+-            erase_blk(s, grp_blk(g32(a), p, NULL));
++            uint32_t b = grp_blk(g32(a), p, NULL);
++            const A6KFallo *f = nand_fallo(s, 'e', b, 0);
++            if (f) {
++                mask |= 0x80000000u >> p;   /* MSB-first, see NAND_PROTOCOL.md */
++                res = f->code;
++            } else {
++                erase_blk(s, b);
++            }
+         }
++        out2 = mask;
+         break;
++    }
+     case 12:    /* erase_pblk(PBLK) */
+         blk = pblk_of(g32(a));
+         if (blk >= NBLK) {
+             res = AR_PARAM;
++        } else if (nand_fallo(s, 'e', blk, 0)) {
++            res = nand_fallo(s, 'e', blk, 0)->code;
+         } else {
+             erase_blk(s, blk);
+         }
+@@ -747,6 +869,7 @@
+ static void nand_realize(DeviceState *dev, Error **errp)
+ {
+     CXDNandState *s = CXD_NAND(dev);
++    nand_parse_fallos(s);
+     if (!s->file) {
+         /* No backing file: a factory-erased NAND in memory. */
+         s->mem = g_try_malloc(FILE_SIZE);
+@@ -785,6 +908,7 @@
+ 
+ static const Property nand_props[] = {
+     DEFINE_PROP_STRING("file", CXDNandState, file),
++    DEFINE_PROP_STRING("fallos", CXDNandState, fallos),
+ };
+ 
+ static void nand_class_init(ObjectClass *klass, const void *data)

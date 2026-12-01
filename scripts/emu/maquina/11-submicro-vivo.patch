@@ -1,0 +1,131 @@
+diff --color -ruN a/qemu/hw/arm/sony_a6000.c b/qemu/hw/arm/sony_a6000.c
+--- a/qemu/hw/arm/sony_a6000.c
++++ b/qemu/hw/arm/sony_a6000.c
+@@ -208,6 +208,7 @@
+     uint8_t rtc_set[6];             /* last applied TX clock write */
+     bool rtc_set_valid;
+     int rtc_ack;                    /* replies that still echo rtc_set */
++    bool rtc_ack_arm;               /* ack owed to the NEXT exchange (A6K_SUBMICRO_ACK) */
+     bool rtc_lost;
+     bool wifi_off;                  /* wifi=off: mmc1 bus left empty */
+     /* E-mount lens (docs/reference/RE_LENS_EMOUNT.md section 5) */
+@@ -602,6 +603,26 @@
+  */
+ #define A6K_RTC_ACK_REPLIES 20      /* hypothesis: cap of ~1 s of ticks */
+ 
++/*
++ * When the micro acks a request (report tema-01 section 4): the micro loads its
++ * 128-byte answer before the CPU's frame arrives (RE_SUBMICRO_LINK.md 1.2 step
++ * 1), so one full-duplex transfer cannot answer itself and the ack belongs to
++ * the NEXT exchange.  The CPU tolerates the delay: it re-sends the write on
++ * every exchange and drops it on the first rx[6] with bit 1 (av-cam 43914E28);
++ * the slot-B mode ack is re-checked in every frame (4369B88C).
++ * A6K_SUBMICRO_ACK=same restores the old same-exchange answer for bisection.
++ */
++static bool a6k_ack_next(void)
++{
++    static int next = -1;
++
++    if (next < 0) {
++        const char *e = getenv("A6K_SUBMICRO_ACK");
++        next = !(e && !strcmp(e, "same"));
++    }
++    return next;
++}
++
+ static void a6k_rtc_tx(A6KMachineState *s, const uint8_t *tx)
+ {
+     const uint8_t *w = tx + 5;
+@@ -610,6 +631,10 @@
+     if (tx[0] != 0x21) {
+         return;
+     }
++    if (s->rtc_ack_arm) {
++        s->rtc_ack_arm = false;     /* owed from the previous exchange */
++        s->rtc_ack = 1;
++    }
+     if (tx[4] != 2) {
+         s->rtc_ack = 0;             /* request acknowledged and dropped */
+         s->rtc_set_valid = false;
+@@ -635,7 +660,8 @@
+     s->rtc_offset = mktimegm(&want) - mktimegm(&now);
+     memcpy(s->rtc_set, w, 6);
+     s->rtc_set_valid = true;
+-    s->rtc_ack = A6K_RTC_ACK_REPLIES;
++    s->rtc_ack_arm = a6k_ack_next();
++    s->rtc_ack = s->rtc_ack_arm ? 0 : A6K_RTC_ACK_REPLIES;
+     info_report("sony-a6000: sub-micro RTC set to 20%02u-%02u-%02u "
+                 "%02u:%02u:%02u UTC", w[0], w[1], w[2], w[3], w[4], w[5]);
+ }
+@@ -812,19 +838,33 @@
+  * the same exchange [? real micro latency unknown; 4369B88C re-checks every
+  * frame].
+  */
++/*
++ * Slot-B TLV frame (report tema-01 section 4, RE_SUBMICRO_LINK.md 3.1):
++ * type 0x30 micro -> CPU, 0x31 CPU -> micro; byte 2 = TLV bytes that follow;
++ * TLVs {id, len, 0, 0, data} from +4; CRC-16/CCITT-FALSE at 0x7e.
++ * Real frames of the two snapshots (camera WBI / updater image), same ids and
++ * lengths in both: 00 len4 (protocol version 0x30 = 100), 01 len4 (data[1]
++ * differs between the two images), 02 len4, 03 len4 (data[1] bit0 = mode
++ * 0x0D09 acked, bit6 = mode 0x0D20 cold power-off acked; data[3] bit0 = lens
++ * supply acked), 0A len32 (CPU requests, `ff`x8 at data[8..15]), 0B len16,
++ * 0C len4, 10 len4.  The CPU can send 00,01,03,05,06,07,08,0A,0C,0E,11,12,13,
++ * 14 (3.1 "TX"); only 0A is decoded here: data[1] bit0 = lens supply, bit1 =
++ * link mode 0x0D09, bit6 = mode 0x0D20 (av-cam 4369C580, acknowledged by
++ * 4369B88C in TLV 03).  Everything else is replayed from the template.
++ *
++ * Order matters: the answer is built from the state the micro had BEFORE this
++ * transfer, and only then is the CPU's frame parsed, so an ack shows up in the
++ * next exchange (A6K_SUBMICRO_ACK=same restores the old same-frame answer).
++ * A TX frame of another type is not parsed, and a TLV that does not fit in the
++ * 122 declared bytes is ignored, so the model is never more permissive than
++ * the real micro, which has no other slot-B producer.
++ */
+ static void a6k_submicro_slot_b(A6KMachineState *s, uint8_t *tx, uint8_t *out)
+ {
+     uint8_t *t;
+     bool dirty = false;
+ 
+-    if (tx[0] == 0x31 && (t = a6k_submicro_tlv(tx, 0x0a, 2))) {
+-        s->lens_pwr_req = t[1] & 1;
+-        if (s->lens_dev) {
+-            /* the micro switches the lens supply with its ack */
+-            qemu_set_irq(qdev_get_gpio_in(s->lens_dev, 2), s->lens_pwr_req);
+-        }
+-        s->poff_req = t[1] & 0x42;
+-    }
++    /* 1. what the micro answers: state as of the previous exchange */
+     memcpy(out, s->submicro_frames + 128, 128);
+     if (s->lens_ekit && s->lens_pwr_req &&
+         (t = a6k_submicro_tlv(out, 0x03, 4))) {
+@@ -842,13 +882,27 @@
+         if (!s->poff_ack_logged) {
+             s->poff_ack_logged = true;
+             info_report("sony-a6000: sub-micro power-off request "
+-                        "acknowledged (TLV 0x0a data[1] = 0x%02x)",
+-                        s->poff_req);
++                        "acknowledged in the next exchange (TLV 0x0a "
++                        "data[1] = 0x%02x)", s->poff_req);
+         }
+     }
+     if (dirty) {
+         a6k_submicro_crc(out);
+     }
++    /* 2. and only now what the CPU asked for */
++    if (tx[0] == 0x31 && (t = a6k_submicro_tlv(tx, 0x0a, 2))) {
++        bool lens = t[1] & 1;
++
++        if (lens != s->lens_pwr_req && s->lens_dev) {
++            /* the lens supply is a hardware line: switched at once */
++            qemu_set_irq(qdev_get_gpio_in(s->lens_dev, 2), lens);
++        }
++        s->lens_pwr_req = lens;
++        s->poff_req = t[1] & 0x42;
++        if (s->poff_req) {
++            s->poff_ack_logged = false;     /* one log line per request */
++        }
++    }
+ }
+ 
+ /*

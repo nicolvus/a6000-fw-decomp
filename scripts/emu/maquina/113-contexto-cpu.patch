@@ -1,0 +1,54 @@
+--- a/qemu/hw/misc/arm_l2x0.c
++++ b/qemu/hw/misc/arm_l2x0.c
+@@ -157,16 +157,48 @@
+     }
+ }
+ 
++/*
++ * Sony A6000 (CXD90014) — PL310 state as the camera has it.
++ *
++ * Reference, real camera klog (analysis/camera-dumps/20261109-swd-360/klog.txt,
++ * line 29018, firmware 3.21):
++ *
++ *   l2x0: 16 ways, CACHE_ID 0x410000c8, AUX_CTRL 0x02450000, Cache size: 524288 B
++ *   L2 cache controller: enabled
++ *           Lockdown by master
++ *           Lockdown by line
++ *           Ignore shared
++ *           Way-size = 32KB
++ *           16-way
++ *           Tag RAM latency = 000
++ *           Data RAM latency = 000
++ *           Address Filter: 0x80000000-0xd0000000
++ *
++ * AUX bits 19:16 are the only ones that survive l2x0_init
++ * (arch/arm/mm/cache-l2x0.c: aux &= 0x000f0000, aux |= 0x02400000, i.e. AUX_VAL
++ * in mach-cxd90014/include/mach/pl310.h), and the kernel derives the geometry
++ * from the raw read: way size = 1 << (((aux >> 17) & 7) + 3) and 16 ways when
++ * bit 16 is set.  With the previous 0x02020000 the guest saw 8 ways, 16 KB per
++ * way and 131072 B, and pl310_init (arch/arm/mach-cxd90014/pl310.S, called by
++ * cxd90014_cpu_resume) invalidated 0xff ways instead of the camera's 0xffff on
++ * every warm-boot resume.  Bits 19:16 = 0x5 are therefore the measured camera
++ * value; the remaining bits keep QEMU's defaults (they are masked out by the
++ * kernel anyway).
++ *
++ * The address filter is never written by the kernel (no access to 0xc00/0xc04
++ * anywhere in its text): it is what the Sony bootloader leaves, 0x80000000 with
++ * FILTER_ENABLE (bit 0) and 0xd0000000, as l2x0_info() prints on the camera.
++ */
+ static void l2x0_priv_reset(DeviceState *dev)
+ {
+     L2x0State *s = ARM_L2X0(dev);
+ 
+     s->ctrl = 0;
+-    s->aux_ctrl = 0x02020000;
++    s->aux_ctrl = 0x02050000;
+     s->tag_ctrl = 0;
+     s->data_ctrl = 0;
+-    s->filter_start = 0;
+-    s->filter_end = 0;
++    s->filter_start = 0x80000001;   /* FILTER_ENABLE | 0x80000000 */
++    s->filter_end = 0xd0000000;
+ }
+ 
+ static const MemoryRegionOps l2x0_mem_ops = {

@@ -1,0 +1,254 @@
+diff -ruN a/qemu/hw/arm/sony_a6000.c b/qemu/hw/arm/sony_a6000.c
+--- a/qemu/hw/arm/sony_a6000.c	2026-11-30 21:51:36.746840285 -0300
++++ b/qemu/hw/arm/sony_a6000.c	2026-11-30 22:10:21.545284015 -0300
+@@ -41,6 +41,9 @@
+ #include "hw/cpu/a9mpcore.h"
+ #include "hw/misc/unimp.h"
+ #include "hw/arm/boot.h"
++
++/* set by the CXD4115 watchdog channel when it resets the SoC (R_REQ) */
++extern bool cxd4115_wdt_reset_requested;
+ #include "hw/sd/sdhci.h"
+ #include "hw/misc/cxd90014_adc.h"
+ #include "hw/misc/cxd90014_jog.h"
+@@ -225,6 +228,17 @@
+     uint8_t sa_tx_boot[128];        /* the first one after reset */
+     bool sa_tx_valid, sa_tx_boot_valid;
+     int poff_level;                 /* p0.10 latch as last reported */
++    /*
++     * Power supervisor (PMIC + sub-micro) seen as state, not as one flag:
++     * reports/emu-wbi-100/tema-16-pmic.md.  pmic_reg is the status mirror the
++     * stage-1 Loader3 reads (0xc01f5614 and friends); pmic_r_req is the R_REQ
++     * latch, pmic_rmem_factor the off factor the bootloader reports as RMEM.
++     */
++    uint8_t pmic_reg[0x48];
++    bool pmic_r_req;                /* R_REQ: reset requested, supply stayed up */
++    int pmic_rmem_factor;           /* off factor of the last off that kept RAM */
++    bool pmic_cold;                 /* last off removed the supply (type 28) */
++    unsigned pmic_boots;
+     int poff_mode;                  /* A6K_POFF_* from poff= (auto) */
+     char *poff;
+     QEMUTimer *poff_t;
+@@ -1734,6 +1748,106 @@
+     return s->off_info_valid ? s->off_info[A6K_OFF_FACTOR] : -1;
+ }
+ 
++/*
++ * Power supervisor: PMIC identity and status, the retained-RAM marker (RMEM),
++ * the reset-request latch (R_REQ) and the hot/cold flag (H/C).  Stage-1
++ * Loader3 logs all of them before the Kernel Jump and decides the boot mode
++ * from some of them (reports/emu-wbi-100/tema-16-pmic.md):
++ *
++ *   L: check POWER[KEY_E#.. KEY_L#.. RMEM#.. HIC#.. R_REQ#.. H/C#..]
++ *   L: check POWER[IC#7 VER.B#00.46 C#00.78]
++ *   L: check BACKUP[FILE#1 RST#0 ERR#0-0 DATE[2] DDR[0]]
++ *
++ * Measured on the camera (analysis/camera-dumps, every boot of 28..30-11):
++ * IC#7, VER.B#00.46, C#00.78 (0xc01f5314 type 7, version bytes of the PMIC
++ * descriptor); HIC#0 in all six logged boot kinds; RMEM = the off factor of
++ * the last off that kept RAM (7 lever, 8 APO, 27 OFF_BY_BIS, 0 = lost);
++ * H/C#1 exactly when RMEM != 0 and the boot is HOT (MODE#2), 0 for the WBI
++ * (MODE#11) and BIS (MODE#12) paths; R_REQ#1 after a reset the SoC asked for
++ * with the supply up (BUG wdt.c:182, em_reboot, the micro's own BIS power
++ * cycle), 0 after the lever/APO/battery power-ons.
++ *
++ * The status bytes the patch's readers touch are 0 on every measured boot:
++ * 0xc01f5614 type 7 -> +0x14 bit 6 (the gate of the BIS check 0xc01f281e that
++ * must be 0), type 5 -> +0x41 bit 2, type 4 -> +0x01 bit 4; 0xc01f18xx also
++ * tests +0x02 bit 7, +0x06 bit 1 and +0x01 bit 1.  The model keeps them 0 and
++ * publishes them in the trace, so the loader stand-in can be wired to the
++ * value instead of to the constant (diff in the report).
++ */
++#define A6K_PMIC_IC         7
++/* Loader3 prints them with %02d: 00.46 and 00.78 are decimal (0x2e, 0x4e) */
++#define A6K_PMIC_VERB0      0
++#define A6K_PMIC_VERB1      46
++#define A6K_PMIC_CUST0      0
++#define A6K_PMIC_CUST1      78
++
++/* supply applied: the PMIC loses every latched status, the R_REQ edge goes */
++static void a6k_pmic_power_up(A6KMachineState *s)
++{
++    memset(s->pmic_reg, 0, sizeof(s->pmic_reg));
++    s->pmic_r_req = false;
++    s->pmic_rmem_factor = 0;
++    s->pmic_cold = false;
++    s->pmic_boots++;
++}
++
++/* supply removed (cold off, type 28 with dpd, battery): the micro forgets the
++ * off data and the reset request, and so does the PMIC */
++static void a6k_pmic_supply_lost(A6KMachineState *s)
++{
++    a6k_pmic_power_up(s);
++    s->off_info_valid = false;
++    info_report("sony-a6000: pmic: supply lost, off data and R_REQ cleared");
++}
++
++/* KEY_L: the CAkey1 word the micro hands out in slot-A RX bytes 28/29 (bit 0
++ * = power lever, snapshot 0x0201); KEY_E is the second scanner word and is not
++ * decoded, so it stays 0 as in most measured boots */
++static int a6k_pmic_key_l(A6KMachineState *s)
++{
++    if (!s->submicro_frames) {
++        return 1;
++    }
++    return s->submicro_frames[28] | (s->submicro_frames[29] << 8);
++}
++
++/* RMEM: DDR kept through the last off, and that off's factor is the marker */
++static int a6k_pmic_rmem(A6KMachineState *s)
++{
++    if (s->reset_kind != A6K_RESET_RETAIN && s->reset_kind != A6K_RESET_HOT) {
++        return 0;
++    }
++    return s->pmic_rmem_factor & 0xff;
++}
++
++/* H/C: a HOT boot (MODE#2) from retained RAM, not the WBI/BIS paths */
++static int a6k_pmic_hc(A6KMachineState *s)
++{
++    return s->reset_kind == A6K_RESET_HOT && a6k_pmic_rmem(s) != 0;
++}
++
++static void a6k_pmic_boot_trace(A6KMachineState *s)
++{
++    info_report("sony-a6000: L: check POWER[KEY_E#%x KEY_L#%x RMEM#%x "
++                "HIC#0 R_REQ#%d H/C#%d]", 0, a6k_pmic_key_l(s),
++                a6k_pmic_rmem(s), s->pmic_r_req, a6k_pmic_hc(s));
++    info_report("sony-a6000: L: check POWER[IC#%x VER.B#%02d.%02d "
++                "C#%02d.%02d]", A6K_PMIC_IC, A6K_PMIC_VERB0, A6K_PMIC_VERB1,
++                A6K_PMIC_CUST0, A6K_PMIC_CUST1);
++    /* DATE[1] = clock without base (rtc-lost), DATE[2] = kept; FILE#/RST#/ERR#
++     * and DDR# are the measured constants (DDR#0 in every capture) */
++    info_report("sony-a6000: L: check BACKUP[FILE#1 RST#0 ERR#0-0 DATE[%d] "
++                "DDR[0]]", s->rtc_lost ? 1 : 2);
++    /* what the readers of the status mirror see; bit 6 of +0x14 is the gate of
++     * the BIS check (0xc01f281e), and it is 0 in every measured boot */
++    info_report("sony-a6000: pmic: status +0x01=%02x +0x02=%02x +0x06=%02x "
++                "+0x14=%02x (bit 6 = %d, BIS gate) +0x41=%02x, supply %s",
++                s->pmic_reg[0x01], s->pmic_reg[0x02], s->pmic_reg[0x06],
++                s->pmic_reg[0x14], (s->pmic_reg[0x14] >> 6) & 1,
++                s->pmic_reg[0x41], s->pmic_cold ? "was cut (cold off)" :
++                "kept (warm off or first power-on)");
++}
++
+ static void a6k_poff_cycle(void *opaque)
+ {
+     A6KMachineState *s = opaque;
+@@ -1743,6 +1857,9 @@
+     /* OFF_BY_BIS (factor 0x27): the micro restarts the SoC with DDR in self-refresh, the bootloader
+      * reports RMEM#27 and resumes the image (reports/film-pb-1-wbi-horneado-auditoria-20261129.md §2.5) */
+     s->reset_kind = s->bis_retain && a6k_off_factor(s) == 0x27 ? A6K_RESET_RETAIN : A6K_RESET_POWER;
++    /* RMEM carries the factor of the off that kept the RAM (camera: RMEM#27 after
++     * OFF_BY_BIS, 0 when the micro restarts without retaining it) */
++    s->pmic_rmem_factor = s->reset_kind == A6K_RESET_RETAIN ? 0x27 : 0;
+     qemu_system_reset_request(SHUTDOWN_CAUSE_GUEST_RESET);
+ }
+ 
+@@ -1783,6 +1900,18 @@
+         info_report("sony-a6000: warm off, sus_error %u: DDR %s", sus_error,
+                     s->dram_retained ? "kept (self-refresh)" : "dropped");
+     }
++    /*
++     * The PMIC side of the off: a warm off (type 27) keeps the supply on the
++     * DDR and leaves the off factor as the bootloader's RMEM marker; a cold off
++     * (type 28, +0x1B bit 0 = 0) removes the supply, so the micro forgets the
++     * off data and the PMIC its R_REQ latch (reports/emu-wbi-100/tema-16-pmic.md).
++     */
++    s->pmic_cold = !(s->off_info_valid && (o[A6K_OFF_WARM] & 1));
++    s->pmic_rmem_factor = (s->dram_retained && s->off_info_valid) ?
++                          o[A6K_OFF_FACTOR] : 0;
++    if (s->pmic_cold) {
++        a6k_pmic_supply_lost(s);
++    }
+     s->powered_off = true;
+     /* the SoC loses power: its watchdog stops (the virtual clock keeps
+      * running for the micro, a6k_power_suspended) */
+@@ -1934,8 +2063,15 @@
+     if (s->dram_retained && a6k_hot_resume_ok(s)) {
+         a6k_handoff_keep_live(s);
+         s->reset_kind = A6K_RESET_HOT;
++        /* the bootloader reports the off factor as RMEM and H/C#1 (camera:
++         * RMEM#7 after the lever, RMEM#8 after the idle power save) */
++        s->pmic_rmem_factor = s->off_info_valid ?
++                              s->off_info[A6K_OFF_FACTOR] : 0;
++        s->pmic_r_req = false;
+     } else {
+         s->reset_kind = A6K_RESET_POWER;
++        s->pmic_rmem_factor = 0;
++        a6k_pmic_power_up(s);
+     }
+     s->dram_retained = false;
+     qemu_system_reset_request(SHUTDOWN_CAUSE_GUEST_RESET);
+@@ -2395,6 +2531,23 @@
+ 
+     bool hot = s->reset_kind == A6K_RESET_HOT;
+ 
++    /*
++     * R_REQ (the PWR block's reset-request latch Loader3 logs and clears:
++     * "PWR:clr edge r_req").  Latched by a reset the SoC asked for with the
++     * supply up: the watchdog channel (cxd4115_timer.c sets the flag when its
++     * CTRL bit31 expires) and the micro's own power cycle that keeps the RAM.
++     * A supply power-on (lever, APO wake, battery) clears it.  Measured:
++     * R_REQ#1 after BUG wdt.c:182 (RMEM#27) and after the 419/420 reflash,
++     * R_REQ#0 on every lever/APO/battery power-on.
++     */
++    if (cxd4115_wdt_reset_requested) {
++        s->pmic_r_req = true;
++        cxd4115_wdt_reset_requested = false;
++    }
++    if (s->reset_kind == A6K_RESET_RETAIN) {
++        s->pmic_r_req = true;
++    }
++
+     if (hot) {
+         /*
+          * HOT power-on (docs/reference/RE_WARM_RESUME.md 3.2): DDR stayed in
+@@ -2444,6 +2597,7 @@
+         info_report("sony-a6000: power-on after OFF_BY_BIS (DDR kept, RMEM#27)");
+         s->off_info_valid = false;          /* micro: off data consumed */
+     }
++    a6k_pmic_boot_trace(s);
+     s->reset_kind = A6K_RESET_SOC;
+     /* any reset powers the SoC: a host system_reset while off (not via the
+      * wakeup path) would otherwise leave powered_off set and a6k_off_key
+@@ -3880,6 +4034,7 @@
+ {
+     A6K_MACHINE(o)->bis_retain = true;      /* camera: OFF_BY_BIS keeps DDR (RMEM#27) */
+     A6K_MACHINE(o)->reset_kind = A6K_RESET_POWER;  /* first power-on: nothing retained (RMEM#0) */
++    a6k_pmic_power_up(A6K_MACHINE(o));             /* PMIC status zero, R_REQ#0 */
+     A6K_MACHINE(o)->warm_resume = true;     /* stock: HOT resume */
+     A6K_MACHINE(o)->mode_dial = 3;          /* P: a real dial always rests somewhere */
+ }
+diff -ruN a/qemu/hw/timer/cxd4115_timer.c b/qemu/hw/timer/cxd4115_timer.c
+--- a/qemu/hw/timer/cxd4115_timer.c	2026-11-30 21:51:36.751460038 -0300
++++ b/qemu/hw/timer/cxd4115_timer.c	2026-11-30 21:51:36.763989708 -0300
+@@ -51,6 +51,14 @@
+ #define CTRL_IRQEN  (1u << 1)
+ #define CTRL_FREE   (1u << 5)   /* keep counting through a match [hypothesis] */
+ 
++/*
++ * Set by the watchdog channel when it resets the SoC and read by the board's
++ * power supervisor on the next boot: the camera's stage-1 Loader3 reports it as
++ * R_REQ#1 after "BUG wdt.c:182" and clears the edge
++ * (reports/emu-wbi-100/tema-16-pmic.md).
++ */
++bool cxd4115_wdt_reset_requested;
++
+ typedef struct CXDChan {
+     struct CXD4115TimerState *s;
+     int idx;
+@@ -127,6 +135,12 @@
+                     now / SCALE_MS, (now - c->base_ns) / SCALE_MS, c->cmp,
+                     chan_hz(c), cpu0 ? CPU_GET_CLASS(cpu0)->get_pc(cpu0) : 0,
+                     cpu0 && cpu0->halted ? " (halted)" : "");
++        /*
++         * The camera's stage-1 Loader3 logs "R_REQ#1" on the boot after a reset
++         * the SoC asked for (BUG wdt.c:182); the board's power supervisor reads
++         * and clears this flag (reports/emu-wbi-100/tema-16-pmic.md).
++         */
++        cxd4115_wdt_reset_requested = true;
+         qemu_system_reset_request(SHUTDOWN_CAUSE_GUEST_RESET);
+         c->running = false;
+         return;

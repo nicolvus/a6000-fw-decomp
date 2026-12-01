@@ -16,7 +16,8 @@ $A6K_FW or firmware/). /setting/DmmConfig.bin (the dmm.ko memory map) and
 they are rebuilt from what dmm.ko and osal_ulogio.ko hold in the updater's
 factory warm-boot image (--wbi, default data/wbi from tools/mkdata.py). The
 per-unit data a real camera holds (calibration, updater core, personal data) is
-left out. The output holds Sony data: keep it local. Needs mkfs.vfat.
+left out. The output holds Sony data: keep it local. The FAT volumes are
+formatted here with the camera's geometry (see geometry()); mkfs.vfat is not needed.
 """
 
 from __future__ import annotations
@@ -24,15 +25,15 @@ from __future__ import annotations
 import argparse
 import os
 import struct
-import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
 EMULATOR = Path(__file__).resolve().parent.parent
 TREE = "unpacked/firmware.tar_unpacked"
 TABLE_MAGIC = b"82461.00"
+SECTOR = 512                    # mount.conf: 512-byte sectors
 CLUSTER_SECTORS = 32            # mount.conf: 16 KiB clusters
+ROOT_ENTRIES = 512              # mkdosfs default, same as the camera
 
 
 def partitions(tree: Path) -> list[tuple[int, int, int, int]]:
@@ -136,15 +137,104 @@ class Fat:
         return [(start, self.cluster)]
 
 
+def geometry(size: int) -> tuple[int, int, int]:
+    """(fat sectors, clusters, bits) of the volume Sony's mkdosfs makes in `size` bytes.
+
+    Measured on the camera's four vfat partitions (analysis/camera-dumps/nand-20261020):
+    nflasha2 13,6 MB -> 830 clusters, 3 FAT sectors; nflasha10 5 MB -> 318, 1;
+    nflasha11 6 MB -> 382, 2; nflasha18 20 MB -> 1278, 4.  All of them: 512-byte
+    sectors, 32-sector (16 KiB) clusters, 1 reserved sector, 1 FAT, 512 root
+    entries, media 0xF8.  mkfs.vfat on this host instead picks a 32-sector FAT
+    for nflasha2 and leaves 828 clusters, so the free space (and therefore where
+    an ENOSPC such as the 0x1043 in docs/runbook-setting-llena.md lands) differs
+    from the camera's.
+    """
+    total = size // SECTOR
+    fat_sectors = 0
+    while True:
+        clusters = (total - 1 - ROOT_ENTRIES * 32 // SECTOR - fat_sectors) // CLUSTER_SECTORS
+        bits = 12 if clusters + 2 < 4085 else 16
+        need = -(-(clusters + 2) * bits // 8 // SECTOR)
+        if need == fat_sectors:
+            return fat_sectors, clusters, bits
+        fat_sectors = need
+
+
 def blank_fat(size: int) -> Fat:
-    with tempfile.TemporaryDirectory() as temporary:
-        path = Path(temporary) / "fat.img"
-        with path.open("wb") as stream:
-            stream.truncate(size)
-        subprocess.run(["mkfs.vfat", "-s", str(CLUSTER_SECTORS), "-i", "a6000000", str(path)],
-                       check=True, stdout=subprocess.DEVNULL)
-        fat = Fat(bytearray(path.read_bytes()))
+    """Format a FAT12/16 volume with the camera's geometry (no mkfs.vfat needed)."""
+    fat_sectors, clusters, bits = geometry(size)
+    image = bytearray(size)
+    total = size // SECTOR
+    image[0:3] = b"\xeb\x3c\x90"
+    image[3:11] = b"mkdosfs\x00"
+    struct.pack_into("<HBHBHH", image, 11, SECTOR, CLUSTER_SECTORS, 1, 1, ROOT_ENTRIES,
+                     total if total < 0x10000 else 0)
+    image[21] = 0xF8
+    struct.pack_into("<H", image, 22, fat_sectors)
+    struct.pack_into("<HH", image, 24, 63, 255)          # sectors/track, heads
+    struct.pack_into("<I", image, 28, 0)                 # hidden sectors
+    if total >= 0x10000:
+        struct.pack_into("<I", image, 32, total)
+    image[36] = 0x80
+    image[38] = 0x29
+    struct.pack_into("<I", image, 39, 0x000000A6)        # serial 0000-00A6 (a6k-synth)
+    image[43:54] = b"NO NAME    "
+    image[54:62] = b"FAT12   " if bits == 12 else b"FAT16   "
+    image[510:512] = b"\x55\xaa"
+    fat = Fat(image)
+    for cluster, value in ((0, 0xFF8 if bits == 12 else 0xFFF8),
+                           (1, 0xFFF if bits == 12 else 0xFFFF)):
+        fat._link(cluster, value)
+    assert fat.bits == bits and (len(image) // SECTOR - 1 - ROOT_ENTRIES * 32 // SECTOR
+                                 - fat_sectors) // CLUSTER_SECTORS >= clusters
     return fat
+
+
+def vfat_files(dump: Path) -> dict[str, bytes]:
+    """{name: data} of the root directory of a camera /setting image (per-unit files).
+
+    Long names are rebuilt from the LFN slots, like the guest sees them; the
+    short-only entries fall back to BASE.EXT.
+    """
+    image = dump.read_bytes()
+    bps, spc, reserved, fats, roots, total16 = struct.unpack_from("<HBHBHH", image, 11)
+    fat_sectors = struct.unpack_from("<H", image, 22)[0]
+    root = (reserved + fats * fat_sectors) * bps
+    data = root + roots * 32
+    clusters = ((total16 or struct.unpack_from("<I", image, 32)[0]) - data // bps) // spc
+    bits = 12 if clusters + 2 < 4085 else 16
+    fat_at = reserved * bps
+
+    def next_of(cluster: int) -> int:
+        if bits == 16:
+            return struct.unpack_from("<H", image, fat_at + 2 * cluster)[0]
+        at = fat_at + cluster * 3 // 2
+        word = struct.unpack_from("<H", image, at)[0]
+        return (word >> 4) if cluster & 1 else (word & 0xFFF)
+
+    files, long_name = {}, ""
+    for at in range(root, root + roots * 32, 32):
+        entry = image[at:at + 32]
+        if not entry[0] or entry[0] == 0xE5:
+            continue
+        if entry[11] == 0x0F:                                 # LFN slot
+            piece = entry[1:11] + entry[14:26] + entry[28:32]
+            long_name = piece.decode("utf-16-le", "replace").split("\0")[0] + long_name
+            continue
+        name = long_name or (entry[0:8].decode("latin-1").rstrip() + "." +
+                             entry[8:11].decode("latin-1").rstrip()).rstrip(".")
+        long_name = ""
+        if entry[11] & 0x18:                                  # directory or label
+            continue
+        cluster = struct.unpack_from("<H", entry, 26)[0]
+        size = struct.unpack_from("<I", entry, 28)[0]
+        blob = bytearray()
+        while cluster and cluster < 0xFFF8 and len(blob) < size:
+            start = data + (cluster - 2) * bps * spc
+            blob += image[start:start + bps * spc]
+            cluster = next_of(cluster)
+        files[name] = bytes(blob[:size])
+    return files
 
 
 class Wbi:
@@ -269,7 +359,10 @@ def ulogio_config(wbi: Wbi) -> bytes:
     return found[0]
 
 
-def setting_partition(tree: Path, size: int, region: str, wbi: Wbi) -> bytes:
+def setting_partition(tree: Path, size: int, region: str, wbi: Wbi,
+                     dump: Path | None = None) -> tuple[bytes, list[str]]:
+    """nflasha2 (/setting).  `dump` (a camera dev_nflasha2.bin) supplies the per-unit
+    files the updater does not ship, so the free space is the camera's."""
     matches = sorted((tree / "0110_backup").rglob(f"{region}.bin"))
     if not matches:
         raise ValueError(f"no default Backup for region {region}")
@@ -283,9 +376,36 @@ def setting_partition(tree: Path, size: int, region: str, wbi: Wbi) -> bytes:
     for path in sorted((tree / "0800_appli/setting").iterdir()):
         if path.is_file():       # directories here are fwtool unpack output
             fat.add_file(path.name, path.read_bytes())
+    notes = []
+    if dump is not None:
+        shipped = {path.name.lower() for path in (tree / "0800_appli/setting").iterdir()
+                   if path.is_file()} | {"backup.bin", "backup.bak", "dmmconfig.bin", "ulogio.bin"}
+        for name, data in sorted(vfat_files(dump).items()):
+            if name.lower() not in shipped:
+                fat.add_file(name, data)
+                notes.append(name)
     for name in sorted(dirs):
         fat.add_dir(name)
-    return bytes(fat.image)
+    return bytes(fat.image), notes
+
+
+def setting_usage(image: bytes) -> tuple[int, int, int]:
+    """(clusters, used, free) of a /setting image, from its FAT (the guest's own view)."""
+    bps, spc, reserved, fats, roots, total16 = struct.unpack_from("<HBHBHH", image, 11)
+    fat_sectors = struct.unpack_from("<H", image, 22)[0]
+    data = (reserved + fats * fat_sectors) * bps + roots * 32
+    clusters = ((total16 or struct.unpack_from("<I", image, 32)[0]) - data // bps) // spc
+    fat_at = reserved * bps
+    if clusters + 2 < 4085:                                 # FAT12
+        used = 0
+        for cluster in range(2, clusters + 2):
+            at = fat_at + cluster * 3 // 2
+            word = struct.unpack_from("<H", image, at)[0]
+            used += 1 if ((word >> 4) if cluster & 1 else (word & 0xFFF)) else 0
+    else:                                                   # FAT16
+        used = sum(1 for cluster in range(2, clusters + 2)
+                   if struct.unpack_from("<H", image, fat_at + 2 * cluster)[0])
+    return clusters, used, clusters - used
 
 
 def default_region(tree: Path) -> str:
@@ -293,8 +413,11 @@ def default_region(tree: Path) -> str:
     return last.removesuffix(".bin")
 
 
-def build(tree: Path, out: Path, region: str, wbi: Wbi) -> None:
+def build(tree: Path, out: Path, region: str, wbi: Wbi,
+          setting_dump: Path | None = None) -> list[str]:
+    """Write the whole /dev/nflasha image.  Returns the /setting accounting lines."""
     rows = partitions(tree)
+    notes: list[str] = []
     images = tree / "0700_part_image/dev"
     end = max(start + size for start, size, _, _ in rows)
     with out.open("wb") as stream:
@@ -307,7 +430,17 @@ def build(tree: Path, out: Path, region: str, wbi: Wbi) -> None:
             if shipped.is_file():
                 data = shipped.read_bytes()
             elif number == 2:
-                data = setting_partition(tree, size, region, wbi)
+                data, extras = setting_partition(tree, size, region, wbi, setting_dump)
+                clusters, used, free = setting_usage(data)
+                notes.append(f"/setting: {clusters} clusters de {SECTOR * CLUSTER_SECTORS} B,"
+                             f" {used} usados, {free} libres")
+                if setting_dump is not None:
+                    notes.append("/setting: " + (", ".join(extras) if extras
+                                                 else "sin ficheros por unidad que copiar"))
+                else:
+                    notes.append("/setting: FALTAN los ficheros por unidad de la cámara"
+                                 " (facerec0-7, psd.bin, .hasp, .etools, updater/dat4):"
+                                 " el hueco libre es mayor que el de la cámara")
             elif number == 4:
                 # MPR Flash Backup: records libmpr writes at run time.
                 # endupdate.sh erases it (ud_lerase) after every update,
@@ -326,6 +459,7 @@ def build(tree: Path, out: Path, region: str, wbi: Wbi) -> None:
                 raise ValueError(f"nflasha{number} image exceeds its partition")
             stream.seek(start)
             stream.write(data)
+    return notes
 
 
 def main() -> int:
@@ -336,12 +470,17 @@ def main() -> int:
     parser.add_argument("--wbi", type=Path, default=EMULATOR / "data/wbi",
                         help="warm-boot image from tools/mkdata.py (default: data/wbi)")
     parser.add_argument("--region", help="default Backup name (default: MainDest.txt)")
+    parser.add_argument("--setting-dump", type=Path,
+                        help="dev_nflasha2.bin de la cámara: copia en /setting los ficheros"
+                             " por unidad que el actualizador no trae (mismo hueco libre)")
     parser.add_argument("out", type=Path)
     args = parser.parse_args()
     tree = args.fw / TREE
     try:
-        build(tree, args.out, args.region or default_region(tree), Wbi(args.wbi))
-    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        for line in build(tree, args.out, args.region or default_region(tree), Wbi(args.wbi),
+                          args.setting_dump):
+            print(f"mknand_synth: {line}")
+    except (OSError, ValueError) as error:
         print(f"mknand_synth: {error}", file=sys.stderr)
         return 1
     print(f"wrote {args.out}")

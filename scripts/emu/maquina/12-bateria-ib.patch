@@ -1,0 +1,190 @@
+diff -ruN a/qemu/hw/arm/sony_a6000.c b/qemu/hw/arm/sony_a6000.c
+--- a/qemu/hw/arm/sony_a6000.c	2026-11-30 22:06:52.241060256 -0300
++++ b/qemu/hw/arm/sony_a6000.c	2026-11-30 22:06:52.246060333 -0300
+@@ -196,6 +196,7 @@
+     uint32_t caif_exp_reads;            /* port 0 reads at the last step */
+     unsigned caif_exp_wait;
+     uint8_t *submicro_frames;
++    bool pack_npfw50;
+     int adc_key[4];                 /* qcode holding each ADC key ladder */
+     int mode_dial;                  /* A6000 KEY_POS_MODE_DIAL value, 0 = none */
+     bool key_shift;                 /* host Shift held (zoom speed) */
+@@ -541,6 +542,36 @@
+ }
+ 
+ /*
++ * NP-FW50 pack ("IB" = intelligent battery): the micro's slot-A frame (type 0x20)
++ * carries the pack's measurement block in bytes 0x38..0x5F (`upm.ko` keeps those
++ * 16-bit words in its own `.data`: frame+0x3A -> upm.data+0x348/+0x390/+0x454,
++ * frame+0x3E -> upm.data+0x370/+0x3BC; upm.ko sha256 6072d9e5..., names from its
++ * .symtab).  `data/submicro_frames.bin` comes from the *updater's* factory
++ * warm-boot image, i.e. from a production-line pack state (words 0x0263/0x006D),
++ * so a camera sealed on the PC learns a pack no real one has (battery type 0x09,
++ * id 0xFF02): MEDIDO, `cfw-419-sellada-pc-a5` against the camera's own 4.11 WBI.
++ *
++ * The table is the same 40 bytes of a real camera's frame: the only CRC-valid
++ * 0x20/0x30 frame pair in the 970 sections of
++ * `analysis/camera-dumps/20261128-411-wbi1` (PA 0x4334417C, 256 B).  Replayed
++ * as-is, never synthesised.  Not modelled here: the authentication result and
++ * the heat-alert latches, which `upm.ko` derives from these measurements.
++ */
++static const uint8_t a6k_pack_npfw50_blk[40] = {
++    0x50, 0x00, 0x7d, 0x02, 0x4c, 0x64, 0x67, 0x00,
++    0x80, 0x00, 0x00, 0x00, 0x49, 0x88, 0x84, 0x03,
++    0xa0, 0x04, 0x83, 0x00, 0x40, 0x44, 0x67, 0xc2,
++    0xd4, 0xe6, 0x0f, 0x00, 0x00, 0x61, 0x01, 0xa2,
++    0x04, 0x08, 0x67, 0xc8, 0xc8, 0x20, 0x21, 0x00,
++};
++
++static void a6k_submicro_pack_npfw50(uint8_t *frames)
++{
++    memcpy(frames + 0x38, a6k_pack_npfw50_blk, sizeof(a6k_pack_npfw50_blk));
++    a6k_submicro_crc(frames);
++}
++
++/*
+  * Front keys are read by the sub-micro too: slot A bytes 28/29 are the
+  * "CAkey1" word (av-cam field parser 43AC73AE: b28 | b29 << 8, copied to the
+  * task-48 state +24 = 0x43ED43C8 and served to input.ko on sync queue
+@@ -2683,6 +2714,9 @@
+         error_report("sony-a6000: RAM is fixed at 1G");
+         exit(1);
+     }
++    /* the board always carries a pack: `-machine pack-npfw50=off` replays the
++     * updater's factory block instead (A/B tests, see a6k_submicro_pack_npfw50) */
++    s->pack_npfw50 = true;
+     memory_region_add_subregion(sysmem, A6K_DDR_BASE, ms->ram);
+ 
+     /* 16 MiB on-chip memory at PA 0xC0000000 (kernel map_io maps it at
+@@ -2941,6 +2975,9 @@
+             error_report("sony-a6000: submicro frames %s missing", fn);
+             exit(1);
+         }
++        if (s->pack_npfw50) {
++            a6k_submicro_pack_npfw50(s->submicro_frames);
++        }
+         if (sd) {
+             a6k_submicro_card_inserted(s->submicro_frames);
+         }
+@@ -3689,6 +3726,16 @@
+     A6K_MACHINE(o)->submicro = v;
+ }
+ 
++static bool a6k_get_pack(Object *o, Error **errp)
++{
++    return A6K_MACHINE(o)->pack_npfw50;
++}
++
++static void a6k_set_pack(Object *o, bool v, Error **errp)
++{
++    A6K_MACHINE(o)->pack_npfw50 = v;
++}
++
+ static char *a6k_get_fb(Object *o, Error **errp)
+ {
+     return g_strdup(A6K_MACHINE(o)->fb);
+@@ -3761,6 +3808,9 @@
+ 
+     machine_add_audiodev_property(mc);
+     object_class_property_add_bool(oc, "submicro", a6k_get_smc, a6k_set_smc);
++    object_class_property_add_bool(oc, "pack-npfw50", a6k_get_pack, a6k_set_pack);
++    object_class_property_set_description(oc, "pack-npfw50",
++        "replay a real NP-FW50 measurement block in the sub-micro slot-A frame (default on)");
+     object_class_property_set_description(oc, "submicro",
+         "Sub-micro (power micro) HLE replaying the real camera's frames");
+     object_class_property_add_str(oc, "submicro-frames", a6k_get_smcf,
+diff -ruN a/qemu-overlay/hw/arm/sony_a6000.c b/qemu-overlay/hw/arm/sony_a6000.c
+--- a/qemu-overlay/hw/arm/sony_a6000.c	2026-11-30 22:06:52.244011248 -0300
++++ b/qemu-overlay/hw/arm/sony_a6000.c	2026-11-30 22:06:52.248060363 -0300
+@@ -196,6 +196,7 @@
+     uint32_t caif_exp_reads;            /* port 0 reads at the last step */
+     unsigned caif_exp_wait;
+     uint8_t *submicro_frames;
++    bool pack_npfw50;
+     int adc_key[4];                 /* qcode holding each ADC key ladder */
+     int mode_dial;                  /* A6000 KEY_POS_MODE_DIAL value, 0 = none */
+     bool key_shift;                 /* host Shift held (zoom speed) */
+@@ -531,6 +532,36 @@
+ }
+ 
+ /*
++ * NP-FW50 pack ("IB" = intelligent battery): the micro's slot-A frame (type 0x20)
++ * carries the pack's measurement block in bytes 0x38..0x5F (`upm.ko` keeps those
++ * 16-bit words in its own `.data`: frame+0x3A -> upm.data+0x348/+0x390/+0x454,
++ * frame+0x3E -> upm.data+0x370/+0x3BC; upm.ko sha256 6072d9e5..., names from its
++ * .symtab).  `data/submicro_frames.bin` comes from the *updater's* factory
++ * warm-boot image, i.e. from a production-line pack state (words 0x0263/0x006D),
++ * so a camera sealed on the PC learns a pack no real one has (battery type 0x09,
++ * id 0xFF02): MEDIDO, `cfw-419-sellada-pc-a5` against the camera's own 4.11 WBI.
++ *
++ * The table is the same 40 bytes of a real camera's frame: the only CRC-valid
++ * 0x20/0x30 frame pair in the 970 sections of
++ * `analysis/camera-dumps/20261128-411-wbi1` (PA 0x4334417C, 256 B).  Replayed
++ * as-is, never synthesised.  Not modelled here: the authentication result and
++ * the heat-alert latches, which `upm.ko` derives from these measurements.
++ */
++static const uint8_t a6k_pack_npfw50_blk[40] = {
++    0x50, 0x00, 0x7d, 0x02, 0x4c, 0x64, 0x67, 0x00,
++    0x80, 0x00, 0x00, 0x00, 0x49, 0x88, 0x84, 0x03,
++    0xa0, 0x04, 0x83, 0x00, 0x40, 0x44, 0x67, 0xc2,
++    0xd4, 0xe6, 0x0f, 0x00, 0x00, 0x61, 0x01, 0xa2,
++    0x04, 0x08, 0x67, 0xc8, 0xc8, 0x20, 0x21, 0x00,
++};
++
++static void a6k_submicro_pack_npfw50(uint8_t *frames)
++{
++    memcpy(frames + 0x38, a6k_pack_npfw50_blk, sizeof(a6k_pack_npfw50_blk));
++    a6k_submicro_crc(frames);
++}
++
++/*
+  * Front keys are read by the sub-micro too: slot A bytes 28/29 are the
+  * "CAkey1" word (av-cam field parser 43AC73AE: b28 | b29 << 8, copied to the
+  * task-48 state +24 = 0x43ED43C8 and served to input.ko on sync queue
+@@ -2234,6 +2265,9 @@
+         error_report("sony-a6000: RAM is fixed at 1G");
+         exit(1);
+     }
++    /* the board always carries a pack: `-machine pack-npfw50=off` replays the
++     * updater's factory block instead (A/B tests, see a6k_submicro_pack_npfw50) */
++    s->pack_npfw50 = true;
+     memory_region_add_subregion(sysmem, A6K_DDR_BASE, ms->ram);
+ 
+     /* 16 MiB on-chip memory at PA 0xC0000000 (kernel map_io maps it at
+@@ -2491,6 +2525,9 @@
+             error_report("sony-a6000: submicro frames %s missing", fn);
+             exit(1);
+         }
++        if (s->pack_npfw50) {
++            a6k_submicro_pack_npfw50(s->submicro_frames);
++        }
+         if (sd) {
+             a6k_submicro_card_inserted(s->submicro_frames);
+         }
+@@ -3214,6 +3251,16 @@
+     A6K_MACHINE(o)->submicro = v;
+ }
+ 
++static bool a6k_get_pack(Object *o, Error **errp)
++{
++    return A6K_MACHINE(o)->pack_npfw50;
++}
++
++static void a6k_set_pack(Object *o, bool v, Error **errp)
++{
++    A6K_MACHINE(o)->pack_npfw50 = v;
++}
++
+ static char *a6k_get_fb(Object *o, Error **errp)
+ {
+     return g_strdup(A6K_MACHINE(o)->fb);
+@@ -3286,6 +3333,9 @@
+ 
+     machine_add_audiodev_property(mc);
+     object_class_property_add_bool(oc, "submicro", a6k_get_smc, a6k_set_smc);
++    object_class_property_add_bool(oc, "pack-npfw50", a6k_get_pack, a6k_set_pack);
++    object_class_property_set_description(oc, "pack-npfw50",
++        "replay a real NP-FW50 measurement block in the sub-micro slot-A frame (default on)");
+     object_class_property_set_description(oc, "submicro",
+         "Sub-micro (power micro) HLE replaying the real camera's frames");
+     object_class_property_add_str(oc, "submicro-frames", a6k_get_smcf,

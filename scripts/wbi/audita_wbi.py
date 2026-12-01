@@ -15,6 +15,12 @@ Reconstruye el sistema guardado en la instantánea y lo compara byte a byte con 
     frente al fichero del paquete en su ruta absoluta (/ = nflasha7, /usr = nflasha15, /android/system =
     nflasha16, /system = nflasha3). Una página de solo lectura distinta es un fallo: el kernel la reutiliza
     al reanudar sin volver a leerla de la flash.
+Mientras audita, cada paquete genera también las comprobaciones de verificación y regresión del arnés: el registro de
+arranque (0x834C0000), el anillo klog (0x834E0000), la firma de todas las páginas de la DDR, `.data`/`.bss` de cada
+módulo y el contexto de CPU. `--veredicto` los reúne en una matriz de las cinco versiones del repo (4.11, 4.13, 4.16,
+4.19, 4.20) contra lo medido en la cámara y, si se le da `--emulador`, contra la misma versión arrancada en el
+emulador; sale con 0 solo si no queda ninguna diferencia sin explicar (`--esperadas` añade las ya explicadas).
+`--captura-emulador NAND --json CARPETA --segundos N` deja la contraparte del emulador para `--emulador`.
 Con --referencia audita también otra WBI (Sony) y lista lo que solo aparece en una de las dos; con --base-411 la
 referencia es la base de los CFW (el 4.11 con la WBI1 que selló la cámara).
 Sale con 1 si hay páginas de solo lectura, kernel o módulos distintos, ficheros ausentes o checks de fábrica fallidos.
@@ -31,6 +37,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -429,6 +436,7 @@ def compara_pagina(pr: Proceso, ruta: str, real: bytes, datos: bytes, fo: int, v
         pagina_f, info = elf_esperado(e, pagina_f, va - bias, bias, pr.simbolos)
         pend, cuenta = info["pendientes"], info["cuenta"]
     malas = []
+    autorrel = 0
     for o in range(0, 4096, 4):
         a, b = real[o:o + 4], pagina_f[o:o + 4]
         if o in pend:
@@ -442,12 +450,19 @@ def compara_pagina(pr: Proceso, ruta: str, real: bytes, datos: bytes, fo: int, v
                 continue  # resuelto a un objeto que define el símbolo con ese nombre (interposición)
             malas.append((o, f"reubicación {sym} → {v:#x} ({destino[0] if destino else 'sin mapeo'}:{nombre})"))
         elif a != b:
+            # Bloque anadido al .so (PT_LOAD sin seccion, ver reports/emu-wbi-100/tema-12):
+            # el fichero guarda el puntero pre-enlazado a base 0 y el codigo le suma la base.
+            if bias is not None and struct.unpack("<I", a)[0] == (struct.unpack("<I", b)[0] + bias) & 0xFFFFFFFF:
+                autorrel += 1
+                continue
             malas.append((o, ""))
     res = "iguales" if not malas else "distintas"
     det = {}
     if malas:
         det = {**diferencia(real, pagina_f, va, [o for o, _ in malas]), "motivos": sorted({m for _, m in malas if m})[:4],
                "palabras_distintas": len(malas)}
+    if autorrel:
+        cuenta["autorrelativas"] = autorrel
     return res, {"cuenta": cuenta, "detalle": det}
 
 
@@ -671,11 +686,21 @@ assert fallos_cpu(_CAM) == []  # WBI1 sellada en la cámara (4.11)
 assert len(fallos_cpu(_CAM | {"ACTLR": 0, "PRRR": 0xFF0A81A8, "TTBR0": 0x8DB3006A, "TTBR1": 0x8003406A})) == 4  # 4.16
 
 
+def lee_volcado(p: Path) -> bytes:
+    """WBI1 de la cámara: un fichero o la carpeta con los trozos `partNN.bin` del volcado por R48."""
+    if p.is_dir():
+        partes = sorted(p.glob("part*.bin"))
+        if not partes:
+            raise ValueError(f"{p}: sin trozos part*.bin")
+        return b"".join(x.read_bytes() for x in partes)
+    return p.read_bytes()
+
+
 def audita(origen: Path, volcado: Path | None = None) -> dict:
     with tempfile.TemporaryDirectory() as t:
         tmp = Path(t)
         ms, etiqueta = miembros(origen, tmp)
-        wbi = volcado.read_bytes() if volcado else ms[PD + "nflasha5"]
+        wbi = lee_volcado(volcado) if volcado else ms[PD + "nflasha5"]
         if wbi.startswith(b"invl"):
             raise ValueError("la cabecera invl inicia BIS, para auditar la captura usa --volcado con una WBI1 sellada")
         (tmp / "wbi").write_bytes(wbi)
@@ -700,7 +725,8 @@ def audita(origen: Path, volcado: Path | None = None) -> dict:
                 "kernel": kernel(r, vml, Kernel()) if vml else {"resultado": "vmlinux.bin no está en el paquete"},
                 "printk": printk(r), "liro": liro(r, ZonaModulos(r, pgd)),
                 "contexto_cpu": {n: hex(v) for n, v in contexto_cpu(r).items()},
-                "modulos": modulos(r, pgd, fich, Kernel()), "procesos": lista, "hilos": hilos, **resumen}
+                "modulos": modulos(r, pgd, fich, Kernel()), "procesos": lista, "hilos": hilos,
+                "ram": firma_ram(r), "modulos_datos": datos_modulos(r, pgd), **resumen}
 
 
 def fallos(a: dict, ref: dict | None) -> list[str]:
@@ -864,17 +890,462 @@ def listado(origen: Path, proceso: str, va: int, n: int, modo: str) -> list[str]
                 for i in md.disasm(datos, va)]
 
 
+# ---------------------------------------------------------------- verificación y regresión
+# Los tres registros que la cámara guarda en la DDR, en las mismas direcciones que usa el arnés. MEDIDO en cámara:
+# `scripts/cam/swd_leer_klog.cfg` (0x834C0000 boottime, 0x834E0000 klog) y la línea de comandos del kernel
+# (`klog: initialize logging buffer: 0x00020000@0x834e0000`).
+PA_BOOTTIME, N_BOOTTIME = 0x834C0000, 0x20000
+PA_KLOG, N_KLOG = 0x834E0000, 0x20000
+RE_BT_CODIGO = re.compile(r"^(\d):\s+([0-9A-Fa-f]{2,4}) ([BEM])\s+(\S.*?)\s*$")
+RE_BT_TEXTO = re.compile(r"^(\d):\s+(\S.*?)\s*$")
+RE_BT_LOADER3 = re.compile(r"^(?:L: \S.*|WCUN)$")
+RE_KLOG = re.compile(r"^(?:<\d+>\s*)?\[\s*(\d+\.\d+)\]\s*(.*?)\s*$")
+# Cadena de apagado de CAM-418 tal cual la escribe la app: MEDIDO en 20261130-420-instalacion/lectura/*/bt.txt
+# (líneas 214, 229, 234, 330 y 332) y en 20261130-419-reflash (214, 229, 234, 334, 335).
+CADENA_CAM418 = ("EV OFF IM_RES_CMP -> ACT_ALL", "EV OFF add_off_factor: 0x13",
+                 "EV OFF go inact_app(active) by check: 0x1", "EV OFF add_off_factor: 0x1d",
+                 "EV OFF setting SUS_ERROR")
+
+
+def lineas_texto(datos: bytes) -> list[str]:
+    """Líneas imprimibles de una zona de la DDR: el registro no es contiguo (huecos a cero y basura de la cabecera)."""
+    out: list[str] = []
+    for trozo in re.split(rb"\x00+", datos):
+        for ln in trozo.decode("latin1", "replace").replace("\r", "").split("\n"):
+            ln = ln.strip()
+            if ln and all(" " <= c <= "~" for c in ln):
+                out.append(ln)
+    return out
+
+
+def eventos_boottime(datos: bytes) -> dict:
+    """Registro de arranque (0x834C0000) como lista de `(código, B|E|M, texto)`, sin el número de CPU.
+
+    Lleva las líneas de Loader3 (`L: …`) y los eventos de la app (`N:  83 B  Lc Layout`, `N:  92 M  EV OFF …`). El
+    número de CPU que precede a cada línea cambia entre arranques, así que no forma parte del evento.
+    """
+    eventos: list[tuple[str, str, str]] = []
+    sin_forma: list[str] = []
+    for ln in lineas_texto(datos):
+        if m := RE_BT_CODIGO.match(ln):
+            eventos.append((m.group(2).upper(), m.group(3), m.group(4)))
+        elif m := RE_BT_TEXTO.match(ln):
+            eventos.append(("", "", m.group(2)))
+        elif RE_BT_LOADER3.match(ln):
+            eventos.append(("L", "L", ln))
+        else:
+            sin_forma.append(ln)
+    return {"eventos": eventos, "sin_forma": sin_forma[:8], "sin_forma_n": len(sin_forma),
+            "apagado": [e[2] for e in eventos if e[1] == "M" and e[2].startswith("EV ")]}
+
+
+def cadena_apagado(apagado: list[str]) -> dict:
+    """Si la cadena de CAM-418 aparece completa y en orden en los mensajes `EV OFF` del registro."""
+    i = 0
+    for e in apagado:
+        if i < len(CADENA_CAM418) and e == CADENA_CAM418[i]:
+            i += 1
+    factores = [e.split(": ", 1)[-1] for e in apagado if "add_off_factor" in e]
+    return {"completa": i == len(CADENA_CAM418), "pasos": i, "de": len(CADENA_CAM418), "factores": factores,
+            "cierre": next((e for e in apagado if "SUS_ERROR" in e), None),
+            "por_check": any("by check:" in e for e in apagado)}
+
+
+def perfil_boottime(datos: bytes) -> dict:
+    """Qué hizo el arranque, según su propio registro: Loader3, si llegó la app y cómo se apagó."""
+    b = eventos_boottime(datos)
+    textos = [e[2] for e in b["eventos"]]
+    salto = next((t for t in textos if t.startswith("L: Kernel Jump")), None)
+    modo = salto.split("[", 1)[1].split("]", 1)[0].split(" ")[0] if salto and "[" in salto else None
+    app = [e for e in b["eventos"] if e[0] not in ("", "L")]
+    return {"kernel_jump": salto, "modo": modo,
+            "arranca": bool(app), "eventos_app": len(app), "apagado": len(b["apagado"]),
+            "cadena_418": cadena_apagado(b["apagado"]), "sin_forma_n": b["sin_forma_n"]}
+
+
+def lineas_klog(datos: bytes) -> list[str]:
+    """Mensajes del anillo klog (0x834E0000) sin marca de tiempo ni nivel: el reloj no es comparable."""
+    out: list[str] = []
+    for ln in lineas_texto(datos):
+        if m := RE_KLOG.match(ln):
+            out.append(re.sub(r"\s+", " ", m.group(2)))
+    return out
+
+
+def firma_ram(r: Ram) -> dict[int, str]:
+    """sha1 de cada página de 4 KiB presente en la instantánea, por PA: el diff cámara↔emulador del tema 9."""
+    out: dict[int, str] = {}
+    for s, b in r.secs:
+        for o in range(0, len(b) - 4095, 4096):
+            out[s + o] = hashlib.sha1(b[o:o + 4096]).hexdigest()[:16]
+    return out
+
+
+def datos_modulos(r: Ram, pgd: int) -> dict[str, dict]:
+    """`.data`/`.bss` de cada módulo cargado (`core_size - core_text_size`): lo que el tema 11 explica."""
+    z = ZonaModulos(r, pgd)
+    out: dict[str, dict] = {}
+    for nombre, m in lista_modulos(z):
+        core, texto, total = z.u(m + M_CORE), z.u(m + M_CORE_TEXT), z.u(m + M_CORE_SIZE)
+        res: dict = {"core_size": hex(total), "core_text_size": hex(texto)}
+        if not 0 < texto < total:
+            out[nombre] = {**res, "resultado": "sin .data/.bss en el struct module"}
+            continue
+        try:
+            datos = z.lee(core + texto, total - texto)
+        except Missing:
+            out[nombre] = {**res, "resultado": "memoria ausente"}
+            continue
+        out[nombre] = {**res, "bytes": total - texto, "sha256": hashlib.sha256(datos).hexdigest()[:16],
+                       "resultado": "leído"}
+    return out
+
+
+def compara_listas(a: list[str], b: list[str], maximo: int = 10) -> dict:
+    """Diff de dos listas de líneas: cuántas casan y las que solo están en un lado (con su cuenta)."""
+    ca, cb = collections.Counter(a), collections.Counter(b)
+    solo_a, solo_b = ca - cb, cb - ca
+    return {"iguales": sum((ca & cb).values()), "aqui_n": sum(solo_a.values()), "referencia_n": sum(solo_b.values()),
+            "aqui": [f"{n}× {t}" for t, n in solo_a.most_common(maximo)],
+            "referencia": [f"{n}× {t}" for t, n in solo_b.most_common(maximo)]}
+
+
+def compara_ram(a: dict[int, str], b: dict[int, str]) -> dict:
+    """Páginas distintas entre dos instantáneas, agrupadas por MiB para poder citarlas y explicarlas."""
+    comun = a.keys() & b.keys()
+    distintas = sorted(p for p in comun if a[p] != b[p])
+    por_mib: dict[int, int] = collections.Counter(p >> 8 for p in distintas)
+    return {"paginas_comunes": len(comun), "paginas_solo_aqui": len(a.keys() - b.keys()),
+            "paginas_solo_referencia": len(b.keys() - a.keys()),
+            "paginas_distintas": len(distintas),
+            "bloques": {k << 8: n for k, n in por_mib.items()},
+            "paginas": [hex(p) for p in distintas[:12]]}
+
+
+def compara_verificacion(a: dict, b: dict) -> dict:
+    """Los cinco planos del criterio de éxito, cámara↔emulador: boottime, klog, RAM, módulos y contexto de CPU."""
+    return {"contexto_cpu": {n: [a["contexto_cpu"][n], b["contexto_cpu"][n]]
+                             for n in a["contexto_cpu"] if a["contexto_cpu"].get(n) != b["contexto_cpu"].get(n)},
+            "ram": compara_ram(a["ram"], b["ram"]),
+            "modulos_datos": {n: {"aqui": a["modulos_datos"].get(n), "referencia": b["modulos_datos"].get(n)}
+                              for n in sorted(a["modulos_datos"].keys() | b["modulos_datos"].keys())
+                              if a["modulos_datos"].get(n) != b["modulos_datos"].get(n)},
+            "liro": {k: {"iguales": a["liro"][k]["sha256"] == b["liro"][k]["sha256"],
+                         "bytes_distintos": sum(x != y for x, y in zip(a["liro"][k]["_datos"], b["liro"][k]["_datos"],
+                                                                       strict=True))}
+                     for k in ("ft_backup", "cp_backup")},
+            "tareas": [a["tareas"], b["tareas"]],
+            "hilos_en_otro_punto": hilos_distintos(a, b)}
+
+
+# Capturas del repo por versión: el paquete que la generó, la WBI sellada por la cámara (si se volcó) y sus registros.
+# `esperado` es lo que la cámara hace con esa versión, MEDIDO en la captura que se cita en `nota`.
+COMMIT_MAQUINA = "28455f9"  # a6k-emulator: commit sobre el que aplican los parches de scripts/emu/maquina
+CAPTURAS: dict[str, dict] = {
+    "4.11": {"paquete": "build/wbi_propio/candidato-bis-411/package-4.11/firmware_packed.dat",
+             "volcado": "analysis/camera-dumps/20261128-411-wbi1",
+             "boottime": "analysis/camera-dumps/20261128-reanudacion-normal/boottime.txt",
+             "klog": "analysis/camera-dumps/20261128-reanudacion-normal/klog.txt",
+             "esperado": {"arranca": True, "cadena_418": False, "modo": "MODE#11"},
+             "nota": "WBI genuina de la cámara (R48, 28-11): reanuda y NO se apaga con el factor 0x13"},
+    "4.13": {"paquete": "build/wbi_propio/candidato-bis-413/package-4.13/firmware_packed.dat",
+             "volcado": None, "boottime": "analysis/camera-dumps/20261129-413-escalera/bt-2.txt",
+             "klog": "analysis/camera-dumps/20261129-413-escalera/kl-2.bin",
+             "esperado": {"arranca": True, "cadena_418": False, "modo": "MODE#12"},
+             "nota": "escalera BIS sellada en la cámara el 29-11: sin cadena de apagado"},
+    "4.16": {"paquete": "build/wbi_propio/cfw-416-sellada-pc-DEFECTUOSA-actlr0/package-4.16/firmware_packed.dat",
+             "volcado": None, "boottime": "analysis/camera-dumps/20261130-416-instalacion/estado-3/bt.bin",
+             "klog": "analysis/camera-dumps/20261130-416-instalacion/estado-3/kl.bin",
+             "esperado": {"arranca": False, "cadena_418": None, "modo": "MODE#11"},
+             "nota": "DEFECTUOSO conocido: ACTLR=0, se cuelga tras Kernel Jump (informe escalera-emulada §5b)"},
+    "4.19": {"paquete": "build/wbi_propio/cfw-419-sellada-pc-a5/package-4.19/firmware_packed.dat",
+             "volcado": None, "boottime": "analysis/camera-dumps/20261130-419-reflash/lectura/0001-203730/bt.bin",
+             "klog": "analysis/camera-dumps/20261130-419-reflash/lectura/0001-203730/kl.bin",
+             "esperado": {"arranca": True, "cadena_418": True, "modo": "MODE#11"},
+             "nota": "reanuda y se apaga a ~20 s con el factor 0x13 y SUS_ERROR (CAM-418)"},
+    "4.20": {"paquete": "build/wbi_propio/cfw-420-sellada-pc-a5/package-4.20/firmware_packed.dat",
+             "volcado": None, "boottime": "analysis/camera-dumps/20261130-420-instalacion/lectura/0001-211628/bt.bin",
+             "klog": "analysis/camera-dumps/20261130-420-instalacion/lectura/0001-211628/kl.bin",
+             "esperado": {"arranca": True, "cadena_418": True, "modo": "MODE#11"},
+             "nota": "candidato 4.20 a5 sellado en el PC: reproduce CAM-418 en cámara (2 arranques)"},
+}
+
+# Diferencias cámara↔emulador ya explicadas, con su porqué y el tema que las estudia. Cada entrada casa por versión,
+# comprobación y expresión regular sobre el texto de la diferencia; lo que no casa es una diferencia NO explicada.
+ESPERADAS: list[dict] = [
+    {"version": "*", "comprobacion": "klog", "patron": r"hwtimer_on: counter\(\d+\)",
+     "tema": 10, "motivo": "el contador del temporizador es tiempo de silicio, no de la imagen"},
+    {"version": "*", "comprobacion": "klog", "patron": r"CPU\d+: Booted secondary processor",
+     "tema": 13, "motivo": "el orden de arranque de los cuatro núcleos depende del planificador"},
+    {"version": "*", "comprobacion": "RAM", "patron": r"^(bloque 0x|\.\.\. y |\d+ páginas solo en)",
+     "tema": 9, "motivo": "páginas escribibles (montón y punteros): el criterio 3 las admite y el tema 9 clasifica "
+                          "bloque a bloque; código y datos de solo lectura siguen siendo la casilla estático"},
+    {"version": "*", "comprobacion": "módulos (.data/.bss)", "patron": r"^\w+: \{",
+     "tema": 11, "motivo": "datos escribibles del módulo (mismo tamaño, contenido con punteros); su .text ya se "
+                           "compara byte a byte contra el .ko en la casilla estático"},
+    {"version": "4.16", "comprobacion": "estático", "patron": r"ACTLR 0x0 sin SMP",
+     "tema": 13, "motivo": "el 4.16 sellado en el PC es DEFECTUOSO por diseño (ACTLR=0): la cámara se cuelga tras "
+                           "Kernel Jump; lo sustituye el 4.18 (informe escalera-emulada §5b)"},
+    {"version": "*", "comprobacion": "contexto de CPU", "patron": r"^(TTBR0|TTBR1|CONTEXTIDR|TPIDRURO|TPIDRPRW):",
+     "tema": 13, "motivo": "dirección de tabla de páginas y ASID/TPIDR: dependen de la asignación de la instantánea "
+                           "(ACTLR, PRRR y los NOS de TTBRn siguen siendo fallo duro en `fallos_cpu`)"},
+]
+
+
+def explica(version: str, comprobacion: str, texto: str, esperadas: list[dict]) -> dict | None:
+    """Primera diferencia registrada que explica esta, o None si nadie la ha explicado todavía."""
+    for e in esperadas:
+        if (e["comprobacion"] in (comprobacion, "*") and e["version"] in (version, "*")
+                and re.search(e["patron"], texto)):
+            return e
+    return None
+
+
+def fila(version: str, comprobacion: str, diferencias: list[str], esperadas: list[dict], nota: str = "") -> dict:
+    """Una casilla de la matriz: sus diferencias, las que están explicadas y las que no."""
+    explicadas, no_explicadas = [], []
+    for d in diferencias:
+        e = explica(version, comprobacion, d, esperadas)
+        if e is None:
+            no_explicadas.append(d)
+        else:
+            explicadas.append(f"{d} [{e['motivo']} · tema {e['tema']}]")
+    estado = "DIF" if no_explicadas else ("ESPERADA" if explicadas else "OK")
+    return {"version": version, "comprobacion": comprobacion, "estado": estado, "no_explicadas": no_explicadas,
+            "explicadas": explicadas, "nota": nota}
+
+
+def _perfil_difs(obs: dict, esperado: dict) -> list[str]:
+    """Compara el perfil observado con el medido en la cámara para esa versión."""
+    out = []
+    if esperado.get("arranca") is not None and obs["arranca"] != esperado["arranca"]:
+        out.append(f"arranca={obs['arranca']} y la cámara hace {esperado['arranca']}")
+    if esperado.get("modo") and obs["modo"] != esperado["modo"]:
+        out.append(f"Loader3 {obs['modo']} y en la cámara {esperado['modo']}")
+    if esperado.get("cadena_418") is not None and obs["cadena_418"]["completa"] != esperado["cadena_418"]:
+        out.append(f"cadena CAM-418 completa={obs['cadena_418']['completa']} "
+                   f"({obs['cadena_418']['pasos']}/{obs['cadena_418']['de']} pasos, "
+                   f"factores {obs['cadena_418']['factores']}) y la cámara hace {esperado['cadena_418']}")
+    return out
+
+
+def verificacion(emulador: Path | None = None, versiones: tuple[str, ...] = (), esperadas: list[dict] | None = None,
+                 audita_=None) -> dict:
+    """Matriz captura × comprobación de las cinco versiones del repo, más la contraparte del emulador si la hay.
+
+    `emulador` es una carpeta con `<versión>/bt.bin` (PA 0x834C0000), `<versión>/kl.bin` (PA 0x834E0000) y
+    `<versión>/wbi.bin` (WBI1 sellada en el emulador); las que falten se dejan como «sin contraparte».
+    `audita_` permite inyectar otra función de auditoría (pruebas).
+    """
+    hacer = audita_ or audita
+    reglas = ESPERADAS if esperadas is None else esperadas
+    filas: list[dict] = []
+    for v in (versiones or tuple(CAPTURAS)):
+        cap = CAPTURAS[v]
+        paquete = ROOT / cap["paquete"]
+        try:
+            cam = hacer(paquete, ROOT / cap["volcado"] if cap["volcado"] else None)
+            estaticos = fallos(cam, None)
+        except (KeyError, ValueError, TypeError, struct.error) as e:
+            # Un paquete BIS (`invl`) no trae WBI1: no hay nada que auditar, y eso no es una diferencia.
+            bis = isinstance(e, ValueError) and "inicia BIS" in str(e)
+            filas.append({"version": v, "comprobacion": "estático", "estado": "SIN-WBI1" if bis else "DIF",
+                          "no_explicadas": [f"auditando: {e}"] if not bis else [], "explicadas": [],
+                          "nota": f"{cap['nota']} · el paquete inicia BIS, no trae WBI1" if bis else cap["nota"]})
+            continue
+        filas.append(fila(v, "estático", estaticos, reglas, cap["nota"]))
+        bt_cam = (ROOT / cap["boottime"]).read_bytes()
+        obs_cam = perfil_boottime(bt_cam)
+        filas.append(fila(v, "boottime (cámara)", _perfil_difs(obs_cam, cap["esperado"]), reglas))
+        kl_cam = lineas_klog((ROOT / cap["klog"]).read_bytes())
+        filas.append({"version": v, "comprobacion": "klog (cámara)", "estado": "OK" if kl_cam else "SIN-DATOS",
+                      "no_explicadas": [], "explicadas": [], "nota": f"{len(kl_cam)} mensajes en la captura"})
+        dir_emu = None if emulador is None else emulador / v
+        if dir_emu is None or not dir_emu.is_dir():
+            filas.append({"version": v, "comprobacion": "emulador", "estado": "SIN-CONTRAPARTE",
+                          "no_explicadas": [], "explicadas": [],
+                          "nota": "-" if emulador is None else str(dir_emu)})
+            continue
+        if (dir_emu / "bt.bin").is_file():
+            obs_emu = perfil_boottime((dir_emu / "bt.bin").read_bytes())
+            filas.append(fila(v, "boottime (emulador)", _perfil_difs(obs_emu, cap["esperado"]), reglas,
+                              f"{obs_emu['eventos_app']} eventos de app"))
+        if (dir_emu / "kl.bin").is_file():
+            cmp_kl = compara_listas(kl_cam, lineas_klog((dir_emu / "kl.bin").read_bytes()))
+            difs = [f"solo cámara: {t}" for t in cmp_kl["aqui"]] + [f"solo emulador: {t}" for t in cmp_kl["referencia"]]
+            filas.append(fila(v, "klog", difs, reglas, f"{cmp_kl['iguales']} mensajes iguales"))
+        if (dir_emu / "wbi.bin").is_file():
+            emu = hacer(paquete, dir_emu / "wbi.bin")
+            cmp_v = compara_verificacion(cam, emu)
+            filas.append(fila(v, "estático (emulador)", fallos(emu, None), reglas, "misma auditoría que la cámara"))
+            filas.append(fila(v, "contexto de CPU",
+                              [f"{n}: emulador {v2[1]} ≠ cámara {v2[0]}" for n, v2 in cmp_v["contexto_cpu"].items()],
+                              reglas))
+            ram = cmp_v["ram"]
+            difs_ram = [f"bloque {k:#010x}: {n} pág. distintas" for k, n in sorted(ram["bloques"].items())[:12]]
+            if ram["paginas_solo_aqui"]:
+                difs_ram.append(f"{ram['paginas_solo_aqui']} páginas solo en la cámara")
+            if ram["paginas_solo_referencia"]:
+                difs_ram.append(f"{ram['paginas_solo_referencia']} páginas solo en el emulador")
+            total = ram["paginas_distintas"] + ram["paginas_solo_aqui"] + ram["paginas_solo_referencia"]
+            if total > 12 and len(difs_ram) == 12:
+                difs_ram = difs_ram[:11] + [f"... y {total - 11} páginas más en {len(ram['bloques'])} bloques"]
+            filas.append(fila(v, "RAM", difs_ram,
+                              reglas, f"{ram['paginas_distintas']} de {ram['paginas_comunes']} páginas comunes"))
+            filas.append(fila(v, "módulos (.data/.bss)",
+                              [f"{n}: {d['aqui']} ≠ {d['referencia']}" for n, d in cmp_v["modulos_datos"].items()],
+                              reglas))
+            filas.append(fila(v, "respaldo LIRO",
+                              [f"{k}: {d['bytes_distintos']} B distintos" for k, d in cmp_v["liro"].items()
+                               if not d["iguales"]], reglas))
+    pendientes = [f"[{x['version']}] {x['comprobacion']}: {d}" for x in filas for d in x["no_explicadas"]]
+    return {"filas": filas, "no_explicadas": len(pendientes), "pendientes": pendientes,
+            "veredicto": "SIN DIFERENCIAS NO EXPLICADAS" if not pendientes else "HAY DIFERENCIAS NO EXPLICADAS"}
+
+
+def matriz(informe: dict) -> str:
+    """La matriz del veredicto en texto: una fila por comprobación y una columna por versión."""
+    versiones = sorted({f["version"] for f in informe["filas"]})
+    lineas = [f"{'comprobación':<24}" + "".join(f"{v:>14}" for v in versiones)]
+    for comp in dict.fromkeys(f["comprobacion"] for f in informe["filas"]):
+        celdas = ""
+        for v in versiones:
+            f = next((x for x in informe["filas"] if x["version"] == v and x["comprobacion"] == comp), None)
+            celdas += f"{(f['estado'] if f else '-'):>14}"
+        lineas.append(f"{comp:<24}{celdas}")
+    return "\n".join(lineas)
+
+
+def parches_maquina(ref: Path | None = None) -> dict:
+    """Aplica en orden cada `scripts/emu/maquina/*.patch` a un `git archive` del commit fijado (28455f9).
+
+    Es lo que hace `scripts/emu/montar.sh` (`patch -p1 -N` en orden alfabético dentro de `a6000-qemu/`), pero sobre una
+    copia en un directorio temporal: no escribe en el clon de la referencia ni necesita que esté limpio. Los parches
+    van apilados, así que comprobarlos por separado contra el árbol limpio daría falsos negativos.
+    """
+    ref = ref or (ROOT / "references/external/a6k-emulator")
+    parches = sorted((ROOT / "scripts/emu/maquina").glob("*.patch"))
+    if not (ref / "a6000-qemu").is_dir() or not (ref / ".git").exists():
+        return {"commit": None, "resultado": "no comprobable: falta el clon de a6k-emulator", "parches": []}
+    commit = subprocess.run(["git", "-C", str(ref), "rev-parse", "--short", "HEAD"],
+                            capture_output=True, text=True, check=False).stdout.strip()
+    with tempfile.TemporaryDirectory() as t:
+        tar = subprocess.run(["git", "-C", str(ref), "archive", "HEAD:a6000-qemu"],
+                             capture_output=True, check=False)
+        if tar.returncode:
+            return {"commit": commit, "resultado": "no comprobable: sin árbol en ese commit", "parches": []}
+        subprocess.run(["tar", "-x", "-C", t], input=tar.stdout, check=True)
+        resultado = []
+        for p in parches:
+            r = subprocess.run(["patch", "-p1", "-N", "-s", "-i", str(p)], cwd=t, capture_output=True, text=True,
+                               check=False)
+            resultado.append({"parche": p.name, "aplica": r.returncode == 0,
+                              "error": (r.stdout + r.stderr).strip()[:400]})
+    bien = commit == COMMIT_MAQUINA and bool(resultado) and all(x["aplica"] for x in resultado)
+    return {"commit": commit, "esperado": COMMIT_MAQUINA, "parches": resultado,
+            "resultado": "aplican limpios" if bien else "revisar (commit o parches)"}
+
+
+def captura_emulador(nand: Path, carpeta: Path, segundos: int) -> dict:
+    """Arranca la NAND en el emulador `segundos` y guarda `bt.bin`, `kl.bin` y `dmesg.txt` de su DDR.
+
+    Es la contraparte de las capturas de la cámara (`partNN.bin` + `bt.bin`/`kl.bin`) para `--veredicto --emulador`;
+    usa la misma `Sesion` que `scripts/emu/completa.py`, sin tocar el emulador ni sus parches.
+    """
+    sys.path.insert(0, str(ROOT / "scripts/emu"))
+    import completa  # type: ignore[import-not-found]  # solo lo necesitan las capturas del emulador
+
+    carpeta.mkdir(parents=True, exist_ok=True)
+    copia = carpeta / "arranque.nand"   # igual que `completa.py arrancar`: la NAND de partida no se toca
+    subprocess.run(["cp", "--reflink=auto", str(nand), str(copia)], check=True)
+    s = completa.Sesion(copia, carpeta / "vm")
+    try:
+        time.sleep(segundos)
+        (carpeta / "bt.bin").write_bytes(s.memoria(PA_BOOTTIME, N_BOOTTIME))
+        (carpeta / "kl.bin").write_bytes(s.memoria(PA_KLOG, N_KLOG))
+        dmesg = s.dmesg()
+        (carpeta / "dmesg.txt").write_text("\n".join(dmesg))
+        (carpeta / "klog.txt").write_text("\n".join(s.klog()))
+    finally:
+        s.para()
+    perfil = perfil_boottime((carpeta / "bt.bin").read_bytes())
+    return {"carpeta": str(carpeta), "nand": str(nand), "segundos": segundos, "perfil": perfil,
+            "klog": len(lineas_klog((carpeta / "kl.bin").read_bytes())), "dmesg": len(dmesg)}
+
+
+def cargar_esperadas(ruta: Path | None) -> list[dict]:
+    """Añade al registro las diferencias explicadas que traiga un fichero JSON (las de los temas 8/9/11/13)."""
+    if ruta is None:
+        return list(ESPERADAS)
+    extra = json.loads(ruta.read_text())
+    faltan = [e for e in extra if not {"version", "comprobacion", "patron", "motivo"} <= set(e)]
+    if faltan:
+        raise ValueError(f"{ruta}: entradas sin version/comprobacion/patron/motivo: {faltan[:2]}")
+    return [*ESPERADAS, *extra]
+
+
+def veredicto(args: argparse.Namespace) -> int:
+    """Comando único del criterio de éxito: matriz de las cinco versiones y código 0 solo si no queda nada suelto."""
+    try:
+        esperadas = cargar_esperadas(args.esperadas)
+        informe = verificacion(args.emulador, tuple(args.versiones.split(",")) if args.versiones else (),
+                               esperadas)
+    except (KeyError, ValueError, OSError, struct.error) as e:
+        print(f"FALLO {e}", file=sys.stderr)
+        return 2
+    print(matriz(informe))
+    print()
+    maquina = parches_maquina()
+    maquina_ok = maquina["resultado"] == "aplican limpios"
+    for f in informe["filas"]:
+        if f["estado"] == "DIF":
+            for d in f["no_explicadas"]:
+                print(f"DIF  [{f['version']}] {f['comprobacion']}: {d}")
+        elif f["estado"] == "ESPERADA":
+            for d in f["explicadas"]:
+                print(f"EXP  [{f['version']}] {f['comprobacion']}: {d}")
+    print(f"\n{informe['veredicto']}: {informe['no_explicadas']} diferencias sin explicar de "
+          f"{len(informe['filas'])} casillas")
+    print(f"parches de máquina sobre a6k-emulator {maquina.get('esperado', COMMIT_MAQUINA)}: "
+          f"{maquina['resultado']} (HEAD {maquina['commit']})")
+    for x in maquina["parches"]:
+        if not x["aplica"]:
+            print(f"DIF  parche {x['parche']}: {x['error']}")
+    if args.json:
+        args.json.write_text(json.dumps({**informe, "parches_maquina": maquina}, indent=1, ensure_ascii=False))
+    return 0 if informe["no_explicadas"] == 0 and maquina_ok else 1
+
+
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("paquete", type=Path)
-    p.add_argument("--volcado", type=Path, help="WBI1 sellada, auditada contra los ficheros del paquete")
+    p.add_argument("paquete", type=Path, nargs="?")
+    p.add_argument("--volcado", type=Path, help="WBI1 sellada (fichero o carpeta de trozos), auditada contra el paquete")
     p.add_argument("--referencia", type=Path, help="paquete de referencia (Sony) para comparar")
     p.add_argument("--base-411", action="store_true",
                    help="compara con la base de los CFW: el 4.11 y la WBI1 que selló la cámara (wbi_parche.py)")
     p.add_argument("--json", type=Path, help="informe completo")
     p.add_argument("--desensamblar", metavar="PROCESO:VA:BYTES[:thumb|arm]",
                    help="lista byte a byte la RAM de la foto (PROCESO = nombre o 'kernel') y termina")
+    p.add_argument("--veredicto", action="store_true",
+                   help="matriz de las cinco capturas del repo contra lo medido en la cámara y contra el emulador")
+    p.add_argument("--emulador", type=Path,
+                   help="carpeta con <versión>/{bt.bin,kl.bin,wbi.bin} del emulador para la contraparte")
+    p.add_argument("--versiones", help="solo estas versiones del veredicto, separadas por comas (4.11,4.20)")
+    p.add_argument("--esperadas", type=Path, help="JSON con diferencias ya explicadas que se añaden al registro")
+    p.add_argument("--captura-emulador", type=Path, metavar="NAND",
+                   help="arranca la NAND en el emulador y deja bt.bin/kl.bin en --json-carpeta (con --segundos)")
+    p.add_argument("--segundos", type=int, default=150, help="duración de la captura del emulador")
     args = p.parse_args()
+    if args.veredicto:
+        return veredicto(args)
+    if args.captura_emulador:
+        if not args.json:
+            p.error("--captura-emulador necesita --json CARPETA para dejar las capturas")
+        print(json.dumps(captura_emulador(args.captura_emulador, args.json, args.segundos), indent=1,
+                         ensure_ascii=False, default=str))
+        return 0
+    if args.paquete is None:
+        p.error("falta el paquete (o usa --veredicto)")
     if args.desensamblar:
         if args.volcado:
             p.error("--desensamblar requiere la WBI dentro del paquete")
@@ -904,6 +1375,7 @@ def main() -> int:
     for x in (a, ref):  # fuera del JSON: claves de tupla y bytes crudos
         if x:
             x.pop("rw_im_elf", None)
+            x["ram_resumen"] = {"paginas": len(x.pop("ram", {}))}
             for v in x["liro"].values():
                 v.pop("_datos", None)
     if args.json:

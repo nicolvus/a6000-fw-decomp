@@ -1,0 +1,117 @@
+diff --color -ruN a/qemu/hw/arm/sony_a6000.c b/qemu/hw/arm/sony_a6000.c
+--- a/qemu/hw/arm/sony_a6000.c
++++ b/qemu/hw/arm/sony_a6000.c
+@@ -253,6 +253,9 @@
+     uint8_t dw_state;
+     uint32_t dw_size, dw_next;
+     uint8_t *dw_img;
++    bool dw_upd;                    /* the micro has switched to its boot (Upd) */
++    unsigned dw_crc_bad;            /* frames dropped for a bad CRC */
++    bool darwin_upd;                /* -M darwin-upd=on|off (E24-04 scenario D) */
+     char *ddr_dump;                 /* -M ddr-dump=PREFIX: write each bootloader-entry DDR to PREFIX.N */
+     int ddr_dumps;
+     char *cmdline;
+@@ -527,6 +530,25 @@
+ }
+ 
+ /*
++ * The FM3 computes the CRC of an incoming frame with its hardware CRC unit
++ * (0x40039000, E24-02 section 2) and takes the frame only if [0x7e..0x7f]
++ * match; a damaged frame is dropped without an answer, so the BIONZ side
++ * (ud_darwin_init/ud_darwin_firmup) times out and reports NG -> LED 0x63 ->
++ * "Response error: 0x1063" (R48 section 8).
++ */
++static bool a6k_submicro_crc_ok(const uint8_t *f)
++{
++    uint16_t c = 0xffff;
++    for (int i = 0; i < 126; i++) {
++        c ^= f[i] << 8;
++        for (int b = 0; b < 8; b++) {
++            c = (c & 0x8000) ? (c << 1) ^ 0x1021 : c << 1;
++        }
++    }
++    return f[126] == (c & 0xff) && f[127] == (c >> 8);
++}
++
++/*
+  * The media-slot switches are read by the sub-micro and reported in slot A:
+  * byte 2 bit4 = slot 0 (SD/MS combo) card present, bit0 = slot 0 second
+  * flag [? lock], bit5/bit1 = slot 1 (av-cam 439161D4/439162A8, used when the
+@@ -1230,6 +1252,21 @@
+     if (len < 128 || buf[0] < 0x11 || buf[0] > 0x16) {
+         return false;
+     }
++    if (!a6k_submicro_crc_ok(buf)) {
++        /* broken frame (or a link the probe disturbs): no answer at all */
++        if (s->dw_crc_bad++ < 3) {
++            info_report("sony-a6000: Darwin: frame %02x with a bad CRC, dropped", buf[0]);
++        }
++        return true;
++    }
++    if (!s->dw_upd && (buf[0] == 0x14 || buf[0] == 0x15)) {
++        /* The application dispatches only 0x11/0x12/0x13/0x16 (E24-02 section 2);
++         * 0x14/0x15 belong to the Darwin boot, reached only through "Upd". */
++        if (s->dw_crc_bad++ < 3) {
++            info_report("sony-a6000: Darwin: %02x before Upd, no answer", buf[0]);
++        }
++        return true;
++    }
+     switch (buf[0]) {
+     case 0x11:
+         s->dw_state = buf[1];
+@@ -1238,6 +1275,15 @@
+         stw_le_p(r + 6, 0x0100);            /* core version */
+         info_report("sony-a6000: Darwin: state %u%s", buf[1],
+                     buf[1] == 4 ? " (update mode)" : buf[1] == 3 ? " (reboot)" : "");
++        if (buf[1] == 4) {
++            /* InitCom leaves its loop and the core jumps to the boot: only then
++             * are 0x14/0x15 served.  darwin-upd=off models the measured failure
++             * of E24-04 scenario D (the micro answers and stays in the app). */
++            s->dw_upd = s->darwin_upd;
++            if (!s->darwin_upd) {
++                info_report("sony-a6000: Darwin: Upd unreachable (darwin-upd=off)");
++            }
++        }
+         if (buf[1] == 3 && s->poff_t && !timer_pending(s->poff_t)) {
+             /* ud_darwin_reboot: state 3 + XPWR_OFF; the micro removes power and starts the camera again
+              * (E24-02 §2) -> power cycle, DDR lost */
+@@ -3689,6 +3735,16 @@
+     A6K_MACHINE(o)->submicro = v;
+ }
+ 
++static bool a6k_get_darwinupd(Object *o, Error **errp)
++{
++    return A6K_MACHINE(o)->darwin_upd;
++}
++
++static void a6k_set_darwinupd(Object *o, bool v, Error **errp)
++{
++    A6K_MACHINE(o)->darwin_upd = v;
++}
++
+ static char *a6k_get_fb(Object *o, Error **errp)
+ {
+     return g_strdup(A6K_MACHINE(o)->fb);
+@@ -3856,6 +3912,14 @@
+         "HOST:PORT of the A6KU USB cable server (docs/reference/RE_USB_HOST_PATH.md); "
+         "a connected client = cable plugged");
+ 
++    object_class_property_add_bool(oc, "darwin-upd", a6k_get_darwinupd,
++                                   a6k_set_darwinupd);
++    object_class_property_set_description(oc, "darwin-upd",
++        "Darwin (FM3) reaches its update state and its boot answers 0x14/0x15; "
++        "off = the application answers 0x11/4 and stays there (E24-04 scenario "
++        "D): the BIONZ reports NG and the updater answers Response error 0x1063, "
++        "as measured in the camera (R48/R49)");
++
+     object_class_property_add_str(oc, "nfc", a6k_get_nfc, a6k_set_nfc);
+     object_class_property_set_description(oc, "nfc",
+         "-chardev id of the NFC virtual phone (line protocol: field on|off, "
+@@ -3882,6 +3946,7 @@
+     A6K_MACHINE(o)->reset_kind = A6K_RESET_POWER;  /* first power-on: nothing retained (RMEM#0) */
+     A6K_MACHINE(o)->warm_resume = true;     /* stock: HOT resume */
+     A6K_MACHINE(o)->mode_dial = 3;          /* P: a real dial always rests somewhere */
++    A6K_MACHINE(o)->darwin_upd = true;      /* stock: Darwin reaches Upd */
+ }
+ 
+ static const TypeInfo a6k_info = {

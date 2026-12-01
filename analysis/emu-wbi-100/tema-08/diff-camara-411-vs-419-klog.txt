@@ -1,0 +1,46 @@
+# Diff del registro de arranque (klog)
+
+A: `analysis/camera-dumps/20261128-reanudacion-normal/klog.txt` — 127 líneas (4 hitos)
+B: `analysis/camera-dumps/20261130-419-reflash/lectura/0001-203730/kl.txt` — 219 líneas (7 hitos)
+
+Normalizado: marca de tiempo y duraciones, PID/TID, direcciones de heap, prefijo de núcleo
+
+## Clases
+
+clase                  A     B
+KERNEL               122   211
+KERNEL:resume          3     7
+CABECERA               1     1
+SSBI                   1     0
+
+## Alcance
+
+Último hito común: A:110 `[    2.776774] PM: resume of devices complete after 0.734 msecs`
+Hitos solo en A: 1; solo en B: 4
+
+## Primera divergencia
+
+  = A:2     [    2.641378] WARMBOOT
+  = A:11    [    2.655443] PM: early resume of devices complete after 0.274 msecs
+  - A:109   [    2.775875] SSBI Create Completed!   [SSBI]
+  (B no tiene nada en ese punto)
+
+## Secuencias alineadas (hitos, ventana ±3 alrededor de la primera divergencia)
+
+#A     A                                                              #B     B                                                              marca
+2      [    2.641378] WARMBOOT                                        2      [    2.808932] WARMBOOT                                        =
+11     [    2.655443] PM: early resume of devices complete after 0.27 11     [    2.823034] PM: early resume of devices complete after 0.26 =
+109    [    2.775875] SSBI Create Completed!                                                                                                -
+110    [    2.776774] PM: resume of devices complete after 0.734 msec 107    [    2.923612] PM: resume of devices complete after 0.695 msec =
+                                                                      109    [   12.877772] PM: Syncing filesystems ... done.               +
+                                                                      113    [    2.884553] WARMBOOT                                        +
+
+## Divergencias (hitos)
+
+- **solo en A** tras A:11 ← primera
+    - A:109 [    2.775875] SSBI Create Completed!   [SSBI]
+- **solo en B** tras A:110
+    + B:109 [   12.877772] PM: Syncing filesystems ... done.   [KERNEL:resume]
+    + B:113 [    2.884553] WARMBOOT   [KERNEL:resume]
+    + B:122 [    2.898599] PM: early resume of devices complete after 0.267 msecs   [KERNEL:resume]
+    + B:218 [    2.999164] PM: resume of devices complete after 0.692 msecs   [KERNEL:resume]

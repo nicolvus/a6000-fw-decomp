@@ -1,0 +1,125 @@
+--- a/provision/a6kcopy.c
++++ b/provision/a6kcopy.c
+@@ -18,6 +18,9 @@
+  *        -backup placed at the PA in the file's header word 0 (file default
+  *        /mnt/setting/Backup.bin) and recompute the header checksum
+  *        (docs/reference/RE_STILL_CAPTURE.md section 6)
++ *   a6kcopy -bkchk [Backup.bin]
++ *        print the RAM copy's revision, table sizes and stored/calculated
++ *        header checksum ("ok"/"stale"); fails only on format errors
+  *   a6kcopy -bkget <prop-id> [Backup.bin]
+  *        print a fixed-size property of that RAM copy as hex
+  *   a6kcopy -loadtable <root> [Backup.bin]
+@@ -218,8 +221,11 @@
+     return s;
+ }
+ /* map the RAM copy of Backup.bin (validated, checksum checked) */
+-struct bk { unsigned char *p; ul total, ml, ptab, es; long b; u32 pa, ns, np, doff; };
+-static void bk_map(struct bk *k, const char *file)
++struct bk { unsigned char *p; ul total, ml, ptab, es; long b; u32 pa, ns, np, doff, ck, ram; char rev; };
++/* tolerate_ck: la copia de RAM lleva el checksum viejo hasta el proximo guardado
++ * (backup.ko solo lo recalcula en backupfile_save, Data_CalChecksum).  Con 0 se
++ * exige como hasta ahora; -bkchk lo informa en vez de morir. */
++static void bk_map(struct bk *k, const char *file, int tolerate_ck)
+ {
+     long fd = sc(SYS_open, (long)file, 0, 0, 0, 0, 0);
+     u32 pa = 0;
+@@ -235,14 +241,18 @@
+     punmap(b, ml);
+     if (w0 != pa) die("bk: RAM copy not found (header word 0 mismatch)");
+     if (m0 != 'B' || m1 != 'K' || m3 != 0) die("bk: bad Backup magic");
+-    if (rev != '4' && rev != '2') die("bk: unknown Backup revision");
+-    k->es = rev == '4' ? 6 : 5;
++    if (rev != '4' && rev != '3' && rev != '2') die("bk: unknown Backup revision");
++    if (ld32(h + 4) != 0xaaaaaaaau) die("bk: bad Backup cookie");   /* backup.ko: backupfile_init */
++    k->rev = (char)rev;
++    k->es = rev == '2' ? 5 : 6;   /* backup.ko Data_SearchId usa 6 salvo BK2 */
+     k->ptab = 0x100 + 6 * (ul)ns;
+     k->total = (ul)doff + dsz;
+     if (ns == 0 || np == 0 || k->ptab + k->es * np > doff || dsz == 0 || k->total > 0x1000000)
+         die("bk: bad Backup header");
+     k->p = pmap(pa, k->total, &k->ml, &k->b);
+-    if (bk_sum(k->p, k->total) != ck) die("bk: header checksum mismatch");
++    k->ck = ck;
++    k->ram = bk_sum(k->p, k->total);
++    if (!tolerate_ck && k->ram != ck) die("bk: header checksum mismatch");
+     k->pa = pa; k->ns = ns; k->np = np; k->doff = doff;
+ }
+ /* property table entry offset of id; *ptr = its {size << 24 | data offset} */
+@@ -272,7 +282,7 @@
+     if (n == 0) die("bkset: empty value");
+ 
+     struct bk k;
+-    bk_map(&k, file);
++    bk_map(&k, file, 0);
+     unsigned char *p = k.p;
+     u32 ptr;
+     ul eoff = bk_find(&k, id, &ptr);
+@@ -293,11 +303,28 @@
+     punmap(k.b, k.ml);
+ }
+ 
++/* Informe de la copia de RAM: revision, tablas y checksum almacenado frente al
++ * calculado.  El de RAM solo se recalcula al guardar (backup.ko backupfile_save),
++ * asi que tras escribir propiedades queda "stale" y el fichero guardado no. */
++static void bkchk(const char *file)
++{
++    struct bk k;
++    bk_map(&k, file, 1);
++    puts1("a6kcopy: backup BK"); puts1(k.rev == '4' ? "4" : k.rev == '3' ? "3" : "2");
++    puts1(" PA "); puthex(k.pa);
++    puts1(" ns "); puthex(k.ns); puts1(" np "); puthex(k.np);
++    puts1(" total "); puthex(k.total);
++    puts1(" ck "); puthex(k.ck);
++    puts1(" ram "); puthex(k.ram);
++    puts1(k.ck == k.ram ? " ok\n" : " stale\n");
++    punmap(k.b, k.ml);
++}
++
+ /* print one fixed-size property of the RAM copy as hex (Loader3 BIS check reads 0x510027) */
+ static void bkget(ul id, const char *file)
+ {
+     struct bk k;
+-    bk_map(&k, file);
++    bk_map(&k, file, 0);
+     u32 ptr;
+     bk_find(&k, id, &ptr);
+     ul doffp = ptr & 0xffffff, sz = ptr >> 24;
+@@ -335,7 +362,7 @@
+ static void loadtable(const char *root, const char *file)
+ {
+     struct bk k;
+-    bk_map(&k, file);
++    bk_map(&k, file, 0);
+     u32 ptr;
+     bk_find(&k, 0x00fa0080, &ptr);
+     ul off = ptr & 0xffffff;
+@@ -398,6 +425,8 @@
+         puts1("a6kcopy: Backup "); puthex(n); puts1(" bytes at "); puthex(pa); puts1("\n");
+     } else if (argc >= 4 && streq(argv[1], "-bkset")) {
+         bkset(hex(argv[2]), argv[3], argc > 4 ? argv[4] : "/mnt/setting/Backup.bin");
++    } else if (argc >= 2 && streq(argv[1], "-bkchk")) {
++        bkchk(argc > 2 ? argv[2] : "/mnt/setting/Backup.bin");
+     } else if (argc >= 3 && streq(argv[1], "-bkget")) {
+         bkget(hex(argv[2]), argc > 3 ? argv[3] : "/mnt/setting/Backup.bin");
+     } else if (argc >= 3 && streq(argv[1], "-loadtable")) {
+--- a/provision/loader.sh
++++ b/provision/loader.sh
+@@ -38,6 +38,9 @@
+ mount -t vfat -o ro /dev/nflasha2 /mnt/setting || fail setting
+ BK=$(a6kcopy -backup /mnt/setting/Backup.bin) || fail backup
+ echo "$BK"
++# forma y checksum de la copia de RAM (BK4 + cookie + tablas); backup.ko solo
++# recalcula el checksum al guardar, asi que informa "stale" si ya se escribio
++a6kcopy -bkchk || fail "Backup formato"
+ # loader boot mode 1 = COLD (the file keeps the last real power-on's 2 = HOT).
+ # upm k_upm_setup_boot_factor maps it to g_bf+8 = 1, so av-cam's SA manager
+ # takes its cold branch (43AC9084) and frees boot unit 0x0400 (Backup
+@@ -62,6 +65,7 @@
+ esac
+ echo "a6k-loader: nflasha5 '$WBI', Backup 0x510027 set=$BIS -> MODE#$MODE, load image=$RESUME"
+ a6kcopy -bkset 0x0051000f $MODE || fail "boot mode"
++echo "a6k-loader: Backup 0x51000F = $(a6kcopy -bkget 0x0051000f) (MODE#$MODE)"
+ # the kernel command line is /setting/kemco.txt, as on the camera (BIS packages carry their own)
+ if [ -f /mnt/setting/kemco.txt ]; then
+     KL=$(a6kcopy -f2p /mnt/setting/kemco.txt 0x90800000 | sed -n 's/^a6kcopy: loaded \(0x[0-9a-f]*\) bytes.*/\1/p')

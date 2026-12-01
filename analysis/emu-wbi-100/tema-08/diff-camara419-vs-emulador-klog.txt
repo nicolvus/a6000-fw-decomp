@@ -1,0 +1,48 @@
+# Diff del registro de arranque (klog)
+
+A: `analysis/camera-dumps/20261130-419-reflash/lectura/0001-203730/kl.txt` — 219 líneas (7 hitos)
+B: `analysis/emu-wbi-100/tema-08/emulador-20261130-419/klog-despues-del-reset.bin` — 149 líneas (3 hitos)
+
+Normalizado: marca de tiempo y duraciones, PID/TID, direcciones de heap, prefijo de núcleo
+
+## Clases
+
+clase                  A     B
+KERNEL               211   145
+KERNEL:resume          7     3
+CABECERA               1     1
+
+## Alcance
+
+Último hito común: A:107 `[    2.923612] PM: resume of devices complete after 0.695 msecs`
+Hitos solo en A: 4; solo en B: 0
+
+## Primera divergencia
+
+  = A:2     [    2.808932] WARMBOOT
+  = A:11    [    2.823034] PM: early resume of devices complete after 0.268 msecs
+  = A:107   [    2.923612] PM: resume of devices complete after 0.695 msecs
+  - A:109   [   12.877772] PM: Syncing filesystems ... done.   [KERNEL:resume]
+  - A:113   [    2.884553] WARMBOOT   [KERNEL:resume]
+  - A:122   [    2.898599] PM: early resume of devices complete after 0.267 msecs   [KERNEL:resume]
+  - A:218   [    2.999164] PM: resume of devices complete after 0.692 msecs   [KERNEL:resume]
+  (B no tiene nada en ese punto)
+
+## Secuencias alineadas (hitos, ventana ±4 alrededor de la primera divergencia)
+
+#A     A                                                              #B     B                                                              marca
+2      [    2.808932] WARMBOOT                                        2      [    0.000000] WARMBOOT                                        =
+11     [    2.823034] PM: early resume of devices complete after 0.26 11     [    0.186401] PM: early resume of devices complete after 2.24 =
+107    [    2.923612] PM: resume of devices complete after 0.695 msec 107    [    8.395947] PM: resume of devices complete after 20.269 mse =
+109    [   12.877772] PM: Syncing filesystems ... done.                                                                                     -
+113    [    2.884553] WARMBOOT                                                                                                              -
+122    [    2.898599] PM: early resume of devices complete after 0.26                                                                       -
+218    [    2.999164] PM: resume of devices complete after 0.692 msec                                                                       -
+
+## Divergencias (hitos)
+
+- **solo en A** tras A:107 ← primera
+    - A:109 [   12.877772] PM: Syncing filesystems ... done.   [KERNEL:resume]
+    - A:113 [    2.884553] WARMBOOT   [KERNEL:resume]
+    - A:122 [    2.898599] PM: early resume of devices complete after 0.267 msecs   [KERNEL:resume]
+    - A:218 [    2.999164] PM: resume of devices complete after 0.692 msecs   [KERNEL:resume]

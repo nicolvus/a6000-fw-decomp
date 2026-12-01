@@ -1,0 +1,62 @@
+--- a/qemu/hw/arm/sony_a6000.c
++++ b/qemu/hw/arm/sony_a6000.c
+@@ -2671,6 +2671,46 @@
+                                 qdev_get_gpio_in_named(card, "vdd", 1));
+ }
+ 
++/*
++ * Traza del anillo de boottime del invitado (0x20000@0x834C0000, cabecera de
++ * 0x20 B "WCUN" y líneas de texto terminadas en NUL).  Lo escribe la API de log
++ * de Sony ("  92 M  EV OFF add_off_factor: 0x13") y el proceso que lo consume lo
++ * vacía, así que muestrearlo con pmemsave pierde líneas.  Con A6K_BOOTTIME_LOG=1
++ * el anfitrión lo sondea cada 200 ms y saca por su log cada línea nueva.
++ * Solo lectura: el invitado no ve nada y no cambia ninguna decisión suya.
++ */
++#define A6K_BOOTTIME_PA   0x834C0000u
++#define A6K_BOOTTIME_SIZE 0x20000u
++
++static uint8_t *a6k_boottime_prev;
++static QEMUTimer *a6k_boottime_t;
++
++static void a6k_boottime_poll(void *opaque)
++{
++    uint8_t *now = g_malloc(A6K_BOOTTIME_SIZE);
++
++    address_space_read(&address_space_memory, A6K_BOOTTIME_PA,
++                       MEMTXATTRS_UNSPECIFIED, now, A6K_BOOTTIME_SIZE);
++    for (size_t i = 0; i + 8 < A6K_BOOTTIME_SIZE;) {
++        if (!now[i] || !g_ascii_isprint(now[i])) {
++            i++;
++            continue;
++        }
++        size_t j = i;
++        while (j < A6K_BOOTTIME_SIZE && now[j] && g_ascii_isprint(now[j])) {
++            j++;
++        }
++        if (j - i >= 8 && memcmp(now + i, a6k_boottime_prev + i, j - i)) {
++            g_autofree char *ln = g_strndup((const char *)now + i, j - i);
++            info_report("sony-a6000: boottime: %s", ln);
++        }
++        i = j + 1;
++    }
++    memcpy(a6k_boottime_prev, now, A6K_BOOTTIME_SIZE);
++    g_free(now);
++    timer_mod(a6k_boottime_t, qemu_clock_get_ms(QEMU_CLOCK_REALTIME) + 200);
++}
++
+ static void a6k_init(MachineState *ms)
+ {
+     A6KMachineState *s = A6K_MACHINE(ms);
+@@ -2691,6 +2731,12 @@
+     memory_region_init_ram(&s->iram, NULL, "a6k.iram", 16 * MiB, &error_fatal);
+     memory_region_add_subregion(sysmem, 0xC0000000, &s->iram);
+ 
++    if (getenv("A6K_BOOTTIME_LOG")) {
++        a6k_boottime_prev = g_malloc0(A6K_BOOTTIME_SIZE);
++        a6k_boottime_t = timer_new_ms(QEMU_CLOCK_REALTIME, a6k_boottime_poll, s);
++        timer_mod(a6k_boottime_t, qemu_clock_get_ms(QEMU_CLOCK_REALTIME) + 200);
++    }
++
+     for (unsigned i = 0; i < ncpu; i++) {
+         Object *o = object_new(ms->cpu_type);
+         object_property_set_int(o, "reset-cbar", A6K_PERIPH_BASE,

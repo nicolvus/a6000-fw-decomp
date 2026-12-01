@@ -1,0 +1,90 @@
+--- a/qemu/hw/misc/cxd90014_sa.c
++++ b/qemu/hw/misc/cxd90014_sa.c
+@@ -167,12 +167,21 @@
+  * WRK 0x03000000), factor A = 0xFF (IMSR init), then GO (XRST).  It polls factor A for 0x01 (DONE)
+  * and reads at dst an LZPT container ("TPZL": signature, blkbits, toc offset 0x18, toc size,
+  * {off, sz} per 2^blkbits block) whose blocks are LZPT records of <= 4096 B of output (0xF0 LZ77 /
+- * 0x0F stored), the same records Loader3 and the LDEC decode.  The record bytes are not Sony's
+- * encoder's (its DSP ISA is unknown): each 4 KiB page is the smaller of a greedy LZ77 record and a
+- * stored one, so the decoded image is exact.  Bus addresses are DDR addresses with bit 31 clear.
++ * 0x0F stored), the same records Loader3 and the LDEC decode: one record per 4096 B page, closed by
++ * the length-0/distance-0 token, and the stored form when the LZ one is not smaller.  The record
++ * byte values of Sony's encoder are not reproduced (its DSP ISA is unknown), but its *search* is
++ * fixed by the 42 425 LZ records of the WBI the camera sealed (analysis/camera-dumps/20261128-411-wbi1,
++ * see reports/emu-wbi-100/tema-15-escalera.md): at every position it examines at most CMPR_INDEX
++ * candidates of its 3-byte index, nearest first, keeps the longest (ties to the nearest) and stops
++ * as soon as one reaches CMPR_GOOD bytes.  That is what makes the model neither better nor much
++ * worse than the camera: 70 % of those records come out byte for byte and the total size of the
++ * same pages lands within 0.14 % of the camera's.  Bus addresses are DDR addresses with bit 31 clear.
+  */
+ #define CMPR_BUS(a)     ((uint32_t)(a) | 0x80000000u)
+ #define CMPR_PAGE       4096
++#define CMPR_INDEX      10      /* candidates examined per position (cmpr_parg.index_len is 10) */
++#define CMPR_GOOD       8       /* match length that ends the search */
++#define CMPR_CHAIN      512     /* bound of the index walk; hash collisions do not count */
+ static const uint8_t cmpr_lens[16] = { 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 32, 64 };
+ 
+ static size_t cmpr_lz_page(const uint8_t *in, size_t n, uint8_t *out)
+@@ -188,18 +197,24 @@
+         size_t best = 0, bdist = 0;
+         if (!end && i + 3 <= n) {
+             unsigned h = (in[i] << 4 ^ in[i + 1] << 2 ^ in[i + 2]) & 4095;
+-            int cand = head[h], tries = 64;
+-            while (cand >= 0 && i - cand <= 4095 && tries--) {
+-                size_t k = 0, lim = MIN((size_t)64, n - i);
++            size_t lim = MIN((size_t)64, n - i);
++            int cand = head[h], walks = CMPR_CHAIN, seen = 0;
++            while (cand >= 0 && i - (size_t)cand <= 4095 && walks-- && seen < CMPR_INDEX) {
++                size_t k = 0;
++                if (memcmp(in + cand, in + i, 3)) {     /* hash collision, not a candidate */
++                    cand = prev[cand];
++                    continue;
++                }
++                seen++;
+                 while (k < lim && in[cand + k] == in[i + k]) {
+                     k++;
+                 }
+                 if (k > best) {
+                     best = k;
+-                    bdist = i - cand;
+-                    if (k == lim) {
+-                        break;
+-                    }
++                    bdist = i - (size_t)cand;
++                }
++                if (k >= CMPR_GOOD) {
++                    break;
+                 }
+                 cand = prev[cand];
+             }
+@@ -267,15 +282,26 @@
+         return false;
+     }
+     uint32_t bsz = 1u << bits, nblk = DIV_ROUND_UP(slen, bsz);
+-    g_autofree uint8_t *in = g_malloc(slen);
++    size_t tapado = (size_t)nblk * bsz;
++    g_autofree uint8_t *in = g_malloc(tapado);
+     g_autofree uint8_t *out = g_malloc(0x18 + 8 * nblk + (size_t)nblk * (bsz / CMPR_PAGE + 1) * 4200);
+     g_autofree uint8_t *rec = g_malloc(2 * CMPR_PAGE);
+-    address_space_read(as, src, MEMTXATTRS_UNSPECIFIED, in, slen);
++    /*
++     * The DSP compresses whole blocks: the camera's sections carry one record per page of
++     * nblk * (1 << blkbits) bytes, not of slen (measured: 4, 14, 20, 24, 92, 116 and 212 page
++     * sections hold 8, 16, 32, 32, 96, 128 and 224 records, that is ceil(slen / bsz) * bsz).
++     * The pages past slen are read from DDR as they are: they are free memory there, which is
++     * what the padding records of the camera's sections decode to (all-zero pages).
++     */
++    if (address_space_read(as, src, MEMTXATTRS_UNSPECIFIED, in, tapado) != MEMTX_OK) {
++        address_space_read(as, src, MEMTXATTRS_UNSPECIFIED, in, slen);
++        memset(in + slen, 0, tapado - slen);
++    }
+     size_t o = 0x18 + 8 * nblk;
+     for (uint32_t b = 0; b < nblk; b++) {
+         size_t start = o;
+-        for (uint32_t p = b * bsz; p < MIN(slen, (b + 1) * bsz); p += CMPR_PAGE) {
+-            size_t n = MIN((size_t)CMPR_PAGE, slen - p);
++        for (uint32_t p = b * bsz; p < (b + 1) * bsz; p += CMPR_PAGE) {
++            size_t n = MIN((size_t)CMPR_PAGE, tapado - p);
+             size_t lz = cmpr_lz_page(in + p, n, rec);
+             if (lz <= n + 4) {
+                 memcpy(out + o, rec, lz);
