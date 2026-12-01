@@ -1,65 +1,12 @@
+Sonda de trama del tema 39 conservada (tema 46).
+Este parche se genero sobre un arbol sin 139-trama-sonda, asi que su diff traia dos hunks que
+*borraban* la sonda del 139 (la funcion a6k_trama_poke y su llamada en a6k_submicro_slot_a).  En
+orden.txt el 139 va antes, de modo que la pila se quedaba sin A6K_TRAMA_POKE: la sonda de la trama
+funcionaba en el arbol del tema 39 y no en la pila (lo mide tests/test_emu_wbi_46_pila_humo.py).
+Se quitan esos dos hunks de borrado; el resto del parche (la sonda termica) queda igual.
+
 --- a/qemu/hw/arm/sony_a6000.c
 +++ b/qemu/hw/arm/sony_a6000.c
-@@ -1079,48 +1079,6 @@
-               o[A6K_OFF_WAKE + 1], o[A6K_OFF_WAKE + 2]);
- }
- 
--/*
-- * Trama sintetica (reports/emu-wbi-100/tema-39-desfase-trama.md).
-- *
-- * A6K_TRAMA_POKE="0x3a=0xe8,0x3e=0x5a" escribe esos bytes en el slot A que se
-- * devuelve (antes del CRC) para poder seguir un valor conocido desde el cable
-- * hasta upm .data: sirve para dirimir en una sola medida si el codigo de caja
-- * que consume upm sale de trama+0x3A (lo que escriben los parches 12/13) o de
-- * trama+0x29 (el sitio que lee el decodificador de av-cam 43989ECE con su base
-- * src = trama+0x11).  No es un modelo: sin la variable no hace nada y el
-- * invitado no ve ninguna diferencia.
-- */
--static bool a6k_trama_poke(uint8_t *out)
--{
--    static const char *lista;
--    static bool leida;
--    bool tocado = false;
--    const char *p;
--
--    if (!leida) {
--        lista = getenv("A6K_TRAMA_POKE");
--        leida = true;
--    }
--    for (p = lista; p && *p;) {
--        char *fin;
--        unsigned long off = strtoul(p, &fin, 0);
--
--        if (fin == p) {
--            break;
--        }
--        if (*fin == '=') {
--            unsigned long val = strtoul(fin + 1, &fin, 0);
--
--            if (off < 126 && val <= 0xff) {
--                out[off] = val;
--                tocado = true;
--            }
--        }
--        p = *fin == ',' ? fin + 1 : fin;
--    }
--    return tocado;
--}
--
- static void a6k_submicro_slot_a(A6KMachineState *s, const uint8_t *tx,
-                                 uint8_t *out)
- {
-@@ -1149,10 +1107,6 @@
-         }
-         a6k_submicro_crc(out);
-     }
--    /* tema-39: bytes de sonda en el slot A devuelto (medida, no modelo) */
--    if (!s->sm_rd_pending && a6k_trama_poke(out)) {
--        a6k_submicro_crc(out);
--    }
-     a6k_submicro_mem_tx(s, tx);
-     a6k_submicro_off_latch(s, tx);
-     if (tx[0] != 0x41) {
 @@ -4177,6 +4131,136 @@
                A6K_TERMICA_PERIODO_MS);
  }

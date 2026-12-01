@@ -1,0 +1,38 @@
+a6kcopy fresco: el cpio del loader no puede llevar un a6kcopy viejo (tema 46).
+montar.sh compila QEMU antes de rehacer a6kcopy (tema 28 8) y los parches tocan provision/a6kcopy.c y
+provision/loader.sh; un montaje que falle entre esos dos pasos --o un arbol copiado cuyo build.ninja
+apunta al de origen y no compila-- deja el loader.sh de la pila con el a6kcopy de antes de
+16-backup-modelo.  run.sh ve el loader.sh mas nuevo que loader.cpio, lo rehace, y el stage 1 llama a
+`a6kcopy -bkchk` sobre un binario que no conoce la opcion: "usage: see source", el invitado no pide la
+WBI y la reanudacion se queda en `stage 1 (loader)`, sin `LD3: Load Image` y con el boottime sin `EV`,
+con cualquier NAND y cualquier binario de QEMU.  Es lo que midio el tema 42 en cuatro NAND y dos
+binarios, y lo que el tema 46 reprodujo y cierra: empaquetar a6kcopy desde su fuente.  Ademas, como el
+parche toca mkinitramfs.py, run.sh ve ese fichero mas nuevo que el loader.cpio y lo rehace, con lo que
+un arbol ya envenenado se cura solo en el siguiente arranque.
+
+--- a/provision/mkinitramfs.py
++++ b/provision/mkinitramfs.py
+@@ -8,7 +8,7 @@
+ 
+ usage: mkinitramfs.py <out.cpio> [init-script (default init.sh)]
+ """
+-import os, sys, stat, struct
++import os, subprocess, sys, stat, struct
+ 
+ 
+ def module_core_offset(ko, sym):
+@@ -79,6 +79,14 @@
+ # build (A6000 3.21: 0x1bf38); loader.sh adds the base
+ ents.append(('kmod/nand.g_dev', stat.S_IFREG | 0o644,
+              b'0x%x\n' % module_core_offset(INITRD + '/kmod/nand.ko', 'g_dev')))
++# a6kcopy is compiled from a6kcopy.c, so pack it fresh: when a patch touches the source and the
++# tree is left half-built (montar.sh compiles QEMU before rehashing it, tema 28 8), the cpio would
++# carry the binary from before 16-backup-modelo -- `-bkchk` unknown, "usage: see source", the guest
++# never asks for the WBI and the resume stays at `stage 1 (loader)` (tema 46).  One clang call per
++# initramfs.
++_src, _bin = HERE + '/a6kcopy.c', HERE + '/a6kcopy'
++if os.path.exists(_src) and (not os.path.exists(_bin) or os.path.getmtime(_src) > os.path.getmtime(_bin)):
++    subprocess.check_call(['sh', HERE + '/build-a6kcopy.sh'])
+ f('bin/a6kcopy', HERE + '/a6kcopy')
+ f('init', HERE + '/' + (sys.argv[2] if len(sys.argv) > 2 else 'init.sh'))
+ n('dev/console', stat.S_IFCHR, 5, 1)

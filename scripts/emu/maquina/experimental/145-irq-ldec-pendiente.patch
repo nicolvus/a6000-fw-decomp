@@ -1,0 +1,159 @@
+--- a/qemu/hw/misc/cxd90014_ldec.c
++++ b/qemu/hw/misc/cxd90014_ldec.c
+@@ -53,6 +53,10 @@
+ 
+ #define R(o) (s->r[(o) / 4])
+ 
++/* instancia única de la placa: la usa cxd90014_ldec_job_en_vuelo() */
++static LdecState *cxd90014_ldec_singleton;
++void cxd90014_ldec_job_en_vuelo(void);
++
+ /*
+  * Decode as much of in[0..inlen) as forms whole chunks.  Returns the output
+  * length; *complete is true when the input ended exactly on a chunk
+@@ -129,6 +133,33 @@
+     qemu_set_irq(s->irq, s->running == false && R(0x34) != 0);
+ }
+ 
++/*
++ * IRQ del LDEC pendiente al reanudar (informe tema-45-irq-ldec).
++ *
++ * boss_hw_ldec_set (ldec.ko 0xd38) enciende la línea 171 al soltar el motor
++ * (+0x04 = 0) y solo boss_hw_ldec_wait (ldec.ko 0xf5c) la vuelve a enmascarar
++ * cuando ve el fin.  Si la foto del GIC que viaja en la WBI trae la línea 171
++ * habilitada, el único camino compatible es que el driver arrancara el motor y
++ * no llegara a esperar: el flujo retenido se decodificó y el resultado quedó
++ * sin acusar.  Ése es el nivel que deja la línea alta.
++ *
++ * Los registros del LDEC no viajan en la imagen (son MMIO, no DDR), así que el
++ * estado no se puede leer de la foto: se deriva del único rastro que sí viaja,
++ * el bit del GIC.  Lo llama la placa al reanudar una WBI; el ack del manejador
++ * (+0x30) es el que vuelve a bajar la línea.
++ */
++void cxd90014_ldec_job_en_vuelo(void)
++{
++    LdecState *s = cxd90014_ldec_singleton;
++
++    if (!s) {
++        return;
++    }
++    s->running = false;
++    R(0x34) = 1;                /* terminado y sin acusar = nivel alto */
++    ldec_update(s);
++}
++
+ static void ldec_finish(LdecState *s, uint32_t status)
+ {
+     s->running = false;
+@@ -270,6 +301,7 @@
+     sysbus_init_irq(sbd, &s->irq);
+     s->in = g_malloc(LDEC_MAX_IN);
+     s->bh = qemu_bh_new_guarded(ldec_bh, s, &DEVICE(obj)->mem_reentrancy_guard);
++    cxd90014_ldec_singleton = s;
+ }
+ 
+ static void ldec_class_init(ObjectClass *klass, const void *data)
+--- a/qemu/hw/intc/arm_gic.c
++++ b/qemu/hw/intc/arm_gic.c
+@@ -596,6 +596,13 @@
+     return ret;
+ }
+ 
++/*
++ * Gancho del arnés (informe tema-45-irq-ldec): cada IRQ que el GIC entrega se ve
++ * desde fuera, para medir qué líneas se atienden y en qué instante.  Débil: la
++ * placa lo redefine; sin placa no hace nada.
++ */
++__attribute__((weak)) void a6k_gic_ack_hook(int irq) { }
++
+ uint32_t gic_acknowledge_irq(GICState *s, int cpu, MemTxAttrs attrs)
+ {
+     int ret, irq;
+@@ -618,6 +625,7 @@
+         return 1023;
+     }
+ 
++    a6k_gic_ack_hook(irq);
+     gic_activate_irq(s, cpu, irq);
+ 
+     if (s->revision == REV_11MPCORE) {
+--- a/qemu/hw/arm/sony_a6000.c
++++ b/qemu/hw/arm/sony_a6000.c
+@@ -28,6 +28,7 @@
+ #include "qemu/osdep.h"
+ #include "qemu/units.h"
+ #include "qemu/timer.h"
++#include "qemu/main-loop.h"
+ #include "qemu/error-report.h"
+ #include "qemu/cutils.h"
+ #include "qemu/log.h"
+@@ -3047,6 +3048,61 @@
+ #define A6K_WBI_KEEP_MAX    8
+ #define A6K_LD3_VECTOR      0xC00E0000ULL
+ 
++/* static struct gic_info gic_save (arch/arm/mach-cxd90014/gic.c): PA con el
++ * desplazamiento +0x40000000 del mapeo del kernel.  La foto viaja en la WBI y
++ * gic_cxd90014_resume() la escribe tal cual en GICD_ISENABLER. */
++#define A6K_GIC_SAVE_PA     0x80393F80ULL
++#define A6K_GIC_ENABLE5     (A6K_GIC_SAVE_PA + 4 * 5)
++#define A6K_IRQ_LDEC        171
++#define A6K_IRQ_NANDC       172
++
++void cxd90014_ldec_job_en_vuelo(void);
++
++static QEMUBH *a6k_wbi_pend_bh;
++
++static void a6k_wbi_pendiente_bh(void *opaque)
++{
++    cxd90014_ldec_job_en_vuelo();
++}
++
++/*
++ * IRQ del LDEC pendiente al reanudar (informe tema-45-irq-ldec).  La foto del GIC
++ * es lo único que viaja del estado del motor: si trae la línea 171 habilitada, el
++ * driver se quedó sin esperar el fin del trabajo (ver cxd90014_ldec.c) y la línea
++ * sube al reanudar.  Se difiere a un BH porque los periféricos se reinician al
++ * arrancar la máquina y el reset borraría el nivel.
++ */
++static void a6k_wbi_irq_pendiente(void)
++{
++    uint32_t en = ldl_le_phys(&address_space_memory, A6K_GIC_ENABLE5);
++    bool ldec = en & (1u << (A6K_IRQ_LDEC % 32));
++    bool nandc = en & (1u << (A6K_IRQ_NANDC % 32));
++
++    info_report("sony-a6000: GIC sellado enable[5]=0x%08x (LDEC 171 %s, NANDC 172 %s)",
++                en, ldec ? "habilitada" : "enmascarada", nandc ? "habilitada" : "enmascarada");
++    if (!ldec) {
++        return;
++    }
++    info_report("sony-a6000: trabajo LDEC en vuelo en el sellado: IRQ 171 pendiente al reanudar");
++    if (!a6k_wbi_pend_bh) {
++        a6k_wbi_pend_bh = qemu_bh_new(a6k_wbi_pendiente_bh, NULL);
++    }
++    qemu_bh_schedule(a6k_wbi_pend_bh);
++}
++
++/*
++ * Instrumentación de la medida (informe tema-45-irq-ldec): cada IRQ de las dos
++ * líneas del carril LIRO que el GIC entrega queda en el log con el instante del
++ * reloj virtual en ns, la misma base que el anillo de boottime.
++ */
++void a6k_gic_ack_hook(int irq)
++{
++    if (irq == A6K_IRQ_LDEC || irq == A6K_IRQ_NANDC) {
++        info_report("sony-a6000: gic ack irq=%d t=%" PRId64 "ns", irq,
++                    qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
++    }
++}
++
+ static const uint8_t a6k_lz_len[16] = { 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 32, 64 };
+ 
+ /* one LZPT record (scripts/e25_27/tpzl.py _inflate_segment); returns bytes consumed or -1 */
+@@ -3398,6 +3454,7 @@
+     info_report("sony-a6000: LD3: Load Image %.4s MODE#%u (RMEM %s): %u sections, 0x%" PRIx64
+                 " bytes, resume vector 0x%08x", (const char *)img, mode,
+                 retained ? "kept" : "lost", nsec, total, vec);
++    a6k_wbi_irq_pendiente();
+     return true;
+ }
+ 
