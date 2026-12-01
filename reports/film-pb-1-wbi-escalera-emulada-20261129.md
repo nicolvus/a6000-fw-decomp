@@ -301,6 +301,21 @@ tras un `0x1063`). La lectura SWD posterior (`analysis/camera-dumps/20261130-419
 - Sin determinar: si el apagado es calor real (la cámara llevaba horas con USB y R48) o estado de `upm` sellado en el PC. Experimento sin
   riesgo: dejar enfriar la cámara y encenderla **sin SWD conectado** (el SWD temprano ya colgó el arranque dos veces).
 
+### 6d. Corrección para el próximo CFW horneado: estado de batería de `upm` (30-11, estático + emulador; sin probar en cámara)
+
+Con la cámara fría el 4.19 se apaga igual, así que no es calor: es el estado sellado en el PC. Los campos de `upm.ko:.data` que
+difieren de la WBI genuina de la cámara son todos de **batería** (`upm_seq_battery_type`, `_authentication`, `_level_option`,
+`upm_calc_battery_level_watt`, `k_upm_sus_battery`): el PC sella una batería inventada (tipo `0x09`, id `0xff02`, autenticación
+`0xffff`) y la cámara tiene una real (tipo `0x07`, id `0x0713`). `upm_calc_heat_alert_battery*` elige umbrales por el tipo de
+batería, y `k_upm_apicb_heat_alert_self_get` fija el factor 19 (aviso de calentamiento, apagado frío, `SUS_ERROR`).
+
+`scripts/wbi/injerta_bateria.py` copia de la WBI genuina (4.11) las 14 palabras de ese grupo (sin tocar punteros ni otros módulos) y
+sustituye las 2 páginas afectadas. `build_package_wbi_propio.py --sellada-pc` lo aplica siempre. Resultado: **4.20**
+(`build/wbi_propio/cfw-420-sellada-pc-a5/package-4.20`, DAT `a2da0f0f…`): auditoría 0 fallos; `.data` de `upm` igual que la cámara salvo
+punteros y 4 palabras fuera del grupo (`+0x5f0`, `+0x5fc`, `+0x668`, `+0x68c`); en el emulador reanuda la WBI1 (diálogo de fecha, sin
+`watchdog expired`, sin Oops). **No verificado en la cámara**: si siguiera apagando, los candidatos son esas 4 palabras y el estado de
+batería de otros módulos o de userland (`im.elf`, `libObj`).
+
 ### CAM-394 en la máquina completa (MEDIDO)
 
 - Con la `WBI1` de la 4.13 (`--iconos`) sellada con la vigilancia armada, la reanudación llega a

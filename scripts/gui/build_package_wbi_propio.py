@@ -241,7 +241,12 @@ def sellada_pc(bis_tar: Path, volcado: Path, out: Path, version: str) -> Path:
     s = {e.name: e.data for e in tarball.parse(base)[0]}
     if s[N[5]][:4] != b"invl":
         raise ValueError("el tar no es BIS (nflasha5 sin cabecera invl)")
-    wbi = wbi_member(volcado.read_bytes())
+    import injerta_bateria
+    import wbi_parche
+
+    # el PC no modela el sub-micro: la batería inventada en `upm` hace apagar a la cámara tras reanudar (CAM-418, 4.19);
+    # se injerta el estado de batería de la WBI genuina de la cámara (scripts/wbi/injerta_bateria.py)
+    wbi, _ = injerta_bateria.injerta(wbi_member(volcado.read_bytes()), wbi_parche.carga_volcado())
     psum, _ = sums.update(s[build.PART_SUM].decode("ascii"), "dev/nflasha5", wbi)
     dat = _empaqueta(base, {N[5]: wbi, build.PART_SUM: psum.encode("ascii")}, (5,), out, version)
     a = A.audita(dat)

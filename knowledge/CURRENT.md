@@ -12,7 +12,7 @@
 >   porque QEMU sellaba `ACTLR` = 0 (sin SMP). Arreglado el A5 del arnés (`ACTLR`, NOS RAZ/WI; `ARNES-A5`).
 >   **CFW 4.18** (`build/wbi_propio/cfw-418-sellada-pc-a5`, DAT `56901a68…`): mismo contexto de CPU que la cámara,
 >   0 fallos; en el emulador instala por USB, reanuda la WBI1 y hace OFF→ON en caliente. `ARNES-HOT` cerrado
->   (WDT apagado, `MODE#2` en el Backup, LDEC sin coste cuadrático). Pendiente `CAM-418`: instalarlo (autorización).
+>   (WDT apagado, `MODE#2` en el Backup, LDEC sin coste cuadrático). La cámara real reanuda su WBI (4.19), pero se apagaba con `SUS_ERROR`: el PC sellaba una batería inventada en `upm.data`; corregido en el candidato **4.20** (`cfw-420-sellada-pc-a5`, `a2da0f0f…`, `injerta_bateria.py`), sin probar en cámara (`CAM-418`).
 >   `audita_wbi` falla ya un contexto de CPU sin SMP/NOS.
 > - CAM-394 en el PC: la 4.13 da `assert ResourceManager.cpp(954)` (firma de la 3.39 en cámara); la bisección
 >   `--iconos-nativos` pinta la interfaz → la causa es el `image_cmn_169.uxc` reescrito, no los nodos.
