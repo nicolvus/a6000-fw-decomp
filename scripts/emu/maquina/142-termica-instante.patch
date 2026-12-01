@@ -1,0 +1,207 @@
+--- a/qemu/hw/arm/sony_a6000.c
++++ b/qemu/hw/arm/sony_a6000.c
+@@ -1079,48 +1079,6 @@
+               o[A6K_OFF_WAKE + 1], o[A6K_OFF_WAKE + 2]);
+ }
+ 
+-/*
+- * Trama sintetica (reports/emu-wbi-100/tema-39-desfase-trama.md).
+- *
+- * A6K_TRAMA_POKE="0x3a=0xe8,0x3e=0x5a" escribe esos bytes en el slot A que se
+- * devuelve (antes del CRC) para poder seguir un valor conocido desde el cable
+- * hasta upm .data: sirve para dirimir en una sola medida si el codigo de caja
+- * que consume upm sale de trama+0x3A (lo que escriben los parches 12/13) o de
+- * trama+0x29 (el sitio que lee el decodificador de av-cam 43989ECE con su base
+- * src = trama+0x11).  No es un modelo: sin la variable no hace nada y el
+- * invitado no ve ninguna diferencia.
+- */
+-static bool a6k_trama_poke(uint8_t *out)
+-{
+-    static const char *lista;
+-    static bool leida;
+-    bool tocado = false;
+-    const char *p;
+-
+-    if (!leida) {
+-        lista = getenv("A6K_TRAMA_POKE");
+-        leida = true;
+-    }
+-    for (p = lista; p && *p;) {
+-        char *fin;
+-        unsigned long off = strtoul(p, &fin, 0);
+-
+-        if (fin == p) {
+-            break;
+-        }
+-        if (*fin == '=') {
+-            unsigned long val = strtoul(fin + 1, &fin, 0);
+-
+-            if (off < 126 && val <= 0xff) {
+-                out[off] = val;
+-                tocado = true;
+-            }
+-        }
+-        p = *fin == ',' ? fin + 1 : fin;
+-    }
+-    return tocado;
+-}
+-
+ static void a6k_submicro_slot_a(A6KMachineState *s, const uint8_t *tx,
+                                 uint8_t *out)
+ {
+@@ -1149,10 +1107,6 @@
+         }
+         a6k_submicro_crc(out);
+     }
+-    /* tema-39: bytes de sonda en el slot A devuelto (medida, no modelo) */
+-    if (!s->sm_rd_pending && a6k_trama_poke(out)) {
+-        a6k_submicro_crc(out);
+-    }
+     a6k_submicro_mem_tx(s, tx);
+     a6k_submicro_off_latch(s, tx);
+     if (tx[0] != 0x41) {
+@@ -4177,6 +4131,136 @@
+               A6K_TERMICA_PERIODO_MS);
+ }
+ 
++/*
++ * Instante de la publicacion y de la decision termica de caja
++ * (reports/emu-wbi-100/tema-42-avcam-lc.md).
++ *
++ * upm guarda en su .data el bloque de 4 B que publica av-cam por el servicio
++ * 0x2802DF/0x2802E0 (+0x346 = {validez, 00, codigo u16 LE}), la compuerta que
++ * lo valida (+0x38e) y el nivel de aviso que calcula (+0x124, mas +0x120
++ * `kind` y +0x454 `copia`).  Ni av-cam ni upm dejan marca en el anillo
++ * boottime, asi que sin esta sonda el unico dato medible de la cadena es su
++ * consecuencia (`add_off_factor: 0x13`).  Aqui se leen esos campos cada 2 ms
++ * y, cuando cambia el bloque publicado o el nivel, se apunta una linea en el
++ * MISMO anillo y con el MISMO reloj (ns del invitado) que `LC start.`,
++ * `ACT_ALL` y `add_off_factor`: de ahi salen t_pub, el valor (validez y
++ * codigo), el nivel resultante y su instante.
++ *
++ * Solo lectura: no se escribe ni un byte del invitado y con A6K_TERMICA_INST
++ * sin definir no se crea ni el temporizador.
++ */
++#define A6K_TI_PERIODO_MS 2
++#define A6K_TI_FIRMA      0x60c          /* .data+0x60c: plantilla del mensaje 0x920141 */
++#define A6K_TI_BLOQUE     (1024 * 1024)          /* ritmo del barrido */
++#define A6K_TI_CADA       25                     /* barre 1 bloque cada 25 latidos (50 ms) */
++static const uint8_t a6k_ti_firma[16] = {
++    0x41, 0x01, 0x92, 0x00, 0x27, 0x00, 0x00, 0x00,
++    0x1c, 0x00, 0x00, 0x00, 0x20, 0x00, 0x00, 0x00,
++};
++static bool a6k_ti_on;
++static hwaddr a6k_ti_base;              /* PA del .data de upm */
++static hwaddr a6k_ti_cursor;            /* cursor del barrido de la firma */
++static uint32_t a6k_ti_msg4 = ~0u;      /* ultimo bloque publicado visto */
++static uint32_t a6k_ti_nivel = ~0u;     /* ultimo nivel visto */
++static unsigned a6k_ti_n;               /* latidos */
++static QEMUTimer *a6k_ti_t;
++
++/* El candidato se acepta solo si los campos que se van a leer caen en su
++ * dominio (compuerta de caja 0/1, kind 0/1, nivel 0..5). */
++static bool a6k_ti_es_upm(hwaddr b)
++{
++    AddressSpace *as = &address_space_memory;
++
++    return ldub_phys(as, b + 0x38e) <= 1 && ldl_le_phys(as, b + 0x120) <= 1 &&
++           ldl_le_phys(as, b + 0x124) <= 5;
++}
++
++/* Barre DDR a ritmo limitado hasta dar con el .data de upm. */
++static void a6k_ti_barre(void)
++{
++    g_autofree uint8_t *b = g_malloc(A6K_TI_BLOQUE);
++    hwaddr fin = A6K_DDR_BASE + A6K_DDR_SIZE;
++    unsigned i;
++
++    if (!a6k_ti_cursor) {
++        a6k_ti_cursor = A6K_DDR_BASE;
++    }
++    while (a6k_ti_cursor < fin) {
++        hwaddr pa = a6k_ti_cursor;
++
++        a6k_ti_cursor = pa + A6K_TI_BLOQUE;
++        if (address_space_read(&address_space_memory, pa,
++                               MEMTXATTRS_UNSPECIFIED, b,
++                               A6K_TI_BLOQUE) != MEMTX_OK) {
++            continue;
++        }
++        for (i = 0; i + sizeof(a6k_ti_firma) <= A6K_TI_BLOQUE; i += 4) {
++            hwaddr base;
++
++            if (memcmp(b + i, a6k_ti_firma, sizeof(a6k_ti_firma))) {
++                continue;
++            }
++            base = pa + i - A6K_TI_FIRMA;
++            if (!a6k_ti_es_upm(base)) {
++                continue;
++            }
++            a6k_ti_base = base;
++            return;
++        }
++    }
++    a6k_ti_cursor = A6K_DDR_BASE;       /* upm aun sin cargar: otra pasada */
++}
++
++static void a6k_ti_tick(void *opaque)
++{
++    AddressSpace *as = &address_space_memory;
++
++    if (!a6k_ti_on) {
++        return;
++    }
++    if (a6k_ti_base && !a6k_ti_es_upm(a6k_ti_base)) {
++        a6k_ti_base = 0;                /* el modulo se recargo: otra pasada */
++        a6k_ti_cursor = A6K_DDR_BASE;
++    }
++    a6k_ti_n++;
++    if (!a6k_ti_base && a6k_ti_n % A6K_TI_CADA == 0) {
++        a6k_ti_barre();
++    }
++    if (a6k_ti_base) {
++        uint32_t msg4 = ldl_le_phys(as, a6k_ti_base + 0x346);
++        uint32_t nivel = ldl_le_phys(as, a6k_ti_base + 0x124);
++
++        if (msg4 != a6k_ti_msg4) {
++            a6k_ti_msg4 = msg4;
++            a6k_bt_line("0:   92 M  EV TEMP_PUB: val=%u code=%u gate=%u",
++                        msg4 & 0xff, (msg4 >> 16) & 0xffff,
++                        ldub_phys(as, a6k_ti_base + 0x38e));
++        }
++        if (nivel != a6k_ti_nivel) {
++            a6k_ti_nivel = nivel;
++            a6k_bt_line("0:   92 M  EV TEMP_LVL: %u caja=%d kind=%u copia=%d",
++                        nivel, (int16_t)lduw_le_phys(as, a6k_ti_base + 0x390),
++                        ldl_le_phys(as, a6k_ti_base + 0x120),
++                        (int16_t)lduw_le_phys(as, a6k_ti_base + 0x454));
++        }
++    }
++    timer_mod(a6k_ti_t, qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL) + A6K_TI_PERIODO_MS);
++}
++
++/* `A6K_TERMICA_INST=1`: arma la sonda (sin variable no existe). */
++static void a6k_ti_init(void)
++{
++    const char *v = getenv("A6K_TERMICA_INST");
++
++    if (!v || !*v || !strcmp(v, "0") || !strcmp(v, "no") || !strcmp(v, "off")) {
++        return;
++    }
++    a6k_ti_on = true;
++    a6k_ti_cursor = A6K_DDR_BASE;
++    a6k_ti_t = timer_new_ms(QEMU_CLOCK_VIRTUAL, a6k_ti_tick, NULL);
++    timer_mod(a6k_ti_t, qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL) + A6K_TI_PERIODO_MS);
++}
++
+ static void a6k_init(MachineState *ms)
+ {
+     A6KMachineState *s = A6K_MACHINE(ms);
+@@ -4187,6 +4271,7 @@
+ 
+     a6k_estrictez_init(s);
+     a6k_termica_init(s);
++    a6k_ti_init();
+     if (ms->ram_size != A6K_DDR_SIZE) {
+         error_report("sony-a6000: RAM is fixed at 1G");
+         exit(1);

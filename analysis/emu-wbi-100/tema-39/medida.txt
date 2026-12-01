@@ -1,0 +1,25 @@
+Tema 39 — medida única en QEMU (evidencia). 01-12-2026.
+Árbol: $HOME/.cache/a6000-emu/ag39 (19 parches de scripts/emu/maquina/orden.txt + 139-trama-sonda)
+NAND: cfw-420-sellada-pc-a5/package-4.20 (firmware_packed.dat sha256 a2da0f0f…)
+Env:  A6K_TRAMA_POKE=0x3a=0xe8,0x3b=0x03,0x29=0x00,0x2a=0x02,0x3e=0x5a
+      (-M sony-a6000 por omisión de run.sh; QEMU del árbol, 1 instancia, muerta por PID)
+Espera: 780 s de reloj de pared (invitado en «Restarting tasks», ~4 s emulados).
+
+trama slot A leída en PA 0x8334417C (256 B en trama.bin):
+  +0x29 u16 = 0x0200   +0x3A u16 = 0x03e8   +0x3E u8 = 0x5a
+  CRC guardado 0x43aa
+  +0x80 = 0x30 (slot B del micro)
+
+upm.ko:.data hallado en PA 0x8d125940 (ddr.bin, 0x80000000+0x10000000; 2248 B en upm-data.bin):
+  +0x346 bloque del mensaje = 0100e803
+  +0x348 u16 = 0x03e8
+  +0x38E compuerta = 1
+  +0x390 u16 = 0x03e8
+  +0x454 u16 = 0x03e8
+  +0x370 u8  = 0x5a      +0x3BC u8 = 0x5a
+  estados caja 0x140/0x144/0x148 = [3, 3, 3]
+  estados bat  0x130/0x134/0x138 = [3, 3, 3]
+  +0x150 = 0   +0x154 u16 = 0x0000
+
+Lectura: upm guarda el valor de +0x3A (0x03E8) y la batería de +0x3E (0x5A); el de +0x29
+(0x0200) no aparece en ninguna copia.  Los estados 3/3/3 son «normal» porque 1000 > 424.

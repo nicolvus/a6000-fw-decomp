@@ -1,0 +1,412 @@
+138-seguimiento-upm: localiza el .data vivo de upm por su struct module o por la
+tabla estatica, lee lo que enmascara la publicacion de av-cam (.data+0x154) y cuenta las
+IRQ 171 (LDEC) y 172 (NANDC) que el GIC entrega en las ventanas de 100 ms, 1 s y 5 s desde
+la reanudacion.  Aplica DESPUES de 130-termica-traza.patch (comparte su bloque termico) y
+de 119-estrictez.patch (usa a6k_traza); no cambia ningun byte del invitado.
+Informe: reports/emu-wbi-100/tema-38-termica-medida.md
+--- a/qemu/hw/arm/sony_a6000.c
++++ b/qemu/hw/arm/sony_a6000.c
+@@ -147,6 +147,10 @@
+     uint8_t g356, g41a;         /* .data+0x356 / 0x41a */
+     uint8_t g2e5, t350;         /* .data+0x2e5 / 0x350 */
+     uint8_t uno;                /* .data+0x3f4 */
++    /* tema 38: lo que enmascara la publicacion de av-cam y el umbral del "uno" */
++    uint16_t senser;            /* .data+0x154: si != 0 manda sobre el codigo del micro */
++    uint16_t t228;              /* .data+0x228: umbral de upm_seq_box_temperature */
++    uint8_t f3f5;               /* .data+0x3f5 */
+ } A6KTermicaFoto;
+ 
+ #define A6K_TERMICA_PERIODO_MS  200         /* latido de la traza */
+@@ -346,6 +350,16 @@
+     QEMUTimer *termica_t;
+     unsigned termica_n;             /* latidos */
+     A6KTermicaFoto termica_prev;
++    hwaddr upm_mod;                 /* PA del struct module de upm (tema 38) */
++    bool termica_modulo;            /* base validada con la firma estatica */
++    /* tema 38: IRQ 171 (LDEC) y 172 (NANDC) que el GIC entrega, por ventana
++     * desde la reanudacion (100 ms, 1 s, 5 s).  Las cuenta el GIC por un gancho
++     * debil; sin `termica=si` el gancho solo suma enteros. */
++    uint64_t irq_t0;
++    unsigned irq171, irq172, irq_otras;
++    unsigned irq171_prev, irq172_prev, irq_otras_prev;
++    QEMUTimer *irq_t;
++    int irq_win;
+     bool lever_on;                  /* power slide switch, kept on reset */
+     Notifier wakeup;
+     Notifier suspend;
+@@ -3214,6 +3228,8 @@
+     return n;
+ }
+ 
++static void a6k_irq_arranca(A6KMachineState *s);
++
+ static bool a6k_wbi_boot(A6KMachineState *s)
+ {
+     AddressSpace *as = &address_space_memory;
+@@ -3228,6 +3244,8 @@
+         return false;
+     }
+     address_space_write(as, A6K_WBI_DESC, MEMTXATTRS_UNSPECIFIED, &zero, 4);
++    /* tema 38: ventanas de IRQ 171/172 desde la reanudacion */
++    a6k_irq_arranca(s);
+     /* the loader's own log rings outlive the load: keep them across the DDR clear */
+     A6KLogWin logs[A6K_LOG_WIN_MAX] = { { 0 } };
+     int nlog = a6k_log_windows(s, logs, true);
+@@ -3819,6 +3837,190 @@
+     return true;
+ }
+ 
++/* Firma solo estatica (tabla de .data+0x174): sirve para el .data vivo, que ya
++ * no conserva la plantilla del mensaje de .data+0x60c que upm rellena en
++ * ejecucion.  Verificada en upm.ko y en los tres volcados. */
++/* Puntero del kernel valido en DDR o en la zona de modulos (VMALLOC). */
++static bool a6k_puntero_upm(hwaddr p)
++{
++    return a6k_ddr_range(p, 4) || (p >= 0x3f000000 && p < 0x40000000);
++}
++
++/* VA->PA con las tablas del propio invitado (el core de un modulo vive en
++ * VMALLOC 0x3f000000; su .data es fisica de DDR). */
++static bool a6k_traduce_pa(hwaddr va, hwaddr *pa)
++{
++    CPUState *cs = qemu_get_cpu(0);
++    hwaddr p;
++
++    if (a6k_ddr_range(va, 1)) {
++        *pa = va;
++        return true;
++    }
++    if (!cs) {
++        return false;
++    }
++    p = cpu_get_phys_page_debug(cs, va);
++    if (p == (hwaddr)-1) {
++        return false;
++    }
++    *pa = p | (va & 0xfff);
++    return a6k_ddr_range(*pa, 1);
++}
++
++static bool a6k_termica_es_upm_estatico(hwaddr b)
++{
++    int i;
++
++    if (!b || (b & 3)) {
++        return false;
++    }
++    for (i = 0; i < (int)sizeof(a6k_termica_firma_tabla); i++) {
++        if (a6k_termica_u8(b, 0x174 + i) != a6k_termica_firma_tabla[i]) {
++            return false;
++        }
++    }
++    return a6k_termica_u8(b, 0x38e) <= 1 && a6k_termica_u32(b, 0x124) <= 5;
++}
++
++/*
++ * Localiza el .data vivo de upm por su `struct module` (tema 38): se busca el
++ * nombre `upm\0` en DDR, se comprueba que a -0xC hay un struct module
++ * plausible (estado 1..7, lista en DDR, core_layout.base en DDR y size <= 2 MiB)
++ * y dentro de [core_base, core_base+size) se busca la tabla estatica de
++ * .data+0x174.  No depende de la plantilla que upm rellena en ejecucion ni de
++ * que el .data siga en la misma pagina que el sello.
++ */
++static bool a6k_termica_busca_modulo(A6KMachineState *s)
++{
++    g_autofree uint8_t *b = g_malloc(A6K_TERMICA_BLOQUE);
++    hwaddr fin = A6K_DDR_BASE + A6K_DDR_SIZE;
++    unsigned hechos = 0;
++
++    while (hechos < A6K_TERMICA_POR_LATIDO && s->termica_barrido < fin) {
++        hwaddr pa = s->termica_barrido;
++        unsigned i;
++
++        if (address_space_read(&address_space_memory, pa, MEMTXATTRS_UNSPECIFIED,
++                               b, A6K_TERMICA_BLOQUE) != MEMTX_OK) {
++            s->termica_barrido = pa + A6K_TERMICA_BLOQUE;
++            hechos += A6K_TERMICA_BLOQUE;
++            continue;
++        }
++        for (i = 0; i + 4 <= A6K_TERMICA_BLOQUE; i += 4) {
++            hwaddr sm, core, core_pa, size, data;
++            uint32_t st, nx, pv;
++
++            if (memcmp(b + i, "upm\0", 4)) {
++                continue;
++            }
++            if (i < 0xC) {
++                continue;
++            }
++            sm = pa + i - 0xC;
++            st = a6k_termica_u32(sm, 0);
++            nx = a6k_termica_u32(sm, 4);
++            pv = a6k_termica_u32(sm, 8);
++            if (st > 7 || !a6k_puntero_upm(nx) || !a6k_puntero_upm(pv)) {
++                continue;
++            }
++            core = a6k_termica_u32(sm, 0xC4);
++            size = a6k_termica_u32(sm, 0xCC);
++            if (!a6k_puntero_upm(core) || size < 0x2000 || size > 0x200000 ||
++                (core & 0xf) || !a6k_traduce_pa(core, &core_pa)) {
++                continue;
++            }
++            /* el .data vive dentro del core del modulo, en .data+0x14940 del
++             * layout (medido: .text 0x130e8 + secciones RO alineadas).  Se
++             * prueba ese desplacamiento y, si no, se barre el core entero. */
++            if (a6k_termica_es_upm_estatico(core_pa + 0x14940)) {
++                data = core_pa + 0x14940;
++            } else {
++                for (data = core_pa; data + 0x200 < core_pa + size; data += 4) {
++                    if (a6k_termica_u8(data, 0x174) == a6k_termica_firma_tabla[0] &&
++                        a6k_termica_es_upm_estatico(data)) {
++                        break;
++                    }
++                }
++            }
++            if (data + 0x200 < core_pa + size) {
++                s->termica_base = data;
++                s->upm_mod = sm;
++                s->termica_modulo = true;
++                a6k_traza("termica_base",
++                          "pa=0x%08" HWADDR_PRIx " via=modulo mod=0x%08" HWADDR_PRIx
++                          " core=0x%08" HWADDR_PRIx "/0x%08" HWADDR_PRIx
++                          " size=0x%" HWADDR_PRIx,
++                          (uint64_t)data, (uint64_t)sm, (uint64_t)core,
++                          (uint64_t)core_pa, size);
++                return true;
++            }
++        }
++        s->termica_barrido = pa + A6K_TERMICA_BLOQUE;
++        hechos += A6K_TERMICA_BLOQUE;
++    }
++    if (s->termica_barrido >= fin) {
++        s->termica_barrido = A6K_DDR_BASE;
++    }
++    return false;
++}
++
++/*
++ * Barrido por la tabla estatica de .data+0x174 (24 B, verificada en upm.ko y en
++ * los tres volcados).  Acepta solo candidatos "tocados" en ejecucion (caja,
++ * nivel, plantilla o estados distintos de los del fichero) para no confundir el
++ * .data vivo con la copia del .ko en la cache de paginas.
++ */
++static bool a6k_termica_barre_estatica(A6KMachineState *s)
++{
++    g_autofree uint8_t *b = g_malloc(A6K_TERMICA_BLOQUE);
++    hwaddr fin = A6K_DDR_BASE + A6K_DDR_SIZE;
++    unsigned hechos = 0;
++
++    while (hechos < A6K_TERMICA_POR_LATIDO && s->termica_barrido < fin) {
++        hwaddr pa = s->termica_barrido;
++        unsigned i;
++
++        if (address_space_read(&address_space_memory, pa, MEMTXATTRS_UNSPECIFIED,
++                               b, A6K_TERMICA_BLOQUE) != MEMTX_OK) {
++            s->termica_barrido = pa + A6K_TERMICA_BLOQUE;
++            hechos += A6K_TERMICA_BLOQUE;
++            continue;
++        }
++        for (i = 0; i + 24 <= A6K_TERMICA_BLOQUE; i += 4) {
++            hwaddr base;
++
++            if (memcmp(b + i, a6k_termica_firma_tabla, 24)) {
++                continue;
++            }
++            if (i < 0x174) {
++                continue;
++            }
++            base = pa + i - 0x174;
++            if (!a6k_termica_es_upm_estatico(base)) {
++                continue;
++            }
++            /* tocado por upm en ejecucion (el fichero trae caja 0x3ff, nivel 1) */
++            if (a6k_termica_u16(base, 0x390) == 0x3ff &&
++                a6k_termica_u32(base, 0x124) == 1 &&
++                a6k_termica_u32(base, 0x120) == 0) {
++                continue;
++            }
++            s->termica_base = base;
++            s->termica_modulo = true;
++            a6k_traza("termica_base", "pa=0x%08" HWADDR_PRIx " via=tabla",
++                      (uint64_t)base);
++            return true;
++        }
++        s->termica_barrido = pa + A6K_TERMICA_BLOQUE;
++        hechos += A6K_TERMICA_BLOQUE;
++    }
++    if (s->termica_barrido >= fin) {
++        s->termica_barrido = A6K_DDR_BASE;
++    }
++    return false;
++}
++
+ /* Barre DDR a ritmo limitado hasta dar con .data de upm. */
+ static void a6k_termica_barre(A6KMachineState *s)
+ {
+@@ -3885,6 +4087,9 @@
+     m->g498 = a6k_termica_u16(b, 0x498);
+     m->g356 = a6k_termica_u8(b, 0x356);
+     m->g41a = a6k_termica_u8(b, 0x41a);
++    m->senser = a6k_termica_u16(b, 0x154);
++    m->t228 = a6k_termica_u16(b, 0x228);
++    m->f3f5 = a6k_termica_u8(b, 0x3f5);
+     m->g2e5 = a6k_termica_u8(b, 0x2e5);
+     m->t350 = a6k_termica_u8(b, 0x350);
+     m->uno = a6k_termica_u8(b, 0x3f4);
+@@ -3995,9 +4200,19 @@
+         }
+     }
+     if (!s->termica_base) {
+-        a6k_termica_barre(s);
+-    }
+-    if (s->termica_base && !a6k_termica_es_upm(s->termica_base)) {
++        if (!a6k_termica_busca_modulo(s) && !a6k_termica_barre_estatica(s)) {
++            a6k_termica_barre(s);
++        }
++    }
++    if (s->termica_base && s->termica_modulo) {
++        if (!a6k_termica_es_upm_estatico(s->termica_base)) {
++            a6k_traza("termica_base", "pa=0x%08" HWADDR_PRIx " ya no es upm .data",
++                      (uint64_t)s->termica_base);
++            s->termica_base = 0;
++            s->termica_modulo = false;
++            s->termica_barrido = A6K_DDR_BASE;
++        }
++    } else if (s->termica_base && !a6k_termica_es_upm(s->termica_base)) {
+         a6k_traza("termica_base", "pa=0x%08" HWADDR_PRIx " ya no es upm .data",
+                   (uint64_t)s->termica_base);
+         s->termica_base = 0;
+@@ -4027,7 +4242,7 @@
+                   "est=%u/%u/%u sombra=%d/%d/%d nivel=%u sombra_nivel=%d "
+                   "kind=%u factor19=%s motivo=%s "
+                   "sel=%02x%02x%02x%02x g3d4=%u g498=%u g356=%u g41a=%u "
+-                  "g2e5=%u t350=%u uno=%u est_bat=%u/%u/%u",
++                  "g2e5=%u t350=%u uno=%u est_bat=%u/%u/%u senser=%u t228=%u f3f5=%u",
+                   (uint64_t)s->termica_base, (int16_t)m->box, m->box,
+                   m->msg4, m->msg_t, m->gate, (int16_t)m->copia, m->batt,
+                   m->batt_copia,
+@@ -4039,7 +4254,8 @@
+                   m->level, r.nivel, m->kind, factor ? "si" : "no", r.motivo,
+                   m->sel[0], m->sel[1], m->sel[2], m->sel[3],
+                   m->g3d4, m->g498, m->g356, m->g41a, m->g2e5, m->t350,
+-                  m->uno, m->est_bat[0], m->est_bat[1], m->est_bat[2]);
++                  m->uno, m->est_bat[0], m->est_bat[1], m->est_bat[2],
++                  m->senser, m->t228, m->f3f5);
+     }
+     timer_mod(s->termica_t, qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL) +
+               A6K_TERMICA_PERIODO_MS);
+@@ -4072,6 +4288,69 @@
+               A6K_TERMICA_PERIODO_MS);
+ }
+ 
++/*
++ * Gancho debil del GIC (tema 38): arm_gic.c llama a `a6k_gic_ack_hook(irq)` al
++ * aceptar una IRQ, con una definicion vacia si la maquina no lo define.  Aqui
++ * solo se suman enteros; el invitado no ve nada.
++ */
++static A6KMachineState *a6k_irq_s;
++
++void a6k_gic_ack_hook(int irq);
++
++void a6k_gic_ack_hook(int irq)
++{
++    A6KMachineState *s = a6k_irq_s;
++
++    if (!s) {
++        return;
++    }
++    if (irq == 171) {
++        s->irq171++;
++    } else if (irq == 172) {
++        s->irq172++;
++    } else if (irq >= 0) {
++        s->irq_otras++;
++    }
++}
++
++/* `ev=irq_ack ventana=100ms|1s|5s n171=.. n172=.. otras=..` */
++static void a6k_irq_tick(void *opaque)
++{
++    A6KMachineState *s = opaque;
++    static const int64_t corte[3] = { 100, 1000, 5000 };
++    static const char *nombre[3] = { "100ms", "1s", "5s" };
++    int64_t dt = qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL) - s->irq_t0;
++
++    a6k_traza("irq_ack",
++              "ventana=%s t=%" PRId64 "ms n171_win=%u n172_win=%u otras_win=%u",
++              nombre[s->irq_win], dt, s->irq171 - s->irq171_prev,
++              s->irq172 - s->irq172_prev, s->irq_otras - s->irq_otras_prev);
++    s->irq171_prev = s->irq171;
++    s->irq172_prev = s->irq172;
++    s->irq_otras_prev = s->irq_otras;
++    s->irq_win++;
++    if (s->irq_win < 3) {
++        timer_mod(s->irq_t, s->irq_t0 + corte[s->irq_win]);
++    }
++}
++
++/* Reinicia las ventanas en cada reanudacion. */
++static void a6k_irq_arranca(A6KMachineState *s)
++{
++    a6k_irq_s = s;
++    s->irq_t0 = qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL);
++    s->irq171 = s->irq172 = s->irq_otras = 0;
++    s->irq171_prev = s->irq172_prev = s->irq_otras_prev = 0;
++    s->irq_win = 0;
++    if (!a6k_traza_activa()) {
++        return;
++    }
++    if (!s->irq_t) {
++        s->irq_t = timer_new_ms(QEMU_CLOCK_VIRTUAL, a6k_irq_tick, s);
++    }
++    timer_mod(s->irq_t, s->irq_t0 + 100);
++}
++
+ static void a6k_init(MachineState *ms)
+ {
+     A6KMachineState *s = A6K_MACHINE(ms);
+@@ -4082,6 +4361,7 @@
+ 
+     a6k_estrictez_init(s);
+     a6k_termica_init(s);
++    a6k_irq_s = s;
+     if (ms->ram_size != A6K_DDR_SIZE) {
+         error_report("sony-a6000: RAM is fixed at 1G");
+         exit(1);
+--- a/qemu/hw/intc/arm_gic.c
++++ b/qemu/hw/intc/arm_gic.c
+@@ -607,6 +607,7 @@
+     irq = gic_get_current_pending_irq(s, cpu, attrs);
+     trace_gic_acknowledge_irq(gic_is_vcpu(cpu) ? "vcpu" : "cpu",
+                               gic_get_vcpu_real_id(cpu), irq);
++    a6k_gic_ack_hook(irq);   /* tema 38: contador de IRQ (nop por defecto) */
+ 
+     if (irq >= GIC_MAXIRQ) {
+         DPRINTF("ACK, no pending interrupt or it is hidden: %d\n", irq);
+--- a/qemu/hw/intc/arm_gic_common.c
++++ b/qemu/hw/intc/arm_gic_common.c
+@@ -97,6 +97,12 @@
+         VMSTATE_END_OF_LIST()
+     }
+ };
++
++/* Gancho debil (tema 38): la maquina sony-a6000 lo redefine para contar
++ * IRQ 171/172; en cualquier otra maquina no hace nada. */
++__attribute__((weak)) void a6k_gic_ack_hook(int irq)
++{
++}
+ 
+ static const VMStateDescription vmstate_gic = {
+     .name = "arm_gic",
+--- a/qemu/hw/intc/gic_internal.h
++++ b/qemu/hw/intc/gic_internal.h
+@@ -160,6 +160,9 @@
+ #define REV_11MPCORE 0
+ 
+ uint32_t gic_acknowledge_irq(GICState *s, int cpu, MemTxAttrs attrs);
++
++/* Gancho de la maquina (tema 38): cuenta IRQ aceptadas; vacio por defecto. */
++void a6k_gic_ack_hook(int irq);
+ void gic_dist_set_priority(GICState *s, int cpu, int irq, uint8_t val,
+                            MemTxAttrs attrs);
+ 

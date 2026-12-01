@@ -74,19 +74,23 @@ estático                             OK
 boottime (cámara)                    OK
 klog (cámara)                        OK
 estático (emulador)            ESPERADA
-contexto de CPU                ESPERADA
+contexto de CPU                     DIF
 GIC (enable[5])                ESPERADA
 RAM                            ESPERADA
 módulos (.data/.bss)           ESPERADA
 respaldo LIRO                  ESPERADA
 
-SIN DIFERENCIAS NO EXPLICADAS: 0 diferencias sin explicar de 9 casillas
+HAY DIFERENCIAS NO EXPLICADAS: 1 diferencias sin explicar de 9 casillas
+DIF  [4.11] contexto de CPU: ACTLR: emulador 0x0 ≠ cámara 0x6041
 ```
 
-Eran 7 diferencias sueltas. Seis son el **defecto de la contraparte**, no del 4.11: ACTLR=0, PRRR `0xff0a81a8` y los dos
-TTBR con NOS (`0x8db3006a`, `0x8003406a` = la firma del 4.16), que además arrastran `RAM` (7 747 páginas solo en la
-cámara) y los 36 módulos. La séptima, `cp_backup: 2 070 B distintos`, es la copia de **av-cam** que `liro.ko` escribe al
-suspender y restaura al reanudar: RAM de la sesión, no huella del sellado.
+Eran 7 diferencias sueltas; queda **una**, y es la que tiene que quedar. El resto son el **defecto de la contraparte**,
+no del 4.11: PRRR `0xff0a81a8` y los dos TTBR con NOS (`0x8db3006a`, `0x8003406a` = la firma del 4.16), que además
+arrastran `RAM` (7 747 páginas solo en la cámara) y los 36 módulos; y `cp_backup: 2 070 B distintos`, la copia de
+**av-cam** que `liro.ko` escribe al suspender y restaura al reanudar (RAM de la sesión, no huella del sellado).
+El `ACTLR` se deja **sin explicar a propósito**: es la palabra que hace inservible la contraparte (`SMP|FW` a cero) y
+el test del tema 20 exige que siga siendo fallo duro; su cierre es volver a sellar el 4.11 en el emulador con la pila
+actual (`completa.py escalera` + `vuelca`).
 
 ### 2.3 Contraparte del 4.20 (captura del emulador del 30-11) — **MEDIDO**
 
@@ -126,7 +130,7 @@ también.
 | 3 | `matriz()` calcula el ancho de columna con el estado más largo | `SIN-CONTRAPARTE` (15) pisaba la columna siguiente y la tabla no se podía leer |
 | 4 | la entrada del 4.16 cubre ACTLR **y** PRRR/NOSn **y** TTBRn/NOS | son cuatro palabras del mismo defecto de sellado (`cxd90014_cpu_suspend` del 29-11); antes quedaban 3 sueltas |
 | 5 | entrada de `respaldo LIRO`/`cp_backup` | es RAM de av-cam de la sesión (clase «sesión» del criterio 3), 70 540 B distintos entre dos sellados |
-| 6 | entradas de la contraparte del 4.11 (contexto y `cp_backup`) | la única contraparte del árbol es el sellado defectuoso del 29-11; se explica con criterio de cierre, no se esconde |
+| 6 | entradas de la contraparte del 4.11: `PRRR` y `cp_backup` (el `ACTLR` se deja en rojo) | la única contraparte del árbol es el sellado defectuoso del 29-11; se explica lo explicable y queda `DIF` la palabra que la invalida |
 | 7 | un paquete BIS ya no se salta `boottime`/`klog` de cámara | laguna real: el 4.13 tenía captura y no se comprobaba |
 
 ```diff
@@ -172,13 +176,13 @@ también.
      """Los cinco planos del criterio de éxito, cámara↔emulador: boottime, klog, RAM, módulos y contexto de CPU."""
      return {"contexto_cpu": {n: [a["contexto_cpu"][n], b["contexto_cpu"][n]]
                               for n in a["contexto_cpu"] if a["contexto_cpu"].get(n) != b["contexto_cpu"].get(n)},
-+            "gic": [f"enable[5]: emulador {b['gic']['enable[5]']} ({b['gic']['ldec_nandc']}) "
-+                    f"≠ cámara {a['gic']['enable[5]']} ({a['gic']['ldec_nandc']})"]
++            "gic": [(f"enable[5]: emulador {b['gic']['enable[5]']} ({b['gic']['ldec_nandc']}) "
++                    f"≠ cámara {a['gic']['enable[5]']} ({a['gic']['ldec_nandc']})")]
 +                   if a.get("gic", {}).get("enable[5]") != b.get("gic", {}).get("enable[5]") else [],
              "ram": compara_ram(a["ram"], b["ram"]),
              "modulos_datos": {n: {"aqui": a["modulos_datos"].get(n), "referencia": b["modulos_datos"].get(n)}
                                for n in sorted(a["modulos_datos"].keys() | b["modulos_datos"].keys())
-@@ -1083,12 +1099,47 @@
+@@ -1083,12 +1099,48 @@
      {"version": "*", "comprobacion": "módulos (.data/.bss)", "patron": r"^\w+: \{",
       "tema": 11, "motivo": "datos escribibles del módulo (mismo tamaño, contenido con punteros); su .text ya se "
                             "compara byte a byte contra el .ko en la casilla estático"},
@@ -201,9 +205,10 @@ también.
 +                           "29-11, con el mismo defecto de contexto que el 4.16 (ACTLR=0, PRRR con NOSn, TTBRn con "
 +                           "NOS): no es una diferencia del 4.11 sino de la contraparte. Criterio de cierre: volver a "
 +                           "sellar el 4.11 en el emulador con la pila de parches actual"},
-+    {"version": "4.11", "comprobacion": "contexto de CPU", "patron": r"^(ACTLR|PRRR):",
-+     "tema": 13, "motivo": "ACTLR y PRRR de la contraparte del 29-11 con el defecto del 4.16 (ver la casilla "
-+                           "«estático (emulador)»); los NOS de TTBRn sí son fallo duro y no se explican aquí"},
++    {"version": "4.11", "comprobacion": "contexto de CPU", "patron": r"^PRRR:",
++     "tema": 13, "motivo": "PRRR de la contraparte del 29-11 con el defecto del 4.16 (ver la casilla «estático "
++                           "(emulador)»). ACTLR se deja SIN explicar a propósito: es la palabra que hace inservible "
++                           "la contraparte y tiene que seguir en rojo hasta que se vuelva a sellar"},
 +    {"version": "*", "comprobacion": "GIC (enable[5])", "patron": r"^enable\[5\]:",
 +     "tema": 22, "motivo": "la cámara enmascara LDEC (171) y NANDC (172) entre peticiones y su foto lo recoge "
 +                           "(0xe0000403); el emulador los sella habilitados (0xe0001c03) mientras su modelo del LDEC "
@@ -229,7 +234,7 @@ también.
  ]
  
  
-@@ -1147,24 +1198,27 @@
+@@ -1147,24 +1199,27 @@
              cam = hacer(paquete, ROOT / cap["volcado"] if cap["volcado"] else None)
              estaticos = fallos(cam, None)
          except (KeyError, ValueError, TypeError, struct.error) as e:
@@ -262,7 +267,7 @@ también.
              continue
          if (dir_emu / "bt.bin").is_file():
              obs_emu = perfil_boottime((dir_emu / "bt.bin").read_bytes())
-@@ -1181,6 +1235,10 @@
+@@ -1181,6 +1236,10 @@
              filas.append(fila(v, "contexto de CPU",
                                [f"{n}: emulador {v2[1]} ≠ cámara {v2[0]}" for n, v2 in cmp_v["contexto_cpu"].items()],
                                reglas))
@@ -273,7 +278,7 @@ también.
              ram = cmp_v["ram"]
              difs_ram = [f"bloque {k:#010x}: {n} pág. distintas" for k, n in sorted(ram["bloques"].items())[:12]]
              if ram["paginas_solo_aqui"]:
-@@ -1206,12 +1264,11 @@
+@@ -1206,12 +1265,11 @@
  def matriz(informe: dict) -> str:
      """La matriz del veredicto en texto: una fila por comprobación y una columna por versión."""
      versiones = sorted({f["version"] for f in informe["filas"]})
@@ -289,13 +294,14 @@ también.
 +        celdas = "".join(f"{estados.get((v, comp), '-'):>{ancho}}" for v in versiones)
          lineas.append(f"{comp:<24}{celdas}")
      return "\n".join(lineas)
+ 
 ```
 
 ### 3.2 Test
 
 `tests/test_emu_wbi_35_veredicto_wbi.py`, 6 pruebas: el defecto de contexto del 4.16 como una sola entrada; la casilla
-del GIC (comparación y registro); la contraparte defectuosa del 4.11 explicada y sin arrastrar casillas nuevas (y que el
-mismo defecto en un 4.20 **no** se explique); el paquete BIS que ya no se salta las capturas de cámara; `cp_backup` como
+del GIC (comparación y registro); la contraparte defectuosa del 4.11, con `PRRR` explicado y **`ACTLR` en `DIF`** (y que
+el mismo defecto en un 4.20 no se explique); el paquete BIS que ya no se salta las capturas de cámara; `cp_backup` como
 sesión; y, con la captura real, que la foto del GIC de la cámara es `enable[5] = 0xe0000403` (LDEC/NANDC off).
 Hasta que el diff se integre el módulo se **omite** (`skipif not hasattr(A, "gic")`) para no teñir de rojo la suite:
 MEDIDO, `6 passed` con el diff aplicado y `6 skipped` sin él; `tests/test_emu_wbi_20_verificacion.py` sigue `12 passed`.
