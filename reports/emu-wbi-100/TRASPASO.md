@@ -75,13 +75,14 @@ demuestra que la página de 4 KiB compartida con el registro pasa por subpágina
 TCG, así que la geometría cambia pero el coste no. No entra en `orden.txt` (la pila sigue en 24 parches) hasta
 que una medida lo desmienta.
 
-La medida que cierra T56-1 → T55-1 exige una NAND con la **4.20** y otra con la **4.11 real**. No están en este
-árbol, pero **se fabrican sin cámara**: `scripts/emu/completa.py nand/escalera` + `scripts/emu/instala_paquete_nand.py`
-con los paquetes de `build/wbi_propio/` (4.19/4.20) y los volcados de `analysis/camera-dumps/` (4.11 bis). La
-búsqueda anterior solo miró `~/.cache/a6000-emu/t561`, donde únicamente hay la sintética 3.21. Con esas NAND, el humo
-`A6000_EMU_HUMO=1` y la tabla del criterio 1. Criterio de cierre, medido: **4.20 reproduce la cadena y 4.11 real
-no**. Después, generar el **4.21 candidato** con `scripts/gui/build_package_wbi_propio.py --sellada-pc` (existe en
-este repo; la copia del emulador no lo llevaba) y demostrar que reanuda sin apagado (criterio 2).
+La medida que cierra T56-1 → T55-1 exige una NAND con la **4.20** y otra con la **4.11 real**. Se fabrican sin cámara
+con `scripts/emu/completa.py nand/escalera` + `scripts/emu/instala_paquete_nand.py`, pero **hoy faltan los bytes de
+partida**: `build/wbi_propio/*/package-*` solo tiene `SHA256SUMS`, el volcado `nflasha5` de la 4.11 no está y no hay
+ninguna NAND 4.20 en el equipo (tema 78 §2). `-icount auto` y `shift=6` se probaron y **el invitado no pasa de
+`LD3`**; la ventana con la 3.21 es 199,826 ms, reproducible al µs (tema 78 §1). Criterio de cierre, medido: **4.20
+reproduce la cadena y 4.11 real no**. Después, generar el **4.21 candidato** con
+`scripts/gui/build_package_wbi_propio.py --sellada-pc` (existe en este repo; sus entradas `TAR_BIS`/`NFLASHA5` son
+las que faltan) y demostrar que reanuda sin apagado (criterio 2).
 
 El cierre de la oleada del 01-12 (pruebas, parches archivados y bloqueos) está en
 `reports/emu-wbi-100/tema-77-cierre-integracion.md`.
