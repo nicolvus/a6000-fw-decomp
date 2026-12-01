@@ -1,0 +1,142 @@
+--- a/qemu/hw/arm/sony_a6000.c
++++ b/qemu/hw/arm/sony_a6000.c
+@@ -4307,6 +4307,131 @@
+     timer_mod(a6k_ti_t, qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL) + A6K_TI_PERIODO_MS);
+ }
+ 
++/*
++ * Sonda del orden de `/proc/liro/start` (reports/emu-wbi-100/tema-49-orden-liro.md).
++ *
++ * liro.ko solo arma la espera de `/proc/liro/start` si su parametro `delay`
++ * (`.bss+0x68`) es distinto de cero: entonces crea la entrada, imprime
++ * "LIRO Waiting for writing /proc/liro/start" y duerme en la completion de
++ * `.bss+0x70` hasta que alguien escriba; con `delay` = 0 va directo a
++ * entry_main (liro.ko `tsk_entry_2nd`, 0xa24..0xa2c).  upm.ko es el unico
++ * escritor: `k_upm_liro_start` (0xe080) escribe 2 B en la entrada y solo lo
++ * llama `k_upm_req_c_hot` (llamada en 0xe2e4) cuando el mensaje 0x00920108
++ * llega a upm.  Ni la camara ni el emulador dejan marca de ninguno de los dos
++ * hechos, asi que sin esta sonda no se puede saber si la escritura ocurre ni
++ * cuando.
++ *
++ * El `.bss` de liro se localiza por una firma que solo el construye: +0x00 = 0
++ * (puntero de `/proc/liro`), +0x04 dentro del carril de av-cam, +0x08 = tamano
++ * del .bss de av-cam y +0x2c = base de av-cam (0x43541000).  Cada vez que
++ * cambian `delay` (+0x68) o el `done` de la completion (+0x70) se apunta una
++ * linea en el anillo boottime, con el mismo reloj (ns del invitado) que
++ * `LC start.`, `ACT_ALL` y `add_off_factor`.
++ *
++ * Solo lectura: no se escribe ni un byte del invitado; sin `A6K_LIRO_INST=1` no
++ * se crea ni el temporizador.
++ */
++#define A6K_L49_PERIODO_MS 2
++#define A6K_L49_AVCAM      0x43541000u  /* base VA de av-cam (liro .bss+0x2c) */
++#define A6K_L49_BLOQUE     (1024 * 1024)
++#define A6K_L49_CADA       25           /* barre 1 MiB cada 25 latidos (50 ms) */
++static bool a6k_l49_on;
++static hwaddr a6k_l49_base;             /* PA del .bss de liro */
++static hwaddr a6k_l49_cursor;           /* cursor del barrido de la firma */
++static uint32_t a6k_l49_delay = ~0u;
++static uint32_t a6k_l49_done = ~0u;
++static unsigned a6k_l49_n;
++static QEMUTimer *a6k_l49_t;
++
++/* El candidato se acepta solo con la firma del .bss de liro. */
++static bool a6k_l49_es_liro(hwaddr b)
++{
++    AddressSpace *as = &address_space_memory;
++    uint32_t avcam = ldl_le_phys(as, b + 0x04);
++    uint32_t tam = ldl_le_phys(as, b + 0x08);
++
++    return ldl_le_phys(as, b + 0x2c) == A6K_L49_AVCAM &&
++           avcam >= A6K_L49_AVCAM && avcam < 0x44141000u &&
++           tam >= 0x1000 && tam < 0x2000000u;
++}
++
++/* Barre DDR a ritmo limitado hasta dar con el .bss de liro. */
++static void a6k_l49_barre(void)
++{
++    g_autofree uint8_t *b = g_malloc(A6K_L49_BLOQUE);
++    hwaddr fin = A6K_DDR_BASE + A6K_DDR_SIZE;
++    unsigned i;
++
++    if (!a6k_l49_cursor) {
++        a6k_l49_cursor = A6K_DDR_BASE;
++    }
++    while (a6k_l49_cursor < fin) {
++        hwaddr pa = a6k_l49_cursor;
++
++        a6k_l49_cursor = pa + A6K_L49_BLOQUE;
++        if (address_space_read(&address_space_memory, pa, MEMTXATTRS_UNSPECIFIED,
++                               b, A6K_L49_BLOQUE) != MEMTX_OK) {
++            continue;
++        }
++        for (i = 0; i + 0x30 <= A6K_L49_BLOQUE; i += 4) {
++            hwaddr base = pa + i;
++
++            if (ldl_le_phys(&address_space_memory, base + 0x2c) != A6K_L49_AVCAM) {
++                continue;
++            }
++            if (!a6k_l49_es_liro(base)) {
++                continue;
++            }
++            a6k_l49_base = base;
++            return;
++        }
++    }
++    a6k_l49_cursor = A6K_DDR_BASE;      /* liro aun sin cargar: otra pasada */
++}
++
++static void a6k_l49_tick(void *opaque)
++{
++    AddressSpace *as = &address_space_memory;
++
++    if (!a6k_l49_on) {
++        return;
++    }
++    if (a6k_l49_base && !a6k_l49_es_liro(a6k_l49_base)) {
++        a6k_l49_base = 0;               /* el modulo se recargo: otra pasada */
++        a6k_l49_cursor = A6K_DDR_BASE;
++    }
++    a6k_l49_n++;
++    if (!a6k_l49_base && a6k_l49_n % A6K_L49_CADA == 0) {
++        a6k_l49_barre();
++    }
++    if (a6k_l49_base) {
++        uint32_t delay = ldub_phys(as, a6k_l49_base + 0x68);
++        uint32_t done = ldl_le_phys(as, a6k_l49_base + 0x70);
++
++        if (delay != a6k_l49_delay || done != a6k_l49_done) {
++            a6k_l49_delay = delay;
++            a6k_l49_done = done;
++            a6k_bt_line("0:   92 M  EV LIRO_START: delay=%u done=%u proc=0x%08x",
++                        delay, done, ldl_le_phys(as, a6k_l49_base + 0x00));
++        }
++    }
++    timer_mod(a6k_l49_t, qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL) + A6K_L49_PERIODO_MS);
++}
++
++/* `A6K_LIRO_INST=1`: arma la sonda (sin variable no existe). */
++static void a6k_l49_init(void)
++{
++    const char *v = getenv("A6K_LIRO_INST");
++
++    if (!v || !*v || !strcmp(v, "0") || !strcmp(v, "no") || !strcmp(v, "off")) {
++        return;
++    }
++    a6k_l49_on = true;
++    a6k_l49_cursor = A6K_DDR_BASE;
++    a6k_l49_t = timer_new_ms(QEMU_CLOCK_VIRTUAL, a6k_l49_tick, NULL);
++    timer_mod(a6k_l49_t, qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL) + A6K_L49_PERIODO_MS);
++}
++
+ static void a6k_init(MachineState *ms)
+ {
+     A6KMachineState *s = A6K_MACHINE(ms);
+@@ -4318,6 +4443,7 @@
+     a6k_estrictez_init(s);
+     a6k_termica_init(s);
+     a6k_ti_init();
++    a6k_l49_init();
+     if (ms->ram_size != A6K_DDR_SIZE) {
+         error_report("sony-a6000: RAM is fixed at 1G");
+         exit(1);
