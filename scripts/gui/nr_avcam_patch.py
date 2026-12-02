@@ -10,8 +10,8 @@ Qué hace el núcleo sin parche (VERIFICADO en bytes, `av-cam.bin` 3.21; vaddr =
   * `FUN_438a0058(out, ctx)` (`CalcSk`) repite el patrón de niveles y su rama `else` solo pone a cero
     los campos que dependen del nivel.
 
-El parche lleva las tres funciones al camino de ceros cuando `[ctx+0x84] >= 3` —el valor de «Off» y el de
-la opción nueva «OFF (total)» del menú— y deja intacto el código de fábrica para 0/1/2 (la cueva reproduce
+El parche lleva las tres funciones al camino de ceros cuando `[ctx+0x84] == 0` —el valor que el menú escribe
+para «OFF (total)» (MEDIDO en el arnés: NVRAM `0x1070107` = 0)— y deja intacto el código de fábrica para 0/1/2 (la cueva reproduce
 el prólogo y salta al cuerpo original). Cueva en el hueco G18 (`avcam_dinamico.ZONA_G18`), a cero en la base 3.21.
 
 Uso: nr_avcam_patch.py ENTRADA SALIDA · `apply_bytes` es idempotente y valida los bytes originales.
@@ -24,7 +24,7 @@ sys.path[:0] = [str(ROOT / "scripts/gui")]
 import avcam_dinamico as D
 
 BASE = D.BASE
-NIVEL_OFF = 3                                        # «Off» / «OFF (total)» en High ISO NR
+NIVEL_OFF = 0                                        # «Off»/«OFF (total)»: MEDIDO, el menú escribe 0 en la NVRAM 0x1070107
 CUEVA = D.ZONA_G18[0] + 0x100                        # 0x43FB7F80
 # (dirección de entrada, bytes originales, etiqueta): 4 B de prólogo que se sustituyen por un `b.w`
 ENTRADAS = (
@@ -55,7 +55,7 @@ def _cueva(entrada: int) -> bytes:
     return _asm(f"""
         ldr.w r3, [r1, #0x84]
         cmp r3, #{NIVEL_OFF}
-        bhs ceros
+        beq ceros
     {prologo}
         b.w {cuerpo:#x}
     ceros:

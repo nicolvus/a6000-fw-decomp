@@ -150,7 +150,10 @@ def ganancia_filas(bandas: list | None, h: int) -> np.ndarray:
 # NR (High ISO NR): mezcla con el desenfocado por nivel. 3 = «OFF (total)» = sin NR (el valor que el firmware
 # trata como «sin parámetros de NR»; ver docs/gui/g117-modo-nr-off.md). shortcut: pesos APROX hasta medir la
 # fuerza real de cada nivel con ARW de la cámara a ISO alto; sigma = 1,2 px sobre la vista previa.
-NR_PESO = {0: 0.65, 1: 0.35, 2: 0.15, 3: 0.0}
+# Valor de la NVRAM → fuerza. MEDIDO en el arnés (02-12-2026): el menú escribe 0 con «OFF (total)», 2 con «Normal»;
+# 1 = «Bajo» y 3 = «Alto» (los dos extremos de la tabla opción→valor 3,2,1,0 del descriptor).
+NR_PESO = {0: 0.0, 1: 0.15, 2: 0.35, 3: 0.65}
+NR_ID = 0x1070107                      # id de Backup de High ISO NR (medido con /isp/estado + nvram.json en el arnés)
 NR_KERNEL = np.array([1.0, 4.0, 6.0, 4.0, 1.0]) / 16.0
 
 
@@ -164,7 +167,7 @@ def desenfoca(a: np.ndarray) -> np.ndarray:
 
 
 def nr_aplica(rgb: np.ndarray, nivel: int) -> np.ndarray:
-    """Etapa de reducción de ruido del modelo: `nivel` 0 «＋», 1 «Standard», 2 «−», 3 «OFF (total)»."""
+    """Etapa de reducción de ruido del modelo: valor de la NVRAM (0 OFF, 1 Bajo, 2 Normal, 3 Alto)."""
     peso = NR_PESO.get(int(nivel), NR_PESO[3])
     return rgb if peso == 0 else rgb * (1 - peso) + desenfoca(rgb) * peso
 
@@ -175,7 +178,7 @@ def aplica(rgb: np.ndarray, p: dict | None = None, t: Tablas | None = None, foto
     `bandas` = ganancia de exposición por bandas verticales (modo de obturador MEDIDO, ver g23 §6)."""
     t = t or Tablas()
     q = {**NEUTRO, **(p or {})}
-    rgb = nr_aplica(rgb, q.get("nr", 3))                                       # NR antes del realce: APROX (g117)
+    rgb = nr_aplica(rgb, q.get("nr", 0))                                       # por defecto «OFF (total)»: sin NR                                       # NR antes del realce: APROX (g117)
     if q["det_level"] and not entrada_lineal:                                   # Detail: APROX (no hay dato del firmware); vecinos N/S/E/O con borde repetido, como el shader
         a = rgb @ W709
         n = np.pad(a, 1, mode="edge")
@@ -224,4 +227,7 @@ def nvram_ops(t: Tablas, perfil: int, cambios: dict[str, int]) -> dict[int, byte
 
 def ajustes_desde_nvram(t: Tablas, perfil: int, nv: dict[int, bytes]) -> dict[str, int]:
     """Valores del perfil presentes en `nv` (nvram.json de la emulación); lo que no está se omite (el volcado real de la A6000 no usa PP, G35)."""
-    return {PARAMS[i][0]: int.from_bytes(nv[t.pp_ids[perfil][i]], "little", signed=True) for i in PARAMS if t.pp_ids[perfil][i] in nv}
+    out = {PARAMS[i][0]: int.from_bytes(nv[t.pp_ids[perfil][i]], "little", signed=True) for i in PARAMS if t.pp_ids[perfil][i] in nv}
+    if NR_ID in nv:                                                        # reducción de ruido del disparo (g117)
+        out["nr"] = int.from_bytes(nv[NR_ID], "little")
+    return out

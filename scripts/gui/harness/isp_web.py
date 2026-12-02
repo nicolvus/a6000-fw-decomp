@@ -19,7 +19,7 @@ ETAPAS = [  # (etapa, estado, fuente); detalle por etapa en docs/gui/g23-isp-bio
     ("Black Level / Black Gamma / Knee", "REAL (estructura del CFW) / ESTIMADO (constantes)", "los aplica el CFW del proyecto sobre la curva (pp_tone.c, G33): mismas operaciones enteras; no son valores de Sony"),
     ("Saturación / Color Phase / Color Depth", "APROX", "−8 = B&W es REAL (G27); el firmware reenvía los valores a otro procesador (G34): escalas y pesos por tono sin verificar"),
     ("Detail", "APROX", "máscara de enfoque sobre la luminancia; el firmware calcula ganancias APC con tablas por ISO (G33) que no se han mapeado a la imagen"),
-    ("YCbCr/rango, DRO real, ruido", "NO_VERIFICADO", "no implementado (DRO solo como ganancia global); cola de 13 u16 de cada curva sin decodificar"),
+    ("YCbCr/rango, DRO real, ruido", "NO_VERIFICADO (NR: APROX en CPU)", "DRO solo como ganancia global; cola de 13 u16 de cada curva sin decodificar. NR: etapa `modelo.nr_aplica` (valor 0 OFF … 3 Alto, leído de la NVRAM 0x1070107) en el modelo de CPU; el shader todavía no la aplica (g117)"),
 ]
 
 HTML = """<fieldset id="isp"><legend>ISP (BIONZ X emulado)</legend>

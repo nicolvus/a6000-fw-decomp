@@ -87,9 +87,10 @@ def test_cuevas_sin_solape_y_dentro_del_hueco():
     assert not any(AVCAM.read_bytes()[P.CUEVA - P.BASE:P.D.ZONA_G18[1] - P.BASE])
 
 
-@pytest.mark.parametrize("entrada,nivel", [(0x4389F834, 3), (0x4389F900, 3), (0x438A0058, 3),
+@pytest.mark.parametrize("entrada,nivel", [(0x4389F834, 0), (0x4389F900, 0), (0x438A0058, 0),
                                            (0x4389F834, 1), (0x4389F900, 1), (0x438A0058, 1),
-                                           (0x4389F834, 0), (0x4389F900, 2), (0x438A0058, 0)])
+                                           (0x4389F834, 2), (0x4389F900, 2), (0x438A0058, 2),
+                                           (0x4389F834, 3), (0x4389F900, 3), (0x438A0058, 3)])
 @needs
 def test_unicorn_nivel_off_deja_ceros_y_el_resto_sigue_el_camino_de_fabrica(entrada, nivel):
     unicorn = pytest.importorskip("unicorn")
@@ -118,7 +119,7 @@ def test_unicorn_nivel_off_deja_ceros_y_el_resto_sigue_el_camino_de_fabrica(entr
     except unicorn.UcError:
         pass                                   # el cuerpo de fábrica lee globals que aquí no están: basta con haber llegado
     escrito = bytes(mu.mem_read(out, 0x24))
-    if nivel >= P.NIVEL_OFF:
+    if nivel == P.NIVEL_OFF:
         assert not visto, "con NR off no se ejecuta el cuerpo de fábrica"
         assert escrito[:10] == b"\x00" * 10
         if entrada == 0x438A0058:
@@ -135,8 +136,8 @@ def test_modelo_isp_nr_off_no_aplica_ningun_desenfocado():
     import modelo as M
     rng = np.random.default_rng(7)
     img = np.clip(0.5 + 0.25 * rng.standard_normal((48, 48, 3)), 0, 1)
-    assert M.nr_aplica(img, 3) is img                       # «OFF (total)»: ni se toca
-    assert not np.allclose(M.nr_aplica(img, 2), img)
+    assert M.nr_aplica(img, 0) is img                       # «OFF (total)» = valor 0: ni se toca
+    assert not np.allclose(M.nr_aplica(img, 2), img)        # «Normal» (2) sí suaviza
 
 
 def test_modelo_isp_nr_por_niveles_es_monotono():
@@ -146,6 +147,17 @@ def test_modelo_isp_nr_por_niveles_es_monotono():
     rng = np.random.default_rng(11)
     img = np.clip(0.5 + 0.2 * rng.standard_normal((64, 64, 3)), 0, 1)
     std = [float(np.std(M.nr_aplica(img, n))) for n in (0, 1, 2, 3)]
-    assert std == sorted(std), std                          # ＋ (0) suaviza más que − (2); 3 no suaviza
+    assert std == sorted(std, reverse=True), std             # OFF (0) conserva el ruido; Alto (3) lo quita más
     plano = np.full((16, 16, 3), 0.4)
-    assert np.allclose(M.nr_aplica(plano, 0), plano)         # un plano se queda igual
+    assert np.allclose(M.nr_aplica(plano, 3), plano)         # un plano se queda igual
+
+
+def test_modelo_isp_lee_el_nivel_de_nr_de_la_nvram():
+    pytest.importorskip("numpy")
+    sys.path.insert(0, str(ROOT / "scripts/gui/isp"))
+    import modelo as M
+    nv = {M.NR_ID: b"\x00"}
+    assert M.ajustes_desde_nvram(M.Tablas(), 0, nv)["nr"] == 0          # «OFF (total)» medido en el arnés
+    nv[M.NR_ID] = b"\x03"
+    assert M.ajustes_desde_nvram(M.Tablas(), 0, nv)["nr"] == 3
+    assert "nr" not in M.ajustes_desde_nvram(M.Tablas(), 0, {})
