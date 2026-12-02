@@ -147,12 +147,35 @@ def ganancia_filas(bandas: list | None, h: int) -> np.ndarray:
     return np.interp((np.arange(h) + 0.5) / h, (np.arange(len(b)) + 0.5) / len(b), b)
 
 
+# NR (High ISO NR): mezcla con el desenfocado por nivel. 3 = «OFF (total)» = sin NR (el valor que el firmware
+# trata como «sin parámetros de NR»; ver docs/gui/g117-modo-nr-off.md). shortcut: pesos APROX hasta medir la
+# fuerza real de cada nivel con ARW de la cámara a ISO alto; sigma = 1,2 px sobre la vista previa.
+NR_PESO = {0: 0.65, 1: 0.35, 2: 0.15, 3: 0.0}
+NR_KERNEL = np.array([1.0, 4.0, 6.0, 4.0, 1.0]) / 16.0
+
+
+def desenfoca(a: np.ndarray) -> np.ndarray:
+    """Gaussiano separable de 5 tomas con borde repetido (solo numpy; el shader usa el mismo núcleo)."""
+    for eje in (0, 1):
+        n = a.shape[eje]
+        rell = np.concatenate([np.repeat(np.take(a, [0], eje), 2, eje), a, np.repeat(np.take(a, [n - 1], eje), 2, eje)], eje)
+        a = sum(w * np.take(rell, range(i, i + n), eje) for i, w in enumerate(NR_KERNEL))
+    return a
+
+
+def nr_aplica(rgb: np.ndarray, nivel: int) -> np.ndarray:
+    """Etapa de reducción de ruido del modelo: `nivel` 0 «＋», 1 «Standard», 2 «−», 3 «OFF (total)»."""
+    peso = NR_PESO.get(int(nivel), NR_PESO[3])
+    return rgb if peso == 0 else rgb * (1 - peso) + desenfoca(rgb) * peso
+
+
 def aplica(rgb: np.ndarray, p: dict | None = None, t: Tablas | None = None, foto: bool = False, exposicion: float = 2.0,
            entrada_lineal: bool = False, bandas: list | None = None, tono: bool = True) -> np.ndarray:
     """rgb: float [0,1] (H,W,3) sRGB (o ya lineal con `entrada_lineal`, p. ej. un RAW con negro/WB aplicados) → salida [0,1] (códigos de la curva, recortados a 1).
     `bandas` = ganancia de exposición por bandas verticales (modo de obturador MEDIDO, ver g23 §6)."""
     t = t or Tablas()
     q = {**NEUTRO, **(p or {})}
+    rgb = nr_aplica(rgb, q.get("nr", 3))                                       # NR antes del realce: APROX (g117)
     if q["det_level"] and not entrada_lineal:                                   # Detail: APROX (no hay dato del firmware); vecinos N/S/E/O con borde repetido, como el shader
         a = rgb @ W709
         n = np.pad(a, 1, mode="edge")

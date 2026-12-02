@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts/gui"))
 import add_menu_entry as A
 import build_nr_off_menu as M
+import uxc_strings
 import nr_avcam_patch as P
 
 DEV = ROOT / "firmware/extracted/fw321/firmware.tar_unpacked/0700_part_image/dev/nflasha15_unpacked_unpacked"
@@ -35,40 +36,34 @@ def _relocs(d: bytes, segs, dyn):
 
 
 @needs
-def test_nodo_quinto_y_descriptor_de_cinco_opciones():
-    d = M.patch_caution((DEV / "lib/CautionConfig.so").read_bytes(), DEV / "lib/CautionConfig.so", 0xF3DF)
-    segs = A._segments(d)
-    _, dyn = A._dynamic(d, segs)
-    r, symval = _relocs(d, segs, dyn)
-    idx = lambda n: A._symbol_index(d, segs, dyn, f"cmnViewSettingNode{n}".encode())
-    arr = symval(A._symbol_index(d, segs, dyn, b"cmnViewSettingNodesStillHighISONRDefault"))
-    assert [r[arr + 4 * i] for i in range(4)] == [symval(idx(n)) for n in M.HIJOS]
-    nodo = struct.unpack_from("<10I", d, A._off(segs, r[arr + 16]))
-    assert nodo[0] == symval(A._symbol_index(d, segs, dyn, b"_ZTV18CmnViewSettingNode")) + 8
-    props_va, n = struct.unpack_from("<2I", d, A._off(segs, nodo[3]))
-    props = struct.unpack_from(f"<{3 * n}I", d, A._off(segs, props_va))
-    assert n == 6 and props[2] == M.RES | 0xF3DF and (props[14], props[17]) == (M.VALOR, M.VALOR)
-
-    v = M.patch_vu2((DEV / "lib/viewUnified2.so").read_bytes())
-    segs = A._segments(v)
-    do = A._off(segs, struct.unpack_from("<I", v, A._off(segs, M.TABLA_D_VU2 + 4 * M.PID))[0])
-    mo = A._off(segs, struct.unpack_from("<I", v, do + 24)[0])
-    assert (v[do + 0x15], v[mo + 0x21]) == (5, 5)
-    assert struct.unpack_from("<5I", v, A._off(segs, struct.unpack_from("<I", v, mo + 0x1C)[0])) == M.TABLA
-    assert len(v) == len((DEV / "lib/viewUnified2.so").read_bytes())
+def test_renombra_la_opcion_off_y_no_toca_nada_mas():
+    orig = (DEV / "lib/CautionConfig.so").read_bytes()
+    d = M.patch_caution(orig, DEV / "lib/CautionConfig.so", 0xF3DF)
+    va = M._va(DEV / "lib/CautionConfig.so", M.LISTA)
+    assert len(d) == len(orig)
+    assert struct.unpack_from("<18I", d, va) == (
+        0, 0, M.RES | 0xF3DF,
+        6, 0, M.RES | 0xF00F,
+        0xB, 1, 0,
+        0xC, 1, 1,
+        0xF, 1, 3,
+        0x10, 1, 3)
+    assert {i for i, (a, b) in enumerate(zip(orig, d)) if a != b} == {va + 8, va + 9}
 
 
 @needs
-def test_vista_solo_cambia_los_dos_contadores_y_la_tabla():
-    orig = (DEV / "lib/viewUnified2.so").read_bytes()
-    nuevo = M.patch_vu2(orig)
-    segs = A._segments(orig)
-    do = A._off(segs, struct.unpack_from("<I", orig, A._off(segs, M.TABLA_D_VU2 + 4 * M.PID))[0])
-    mo = A._off(segs, struct.unpack_from("<I", orig, do + 24)[0])
-    distintos = {i for i, (a, b) in enumerate(zip(orig, nuevo)) if a != b}
-    tabla = A._off(segs, struct.unpack_from("<I", orig, mo + 0x1C)[0])
-    assert distintos == {do + 0x15, mo + 0x21, tabla + 16, tabla + 17}, [hex(x) for x in distintos]
-    assert len(nuevo) == len(orig)
+def test_ranura_de_texto_libre_y_fuera_de_las_de_g09():
+    ident = M.free_id(DEV)
+    assert ident not in M.EXCLUIR and ident < 0xF745
+    usados = set()
+    for f in (DEV / "share/app").glob("string_*.uxc"):
+        if f.name.endswith("_guide.uxc"):
+            continue
+        try:
+            usados |= set(uxc_strings.parse(f.read_bytes())[2])
+        except AssertionError:
+            continue
+    assert ident not in usados
 
 
 @needs
@@ -131,3 +126,26 @@ def test_unicorn_nivel_off_deja_ceros_y_el_resto_sigue_el_camino_de_fabrica(entr
     else:
         assert visto == [fabrica], "0/1/2 deben entrar en el cuerpo original"
         assert escrito == b"\xaa" * 0x24
+
+
+# ---- etapa de NR del ISP emulado (g117 §6) ----
+def test_modelo_isp_nr_off_no_aplica_ningun_desenfocado():
+    np = pytest.importorskip("numpy")
+    sys.path.insert(0, str(ROOT / "scripts/gui/isp"))
+    import modelo as M
+    rng = np.random.default_rng(7)
+    img = np.clip(0.5 + 0.25 * rng.standard_normal((48, 48, 3)), 0, 1)
+    assert M.nr_aplica(img, 3) is img                       # «OFF (total)»: ni se toca
+    assert not np.allclose(M.nr_aplica(img, 2), img)
+
+
+def test_modelo_isp_nr_por_niveles_es_monotono():
+    np = pytest.importorskip("numpy")
+    sys.path.insert(0, str(ROOT / "scripts/gui/isp"))
+    import modelo as M
+    rng = np.random.default_rng(11)
+    img = np.clip(0.5 + 0.2 * rng.standard_normal((64, 64, 3)), 0, 1)
+    std = [float(np.std(M.nr_aplica(img, n))) for n in (0, 1, 2, 3)]
+    assert std == sorted(std), std                          # ＋ (0) suaviza más que − (2); 3 no suaviza
+    plano = np.full((16, 16, 3), 0.4)
+    assert np.allclose(M.nr_aplica(plano, 0), plano)         # un plano se queda igual

@@ -4,7 +4,7 @@ Objetivo del usuario: un modo en el menú de la cámara que deje la reducción d
 desactivada** (JPEG y RAW), probado en el emulador y, donde el emulador no lo tuviera, implementado allí.
 
 Código: `scripts/gui/build_nr_off_menu.py` (menú), `scripts/gui/nr_avcam_patch.py` (BIONZ),
-`tests/test_nr_off_mode.py` (13 pruebas: estructura del menú y ejecución del parche en Unicorn).
+`tests/test_nr_off_mode.py` (15 pruebas: menú, BIONZ en Unicorn y etapa de NR del ISP emulado).
 
 ## 1. Qué hay en el firmware (VERIFICADO en bytes)
 
@@ -29,16 +29,20 @@ tres niveles y (b) `FUN_4389f834` sigue aplicando sus valores con el NR desactiv
 
 ## 2. Cambio en el menú (offline, sin cámara)
 
-`build_nr_off_menu.py` añade una **quinta opción** al ajuste: valor interno 3 (el de «Off») con etiqueta
-propia, y deja los cuatro niveles originales intactos:
+`build_nr_off_menu.py` **renombra la opción «Off» del ajuste a «OFF (total)»**: la opción ya lleva el valor 3,
+el que las funciones de NR tratan como «sin parámetros», así que el modo queda explícito en pantalla sin tocar
+la estructura del ajuste (6 tripletas, mismas claves y mismos valores):
 
-* `lib/CautionConfig.so` — nodo de datos `StillHighISONROffTotal` (vtable genérica `CmnViewSettingNode`),
-  array de 5 hijos nuevo en un `PT_LOAD` añadido y `cmnViewSettingNodesNumOfStillHighISONRDefault` = 5.
-* `lib/viewUnified2.so` — **4 B** en total: `D[0x1c]` nº de opciones (byte `0x15`) 4→5, nº de entradas de la
-  tabla opción→valor (byte `0x21` del modelo) 4→5 y quinta entrada en su sitio (palabra `0x00000a45` de
-  relleno detrás de `3,2,1,0`). Sin segmento nuevo: el fichero no crece.
-* `share/app/string_<idioma>.uxc` — etiqueta «OFF (total)» en una ranura libre (fuera de las tres que usa
-  `build_silent_menu_test`, G09).
+* `lib/CautionConfig.so` — etiqueta de `cmnViewSettingPropertyListStillHighISONROff`: `0x0204E109` →
+  `0x0204F3DF` (**2 B**; la ayuda `0xF00F` y los valores `0xf/0x10 = 3` no cambian).
+* `share/app/string_<idioma>.uxc` — «OFF (total)» en una ranura libre (fuera de las tres de
+  `build_silent_menu_test`, G09), en los 25 idiomas reescribibles.
+
+Se descartó añadir una **quinta** opción al ajuste (contadores `desc+0x15`/modelo `+0x21` a 5 y tabla
+`3,2,1,0,3` en la palabra de relleno): el nodo y el descriptor quedaban correctos por bytes y el arnés
+arrancaba con ellos, pero **la vista se quedaba en blanco** al bajar de la cuarta opción. La vista necesita
+algo más que esos dos contadores (probablemente el array de avisos `desc+0x04`, de 4 entradas) — trabajo
+siguiente si se quiere la quinta opción de verdad.
 
 ## 3. Cambio en el BIONZ (`nr_avcam_patch.py`)
 
@@ -46,29 +50,36 @@ Tres enganches de 4 B (`b.w`) al prólogo de las funciones de arriba; su cueva (
 cero en la base 3.21) hace: `ldr.w r3,[r1,#0x84]; cmp r3,#3` → **ceros** (10 B, 10 B y 0x24 B) y `bx lr`;
 si el nivel es 0/1/2 reproduce el prólogo de fábrica y salta al cuerpo original, byte a byte.
 
-## 4. Pruebas
+## 4. Etapa de NR del ISP emulado (`scripts/gui/isp/modelo.py`)
 
-`tests/test_nr_off_mode.py` — **13 passed**:
+El modelo no tenía NR (fila 7 de la tabla de etapas: NO_VERIFICADO). Ahora tiene `nr_aplica(rgb, nivel)`:
+mezcla con un gaussiano separable de 5 tomas con pesos `＋ 0,65 / Standard 0,35 / − 0,15 / OFF 0` (APROX hasta
+medir la fuerza real con ARW a ISO alto), aplicada **antes** del realce y del resto del pipeline.
 
-* estructura: 5 hijos con el nodo nuevo, vtable y propiedades (etiqueta, ayuda, valor 3), `viewUnified2` con
-  5 opciones y tabla `3,2,1,0,3`, y **solo** esos 4 B distintos del original;
-* `av-cam`: el parche valida los bytes originales, es idempotente y revierte;
-* cuevas sin solape y dentro del hueco G18, que está a cero en la base;
+## 5. Pruebas
+
+`tests/test_nr_off_mode.py` — **15 passed** (30 con `tests/test_gui_isp.py`):
+
+* menú: la etiqueta cambia y **solo 2 B** del `CautionConfig.so` de Sony; la ayuda y los valores siguen;
+  la ranura de texto está libre y fuera de las de G09;
+* `av-cam`: valida los bytes originales, es idempotente y revierte; cuevas sin solape y dentro del hueco G18;
 * **Unicorn**: con `[ctx+0x84] = 3` las tres funciones dejan el bloque a cero y **no** entran en el cuerpo de
-  fábrica; con 0/1/2 entran en él y no escriben (control negativo).
+  fábrica; con 0/1/2 entran en él y no escriben (control negativo);
+* ISP: `OFF (total)` no toca la imagen, `−` sí, y la nitidez crece de `＋` a `OFF` de forma monótona.
 
 ## 5. Arnés (MEDIDO)
 
-Con el `/usr` parcheado (nodo de 5 hijos + los 4 B del descriptor + etiqueta nueva en los 25 idiomas) el
-arnés arranca en frío (161 s, 76 fotogramas) y **el MENÚ abre**. Navegación medida: `MENU` abre el menú,
+Con el `/usr` parcheado el arnés arranca en frío (154 s, 45 fotogramas) y **el MENÚ abre**; navegación
+medida: `MENU` abre, el dial cambia de pestaña, izquierda/derecha cambian de página y la pestaña de disparo,
+página 5, muestra «RR ISO Alta» con su selector abierto. Navegación medida: `MENU` abre el menú,
 **el dial cambia de pestaña** (`dial_izq` desde la pestaña de configuración → pestaña de disparo) y
 `izquierda/derecha` cambian de página; la pestaña de disparo, página 5, muestra «RR ISO Alta» y su selector.
 
-**La quinta opción NO se pinta**: al bajar más allá de la cuarta el selector deja la vista en blanco (el
-resto de la UI deja de dibujarse) con el invitado todavía vivo (1 056 fotogramas). El nodo y el descriptor son
-correctos por bytes (lo comprueban las pruebas), así que el límite está en la vista: con 5 opciones necesita
-algo más que el contador (`desc+0x15`) y el modelo (`+0x21`), probablemente el array de avisos por opción
-(`desc+0x04`) o el propio recuento de la sección. Es el trabajo siguiente.
+**La etiqueta nueva no se ha visto aún en pantalla**: la navegación hasta el selector de «RR ISO Alta» se
+consiguió una vez (captura del selector con «Normal»/«Desactivar»), pero la comprobación de que pone
+«OFF (total)» quedó pendiente por la navegación por pestañas (el dial cambia de pestaña de forma
+intermitente en el arnés). Sí está verificado por bytes que la opción apunta a la ranura nueva y que la ranura
+tiene el texto en los 25 idiomas.
 
 ## 6. Límites
 
