@@ -106,3 +106,27 @@ clavados en el rail ±64 (de 1 215 por look):
 Por eso el siguiente escalón no es reajustar tablas: es **usar la matriz 3×3 M** para la parte global de croma de esos looks (la etapa que
 `cube_a6000.descompone(usa_M=True)` ya modela y que `pp_color_patch` escribe en RAM), o subir la resolución de la rejilla, que el ISP no permite
 (5×9×9 fijo, verificado en bytes).
+
+## 6. FILM-12: la matriz 3×3 medida y descartada (02-12-2026, MEDIDO)
+
+FILM-12 dejaba el cierre en «llevar la parte global de croma a la matriz 3×3 M y medir con el mismo juez». Hecho, con el propio código del
+pipeline (`C.descompone(f, usa_M=…, usa_T=True, usa_L=True, foto=…)`, el mismo que usa `sosang_a6000.ajusta_look`) y el mismo juez de §5:
+
+| Look | Tabla vigente (`looks.npz`) | `descompone` **sin** M | `descompone` **con** M |
+|---|---|---|---|
+| `fuji_sim_reala_ace` | **1,16** | 3,48 | 6,68 |
+| `fuji_sim_eterna_bleach_bypass` | **1,14** | 4,21 | 8,03 |
+| `fuji_sim_astia` | **1,24** | 2,12 | 4,25 |
+
+(ΔE2000 medio en 8 000 píxeles reales; evidencia completa, con plausibles y uniformes, en `analysis/lut/g97/film12-matriz.json`.)
+
+- **La matriz empeora**: casi duplica el error frente a la misma cadena sin ella (×1,7–2,0) y lo multiplica por 3,5–7 frente a la tabla vigente.
+  También se probó normalizando las filas de M (blanco preservado) y con y sin curva: 5,75–9,03, igual de malo.
+- **Por qué**: M son 9 coeficientes Q10 aplicados en lineal, antes de la gamma, y su salida se recorta; lo que piden estos looks es una
+  transformación **no lineal** de tres canales, que es justo lo que ya reparten la curva (1 024 puntos, compartida) y la LUT (±0,1875 de croma).
+  Una etapa lineal global no puede sustituir a ninguna de las dos.
+- **No queda etapa**: la rejilla 5×9×9 es fija (verificado en bytes) y la curva es una sola tabla para los tres canales. El rail s7 no se puede
+  estirar.
+
+**FILM-12 cerrado como descartado con medición**, no como pendiente: las dos vías que enumeraba (matriz M, subir la rejilla) están medidas o
+verificadas como inviables. Lo que queda para ganar el último ΔE es hardware distinto, no firmware.
