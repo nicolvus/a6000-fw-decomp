@@ -150,6 +150,21 @@ de los cinco puntos, las dos auditorías del 24-10, la matriz S51, la decisión 
 backlogs de agentes, `NEEDS-HUMAN`, `PENDIENTES_FINALES`, el censo S178 y el triaje S400. Lo no leído se cubre solo
 por esos índices.
 
+## U. Vídeo por USB en cámara real (independiente del obturador)
+
+Carril abierto el 02-12-2026 a petición del usuario: auditar si el «modo de transmisión de vídeo por USB»
+entregado en el emulador (`nicolvus/a6000-emulador`, `-M usb-video=`, commit `74d510a`) funcionaría en una
+cámara real. Auditoría estática: [usb-video-camara-real](analysis/usb-video-camara-real.md); comprobaciones
+re-ejecutables: `tests/test_usb_video_camara_real.py` (6 pruebas).
+
+| ID | Estado | Pendiente | Criterio de cierre / límite | Fuente |
+|---|---|---|---|---|
+| U1 | CERRADO CON LÍMITE | Auditoría del modo frente a la cámara real: el dispositivo UVC es código de QEMU y no se despliega; la cámara tiene gadgetcore de Sony (`usb_gadgetcore_register_driver` en `usbg_sen/stillimage/storage/buspower`), función vendor SENSER (`tty-ldisc-17`, `/dev/usb/sen`, VID:PID 054c:0336) y `/dev/stream2` con `mmap`; **no** tiene UVC ni configfs/functionfs; los módulos van sin `__versions` (sin `CONFIG_MODVERSIONS`) y se cargan desde `/usr/kmod` | Límite: todo estático, sin cámara. Reabrir solo con cámara o con el módulo construido | [USB-V1](analysis/usb-video-camara-real.md), `tests/test_usb_video_camara_real.py` |
+| U2 | PARCIAL | Verificación física de lectura: `lsusb -v`/sonda propia en PC Remote y MTP, ver si aparece 054c:0336 y si el software de Sony entrega vista en vivo por USB (camino C del informe) | Herramienta y procedimiento **listos y probados offline**: `scripts/usb_video_probe.py` (solo lectura de sysfs) con `tests/test_usb_video_probe.py` (3/3). Falta ejecutarla con la cámara conectada y la captura usbmon | [USB-V1 §7](analysis/usb-video-camara-real.md) |
+| U3 | DIFERIDO | Camino A: `usbg_uvc.ko` contra el gadgetcore de Sony (descriptores UVC, peticiones de clase, endpoints, fotogramas del plano de la vista en vivo o de `/dev/stream2`), probado primero en el emulador con el kernel real | ABI acotada en [USB-V2](analysis/usb-video-abi-senser.md): `sizeof(struct module)` = 0x12c, `sizeof(tty_ldisc_ops)` = 0x48, registro en el gadgetcore por `usbg_cmn_reg` (dos llamadas). Falta la firma de `usbg_cmn_reg`/`usbg_cmn_make_ep_list` y el prototipo en el emulador; la cámara solo después, con autorización expresa y plan de recuperación | [USB-V2 §5](analysis/usb-video-abi-senser.md) |
+| U4 | PARCIAL | Camino B: emisor de userland por la función SENSER (`usb_senif_*`, `/dev/usb/sen`, ldisc 17) con fotogramas de `/dev/stream2`, sin tocar el kernel | Transporte **documentado** ([USB-V2](analysis/usb-video-abi-senser.md)): dos canales `se`/`te`, `ioctl _IO(0xe0,n)`, bulk 512/256 B, FIFOs simétricas; el driver no interpreta fotogramas. Falta el formato del cable, que vive en el software de PC de Sony (captura o modelado de SENSER en el emulador con formato propio) | [USB-V2 §5](analysis/usb-video-abi-senser.md) |
+
+
 ## A. Estático (sin cámara)
 
 | ID | Estado | Pendiente | Criterio de cierre / límite | Fuente |
@@ -520,6 +535,8 @@ app `ar.eyeaf` ([eye-af-nativo](capture/eye-af-nativo-a6000.md)); código `tools
 
 | Fecha | Cambio |
 |---|---|
+| 02-12-2026 | Carril U (vídeo por USB): U1 cerrado con límite (auditoría estática), U2 bloqueado por falta de cámara, U3 diferido (módulo UVC), U4 abierto (userland sobre SENSER). |
+| 02-12-2026 | Carril U: [USB-V2](analysis/usb-video-abi-senser.md) reconstruye la ABI SENSER; U2 pasa a PARCIAL (sonda `scripts/usb_video_probe.py` lista y probada), U4 a PARCIAL (transporte documentado, falta el formato del cable) y U3 queda acotado por la ABI. |
 | 25-10-2026 | Creación a partir de la revisión integral del repo: 13 pendientes estáticos, 5 documentales, 4 de entorno, 6 físicos, 2 de respaldo. |
 | 25-10-2026 | S403: cerrados C1–C4, D2, E5 y E7; avanzados D1, D3, E2, E3, E4, E8, E12; reclasificados E6, E9 y E13 como BLOQUEADO; nuevos E14, E15 y D6. |
 | 26-10-2026 | E15 y E12 cerrados (receptor = `kikilog.ko`); nuevo E16 (entradas indirectas de `CURTAINMODE`). |
