@@ -36,6 +36,14 @@ class Cam:
         self.mu.mem_map(B, (len(self.img) + 0xFFF) & ~0xFFF)
         self.mu.mem_write(B, self.img)
         self.mu.mem_map(STACK, 0x200000)
+        self.heap = 0x46000000                       # malloc del núcleo (0x43561164): reserva consecutiva
+        self.mu.mem_map(self.heap, 0x100000)
+
+        def malloc(uc, addr, size, _):
+            uc.reg_write(UC_ARM_REG_R0, self.heap)
+            self.heap += 0x1040
+            uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+        self.mu.hook_add(UC_HOOK_CODE, malloc, begin=0x43561164, end=0x43561164)
 
     def run(self, start, regs, stop, count=2_000_000):
         mu = self.mu
@@ -45,6 +53,10 @@ class Cam:
         mu.reg_write(UC_ARM_REG_LR, END | 1)
         mu.mem_write(END, b"\x00\xbf" * 4)
         mu.emu_start(start | 1, stop, count=count)
+
+    @property
+    def W(self):
+        return struct.unpack("<I", bytes(self.mu.mem_read(T.WCELL, 4)))[0]
 
     def u16s(self, a, n):
         return struct.unpack(f"<{n}H", bytes(self.mu.mem_read(a, 2 * n)))
@@ -87,7 +99,7 @@ def test_black_level_sube_y_baja_el_negro_y_conserva_el_blanco(cam):
     orig = cam.u16s(p, 2048)
     cam.pp(sel=4, kmax=4, black=15)
     w = cam.curva(p, 21)
-    assert w == T.W
+    assert w == cam.W
     y = cam.u16s(w, 2048)
     assert y[0] > orig[0] + 40 and y[1500] > orig[1500] and y[2047] == orig[2047]
     cam.pp(sel=4, kmax=4, black=-15)
@@ -155,7 +167,7 @@ def test_gamma_still_en_video_usa_la_curva_de_fotografia(cam):
     foto = cam.u16s(cam.ptr(0, 0), 2048)
     cam.pp(sel=5, kmax=4)
     w = cam.curva(p, 21)
-    assert w == T.W and list(cam.u16s(w, 2048)) == list(foto)
+    assert w == cam.W and list(cam.u16s(w, 2048)) == list(foto)
     assert bytes(cam.mu.mem_read(w + 0x1000, 0x1A)) == bytes(cam.mu.mem_read(p + 0x1000, 0x1A))
     cam.pp(sel=4, kmax=4)
     assert cam.curva(p, 21) == p                                          # Movie no cambia
@@ -167,7 +179,7 @@ def test_la_cache_evita_recalcular_y_se_invalida_al_cambiar_un_ajuste(cam):
     p = cam.ptr(*MOVIE)
     cam.pp(sel=4, kmax=4, black=5)
     a = cam.u16s(cam.curva(p, 21), 2048)
-    cam.mu.mem_write(T.W, b"\xAA\xAA")                                    # si recalculara, sobrescribiría
+    cam.mu.mem_write(cam.W, b"\xAA\xAA")                                    # si recalculara, sobrescribiría
     assert cam.u16s(cam.curva(p, 21), 1)[0] == 0xAAAA
     cam.mu.mem_write(T.SNAP, bytes([6]))
     b = cam.u16s(cam.curva(p, 21), 2048)
@@ -190,13 +202,13 @@ def test_tramplines_devuelven_el_puntero_en_el_registro_de_destino(cam):
     # sitio 1: ldr.w r3,[r3,r1,lsl #2] con r3 = TAB, r1 = índice; deben conservar r0, r1, r2
     cam.run(0x43853226, {UC_ARM_REG_R3: TAB, UC_ARM_REG_R1: 21, UC_ARM_REG_R0: 111, UC_ARM_REG_R2: 222}, 0x4385322A)
     r = cam.mu.reg_read
-    assert r(UC_ARM_REG_R3) == T.W and (r(UC_ARM_REG_R0), r(UC_ARM_REG_R1), r(UC_ARM_REG_R2)) == (111, 21, 222)
+    assert r(UC_ARM_REG_R3) == cam.W and (r(UC_ARM_REG_R0), r(UC_ARM_REG_R1), r(UC_ARM_REG_R2)) == (111, 21, 222)
     # sitio 2: ldr.w r2,[r7,r2,lsl #2]
     cam.run(0x4385392E, {UC_ARM_REG_R7: TAB, UC_ARM_REG_R2: 21, UC_ARM_REG_R0: 5, UC_ARM_REG_R1: 6, UC_ARM_REG_R3: 7}, 0x43853932)
-    assert r(UC_ARM_REG_R2) == T.W and (r(UC_ARM_REG_R0), r(UC_ARM_REG_R1), r(UC_ARM_REG_R3)) == (5, 6, 7)
+    assert r(UC_ARM_REG_R2) == cam.W and (r(UC_ARM_REG_R0), r(UC_ARM_REG_R1), r(UC_ARM_REG_R3)) == (5, 6, 7)
     # sitio 3: ldr.w r6,[r3,r2,lsl #2]
     cam.run(0x43853C8E, {UC_ARM_REG_R3: TAB, UC_ARM_REG_R2: 21, UC_ARM_REG_R6: 0, UC_ARM_REG_R0: 9, UC_ARM_REG_R1: 8}, 0x43853C92)
-    assert r(UC_ARM_REG_R6) == T.W and (r(UC_ARM_REG_R0), r(UC_ARM_REG_R1), r(UC_ARM_REG_R2), r(UC_ARM_REG_R3)) == (9, 8, 21, TAB)
+    assert r(UC_ARM_REG_R6) == cam.W and (r(UC_ARM_REG_R0), r(UC_ARM_REG_R1), r(UC_ARM_REG_R2), r(UC_ARM_REG_R3)) == (9, 8, 21, TAB)
     # con PP desactivado devuelven el puntero de la tabla
     cam.pp(sel=0, black=15)
     cam.run(0x43853226, {UC_ARM_REG_R3: TAB, UC_ARM_REG_R1: 21}, 0x4385322A)
@@ -204,7 +216,7 @@ def test_tramplines_devuelven_el_puntero_en_el_registro_de_destino(cam):
 
 
 def test_pp_curve_cabe_en_la_cueva():
-    assert T.CODE + len(T.BIN.read_bytes()) <= T.W and T.W + 0x1020 <= T.CAVE_END
+    assert T.CODE + len(T.BIN.read_bytes()) <= T.CODE_TOPE
 
 
 # --- Detail --------------------------------------------------------------------------------------------------------------------------------------
