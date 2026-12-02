@@ -103,9 +103,8 @@ clavados en el rail ±64 (de 1 215 por look):
 | `fuji_sim_velvia` | 1,28 | 159 (13 %) | falla el croma intermedio: es la malla 9×9 de croma, no el rail |
 | `fujifilm_c200` | 0,71 | 25 (2 %) | límite de expresividad de la rejilla, no de rango |
 
-Por eso el siguiente escalón no es reajustar tablas: es **usar la matriz 3×3 M** para la parte global de croma de esos looks (la etapa que
-`cube_a6000.descompone(usa_M=True)` ya modela y que `pp_color_patch` escribe en RAM), o subir la resolución de la rejilla, que el ISP no permite
-(5×9×9 fijo, verificado en bytes).
+Por eso el siguiente escalón no era reajustar tablas: era **usar la matriz 3×3 M** para la parte global de croma, o subir la resolución de la
+rejilla (que el ISP no permite: 5×9×9 fijo, verificado en bytes). **La matriz ya está medida y descartada en §6**: empeora el error. No queda etapa.
 
 ## 6. FILM-12: la matriz 3×3 medida y descartada (02-12-2026, MEDIDO)
 

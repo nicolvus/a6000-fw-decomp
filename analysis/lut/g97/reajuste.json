@@ -1,0 +1,388 @@
+{
+ "fotos": 156,
+ "antes": 0.795,
+ "despues": 0.716,
+ "mejorados": 27,
+ "looks": {
+  "fujifilm_c200": {
+   "look": "fujifilm_c200",
+   "curva": "T_intervalos",
+   "de_foto": 0.709,
+   "p95": 1.532,
+   "antes": 0.739,
+   "antes_p95": 1.684,
+   "gana": true,
+   "tope": 25
+  },
+  "fujifilm_pro_400h": {
+   "look": "fujifilm_pro_400h",
+   "curva": "T_grises",
+   "de_foto": 0.726,
+   "p95": 1.808,
+   "antes": 0.726,
+   "antes_p95": 1.808,
+   "gana": false,
+   "tope": 40
+  },
+  "fujifilm_provia_100f": {
+   "look": "fujifilm_provia_100f",
+   "curva": "T_grises",
+   "de_foto": 0.491,
+   "p95": 1.042,
+   "antes": 0.538,
+   "antes_p95": 1.017,
+   "gana": true,
+   "tope": 167
+  },
+  "fujifilm_velvia_100": {
+   "look": "fujifilm_velvia_100",
+   "curva": "T_grises",
+   "de_foto": 0.648,
+   "p95": 1.483,
+   "antes": 0.738,
+   "antes_p95": 1.48,
+   "gana": true,
+   "tope": 146
+  },
+  "fujifilm_xtra_400": {
+   "look": "fujifilm_xtra_400",
+   "curva": "T_grises",
+   "de_foto": 0.873,
+   "p95": 1.737,
+   "antes": 0.873,
+   "antes_p95": 1.737,
+   "gana": false,
+   "tope": 62
+  },
+  "kodak_ektachrome_100": {
+   "look": "kodak_ektachrome_100",
+   "curva": "T_grises",
+   "de_foto": 0.482,
+   "p95": 0.979,
+   "antes": 0.482,
+   "antes_p95": 0.979,
+   "gana": false,
+   "tope": 158
+  },
+  "kodak_ektar_100": {
+   "look": "kodak_ektar_100",
+   "curva": "T_grises",
+   "de_foto": 0.699,
+   "p95": 1.479,
+   "antes": 0.723,
+   "antes_p95": 1.588,
+   "gana": true,
+   "tope": 91
+  },
+  "kodak_gold_200": {
+   "look": "kodak_gold_200",
+   "curva": "T_intervalos",
+   "de_foto": 0.624,
+   "p95": 1.542,
+   "antes": 0.66,
+   "antes_p95": 1.573,
+   "gana": true,
+   "tope": 62
+  },
+  "kodak_kodachrome_64": {
+   "look": "kodak_kodachrome_64",
+   "curva": "T_grises",
+   "de_foto": 0.422,
+   "p95": 0.866,
+   "antes": 0.452,
+   "antes_p95": 0.918,
+   "gana": true,
+   "tope": 148
+  },
+  "kodak_portra_160": {
+   "look": "kodak_portra_160",
+   "curva": "T_grises",
+   "de_foto": 0.591,
+   "p95": 1.233,
+   "antes": 0.633,
+   "antes_p95": 1.346,
+   "gana": true,
+   "tope": 152
+  },
+  "kodak_portra_400": {
+   "look": "kodak_portra_400",
+   "curva": "T_grises",
+   "de_foto": 0.685,
+   "p95": 1.515,
+   "antes": 0.685,
+   "antes_p95": 1.515,
+   "gana": false,
+   "tope": 96
+  },
+  "kodak_portra_800": {
+   "look": "kodak_portra_800",
+   "curva": "T_grises",
+   "de_foto": 0.618,
+   "p95": 1.328,
+   "antes": 0.618,
+   "antes_p95": 1.328,
+   "gana": false,
+   "tope": 62
+  },
+  "kodak_portra_800_push1": {
+   "look": "kodak_portra_800_push1",
+   "curva": "T_grises",
+   "de_foto": 0.881,
+   "p95": 1.862,
+   "antes": 0.881,
+   "antes_p95": 1.862,
+   "gana": false,
+   "tope": 61
+  },
+  "kodak_portra_800_push2": {
+   "look": "kodak_portra_800_push2",
+   "curva": "sin_T",
+   "de_foto": 1.178,
+   "p95": 2.271,
+   "antes": 1.199,
+   "antes_p95": 2.638,
+   "gana": true,
+   "tope": 104
+  },
+  "kodak_ultramax_400": {
+   "look": "kodak_ultramax_400",
+   "curva": "T_grises",
+   "de_foto": 0.652,
+   "p95": 1.551,
+   "antes": 0.716,
+   "antes_p95": 1.732,
+   "gana": true,
+   "tope": 63
+  },
+  "kodak_verita_200d": {
+   "look": "kodak_verita_200d",
+   "curva": "sin_T",
+   "de_foto": 0.555,
+   "p95": 1.193,
+   "antes": 0.645,
+   "antes_p95": 1.398,
+   "gana": true,
+   "tope": 195
+  },
+  "kodak_vision3_200t": {
+   "look": "kodak_vision3_200t",
+   "curva": "sin_T",
+   "de_foto": 0.533,
+   "p95": 1.183,
+   "antes": 0.669,
+   "antes_p95": 1.534,
+   "gana": true,
+   "tope": 176
+  },
+  "kodak_vision3_250d": {
+   "look": "kodak_vision3_250d",
+   "curva": "sin_T",
+   "de_foto": 0.539,
+   "p95": 1.153,
+   "antes": 0.539,
+   "antes_p95": 1.153,
+   "gana": false,
+   "tope": 178
+  },
+  "kodak_vision3_500t": {
+   "look": "kodak_vision3_500t",
+   "curva": "sin_T",
+   "de_foto": 0.534,
+   "p95": 1.095,
+   "antes": 0.663,
+   "antes_p95": 1.398,
+   "gana": true,
+   "tope": 177
+  },
+  "kodak_vision3_50d": {
+   "look": "kodak_vision3_50d",
+   "curva": "sin_T",
+   "de_foto": 0.571,
+   "p95": 1.168,
+   "antes": 0.571,
+   "antes_p95": 1.168,
+   "gana": false,
+   "tope": 171
+  },
+  "fujifilm_eterna_250": {
+   "look": "fujifilm_eterna_250",
+   "curva": "sin_T",
+   "de_foto": 0.487,
+   "p95": 1.021,
+   "antes": 0.801,
+   "antes_p95": 1.894,
+   "gana": true,
+   "tope": 217
+  },
+  "fujifilm_eterna_250d": {
+   "look": "fujifilm_eterna_250d",
+   "curva": "sin_T",
+   "de_foto": 0.486,
+   "p95": 1.115,
+   "antes": 0.486,
+   "antes_p95": 1.115,
+   "gana": false,
+   "tope": 204
+  },
+  "fujifilm_eterna_400": {
+   "look": "fujifilm_eterna_400",
+   "curva": "T_grises",
+   "de_foto": 0.612,
+   "p95": 1.237,
+   "antes": 0.612,
+   "antes_p95": 1.237,
+   "gana": false,
+   "tope": 77
+  },
+  "fujifilm_eterna_500": {
+   "look": "fujifilm_eterna_500",
+   "curva": "sin_T",
+   "de_foto": 0.522,
+   "p95": 1.022,
+   "antes": 0.722,
+   "antes_p95": 1.691,
+   "gana": true,
+   "tope": 208
+  },
+  "fujifilm_eterna_vivid_160": {
+   "look": "fujifilm_eterna_vivid_160",
+   "curva": "sin_T",
+   "de_foto": 0.518,
+   "p95": 1.023,
+   "antes": 0.633,
+   "antes_p95": 1.344,
+   "gana": true,
+   "tope": 204
+  },
+  "fujifilm_eterna_vivid_250d": {
+   "look": "fujifilm_eterna_vivid_250d",
+   "curva": "sin_T",
+   "de_foto": 0.536,
+   "p95": 1.086,
+   "antes": 0.536,
+   "antes_p95": 1.086,
+   "gana": false,
+   "tope": 216
+  },
+  "fujifilm_eterna_vivid_500": {
+   "look": "fujifilm_eterna_vivid_500",
+   "curva": "sin_T",
+   "de_foto": 0.605,
+   "p95": 1.117,
+   "antes": 0.727,
+   "antes_p95": 1.662,
+   "gana": true,
+   "tope": 204
+  },
+  "fujifilm_f64d": {
+   "look": "fujifilm_f64d",
+   "curva": "sin_T",
+   "de_foto": 0.637,
+   "p95": 1.225,
+   "antes": 0.661,
+   "antes_p95": 1.344,
+   "gana": true,
+   "tope": 163
+  },
+  "fujifilm_reala_500d": {
+   "look": "fujifilm_reala_500d",
+   "curva": "sin_T",
+   "de_foto": 0.477,
+   "p95": 1.032,
+   "antes": 0.602,
+   "antes_p95": 1.207,
+   "gana": true,
+   "tope": 212
+  },
+  "fuji_sim_astia": {
+   "look": "fuji_sim_astia",
+   "curva": "sin_T",
+   "de_foto": 1.243,
+   "p95": 2.86,
+   "antes": 1.383,
+   "antes_p95": 3.499,
+   "gana": true,
+   "tope": 327
+  },
+  "fuji_sim_classic_chrome": {
+   "look": "fuji_sim_classic_chrome",
+   "curva": "T_grises",
+   "de_foto": 0.716,
+   "p95": 1.763,
+   "antes": 0.976,
+   "antes_p95": 2.118,
+   "gana": true,
+   "tope": 272
+  },
+  "fuji_sim_classic_neg": {
+   "look": "fuji_sim_classic_neg",
+   "curva": "T_grises",
+   "de_foto": 0.838,
+   "p95": 2.103,
+   "antes": 1.057,
+   "antes_p95": 2.579,
+   "gana": true,
+   "tope": 401
+  },
+  "fuji_sim_eterna": {
+   "look": "fuji_sim_eterna",
+   "curva": "sin_T",
+   "de_foto": 0.851,
+   "p95": 1.858,
+   "antes": 0.941,
+   "antes_p95": 2.371,
+   "gana": true,
+   "tope": 270
+  },
+  "fuji_sim_eterna_bleach_bypass": {
+   "look": "fuji_sim_eterna_bleach_bypass",
+   "curva": "sin_T",
+   "de_foto": 1.104,
+   "p95": 3.025,
+   "antes": 1.144,
+   "antes_p95": 3.265,
+   "gana": true,
+   "tope": 530
+  },
+  "fuji_sim_pro_neg": {
+   "look": "fuji_sim_pro_neg",
+   "curva": "sin_T",
+   "de_foto": 0.982,
+   "p95": 1.966,
+   "antes": 1.1,
+   "antes_p95": 2.394,
+   "gana": true,
+   "tope": 255
+  },
+  "fuji_sim_provia": {
+   "look": "fuji_sim_provia",
+   "curva": "sin_T",
+   "de_foto": 1.146,
+   "p95": 3.076,
+   "antes": 1.378,
+   "antes_p95": 4.632,
+   "gana": true,
+   "tope": 288
+  },
+  "fuji_sim_reala_ace": {
+   "look": "fuji_sim_reala_ace",
+   "curva": "sin_T",
+   "de_foto": 1.086,
+   "p95": 2.366,
+   "antes": 1.164,
+   "antes_p95": 2.537,
+   "gana": true,
+   "tope": 383
+  },
+  "fuji_sim_velvia": {
+   "look": "fuji_sim_velvia",
+   "curva": "sin_T",
+   "de_foto": 1.368,
+   "p95": 3.091,
+   "antes": 1.525,
+   "antes_p95": 3.403,
+   "gana": true,
+   "tope": 159
+  }
+ }
+}
