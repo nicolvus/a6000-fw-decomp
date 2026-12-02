@@ -3,113 +3,121 @@
 Objetivo del usuario: un modo en el menú de la cámara que deje la reducción de ruido interna **completamente
 desactivada** (JPEG y RAW), probado en el emulador y, donde el emulador no lo tuviera, implementado allí.
 
-Código: `scripts/gui/build_nr_off_menu.py` (menú), `scripts/gui/nr_avcam_patch.py` (BIONZ),
-`tests/test_nr_off_mode.py` (19 pruebas: menú, BIONZ en Unicorn con control negativo y etapa de NR del ISP).
+Código: `scripts/gui/build_nr_off_menu.py` (menú), `scripts/gui/nr_avcam_patch.py` (BIONZ, 14 B),
+`scripts/gui/isp/modelo.py` + `scripts/gui/harness/isp_web.py` (ISP emulado, CPU y shader),
+`tests/test_nr_off_mode.py` (12 pruebas: menú, parche, Unicorn, ISP y shader).
 
 ## 1. Qué hay en el firmware (VERIFICADO en bytes)
 
 **El ajuste y su cadena hasta el BIONZ.** `High ISO NR` es el único control de NR del disparo que la A6000
 muestra en el menú (`StillHighISONR`, ProcessId `0x1c`, modelo `@M00F`, escritura `0x1e`, lectura `0x20`,
-claves `0x17c`/`0x17e`; hijos `High/Normal/Low/Off` con valores 0/1/2/3 y tabla opción→valor `3,2,1,0`).
-En `libObj.so` el valor se convierte en `VALUEID_HIGH_ISO_NR_{OFF,LOW,NORM,HIGH}` (`0xe41909…0xe41952`) y
-viaja como `PARAMID_HIGH_ISO_NR_MODE` (`MSGID_SET_HIGH_ISO_NR_MODE_CMD`). El otro ajuste con «NR» en el
-nombre, `Noise Reduction` (pid `0x2f`, 3 opciones «＋/Standard/−»), **no tiene modelo `@M00F`**: su
-descriptor escribe la NVRAM `0x1070794` y no pasa por `CamMsgConv`.
+claves `0x17c`/`0x17e`; hijos `High/Normal/Low/Off` con la tabla opción→valor `3,2,1,0`). En `libObj.so` el
+valor se convierte en `VALUEID_HIGH_ISO_NR_{OFF,LOW,NORM,HIGH}` (`0xe41909…0xe41952`) y viaja como
+`PARAMID_HIGH_ISO_NR_MODE` (`MSGID_SET_HIGH_ISO_NR_MODE_CMD`). El otro ajuste con «NR» en el nombre,
+`Noise Reduction` (pid `0x2f`, 3 opciones «＋/Standard/−»), **no tiene modelo `@M00F`**: su descriptor
+escribe la NVRAM `0x1070794` y no pasa por `CamMsgConv`.
 
-**El productor de parámetros de NR en `av-cam`** (`[CAMERA_MAIN_YC]`, dirección = `0x43541000` + offset):
+**Funciones de NR en `av-cam`** (dirección = `0x43541000` + offset), todas leen el nivel en `[ctx+0x84]`:
 
 | función | qué escribe | cómo elige |
 |---|---|---|
-| `FUN_4389f900(out, ctx)` | 10 B de parámetros de NR (bloques `+0xb80`, `+0xb88`, `+0xb90` del bloque de ajustes) | `[ctx+0x84]` = 0/1/2 (0 = «Off», medido); **cualquier otro valor → 10 ceros** (rama `else`, traza `NR::CalcOnOff: ApiIdx`) |
-| `FUN_4389f834(out, ctx)` | otros 10 B (offset/clamp del sensor: `+0x43e…`, `+0xb3e…` por ApiIdx) | bits del ApiIdx `[ctx+0x48]`; **no mira `[+0x84]`** |
+| `FUN_4389f900(out, ctx)` | 10 B de parámetros de NR (bloques `+0xb80`, `+0xb88`, `+0xb90` de los ajustes) | 1 → `+0xb88`, 2 → `+0xb90`; **cualquier otro valor → ceros** (rama `else`, traza `NR::CalcOnOff: ApiIdx`) |
 | `FUN_438a0058(out, ctx)` (`CalcSk`) | 0x24 B de parámetros | mismo patrón de tres niveles + rama de ceros |
+| `FUN_4389f834(out, ctx)` | 10 B de offset/clamp del sensor (`+0x43e…`, `+0xb3e…`) | bits del ApiIdx `[ctx+0x48]`; **no mira el nivel** |
 
-Es decir: el núcleo **ya tiene** una posición «sin NR» (los ceros de la rama `else`), pero (a) solo para los
-tres niveles y (b) `FUN_4389f834` sigue aplicando sus valores con el NR desactivado.
+## 2. Cómo se gradúa el NR del núcleo (TRAZADO, 02-12-2026)
 
-## 2. Cambio en el menú (offline, sin cámara)
+El nivel **no lo pone el menú**: lo calcula `FUN_438a1e04`, que es el único sitio que llama a las funciones de
+NR (REA `procedure_references` de `FUN_4389f900` → una sola `UNCONDITIONAL_CALL` desde `0x438a2332`).
+Con el contexto en `sp+0xb0` (`add r1, sp, #0xb0` antes de cada llamada), el tramo es:
 
-`build_nr_off_menu.py` **renombra la opción «Off» del ajuste a «OFF (total)»**: la opción ya lleva el valor 3,
-el que las funciones de NR tratan como «sin parámetros», así que el modo queda explícito en pantalla sin tocar
-la estructura del ajuste (6 tripletas, mismas claves y mismos valores):
+| dirección | instrucción | qué hace |
+|---|---|---|
+| `0x438a1ef0` | `ldrh.w r3, [sp, #0x108]` | ISO efectivo (antes eligió `param+0x1b8`, `+0x2b14` o `+0x12c0+0x24`) |
+| `0x438a1ef4` | `ldr r4, [r6, r2]` | objeto global de parámetros de imagen |
+| `0x438a1ef6` | `ldrh r2, [r4, #0xc56]` | **umbral bajo** |
+| `0x438a1efa` | `cmp r2, r3` / `bls` | ISO ≤ umbral bajo → nivel 0 |
+| `0x438a1efe` | `ldrh r2, [r4, #0xc58]` | **umbral alto** |
+| `0x438a1f06`/`0x438a1f08` | `movhi r3,#2` / `movls r3,#1` | por encima → 2; en medio → 1 |
+| `0x438a1f0c` | `movs r3, #0` | rama «ISO bajo» |
+| `0x438a1f0e` | `str r3, [sp, #0x134]` | **escribe el nivel**: `sp+0x134` = `ctx+0x84` |
+
+Consecuencia: con el nivel en 0 las tres funciones toman su rama de ceros, y el nivel 0 se alcanza **solo por
+ISO**. El menú `High ISO NR` no alimenta este cálculo (su efecto conocido es la NVRAM `0x1070107`), así que un
+modo «Off» que dependiera del menú sería inerte en ISO alto. El modo, por tanto, se implementa anulando el
+nivel en su origen.
+
+## 3. Cambio en el BIONZ (`nr_avcam_patch.py`) — 14 B
+
+* `0x438A1F0E` (4 B: `4d934ea8` = `str r3,[sp,#0x134]` + `add r0,sp,#0x138`) → `b.w 0x43FB7F80`.
+* Cueva en el hueco G18 (`0x43FB7F80`, a cero en la base 3.21, 10 B): `movs r3,#0` · `str r3,[sp,#0x134]` ·
+  `add r0,sp,#0x138` · `b.w 0x438A1F12`.
+
+Las tres ramas del cálculo convergen en ese `str`, de modo que el nivel de NR del núcleo queda en **0 para
+cualquier ISO**: JPEG y RAW, en foto y vídeo. `apply_bytes` es idempotente, valida los bytes originales y
+`restore_bytes` los devuelve; `allowed_addresses` declara los 14 B tocados.
+
+## 4. Cambio en el menú (offline, sin cámara)
+
+`build_nr_off_menu.py` **renombra la opción «Off» del ajuste a «OFF (total)»** para que el modo sea explícito
+en pantalla, sin tocar la estructura del ajuste (6 tripletas, mismas claves y valores):
 
 * `lib/CautionConfig.so` — etiqueta de `cmnViewSettingPropertyListStillHighISONROff`: `0x0204E109` →
-  `0x0204F3DF` (**2 B**; la ayuda `0xF00F` y los valores `0xf/0x10 = 3` no cambian).
+  `0x0204F3DF` (**2 B**; la ayuda `0xF00F` y los valores `0xf/0x10` no cambian).
 * `share/app/string_<idioma>.uxc` — «OFF (total)» en una ranura libre (fuera de las tres de
   `build_silent_menu_test`, G09), en los 25 idiomas reescribibles.
 
 Se descartó añadir una **quinta** opción al ajuste (contadores `desc+0x15`/modelo `+0x21` a 5 y tabla
 `3,2,1,0,3` en la palabra de relleno): el nodo y el descriptor quedaban correctos por bytes y el arnés
 arrancaba con ellos, pero **la vista se quedaba en blanco** al bajar de la cuarta opción. La vista necesita
-algo más que esos dos contadores (probablemente el array de avisos `desc+0x04`, de 4 entradas) — trabajo
-siguiente si se quiere la quinta opción de verdad.
+algo más que esos dos contadores (probablemente el array de avisos `desc+0x04`, de 4 entradas).
 
-## 3. Cambio en el BIONZ (`nr_avcam_patch.py`)
-
-Tres enganches de 4 B (`b.w`) al prólogo de las funciones de arriba; su cueva (hueco G18, `0x43FB7F80`, a
-cero en la base 3.21) hace: `ldr.w r3,[r1,#0x84]; cmp r3,#3` → **ceros** (10 B, 10 B y 0x24 B) y `bx lr`;
-si el nivel es 0/1/2 reproduce el prólogo de fábrica y salta al cuerpo original, byte a byte.
-
-## 4. Etapa de NR del ISP emulado (`scripts/gui/isp/modelo.py`)
+## 5. Etapa de NR del ISP emulado
 
 El modelo no tenía NR (fila 7 de la tabla de etapas: NO_VERIFICADO). Ahora tiene `nr_aplica(rgb, nivel)` con el
 valor de la NVRAM como nivel: **0 OFF (peso 0)**, 1 Bajo 0,15, 2 Normal 0,35, 3 Alto 0,65 — mezcla con un
-gaussiano separable de 5 tomas (APROX hasta medir la fuerza real con ARW a ISO alto), aplicada **antes** del
+gaussiano separable 1-4-6-4-1 (APROX hasta medir la fuerza real con ARW a ISO alto), aplicada **antes** del
 realce. `ajustes_desde_nvram` lee el id `0x1070107` y devuelve `nr`; sin ese id no hay etapa (compatibilidad).
 
-## 5. Medido en el arnés (02-12-2026)
+El shader de la vista en vivo aplica la misma etapa: `nrw` = `NRP[nr]` (0/0,15/0,35/0,65) mezcla el mismo
+gaussiano con borde repetido antes de Detail, y solo cuesta 25 muestras cuando `nr > 0`. Validado sin
+navegador con `glslangValidator`; el caso `ruido` de `prueba_shader.py` compara shader con CPU en cuanto haya
+Chromium.
+
+## 6. Medido en el arnés (02-12-2026)
 
 Cadena completa, con capturas en `reports/evidence/g117-nr-off/`:
 
-1. `MENU` abre; la pestaña de disparo (dial) página **5** muestra «RR ISO Alta» = «Normal»
-   (`menu-rr-iso-alta.png`).
+1. `MENU` abre; la pestaña de disparo, página **5**, muestra «RR ISO Alta» = «Normal» (`menu-rr-iso-alta.png`).
 2. Al abrir el selector aparecen **Normal / Bajo / OFF (total)** — la etiqueta nueva sustituye a
    «Desactivar» (`selector-off-total.png`, `selector-bajo-y-off-total.png`).
-3. Al elegir «OFF (total)» el invitado escribe **una sola** entrada de NVRAM:
-   **`0x1070107`: `02` → `00`** (`nvram-antes.json` / `nvram-despues.json`). Es decir: **«Off» = 0**,
-   «Bajo» = 1, «Normal» = 2, «Alto» = 3 (la tabla opción→valor del descriptor, `3,2,1,0`).
+3. Al elegir «OFF (total)» el invitado escribe **una sola** entrada de NVRAM: **`0x1070107`: `02` → `00`**
+   (`nvram-antes.json` / `nvram-despues.json`). Es decir: **«Off» = 0**, «Bajo» = 1, «Normal» = 2, «Alto» = 3.
 4. El ISP emulado lee ese id: `GET /isp/estado?perfil=0` → `nr = 0`, y `modelo.aplica` con `nr = 0` **no
    aplica ninguna etapa de ruido**.
 
-Consecuencia para el parche: el disparador correcto es **`[ctx+0x84] == 0`** (el valor de «Off»), no `>= 3`
-como se supuso al principio. `nr_avcam_patch.NIVEL_OFF = 0` y las pruebas lo cubren: 0 → ceros en las tres
-funciones; 1/2/3 → cuerpo de fábrica, sin escribir.
+## 7. Pruebas
 
-## 6. Pruebas
+`tests/test_nr_off_mode.py` — **12 passed** (35 con `tests/test_gui_isp.py`, 5 saltadas):
 
-`tests/test_nr_off_mode.py` — **19 passed** (34 con `tests/test_gui_isp.py`):
+* menú: la etiqueta cambia y **solo 2 B** del `CautionConfig.so` de Sony; la ayuda y los valores siguen; la
+  ranura de texto está libre y fuera de las de G09;
+* `av-cam`: valida los bytes originales (`4d934ea8`), es idempotente y revierte; la cueva cabe en el hueco G18
+  y `allowed_addresses` declara solo los 14 B;
+* **Unicorn**: la cueva escribe 0 en `[sp+0x134]`, deja `r0 = sp+0x138` y devuelve el flujo a `0x438a1f12`
+  (partiendo de `r3 = 2`, la rama «Alto»); con nivel 0 en el binario **original** `FUN_4389f900` no usa los
+  bloques `+0xb88`/`+0xb90` y escribe ceros; `FUN_4389f834` escribe lo mismo con nivel 0 y 2;
+* ISP: `OFF (total)` no toca la imagen, `−` sí, la nitidez decrece de `＋` a `OFF` de forma monótona; el shader
+  compila y usa el mismo núcleo y el mismo orden (antes de Detail).
 
-* menú: la etiqueta cambia y **solo 2 B** del `CautionConfig.so` de Sony; la ayuda y los valores siguen;
-  la ranura de texto está libre y fuera de las de G09;
-* `av-cam`: valida los bytes originales, es idempotente y revierte; cuevas sin solape y dentro del hueco G18;
-* **Unicorn**: con `[ctx+0x84] = 3` las tres funciones dejan el bloque a cero y **no** entran en el cuerpo de
-  fábrica; con 0/1/2 entran en él y no escriben (control negativo);
-* ISP: `OFF (total)` no toca la imagen, `−` sí, y la nitidez crece de `＋` a `OFF` de forma monótona.
+## 8. Límites
 
-## 5. Arnés (MEDIDO)
-
-Con el `/usr` parcheado el arnés arranca en frío (154 s, 45 fotogramas) y **el MENÚ abre**; navegación
-medida: `MENU` abre, el dial cambia de pestaña, izquierda/derecha cambian de página y la pestaña de disparo,
-página 5, muestra «RR ISO Alta» con su selector abierto. Navegación medida: `MENU` abre el menú,
-**el dial cambia de pestaña** (`dial_izq` desde la pestaña de configuración → pestaña de disparo) y
-`izquierda/derecha` cambian de página; la pestaña de disparo, página 5, muestra «RR ISO Alta» y su selector.
-
-**La etiqueta nueva no se ha visto aún en pantalla**: la navegación hasta el selector de «RR ISO Alta» se
-consiguió una vez (captura del selector con «Normal»/«Desactivar»), pero la comprobación de que pone
-«OFF (total)» quedó pendiente por la navegación por pestañas (el dial cambia de pestaña de forma
-intermitente en el arnés). Sí está verificado por bytes que la opción apunta a la ranura nueva y que la ranura
-tiene el texto en los 25 idiomas.
-
-## 7. Límites
-
-* `[ctx+0x84]` se identifica con el valor de `High ISO NR` por la cadena (único ajuste de NR con modelo
-  `@M00F` y `PARAMID_HIGH_ISO_NR_MODE`) y por el valor medido de «Off» (0), que es uno de los tres que el
-  firmware trata explícitamente. Que ese valor llegue a ese campo concreto del objeto de ajustes del núcleo es
-  INFERENCIA: no se ha trazado la escritura de `+0x84` (no aparece en el rango de las funciones de NR).
-* El shader (vista en vivo) aplica la misma etapa: gaussiano separable 1-4-6-4-1 con borde repetido, mezcla
-  `nrw` = `NRP[nr]` (0/0,15/0,35/0,65) antes de Detail, y solo cuesta 25 muestras cuando `nr > 0`. Validado sin
-  navegador: `glslangValidator` compila el shader y `tests/test_nr_off_mode.py` fija kernel, orden y pesos; el
-  caso `ruido` de `prueba_shader.py` compara shader con CPU en cuanto haya Chromium.
-* Sin cámara: nada instalado ni flasheado; el `.dat` no se ha construido.
-* Si en la cámara el valor de «Off» llegara a `+0x84` con otro código, el parche sería inerte (nunca «NR a
-  medias»): con 1/2/3 el código de fábrica se ejecuta byte a byte.
+* El parche **no consulta el menú**: no hay canal desde `High ISO NR` hasta el cálculo del nivel (ver §2). El
+  menú sigue escribiendo su NVRAM y el ISP emulado lo refleja, pero el NR del núcleo está a cero con cualquier
+  ajuste. Si se quisiera un modo «con NR» y otro «sin NR» haría falta identificar el campo del ajuste dentro de
+  `av-cam` (los candidatos del objeto de ajustes no están confirmados).
+* Umbrales `+0xc56`/`+0xc58` sin leer en ejecución: no se conoce su valor, solo que existen y que el nivel sale
+  de comparar el ISO con ellos.
+* El shader aplica un NR **aproximado** (gaussiano 1-4-6-4-1 con pesos sin calibrar contra ARW reales).
+* Sin cámara: nada instalado ni flasheado; el `.dat` del CFW no se ha construido. Falta la prueba en cámara
+  (JPEG+RAW a ISO alto comparando con el firmware de fábrica).

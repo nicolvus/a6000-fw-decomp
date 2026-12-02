@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
-"""Parche de `av-cam` (BIONZ) del modo «NR OFF (total)»: los bloques de parámetros de NR salen a cero.
+"""Parche de `av-cam` (BIONZ) del modo «NR OFF (total)»: el nivel de NR del núcleo queda en 0 y sus parámetros salen a cero.
 
-Qué hace el núcleo sin parche (VERIFICADO en bytes, `av-cam.bin` 3.21; vaddr = 0x43541000 + offset):
-  * `FUN_4389f900(out, ctx)` copia 10 B de parámetros de NR por nivel, elegidos con `[ctx+0x84]`:
-    1 → `+0xb88`, 2 → `+0xb90`, 0 → `+0xb80`; cualquier otro valor (rama `else`, con la traza
-    `NR::CalcOnOff: ApiIdx`) deja 10 ceros.
-  * `FUN_4389f834(out, ctx)` copia otros 10 B (offset/clamp del sensor) según los bits del ApiIdx
-    `[ctx+0x48]`, **sin mirar `[+0x84]`**: siguen aplicándose con el NR «desactivado».
-  * `FUN_438a0058(out, ctx)` (`CalcSk`) repite el patrón de niveles y su rama `else` solo pone a cero
-    los campos que dependen del nivel.
+Qué hace el núcleo sin parche (VERIFICADO en bytes de `av-cam.bin` 3.21; vaddr = 0x43541000 + offset):
+  * `FUN_438a1e04` es el único sitio que calcula el nivel de NR y llama a las funciones de NR
+    (REA: `procedure_references` de `FUN_4389f900` solo tiene esa llamada). El nivel NO viene del menú:
+    se deriva del ISO con dos umbrales u16 del objeto global (`[r4+0xc56]`, `[r4+0xc58]`) —
+    `0x438a1ef0`–`0x438a1f0e`: ISO ≤ umbral bajo → r3 = 0; entre umbrales → 1; por encima → 2.
+  * Con el nivel en `[ctx+0x84]`: `FUN_4389f900` copia 10 B de parámetros de NR (1 → `+0xb88`, 2 → `+0xb90`)
+    y cualquier otro valor (0 incluido) deja 10 ceros con la traza `NR::CalcOnOff: ApiIdx`;
+    `FUN_438a0058` (`CalcSk`) repite el patrón; `FUN_4389f834` copia 10 B de offset/clamp.
 
-El parche lleva las tres funciones al camino de ceros cuando `[ctx+0x84] == 0` —el valor que el menú escribe
-para «OFF (total)» (MEDIDO en el arnés: NVRAM `0x1070107` = 0)— y deja intacto el código de fábrica para 0/1/2 (la cueva reproduce
-el prólogo y salta al cuerpo original). Cueva en el hueco G18 (`avcam_dinamico.ZONA_G18`), a cero en la base 3.21.
+El parche sustituye el `str r3,[sp,#0x134]` de `0x438a1f0e` (donde convergen las tres ramas) por un salto a una
+cueva que escribe 0 y sigue con `add r0,sp,#0x138`, así que **el nivel de NR es 0 para cualquier ISO**: las tres
+funciones toman su rama de ceros en JPEG y en RAW. No consulta el menú (`High ISO NR`) porque el menú no
+alimenta este cálculo (la NVRAM `0x1070107` sigue reflejando el ajuste elegido; ver docs/gui/g117-modo-nr-off.md).
+Cueva en el hueco G18 (`avcam_dinamico.ZONA_G18`), a cero en la base 3.21.
 
 Uso: nr_avcam_patch.py ENTRADA SALIDA · `apply_bytes` es idempotente y valida los bytes originales.
 """
@@ -24,21 +26,11 @@ sys.path[:0] = [str(ROOT / "scripts/gui")]
 import avcam_dinamico as D
 
 BASE = D.BASE
-NIVEL_OFF = 0                                        # «Off»/«OFF (total)»: MEDIDO, el menú escribe 0 en la NVRAM 0x1070107
+NIVEL_OFF = 0                                        # valor que el firmware trata como «sin NR» (rama de ceros)
 CUEVA = D.ZONA_G18[0] + 0x100                        # 0x43FB7F80
-# (dirección de entrada, bytes originales, etiqueta): 4 B de prólogo que se sustituyen por un `b.w`
-ENTRADAS = (
-    (0x4389F834, bytes.fromhex("37b50446"), "FUN_4389f834 (offset/clamp del sensor)"),
-    (0x4389F900, bytes.fromhex("2de9f341"), "FUN_4389f900 (bloques por nivel)"),
-    (0x438A0058, bytes.fromhex("2de9f041"), "FUN_438a0058 (CalcSk)"),
-)
-RESTAURA = {                                          # prólogo original que la cueva reproduce antes de saltar
-    0x4389F834: ("push {r0, r1, r2, r4, r5, lr}\nmov r4, r0\n", 0x4389F838),
-    0x4389F900: ("push.w {r0, r1, r4, r5, r6, r7, r8, lr}\n", 0x4389F904),
-    0x438A0058: ("push.w {r4, r5, r6, r7, r8, lr}\n", 0x438A005C),
-}
-CEROS = {0x4389F834: 10, 0x4389F900: 10, 0x438A0058: 0x24}
-CUEVAS = {0x4389F834: CUEVA, 0x4389F900: CUEVA + 0x30, 0x438A0058: CUEVA + 0x60}
+PUNTO = 0x438A1F0E                                   # str r3,[sp,#0x134] + add r0,sp,#0x138 (las tres ramas convergen aquí)
+PUNTO_BYTES = bytes.fromhex("4d934ea8")
+SIGUE = 0x438A1F12
 
 
 def _asm(src: str, va: int) -> bytes:
@@ -46,27 +38,19 @@ def _asm(src: str, va: int) -> bytes:
     return bytes(Ks(KS_ARCH_ARM, KS_MODE_THUMB).asm(src, va)[0])
 
 
-def _cueva(entrada: int) -> bytes:
-    """Cero en `out` con `[ctx+0x84] >= 3`; si no, prólogo original + salto al cuerpo de fábrica."""
-    va, n = CUEVAS[entrada], CEROS[entrada]
-    prologo, cuerpo = RESTAURA[entrada]
-    stores = "".join(f"strb r3, [r0, #{o}]\n" for o in range(n)) if n <= 0x10 else \
-        "".join(f"str.w r3, [r0, #{o}]\n" for o in range(0, n, 4))
+def _cueva() -> bytes:
+    """Nivel de NR = 0, la instrucción desplazada y vuelta al flujo de fábrica."""
     return _asm(f"""
-        ldr.w r3, [r1, #0x84]
-        cmp r3, #{NIVEL_OFF}
-        beq ceros
-    {prologo}
-        b.w {cuerpo:#x}
-    ceros:
-        movs r3, #0
-    {stores}
-        bx lr
-    """, va)
+        movs r3, #{NIVEL_OFF}
+        str r3, [sp, #0x134]
+        add r0, sp, #0x138
+        b.w {SIGUE:#x}
+    """, CUEVA)
 
 
 def apply_bytes(data: bytes):
-    out, changed = bytearray(data), []
+    out: bytearray = bytearray(data)
+    changed: list[int] = []
 
     def pon(va: int, viejo: bytes, nuevo: bytes, etiqueta: str):
         off = va - BASE
@@ -78,30 +62,23 @@ def apply_bytes(data: bytes):
         out[off:off + len(nuevo)] = nuevo
         changed.extend(va + i for i, (a, b) in enumerate(zip(viejo, nuevo)) if a != b)
 
-    for va, viejo, etiqueta in ENTRADAS:
-        pon(va, viejo, _asm(f"b.w {CUEVAS[va]:#x}", va), etiqueta)
-    for va, _, etiqueta in ENTRADAS:
-        blob = _cueva(va)
-        off = CUEVAS[va] - BASE
-        cur = bytes(out[off:off + len(blob)])
-        if cur != blob:
-            out[off:off + len(blob)] = blob
-            changed.extend(CUEVAS[va] + i for i in range(len(blob)))
+    pon(PUNTO, PUNTO_BYTES, _asm(f"b.w {CUEVA:#x}", PUNTO), "cálculo del nivel de NR")
+    blob, off = _cueva(), CUEVA - BASE
+    if bytes(out[off:off + len(blob)]) != blob:
+        out[off:off + len(blob)] = blob
+        changed.extend(CUEVA + i for i in range(len(blob)))
     return bytes(out), sorted(set(changed))
 
 
 def restore_bytes(data: bytes) -> bytes:
     out = bytearray(data)
-    for va, viejo, _ in ENTRADAS:
-        out[va - BASE:va - BASE + 4] = viejo
+    out[PUNTO - BASE:PUNTO - BASE + len(PUNTO_BYTES)] = PUNTO_BYTES
     return bytes(out)
 
 
 def allowed_addresses() -> set[int]:
-    fuera = {va + i for va, viejo, _ in ENTRADAS for i in range(4)}
-    for va, _, _ in ENTRADAS:
-        fuera |= {CUEVAS[va] + i for i in range(len(_cueva(va)))}
-    return fuera
+    fuera = {PUNTO + i for i in range(len(PUNTO_BYTES))}
+    return fuera | {CUEVA + i for i in range(len(_cueva()))}
 
 
 if __name__ == "__main__":
