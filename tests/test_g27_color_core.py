@@ -97,7 +97,7 @@ def test_tipo_a_id():
         return mu.reg_read(UC_ARM_REG_R2)
 
     assert [idt(old, t) for t in range(13)] == [0, 0xF, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0, 0, 0, 0, 0]
-    assert [idt(new, t) for t in range(13)] == [0, 0xF, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0, 0, 0x18, 0x19, 0]
+    assert [idt(new, t) for t in range(13)] == [0, 0xF, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, C.ID_MONO, 0, 0x18, 0x19, 0]
 
 
 @needs
@@ -112,7 +112,7 @@ def test_switch_ids_nuevos_y_resto_intacto():
     )
     base = AVCAM.read_bytes()
     old, new = base, nuevo(base)
-    cave = range(C.CODE_SW, C.CODE_SW + 0x40)
+    cave = range(C.CODE_SW, C.CODE_MX)
 
     def corre(img, r8):
         mu = maquina(img)
@@ -132,10 +132,11 @@ def test_switch_ids_nuevos_y_resto_intacto():
 
     for r8 in range(0x15):                                       # ids 1…0x15: mismo destino que antes
         assert corre(new, r8) == corre(old, r8), r8
-    for r8 in (0x15, 0x16, 0x19, 0x1A, 0xFF):                    # ids 0x16, 0x17, 0x1a…: rama por defecto
+    for r8 in (0x15, 0x16, 0x19, 0x1B, 0x1C, 0xFF):               # ids 0x17, 0x1a, 0x1c…: rama por defecto
         assert corre(new, r8)["fin"] == C.SW_DEFECTO == corre(old, r8)["fin"]
     assert corre(new, 0x17) == {"fin": C.SW_EPILOGO, "r": [0, C.IDX_SET, 0xFF, C.IDX_S3, 0xFF]}
     assert corre(new, 0x18) == {"fin": C.SW_EPILOGO, "r": [0, C.IDX_SET, 0xFF, C.IDX_CINE, 0xFF]}
+    assert corre(new, C.ID_MONO - 1) == {"fin": C.SW_EPILOGO, "r": [0, C.IDX_SET, 0xFF, C.IDX_MONO, 0xFF]}   # G118: B&W → matriz pancromática
 
 
 @needs
@@ -153,16 +154,14 @@ def test_matrices_y_deltas():
     for i in (0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 0xF):
         assert matriz(old, i) == matriz(new, i) == esperada[i], i
     assert matriz(new, C.IDX_S3) == m_s3 and matriz(new, C.IDX_CINE) == m_cine
-    assert matriz(old, C.IDX_S3) != m_s3
+    assert matriz(new, C.IDX_MONO) == C.MONO and matriz(old, C.IDX_MONO) != C.MONO
+    assert struct.unpack("<9h", C.MONO) == (306, 601, 117) * 3
 
     def deltas(img, idx, blq):
         mu = llama(img, blq, 0x437A44D0, CTX + 0x200, idx, CTX)
         return bytes(mu.mem_read(CTX + 0x200, 0x30))
 
     for i in range(0x19):
-        assert deltas(old, i, t) == deltas(new, i, t), i
-    ref = bytearray(t)                                           # el mismo conjunto copiado a un hueco de la tabla original (conjunto 0xd)
-    ref[0x100 + 0x18 * 0xD:0x100 + 0x18 * 0xD + 24] = delta
-    assert deltas(new, C.IDX_SET, t) == deltas(old, 0xD, bytes(ref)) != deltas(new, 0xD, t)
-    assert deltas(new, 0x1A, t) == deltas(new, C.IDX_SET, t)     # en la A6000 el gate permite hasta 0x1a (mismo conjunto)
+        assert deltas(old, i, t) == deltas(new, i, t), i          # G118: la función de deltas ya no se parchea
+    assert not any(deltas(new, C.IDX_SET, t))                     # el conjunto 0x18 nativo de la A6000 son 24 ceros: sirve a S-Gamut3 y al monocromo
     assert struct.unpack_from("<8b", delta) == (-28, 8, -28, 8, -64, -64, -64, -64)
