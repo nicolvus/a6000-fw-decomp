@@ -226,3 +226,32 @@ def test_shader_aplica_el_mismo_nucleo_de_nr():
     for f in ("f.frag", "v.vert"):
         r = subprocess.run([v, str(d / f)], capture_output=True, text=True, check=False)
         assert r.returncode == 0, r.stdout + r.stderr
+
+
+@needs
+def test_el_avcam_parcheado_arranca_igual_en_la_liro_vm(tmp_path):
+    """Con los 14 B del parche el núcleo arranca en el emulador igual que el de fábrica: 113 tareas, «Liro Start», CamMgr a la espera, sin errores."""
+    unicorn = pytest.importorskip("unicorn")
+    import importlib.util
+    av = ROOT / "scripts/gui/avcam"
+    sys.path.insert(0, str(av))
+    spec = importlib.util.spec_from_file_location("liro_vm_nr", av / "liro_vm.py")
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["liro_vm_nr"] = mod
+    spec.loader.exec_module(mod)
+    del unicorn
+    if not mod.LIRO_KO.exists() or not mod.BK.exists():
+        pytest.skip("faltan liro.ko o bk.tbl")
+    parcheado = tmp_path / "av-cam.bin"
+    parcheado.write_bytes(P.apply_bytes(AVCAM.read_bytes())[0])
+
+    def arranca(ruta):
+        vm = mod.carga(ruta, mod.BK)
+        mod.crea_tarea(vm, 1, "entry_pre", 0x43541044, 0, 0).estado = "lista"
+        mod.planifica(vm, 2_000_000)
+        mod.crea_tarea(vm, 2, "entry_main", 0x43541058, 0, 0).estado = "lista"
+        mod.planifica(vm, 200_000_000)
+        return (vm.calls["CRE_TSK"], len(vm.qcb), any("[CAMERA_MAIN]: Liro Start" in x for x in vm.log),
+                len([x for x in vm.log if "ERROR" in x]), any(x.estado == "espera" and x.espera[:2] == ("rcv", 0x30001) for x in vm.tasks.values()))
+
+    assert arranca(parcheado) == arranca(mod.AVCAM) == (113, arranca(mod.AVCAM)[1], True, 0, True)

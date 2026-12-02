@@ -5,7 +5,7 @@ desactivada** (JPEG y RAW), probado en el emulador y, donde el emulador no lo tu
 
 Código: `scripts/gui/build_nr_off_menu.py` (menú), `scripts/gui/nr_avcam_patch.py` (BIONZ, 14 B),
 `scripts/gui/isp/modelo.py` + `scripts/gui/harness/isp_web.py` (ISP emulado, CPU y shader),
-`tests/test_nr_off_mode.py` (12 pruebas: menú, parche, Unicorn, ISP y shader).
+`tests/test_nr_off_mode.py` (13 pruebas: menú, parche, Unicorn, LIRO VM, ISP y shader).
 
 ## 1. Qué hay en el firmware (VERIFICADO en bytes)
 
@@ -98,7 +98,7 @@ Cadena completa, con capturas en `reports/evidence/g117-nr-off/`:
 
 ## 7. Pruebas
 
-`tests/test_nr_off_mode.py` — **12 passed** (35 con `tests/test_gui_isp.py`, 5 saltadas):
+`tests/test_nr_off_mode.py` — **13 passed** (36 con `tests/test_gui_isp.py`, 5 saltadas):
 
 * menú: la etiqueta cambia y **solo 2 B** del `CautionConfig.so` de Sony; la ayuda y los valores siguen; la
   ranura de texto está libre y fuera de las de G09;
@@ -107,6 +107,8 @@ Cadena completa, con capturas en `reports/evidence/g117-nr-off/`:
 * **Unicorn**: la cueva escribe 0 en `[sp+0x134]`, deja `r0 = sp+0x138` y devuelve el flujo a `0x438a1f12`
   (partiendo de `r3 = 2`, la rama «Alto»); con nivel 0 en el binario **original** `FUN_4389f900` no usa los
   bloques `+0xb88`/`+0xb90` y escribe ceros; `FUN_4389f834` escribe lo mismo con nivel 0 y 2;
+* **LIRO VM** (el av-cam real ejecutado en Unicorn con liro.ko emulado): el binario parcheado arranca **igual**
+  que el de fábrica — 113 `CRE_TSK`, 80 colas, «Liro Start», CamMgr esperando en `0x30001`, cero errores;
 * ISP: `OFF (total)` no toca la imagen, `−` sí, la nitidez decrece de `＋` a `OFF` de forma monótona; el shader
   compila y usa el mismo núcleo y el mismo orden (antes de Detail).
 
