@@ -55,9 +55,10 @@ def sim():
     ov[A(0x44A1A8)] = lambda mm: mm.uc.mem_write(mm.reg(1), struct.pack("<I", st["P"])) or 0
     ov[A(0x4A5836)] = lambda mm: st["sets"].append(mm.reg(0))
     ov[A(0x4A58EA)] = lambda mm: st["sets"].append(mm.reg(0))
-    m.handlers["BackupManager::Bkup_Read(int, void*)"] = lambda mm: (
+    ov[A(0xDD5F4)] = lambda mm: (
         mm.uc.mem_write(mm.reg(1), bytes([pp_factory.perfil(IDMAP[mm.reg(0)][0])[IDMAP[mm.reg(0)][1]] & 0xFF]))
         if mm.reg(0) in IDMAP else mm.uc.mem_write(mm.reg(1), bytes([st["P"]]))) and 0
+    ov[A(0xDD874)] = lambda mm: 0
     return m, this, st
 
 

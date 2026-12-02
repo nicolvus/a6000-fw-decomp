@@ -29,10 +29,15 @@ class Verificador:
         self.vm.uc.hook_add(UC_HOOK_CODE, lambda uc, a, s, _: a in SITIOS and self.hits.__setitem__(SITIOS[a], self.hits.get(SITIOS[a], 0) + 1))
 
     def liro_4066(self, sel: int) -> None:
-        vm, body = self.vm, bytearray(0x36)
+        body = bytearray(0x36)
         body[0], body[0x1A] = 5, sel
         struct.pack_into("<HI", body, 2, 0x4066, 0x80000010)
         body[0x17 + 1], body[0x17 + 3], body[0x17 + 5], body[0x17 + 6] = 1, sel, 4, 1
+        self.entrega(bytes(body))
+
+    def entrega(self, body: bytes) -> None:
+        """Entrega un LIRO 0x4066 (0x36 B con cabecera) a la cola de CamMgr del av-cam."""
+        vm = self.vm
         m = vm.malloc(0x80) + 12
         vm.uc.mem_write(m - 12, bytes.fromhex("000000000100000002000200"))
         vm.uc.mem_write(m, bytes(body))

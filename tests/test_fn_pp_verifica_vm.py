@@ -11,14 +11,19 @@ pytest.importorskip("unicorn")
 pytest.importorskip("keystone")
 
 
-def veredicto(tar: Path, tmp: Path) -> int:
+LIBOBJ = ROOT / "build/cfw_film415/files/lib/libObj.so"     # el /usr de la 4.21 y el de la 4.22 son el mismo (solo cambia nflasha3)
+
+
+def veredicto(tar: Path, tmp: Path, cadena: bool) -> int:
     av = tmp / "av-cam.bin"
     subprocess.run([sys.executable, str(ROOT / "scripts/gui/avcam/avcam_fuente.py"), str(tar), str(av)], check=True, capture_output=True)
-    return subprocess.run([sys.executable, str(ROOT / "scripts/gui/avcam/pp_fn_verifica.py"), str(av)], capture_output=True).returncode
+    cmd = [sys.executable, str(ROOT / "scripts/gui/avcam" / ("pp_fn_cadena.py" if cadena else "pp_fn_verifica.py"))] + ([str(LIBOBJ)] if cadena else []) + [str(av)]
+    return subprocess.run(cmd, capture_output=True).returncode
 
 
+@pytest.mark.parametrize("cadena", (False, True), ids=("liro", "libobj+liro"))
 @pytest.mark.parametrize("version,esperado", (("4.21", 1), ("4.22", 0)))
-def test_verificador_distingue_421_de_422(version, esperado, tmp_path):
-    if not TARS[version].is_file():
-        pytest.skip(f"falta {TARS[version]}")
-    assert veredicto(TARS[version], tmp_path) == esperado
+def test_verificador_distingue_421_de_422(version, esperado, cadena, tmp_path):
+    if not TARS[version].is_file() or (cadena and not LIBOBJ.is_file()):
+        pytest.skip("faltan los paquetes de build")
+    assert veredicto(TARS[version], tmp_path, cadena) == esperado
