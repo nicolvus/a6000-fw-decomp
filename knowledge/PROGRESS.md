@@ -1498,3 +1498,50 @@ solicita a ModelRoot el apagado BIS. Los tramos hasta UPM del 4.11 coinciden con
 ## 30-11-2026 — CAM-418: el 4.19 reanuda en cámara y se apaga con SUS_ERROR; corrección 4.20
 - Cámara real: el 4.19 (= 4.18 con otra versión) reanuda la WBI horneada (`liro resume complete`, `Restarting tasks`, interfaz hasta `APP_ON`) y se apaga a ~20 s con `add_off_factor: 0x13` + `SUS_ERROR`, también con la cámara fría.
 - Causa estática: `upm.ko:.data` de la WBI sellada en el PC lleva una batería inventada (tipo 0x09, id 0xff02, autenticación 0xffff) frente a la real (0x07, 0x0713); la rutina de calor por batería fija el factor 19 → apagado frío. Corrección: `scripts/wbi/injerta_bateria.py` (14 palabras de la WBI genuina), integrada en `--sellada-pc`; candidato 4.20 (`a2da0f0f…`), 0 fallos de auditoría, reanuda en el emulador. Pendiente probar en cámara.
+
+## U1 — Auditoría del vídeo por USB en cámara real (2026-12-02)
+
+Pregunta del usuario: si el «modo de transmisión de vídeo por USB» entregado en el emulador
+(`nicolvus/a6000-emulador`, `-M usb-video=`, commit `74d510a`, dispositivo UVC `a6k-usbvideo` sobre el cable
+A6KU) funcionaría en una cámara real. Auditoría **estática** sobre el firmware 3.21 del actualizador (175
+librerías, 53 módulos), sin cámara.
+
+Resultado: el modo no se despliega (es código de QEMU y habla un cable TCP propio); lo portable es la mitad
+de protocolo del cliente. La cámara sí tiene con qué construirlo: gadgetcore de Sony
+(`usb_gadgetcore_register_driver` en `usbg_sen/stillimage/storage/buspower`), función vendor de streaming
+SENSER (`tty-ldisc-17`, `/dev/usb/sen`, `sen_desc_tbl` con VID:PID 054c:0336), `/dev/stream2` con `mmap` para
+búferes de stream, y módulos cargables desde `/usr/kmod` **sin `CONFIG_MODVERSIONS`** (vermagic
+`3.0.27_nl-rt106`, GCC 4.5.1 de Sony). No hay UVC ni configfs/functionfs en ningún binario ni módulo.
+
+Dos caminos quedan abiertos: (A) módulo `usbg_uvc.ko` contra el gadgetcore, a prototipar en el emulador con
+el kernel real; (B) emisor de userland sobre SENSER con fotogramas de `/dev/stream2`, sin tocar el kernel,
+con el protocolo SENSER sin documentar. Entregables: [USB-V1](../docs/analysis/usb-video-camara-real.md),
+`tests/test_usb_video_camara_real.py` (6 comprobaciones de los hechos estáticos, `ruff`/`mypy` limpios),
+carril U (U1 cerrado con límite, U2 bloqueado por falta de cámara, U3 diferido, U4 abierto) en
+`docs/PENDIENTES.md` y fila en `docs/STATE.md`. Cero escrituras en cámara o firmware; el intento de usar el
+shell del huésped del emulador no respondió y queda anotado como límite.
+
+## 02-12-2026 — ABI de la función USB SENSER y sonda de solo lectura (carril U)
+
+Objetivo del usuario: «cierra los caminos abiertos» del carril U del vídeo por USB. Sin cámara, se cierra lo
+que no la necesita.
+
+Nuevo informe [USB-V2](../docs/analysis/usb-video-abi-senser.md): reconstruye desde `usbg_sen.ko`,
+`usbg_cmn.ko` y `libusb.so` (pyelftools + capstone, binarios no *stripped*) la ABI de la función vendor
+SENSER. Resultados: `init_module` registra la line discipline **17** (`tty_register_ldisc(0x11, …)`, nombre
+`usbgter`), con dos canales `se`/`te` que comparten `fops_ioctl` y su selector `_IO(0xe0, n)`; el driver monta
+**dos anillos FIFO** simétricos (`sen_fifo_setup`, mitad y mitad), cuatro descriptores de endpoint de 0xd0 B y
+los cerrojos `usbg_ep_se_lock`/`usbg_ep_te_lock`; la tabla `sen_desc_tbl` declara VID:PID **054c:0336**,
+`bcdDevice 0x0100`, bulk 512 B IN / 256 B OUT y 4 endpoints. Datos de kernel necesarios para un módulo propio:
+`sizeof(struct module)` = **0x12c** y `sizeof(struct tty_ldisc_ops)` = **0x48**. El driver **no** interpreta
+fotogramas: el transporte es un flujo de bytes; el formato del cable sigue sin documentarse porque vive en el
+software de PC de Sony.
+
+Sonda [scripts/usb_video_probe.py](../scripts/usb_video_probe.py): lectura de sysfs estilo `lsusb -v` que marca
+la aparición de 054c:0336 (camino B) y de cualquier interfaz de clase vídeo 0x0e (camino A). Probada offline con
+`tests/test_usb_video_probe.py` (3/3) sobre un árbol sysfs sintético, y ejecutada contra el sysfs real del
+puesto (11 dispositivos, sin cámara: SENSER=no, UVC=no).
+
+Carril U en `docs/PENDIENTES.md`: U2 y U4 pasan a **PARCIAL** (U2: herramienta y procedimiento listos, falta la
+cámara; U4: transporte documentado, falta el formato), U3 sigue **DIFERIDO** pero acotado por la ABI. Cero
+escrituras en cámara o firmware.
