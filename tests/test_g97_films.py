@@ -146,11 +146,15 @@ def test_avcam_solo_ganchos_y_zona_g18(parcheado):
 
 
 def test_recetas_nativas_cubren_los_38_y_van_en_los_parametros_de_la_gui():
-    """G110: la receta va en los parámetros de los setters de vu2 (modo WB 1 = AWB / 0xc = K, K, A-B, G-M, estilo, con, sat, nitidez, DRO); sin EV."""
+    """G110/G119: la receta va en los parámetros de los setters de vu2 (modo WB 1 = AWB / 0xc = K, K, A-B, G-M, estilo, con, sat, nitidez, DRO); sin EV.
+    G119: color y tono neutros (AWB 5500, A-B = G-M = 0, Estándar, con/sat 0, DRO Off) — la premisa sobre la que se ajustaron la LUT y la curva —; la
+    nitidez sí es la de RecipeLab."""
     assert set(FU.orden()) == set(FU.RECETA_DE) and set(FU.RECETA_DE.values()) <= set(FU.RECIPELAB)
-    assert FU.receta_gui("Kodak Portra 400") == [1, 5500, 3, 1, 4, -1, -1, 0, 1]       # Retrato, con −1, sat −1, AWB, A-B +3, G-M +1, DRO Auto
-    assert FU.receta_gui("Kodak Vision3 500T (daylight)") == [0xC, 3200, 0, 0, 3, 0, -1, 0, 4]   # 3200 K, DRO Lv3
-    assert FU.receta_gui("Eterna Bleach Bypass")[8] == 0                                 # DRO Off
+    r = {n: FU.receta_gui(n) for n in FU.RECIPELAB}
+    assert all(v[:7] == [1, 5500, 0, 0, FU.ESTANDAR, 0, 0] and v[8] == 0 for v in r.values())
+    assert [v[7] for n, v in r.items()] == [FU.RECIPELAB[n][3] for n in FU.RECIPELAB]       # nitidez conservada
+    assert r["Kodak Ektar 100"] == [1, 5500, 0, 0, 1, 0, 0, 1, 0]                          # nitidez +1 de RecipeLab
+    assert r["Kodak Vision3 500T (daylight)"] == [1, 5500, 0, 0, 1, 0, 0, 0, 0]             # sin 3200 K ni DRO Lv3
 
 
 def test_userland_no_escribe_la_receta_y_conserva_la_copia_del_usuario(compilado):

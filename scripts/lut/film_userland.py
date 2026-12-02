@@ -79,14 +79,19 @@ OFF_REC = 0x1800                                 # blob: copia de los ajustes de
 COPIA_TAM = 44
 # G110: WRAPPER_* de vu2 (verificado en sus tablas): balance 1 = AWB, 0xc = temperatura de color; DRO 0 Off, 1 Auto, k + 1 = nivel k.
 WB_AWB, WB_KELVIN, K_AWB = 1, 0xC, 5500
+ESTANDAR = 1                                     # código de estilo del Backup (1 Estándar … 13 Sepia, orden de RecipeLab) = la base del ajuste
 
 
 def receta_gui(nombre: str) -> list[int]:
-    """Receta de RecipeLab en los parámetros de los setters de la GUI: modo WB, K, A-B, G-M, código de estilo, contraste, saturación, nitidez, DRO.
-    (EV no: es de la exposición, queda libre.)"""
-    est, sat, con, nit, wb, k, ab, gm, _ev, dro = RECIPELAB[nombre]
-    kel = wb == 14
-    return [WB_KELVIN if kel else WB_AWB, k if kel else K_AWB, ab, gm, est, con, sat, nit, 0 if dro == 0 else 1 if dro == 6 else dro + 1]
+    """Receta en los parámetros de los setters de la GUI: modo WB, K, A-B, G-M, código de estilo, contraste, saturación, nitidez, DRO.
+    (EV no: es de la exposición, queda libre.)
+
+    G119 — el color y el tono van **neutros** (AWB sin desplazamiento, Estándar, contraste y saturación 0, DRO Off): el look ya está entero en la
+    LUT 5×9×9 y en la curva, ajustadas las dos sobre el JPEG Estándar (G110 §4 bis). El desplazamiento de balance, el estilo, el contraste y el DRO
+    de RecipeLab se suman *encima* de esa premisa y el hardware no los absorbe (la LUT solo mueve ±0,1875 de croma), así que separaban la foto de lo
+    que la tabla reproduce. Se conserva la nitidez (no toca color) y la copia del usuario se devuelve al volver a Off."""
+    _est, _sat, _con, nit, _wb, _k, _ab, _gm, _ev, _dro = RECIPELAB[nombre]
+    return [WB_AWB, K_AWB, 0, 0, ESTANDAR, 0, 0, nit, 0]
 
 
 def orden() -> list[str]:

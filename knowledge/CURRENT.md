@@ -1,5 +1,11 @@
 # Estado actual — léeme primero
 
+> **Film: el look es la LUT, no la receta (02-12-2026).** Con un look activo la receta nativa sumaba balance (AWB/kelvin, A-B/G-M), estilo,
+> contraste, saturación y DRO encima de una LUT ajustada sobre el JPEG Estándar, y el hardware no lo absorbe (la LUT solo mueve ±0,1875 de croma).
+> `receta_gui` deja color y tono neutros (nitidez de RecipeLab; copia del usuario devuelta en Off) y `build_cfw_film` ya no pisa el booleano `pp`
+> (el build «film sin PP» daba `KeyError: 'sel'`). Medido con `scripts/lut/film_fidelidad.py`: entrega 0 en los 38 looks y cadena de cámara
+> 0,48–1,61 ΔE frente a la película sobre píxeles reales. [G119](../docs/gui/g119-film-look-color-premisa.md).
+
 > **Arnés con máquina completa (29-11-2026).** `scripts/emu/completa.py` (y la pestaña «Máquina completa» del lanzador)
 > ejecuta el kernel, Loader3 (sustituto) y el userland de Sony en QEMU. Sobre a6k-emulator añade: escalera BIS, WBI,
 > compresor `ssboot.bin`, instalación por USB con PMCA y Darwin FM3, `mknand_synth`.

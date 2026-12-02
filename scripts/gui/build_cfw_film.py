@@ -195,13 +195,13 @@ def build_files(work: Path, looks: Path, pp: bool = False, maximo: int = 99, fun
     else:
         menu_silent(stage, pp_dir)
     lib_obj = patch_libobj_ppeco.patch(C.eco((pp_dir / "lib/libObj.so").read_bytes())) if pp else C.eco((orig / "lib/libObj.so").read_bytes())
-    pp = pp_dir
+    ppd = pp_dir                                                       # el directorio del menú; `pp` sigue siendo el booleano de la build
     files = work / "files"
-    parcheados = sorted(json.loads((pp / "MANIFEST.json").read_text())["parcheados"]) + ["lib/libObj.so"]
+    parcheados = sorted(json.loads((ppd / "MANIFEST.json").read_text())["parcheados"]) + ["lib/libObj.so"]
     for rel in parcheados:
         (files / rel).parent.mkdir(parents=True, exist_ok=True)
         if rel != "lib/libObj.so":
-            shutil.copy(pp / rel, files / rel)
+            shutil.copy(ppd / rel, files / rel)
     (files / "lib/libObj.so").write_bytes(lib_obj)
     if img_fn:                                                         # G110: iconos de Film y del selector PP en el menú Fn
         (files / ICONOS_UXC).parent.mkdir(parents=True, exist_ok=True)
@@ -226,7 +226,7 @@ def build_files(work: Path, looks: Path, pp: bool = False, maximo: int = 99, fun
         vu2 = files / "lib/viewUnified2.so"
         vu2.write_bytes(iso_ui_patch.patch_vu2(vu2.read_bytes(), iso_ui_patch.N_CFW))
         (files / "lib/libObj.so").write_bytes(iso_libobj_patch.patch((files / "lib/libObj.so").read_bytes()))
-    man = {"idiomas": json.loads((pp / "MANIFEST.json").read_text())["idiomas"], "nuevos": {}, "originales": {}, "parcheados": {}, "md5": {}}
+    man = {"idiomas": json.loads((ppd / "MANIFEST.json").read_text())["idiomas"], "nuevos": {}, "originales": {}, "parcheados": {}, "md5": {}}
     for rel in sorted(set(parcheados)):
         o, n = (orig / rel).read_bytes(), (files / rel).read_bytes()
         man["originales"][rel], man["parcheados"][rel] = C.sha(o), C.sha(n)
