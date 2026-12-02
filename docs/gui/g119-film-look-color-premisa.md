@@ -64,3 +64,45 @@ Pruebas: `tests/test_g97_films.py` + `tests/test_g111_film_gui.py` → **18 pasa
 - La nitidez de RecipeLab se mantiene sin modelar; no afecta al color.
 - Reversible en una línea: devolver a `receta_gui` los valores de `RECIPELAB` cuando el balance A-B/G-M esté calibrado contra el firmware (tablas de
   ranuras del wrapper) y se pueda ajustar la LUT como residuo (G110 §5).
+
+## 5. Auditoría 1:1 de los 38 looks (02-12-2026, MEDIDO)
+
+Objetivo: que cada look sea lo más idéntico posible a su `.cube` de origen (spektrafilm/sosang) tal como lo aplica la cadena real de la cámara.
+Herramienta: `scripts/lut/film_reajuste.py`. Por look se prueban los repartos de etapa del pipeline (`sin_T`, `T_grises`, `T_intervalos`, y con
+esfuerzo alto además `T_p50` y 10 iteraciones / 5 pasadas), y se mide en **tres conjuntos disjuntos** del de ajuste: 8 000 píxeles reales de la
+cámara (156 JPEG del volcado), 6 000 colores plausibles (croma ±0,12 en YCbCr) y 6 000 uniformes (con extremos). Puerta: baja la media en foto
+≥ 0,02 ΔE **y** no empeora plausibles ni uniformes más del 2 %; si no, se conserva la tabla. La fusión revierte cualquier look que empeore.
+
+**Ejecución.** Un barrido completo (38 looks × 3 candidatos, 6 procesos) y después **6 tandas en paralelo, una por familia, con esfuerzo alto**
+(los 9 Fujifilm Sim a 4 candidatos y 10 iteraciones). Las 6 tandas aportaron **1 mejora** (Classic Neg 0,838 → 0,817): con estos candidatos los
+38 looks ya estaban en su óptimo. El paralelismo no aceleró nada — el cuello es la CPU (8 núcleos compartidos con un qemu) y cada tanda tardó
+40–60 min.
+
+**Resultado del conjunto (juez de 8 000 píxeles reales, ΔE2000 medio):**
+
+| Métrica | Antes | Después |
+|---|---|---|
+| Foto real (media de los 38) | 0,795 | **0,764** |
+| Foto real (p95) | 1,822 | **1,702** |
+| Colores plausibles (croma ±0,12) | 1,145 | 1,135 |
+| Colores uniformes (con extremos) | 1,504 | 1,529 (+1,7 %, dentro de la tolerancia) |
+| Looks con ≤ 1,0 ΔE en foto | 30 de 38 | **32 de 38** |
+| Looks que mejoran / empeoran | — | **10 / 0** |
+
+Evidencia: `analysis/lut/g97/reajuste_compara.json` (antes/después por look), `analysis/lut/g97/fidelidad.json` (entrega y cadena del npz final:
+**0 de 38** con la entrega rota, ninguno fuera de umbral).
+
+**Lo que ya no se puede mejorar con esta cadena.** El residuo no está en el reparto de etapa sino en el hardware, y se ve en los valores de delta
+clavados en el rail ±64 (de 1 215 por look):
+
+| Look | ΔE foto | Valores en el rail | Lectura |
+|---|---|---|---|
+| `fuji_sim_reala_ace` | 1,05 | **1 150 (94,6 %)** | el look pide un croma que el paso s7 no alcanza |
+| `fuji_sim_eterna_bleach_bypass` | 1,10 | 530 (43,6 %) | contraste + desaturación fuerte: media rejilla saturada |
+| `fuji_sim_astia` | 1,24 | 327 (27 %) | gradación suave que se aplasta en los extremos |
+| `fuji_sim_velvia` | 1,28 | 159 (13 %) | falla el croma intermedio: es la malla 9×9 de croma, no el rail |
+| `fujifilm_c200` | 0,71 | 25 (2 %) | límite de expresividad de la rejilla, no de rango |
+
+Por eso el siguiente escalón no es reajustar tablas: es **usar la matriz 3×3 M** para la parte global de croma de esos looks (la etapa que
+`cube_a6000.descompone(usa_M=True)` ya modela y que `pp_color_patch` escribe en RAM), o subir la resolución de la rejilla, que el ISP no permite
+(5×9×9 fijo, verificado en bytes).
