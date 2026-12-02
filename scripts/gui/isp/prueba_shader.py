@@ -25,7 +25,7 @@ CHROME = next(iter(sorted((Path.home() / ".cache/ms-playwright").glob("chromium_
 PUNTOS = [(0, 0, 0), (255, 255, 255), (128, 128, 128), (30, 30, 30), (200, 60, 40), (40, 160, 90), (60, 80, 220), (250, 220, 20)]
 CASOS = {"movie": {"gamma": 4}, "cine1": {"gamma": 6, "saturation": 2}, "slog2": {"gamma": 11, "phase": 3, "cd_r": 4}, "still_bl": {"gamma": 5, "black_level": 5, "saturation": -3},
          "bg_knee": {"gamma": 4, "black_level": -6, "bg_range": 1, "bg_level": 5, "knee_mode": 1, "knee_point": 3, "knee_slope": 2}, "knee_auto": {"gamma": 3, "knee_max": 1, "knee_sens": 2},
-         "detalle": {"gamma": 4, "det_level": 6}}
+         "detalle": {"gamma": 4, "det_level": 6}, "ruido": {"gamma": 4, "nr": 2}}
 BORDE = ((60, 90, 120), (200, 180, 160))   # Detail solo actúa en bordes: sonda de dos colores (columnas 3 y 4, a ambos lados del borde)
 
 

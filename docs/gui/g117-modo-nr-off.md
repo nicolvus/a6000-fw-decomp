@@ -106,8 +106,10 @@ tiene el texto en los 25 idiomas.
   `@M00F` y `PARAMID_HIGH_ISO_NR_MODE`) y por el valor medido de «Off» (0), que es uno de los tres que el
   firmware trata explícitamente. Que ese valor llegue a ese campo concreto del objeto de ajustes del núcleo es
   INFERENCIA: no se ha trazado la escritura de `+0x84` (no aparece en el rango de las funciones de NR).
-* El **shader** del ISP (vista en vivo) todavía no aplica la etapa de NR; sí la aplica el modelo de CPU
-  (`modelo.aplica`), que es el que usan las comparaciones y las pruebas.
+* El shader (vista en vivo) aplica la misma etapa: gaussiano separable 1-4-6-4-1 con borde repetido, mezcla
+  `nrw` = `NRP[nr]` (0/0,15/0,35/0,65) antes de Detail, y solo cuesta 25 muestras cuando `nr > 0`. Validado sin
+  navegador: `glslangValidator` compila el shader y `tests/test_nr_off_mode.py` fija kernel, orden y pesos; el
+  caso `ruido` de `prueba_shader.py` compara shader con CPU en cuanto haya Chromium.
 * Sin cámara: nada instalado ni flasheado; el `.dat` no se ha construido.
 * Si en la cámara el valor de «Off» llegara a `+0x84` con otro código, el parche sería inerte (nunca «NR a
   medias»): con 1/2/3 el código de fábrica se ejecuta byte a byte.

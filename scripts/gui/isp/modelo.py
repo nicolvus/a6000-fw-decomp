@@ -147,11 +147,12 @@ def ganancia_filas(bandas: list | None, h: int) -> np.ndarray:
     return np.interp((np.arange(h) + 0.5) / h, (np.arange(len(b)) + 0.5) / len(b), b)
 
 
-# NR (High ISO NR): mezcla con el desenfocado por nivel. 3 = «OFF (total)» = sin NR (el valor que el firmware
-# trata como «sin parámetros de NR»; ver docs/gui/g117-modo-nr-off.md). shortcut: pesos APROX hasta medir la
-# fuerza real de cada nivel con ARW de la cámara a ISO alto; sigma = 1,2 px sobre la vista previa.
+# NR (High ISO NR): mezcla con el desenfocado por nivel. 0 = «OFF (total)» = sin NR (valor que el firmware trata
+# como «sin parámetros de NR» y que ejecuta el camino de ceros con el parche; docs/gui/g117-modo-nr-off.md).
 # Valor de la NVRAM → fuerza. MEDIDO en el arnés (02-12-2026): el menú escribe 0 con «OFF (total)», 2 con «Normal»;
-# 1 = «Bajo» y 3 = «Alto» (los dos extremos de la tabla opción→valor 3,2,1,0 del descriptor).
+# 1 = «Bajo» y 3 = «Alto» (extremos de la tabla opción→valor 3,2,1,0 del descriptor).
+# shortcut: pesos APROX hasta medir la fuerza real de cada nivel con ARW de la cámara a ISO alto; kernel = gaussiano
+# 1-4-6-4-1 (sigma ≈ 1,2 px) sobre la vista previa, idéntico en el shader (`nrw`).
 NR_PESO = {0: 0.0, 1: 0.15, 2: 0.35, 3: 0.65}
 NR_ID = 0x1070107                      # id de Backup de High ISO NR (medido con /isp/estado + nvram.json en el arnés)
 NR_KERNEL = np.array([1.0, 4.0, 6.0, 4.0, 1.0]) / 16.0

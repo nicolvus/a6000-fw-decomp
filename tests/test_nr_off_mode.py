@@ -161,3 +161,31 @@ def test_modelo_isp_lee_el_nivel_de_nr_de_la_nvram():
     nv[M.NR_ID] = b"\x03"
     assert M.ajustes_desde_nvram(M.Tablas(), 0, nv)["nr"] == 3
     assert "nr" not in M.ajustes_desde_nvram(M.Tablas(), 0, {})
+
+
+def test_shader_aplica_el_mismo_nucleo_de_nr():
+    """El shader usa el gaussiano separable 1-4-6-4-1 de `modelo.desenfoca` y lo pesa con `nrw` (sin Chromium: estática + glslang)."""
+    import re
+    import shutil
+    import subprocess
+    import tempfile
+    sys.path.insert(0, str(ROOT / "scripts/gui/harness"))
+    sys.path.insert(0, str(ROOT / "scripts/gui/isp"))
+    import isp_web
+    import modelo
+    fs = re.search(r"const fs=`(.*?)`;", isp_web.JS, re.S).group(1).replace("\\n", "\n")
+    assert "uniform float k,row,sat,ph,det,nrw;" in fs
+    assert "float WK[5]=float[5](.0625,.25,.375,.25,.0625)" in fs, "kernel distinto de modelo.NR_KERNEL"
+    assert [float(x) for x in ".0625,.25,.375,.25,.0625".split(",")] == [float(x) for x in modelo.NR_KERNEL]
+    assert "c=mix(c,m,nrw)" in fs and fs.index("c=mix(c,m,nrw)") < fs.index("if(det!=0.)")   # NR antes de Detail, como el modelo
+    assert "gl.uniform1f(u('nrw'),NRP[p.nr|0]||0)" in isp_web.JS and "var NRP=[0,.15,.35,.65]" in isp_web.JS
+    assert [0, .15, .35, .65] == [modelo.NR_PESO[n] for n in range(4)]
+    v = shutil.which("glslangValidator")
+    if not v:
+        pytest.skip("sin glslangValidator")
+    d = Path(tempfile.mkdtemp())
+    (d / "f.frag").write_text(fs)
+    (d / "v.vert").write_text(re.search(r"const vs=`(.*?)`;", isp_web.JS, re.S).group(1).replace("\\n", "\n"))
+    for f in ("f.frag", "v.vert"):
+        r = subprocess.run([v, str(d / f)], capture_output=True, text=True, check=False)
+        assert r.returncode == 0, r.stdout + r.stderr
