@@ -74,7 +74,7 @@ def amplia(npz: Path, ids: list[str]) -> dict:
     orden = [str(i) for i in z["ids"]]
     q, T, cur, ids_out = [list(z["q"])], [list(z["T"])], [list(z["curva"])], orden
     for lid in ids:
-        i = cur[0].index(lid) if lid in cur[0] else -1
+        i = orden.index(lid)                                    # idempotente: por id, no por nombre de curva
         nueva_t, nuevo_q = curva(lid), np.zeros((405, 3), np.int8)
         if i >= 0:
             q[0][i], T[0][i], cur[0][i] = nuevo_q, nueva_t, "T_grises"

@@ -175,6 +175,7 @@ def test_film5_los_tres_bn_son_curva_1d_a_ceros_y_entregan_su_objetivo():
     import bn
     z = np.load(NPZ)
     ids, q, T, cur = [str(i) for i in z["ids"]], z["q"], z["T"], [str(c) for c in z["curva"]]
+    assert len(set(ids)) == len(ids) and len(ids) == 41                      # sin duplicados: `amplia` es idempotente
     for lid in ("bn_trix400", "bn_hp5", "bn_acros"):
         i = ids.index(lid)
         assert cur[i] == "T_grises" and not q[i].any()                    # LUT identidad: el look es solo tono
