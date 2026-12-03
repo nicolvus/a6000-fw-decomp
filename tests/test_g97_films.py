@@ -38,11 +38,12 @@ def _filas(bk):
     return [bk.lee(a.backup)[0] for a in (*FU.ajustes(), FU.ajuste_todas())]
 
 
-def test_menu_una_fila_por_marca_y_numera_los_38():
-    """G102: carpeta «Film Simulation» con una fila por marca y todos sus estilos (la lista vertical no tiene tope de 7, medido en el arnés)."""
+def test_menu_una_fila_por_marca_y_numera_los_41():
+    """G102: carpeta «Film Simulation» con una fila por marca y todos sus estilos (la lista vertical no tiene tope de 7, medido en el arnés).
+    FILM-5: cuarta fila «B/N» con los tres monocromos (curva 1D, estilo nativo intacto)."""
     a = FU.ajustes()
-    assert len(FU.orden()) == 38 == len(set(FU.orden())) and FU.CARPETA == "Film Simulation"
-    assert [x.label for x in a] == ["Kodak", "Fujifilm", "Fujifilm Sim"] and [len(x.opciones) for x in a] == [16, 15, 10]
+    assert len(FU.orden()) == 41 == len(set(FU.orden())) and FU.CARPETA == "Film Simulation"
+    assert [x.label for x in a] == ["Kodak", "Fujifilm", "Fujifilm Sim", "B/N"] and [len(x.opciones) for x in a] == [16, 15, 10, 4]
     assert len({x.backup for x in a} | {FU.ACK_ID}) == len(a) + 1
     assert all(len(t) <= 12 for x in a for t, _ in x.opciones)
 
@@ -149,7 +150,8 @@ def test_recetas_nativas_cubren_los_38_y_van_en_los_parametros_de_la_gui():
     """G110/G119: la receta va en los parámetros de los setters de vu2 (modo WB 1 = AWB / 0xc = K, K, A-B, G-M, estilo, con, sat, nitidez, DRO); sin EV.
     G119: color y tono neutros (AWB 5500, A-B = G-M = 0, Estándar, con/sat 0, DRO Off) — la premisa sobre la que se ajustaron la LUT y la curva —; la
     nitidez sí es la de RecipeLab."""
-    assert set(FU.orden()) == set(FU.RECETA_DE) and set(FU.RECETA_DE.values()) <= set(FU.RECIPELAB)
+    assert set(FU.orden()) - set(FU.RECETA_DE) == {"bn_trix400", "bn_hp5", "bn_acros"}   # FILM-5: los B/N no llevan receta
+    assert set(FU.RECETA_DE) <= set(FU.orden()) and set(FU.RECETA_DE.values()) <= set(FU.RECIPELAB)
     r = {n: FU.receta_gui(n) for n in FU.RECIPELAB}
     assert all(v[:7] == [1, 5500, 0, 0, FU.ESTANDAR, 0, 0] and v[8] == 0 for v in r.values())
     assert [v[7] for n, v in r.items()] == [FU.RECIPELAB[n][3] for n in FU.RECIPELAB]       # nitidez conservada
@@ -165,6 +167,21 @@ def test_userland_no_escribe_la_receta_y_conserva_la_copia_del_usuario(compilado
     bk = FU.emula(bk, compilado, [lambda b: _fila(b, 0, 6), None, lambda b: _fila(b, 0, 0), None, None])
     assert set(bk.escrituras) <= {FU.BK_ID, FU.ACK_ID, *(a.backup for a in (*FU.ajustes(), FU.ajuste_todas()))}
     assert bk.lee(FU.BK_ID) == FU.blob_esperado(0, NPZ, copia) and bk.escrituras.count(FU.BK_ID) == 2
+
+
+def test_film5_los_tres_bn_son_curva_1d_a_ceros_y_entregan_su_objetivo():
+    """FILM-5: cada B/N va en el npz con la LUT a ceros (identidad), curva `T_grises` monótona igual a la calculada, y el ΔE de la curva
+    entregada frente a su objetivo es de cuantización (≤0,05). La receta no fija estilo, así que el B/N nativo del usuario se conserva."""
+    import bn
+    z = np.load(NPZ)
+    ids, q, T, cur = [str(i) for i in z["ids"]], z["q"], z["T"], [str(c) for c in z["curva"]]
+    for lid in ("bn_trix400", "bn_hp5", "bn_acros"):
+        i = ids.index(lid)
+        assert cur[i] == "T_grises" and not q[i].any()                    # LUT identidad: el look es solo tono
+        assert T[i].dtype == np.uint16 and np.all(np.diff(T[i].astype(int)) >= 0) and T[i].max() > 0.8 * 1023
+        assert np.array_equal(T[i], bn.curva(lid))                        # la tabla es exactamente la del objetivo
+        assert bn.mide([lid])[lid]["dE_medio"] <= 0.05
+    assert FU.receta_gui("bn_acros")[:5] == [FU.WB_AWB, FU.K_AWB, 0, 0, 0]  # estilo 0 = no se toca el nativo
 
 
 def test_fila_todas_tiene_off_y_los_38_en_orden_y_un_id_propio():
@@ -202,8 +219,8 @@ def test_userland_arranque_ignora_restos_en_la_lista_unica(compilado):
 
 
 
-def test_cfw_film_390_lleva_film_con_los_39_en_el_menu_fn_y_las_12_ranuras():
-    """Ficheros del 3.90 construido: ranura Fn → valor 0x26 → hijo 39 → nodo «Film» con pid/Backup de la lista única y Off + los 38 en orden."""
+def test_cfw_film_390_lleva_film_con_los_42_en_el_menu_fn_y_las_12_ranuras():
+    """Ficheros del 3.90 construido: ranura Fn → valor 0x26 → hijo 39 → nodo «Film» con pid/Backup de la lista única y Off + los 41 en orden."""
     import add_menu_entry as A
     import build_pp_gamma_menu as G
     import fn_lut_menu as F
@@ -220,12 +237,12 @@ def test_cfw_film_390_lleva_film_con_los_39_en_el_menu_fn_y_las_12_ranuras():
     ref = G.sym(cau_b, segs, dyn, "cmnViewSettingNodeRootMemoryRecallFn")[2][0]
     lit = ((F.LIT_LDR + 4) & ~3) + 0xBC
     arr = (struct.unpack_from("<I", vu4, lit)[0] + F.LIT_ADD + 4) & 0xFFFFFFFF
-    nodo = ref + struct.unpack_from("<i", vu4, A._off(A._segments(vu4), arr + 4 * 38))[0]
+    nodo = ref + struct.unpack_from("<i", vu4, A._off(A._segments(vu4), arr + 4 * 41))[0]
     rd = lambda va, n: struct.unpack_from(f"<{n}I", cau_b, A._off(segs, va))
     _, kids, n, props = rd(nodo, 4)
     tri = [rd(rd(props, 2)[0] + 12 * i, 3) for i in range(rd(props, 2)[1])]
     t = FU.ajuste_todas()
-    assert n == 39 and (0xE, 1, 0xF1) in tri and en[tri[0][2] & 0xFFFF] == "Film"   # 3.90: pid 0xF1 (8 filas por categoría + la lista única) y carpeta «Film»
+    assert n == 42 and (0xE, 1, 0xF1) in tri and en[tri[0][2] & 0xFFFF] == "Film"   # 3.90: pid 0xF1 (8 filas por categoría + la lista única) y carpeta «Film»
     ops = []
     for k in rd(kids, n):
         lst, nt = rd(rd(k, 4)[3], 2)

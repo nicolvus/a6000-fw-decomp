@@ -167,3 +167,29 @@ El rail se desploma en los looks de diapositiva (astia 327→12, provia 288→17
 (clipping de rojos a 0,999466 en el borde). El candidato de etapa lo elige el ajuste: `T_grises` y `T_intervalos` se reparten los 9.
 
 Queda `FLog2C_to_ACROS_VLog.cube` descargado y listo para FILM-5 (B/N), que hasta ahora no tenía origen fiable.
+
+## 8. FILM-5: los tres B/N como curva 1D (02-12-2026, MEDIDO)
+
+Los B/N no admiten LUT: con croma 0 el `.cube` no tiene ΔC que mover y toda la demanda cae en el rail de luminancia sin efecto útil. El look de
+una película B/N es **tono puro**, así que se entrega donde la cadena ya tiene una tabla 1D por canal: la curva de 1 024 u16 que va tras la gamma
+(`c68[8]`; la misma que usan los looks `T_grises`/`T_intervalos`). La LUT de estos tres looks va **a ceros** (identidad, `q = 0`).
+
+El monocromo no lo pone el look: lo pone el ajuste nativo (estilo B/N de Sony, o el PP B&W con la matriz pancromática de MONO-1). Por eso
+`receta_gui` devuelve **estilo 0** para estos ids y `pon()` no llama a `setCreativeStyle`: el B/N que eligió el usuario se conserva y la curva solo
+cambia el tono.
+
+| Look | Origen del objetivo | ΔE medio | ΔE máx | L negro / medio / blanco |
+|---|---|---|---|---|
+| `bn_acros` | `luts/vlog-alchemy/Fujifilm/FLog2C_to_ACROS_VLog.cube` (medido: el LUT es monocromo exacto, croma 0, blanco 0,857) | 0,0157 | 0,046 | 0,0 / 52,6 / 87,2 |
+| `bn_trix400` | modelo paramétrico (logística S: negro 0,020, blanco 0,920, k 8,0, pivote 0,44) | 0,0130 | 0,0397 | 1,4 / 60,9 / 92,9 |
+| `bn_hp5` | modelo paramétrico (negro 0,035, blanco 0,890, k 5,5, pivote 0,47) | 0,0145 | 0,0394 | 2,4 / 53,0 / 90,2 |
+
+ΔE2000 entre la curva **entregada** (interpolada sobre 1023, como la aplica la cadena) y su objetivo, en 256 grises; el residuo es la cuantización de
+10 bits de la tabla. Las tres curvas son monótonas y su blanco supera 0,85·1023. `scripts/lut/bn.py` mide y escribe (`amplia()` es idempotente).
+
+Menú: cuarta fila **«B/N»** con Off + los 3 (Backup propios en ids libres; el ACK no cambia), detrás de las filas de color para no mover ningún índice
+de fila ya construido. La lista única pasa a Off + 41.
+
+Límites: el Acros está medido del LUT oficial; Tri-X 400 y HP5 Plus son un **resumen** de sus curvas publicadas (mismo criterio que G96), no
+densitometría — su ΔE mide la fidelidad de la entrega a ese modelo, no al negativo. Grano, halation y viñeta son FILM-3. Falta la comprobación en
+cámara sobre un JPEG real (FILM-11).

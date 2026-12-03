@@ -41,6 +41,7 @@ FILAS = (
     ("Fujifilm Sim", (("fuji_sim_astia", "Astia"), ("fuji_sim_classic_chrome", "Classic Chr."), ("fuji_sim_classic_neg", "Classic Neg"),
                       ("fuji_sim_eterna", "Eterna"), ("fuji_sim_eterna_bleach_bypass", "Eterna BB"), ("fuji_sim_pro_neg", "Pro Neg"),
                       ("fuji_sim_provia", "Provia"), ("fuji_sim_reala_ace", "Reala Ace"), ("fuji_sim_velvia", "Velvia"))),
+    ("B/N", (("bn_trix400", "Tri-X 400"), ("bn_hp5", "HP5 Plus"), ("bn_acros", "Acros"))),
 )
 CARPETA = "Film Simulation"
 
@@ -90,6 +91,8 @@ def receta_gui(nombre: str) -> list[int]:
     LUT 5×9×9 y en la curva, ajustadas las dos sobre el JPEG Estándar (G110 §4 bis). El desplazamiento de balance, el estilo, el contraste y el DRO
     de RecipeLab se suman *encima* de esa premisa y el hardware no los absorbe (la LUT solo mueve ±0,1875 de croma), así que separaban la foto de lo
     que la tabla reproduce. Se conserva la nitidez (no toca color) y la copia del usuario se devuelve al volver a Off."""
+    if nombre not in RECIPELAB:                              # FILM-5: los B/N no llevan receta de color; el estilo no se toca (código 0)
+        return [WB_AWB, K_AWB, 0, 0, 0, 0, 0, 0, 0]
     _est, _sat, _con, nit, _wb, _k, _ab, _gm, _ev, _dro = RECIPELAB[nombre]
     return [WB_AWB, K_AWB, 0, 0, ESTANDAR, 0, 0, nit, 0]
 
@@ -147,7 +150,7 @@ def datos_h(npz: Path, pids: dict | None = None, pp_pids: tuple[int, int, int] =
         "static const u8 LOOK_USA_T[NLOOKS] = {" + ",".join(map(str, usa)) + "};",
         f"#define OFF_REC {OFF_REC:#x}",
         f"#define PID_PP_SEL {pp_pids[0]}", f"#define PID_PP_PRIMERO {pp_pids[1]}", f"#define PID_PP_ULTIMO {pp_pids[2]}",
-        "static const i16 RECETA_GUI[NLOOKS][9] = {" + ",".join("{" + ",".join(map(str, receta_gui(RECETA_DE[i]))) + "}" for i in ids) + "};",
+        "static const i16 RECETA_GUI[NLOOKS][9] = {" + ",".join("{" + ",".join(map(str, receta_gui(RECETA_DE.get(i, i)))) + "}" for i in ids) + "};",
         "static const u8 LOOK_LUT[NLOOKS][1064] = {" + ",".join("{" + hx(t) + "}" for t in luts) + "};",
         "static const u16 LOOK_T[NLOOKS][1024] = {" + ",".join("{" + ",".join(map(str, c.tolist())) + "}" for c in curvas) + "};", ""])
 
