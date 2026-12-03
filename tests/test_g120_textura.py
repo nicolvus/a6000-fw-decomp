@@ -134,3 +134,16 @@ def test_g121_techos_de_los_mecanismos_estan_medidos_y_son_coherentes():
     m = {c: sum(v[c] for v in d.values()) / len(d) for c in next(iter(d.values()))}
     assert m["cfw_real"] < 0.8 and m["cfw_real"] >= 0.9 * m["lut5x9x9+curva"]        # el look real está en el techo de su vía
     assert m["cube33"] < 0.2 < m["matriz3x3+curva"] < m["wb+sat+curva"] < m["curva"] < 5.0
+
+
+def test_g122_auditoria_de_la_cadena_es_coherente():
+    """G122: la auditoría dice que el error viene de la rejilla y que el JPEG es el peaje de la vía software; si cambiara, la propuesta no valdría."""
+    import json
+    a = json.loads((ROOT / "analysis/lut/g97/auditoria_cadena.json").read_text())
+    m = {c: sum(v[c] for v in a["looks"].values()) / len(a["looks"]) for c in next(iter(a["looks"].values()))}
+    assert 0.4 < m["cadena_isp"] < 0.8 and m["cadena_isp"] > 3 * m["cube33"]        # la rejilla pesa, el cubo apenas
+    assert 0.2 < m["bits8"] < 0.35 < a["jpeg"]["jpeg_q100"] < 0.8                    # 8 bits y recompresión son los suelos
+    assert a["jpeg"]["jpeg_q95"] > a["jpeg"]["jpeg_q100"]
+    dl = json.loads((ROOT / "analysis/lut/g97/doble_lut.json").read_text())
+    media = lambda k: sum(v[k] for v in dl.values()) / len(dl)
+    assert media("dos") < 0.8 * media("una") and media("dos_inf") <= media("dos")     # dos LUTs en serie mejoran
