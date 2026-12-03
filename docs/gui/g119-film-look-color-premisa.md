@@ -171,7 +171,7 @@ Queda `FLog2C_to_ACROS_VLog.cube` descargado y listo para FILM-5 (B/N), que hast
 ## 8. FILM-5: los tres B/N como curva 1D (02-12-2026, MEDIDO)
 
 Los B/N no admiten LUT: con croma 0 el `.cube` no tiene ΔC que mover y toda la demanda cae en el rail de luminancia sin efecto útil. El look de
-una película B/N es **tono puro**, así que se entrega donde la cadena ya tiene una tabla 1D por canal: la curva de 1 024 u16 que va tras la gamma
+una película B/N es **tono puro**, así que se entrega donde la cadena ya tiene una tabla 1D **común a los tres canales** (G92: el firmware compone una sola curva para R, G y B): la curva de 1 024 u16 que va tras la gamma
 (`c68[8]`; la misma que usan los looks `T_grises`/`T_intervalos`). La LUT de estos tres looks va **a ceros** (identidad, `q = 0`).
 
 El monocromo no lo pone el look: lo pone el ajuste nativo (estilo B/N de Sony, o el PP B&W con la matriz pancromática de MONO-1). Por eso

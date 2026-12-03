@@ -1,7 +1,8 @@
 # G122 — Auditoría de la cadena de color de los looks y qué mejora sí mueve la aguja (02-12-2026, MEDIDO)
 
 Pregunta: cómo funciona lo que tenemos, qué se puede mejorar, cómo se haría, para qué, qué resultados caben esperar y **dónde está el techo que ya no
-se puede pasar**. Todo lo que sigue está medido con el mismo juez (ΔE2000) sobre 3 000 píxeles reales de 156 fotos, salvo donde se indica.
+se puede pasar**. Restricción del usuario (03-12-2026): **todo el proceso tiene que ser en la cámara, nada de procesamiento externo**. Eso descarta la
+salida sin pérdida en el PC y deja solo lo que el ISP puede hacer con la foto dentro del cuerpo. Todo lo que sigue está medido con el mismo juez (ΔE2000) sobre 3 000 píxeles reales de 156 fotos, salvo donde se indica.
 
 ## 1. Cómo funciona hoy
 
@@ -41,56 +42,50 @@ monocromo va **solo** por la curva (FILM-5: con croma 0 la LUT no tiene nada que
 look (G90 ya lo atribuyó así: 0,30–0,66 el submuestreo, +0,02 la cuantización). Y el camino «obvio» —aplicar el `.cube` por software— **empeora el
 resultado final**: el color baja a 0,10, pero el JPEG que hay que reescribir devuelve 0,60 y el 8 bits 0,26 ⇒ **0,7–0,9**, peor que el 0,61 actual.
 
-## 3. La mejora que sí mueve la aguja
+## 3. Qué se puede mejorar dentro de la cámara (y qué está descartado por medición)
 
-### P1 — Salida sin pérdida en `lutjpg` (para revelar en el PC). Recomendada.
+Con la restricción «todo en cámara» el espacio es el que da el ISP, y ya está casi agotado. Las tres vías que quedaban, una por una:
 
-**Qué:** añadir a `lutjpg` una salida sin pérdida (PPM/PAM de 16 bits, y PNG 16 bits después si se quiere comprimir) junto al JPEG de ahora.
+### V1 — Salida sin pérdida. **Descartada por el requisito.**
+Daba 0,10–0,29 en lugar de 0,61, pero exige revelar fuera de la cámara. Fuera.
 
-**Cómo:**
-1. En `lutjpg.c`, tras `textura_aplica`, escribir el búfer como PPM/PAM 16 bits (sin dependencias: 3 líneas de cabecera y escritura por filas) en vez
-   de pasar por `jpeg_write_scanlines`. Los valores ya son 8 bits; para 16, aplicar el `.cube` sobre los 8 bits del JPEG de entrada y guardar en 16 no
-   aporta nada nuevo salvo el grano fino: la ganancia real es **no recomprimir**.
-2. Reutilizar la ruta de `-t` (ya bufferiza la imagen entera) y `lutjpg.py` para compilar y cronometrar.
-3. Medir con `tests/test_g91_lutjpg.py`: ΔE del PPM frente a la referencia tetraédrica ≈ 0 (sin pérdida) y tiempo por foto en `qemu-arm`.
+### V2 — Dos LUT 5×9×9 en serie. **Descartada por hardware.**
+El simulador decía que bajaría de 0,633 a 0,422, pero en `av-cam` **no hay dónde ponerla**: la LUT se escribe en un solo sitio (405 palabras, `0x654`,
+verificado en bytes) y el propio G90 cierra la puerta: «sin 1D posterior ni otra LUT en `av-cam`» (§43); G93 añade que «no hay otra LUT 3D grande en
+`av-cam` de la A6000». Los 8 bancos son los 8 vértices del mismo retículo, no 8 etapas. Tampoco hay curvas por canal: el firmware compone **una sola**
+curva de 512 puntos para R, G y B (G92 §8). Sin segunda etapa, 0,61 sigue siendo el suelo.
 
-**Para qué:** que el look quede 1:1 con el film cuando el revelado es en el PC, sin el peaje del JPEG.
+### V3 — Co-optimizar la curva 1D y la LUT. **Probada y empeora.**
+Hoy el reparto es secuencial (la curva hace el tono del neutro y la LUT el residuo). Se probó a alternarlas (`scripts/lut/coopt_curva_lut.py`):
+**0,505 → 0,855** en Astia. Reajustar los 405 nodos sin el modelo y los pesos de `lut_opt` sobreajusta; el reparto que hay es mejor. No hay margen
+por ajuste.
 
-**Resultados posibles:** ΔE ≈ **0,10** (el del `.cube` 33³) + lo que imponga la profundidad elegida: **0,29** si se guarda a 8 bits, **~0,10** a 16 bits
-frente al 0,61 que da la cámara hoy. Tiempo: la textura ya cuesta 27 s en `qemu-arm` a 24 MP; escribir PPM sin comprimir añade 72 MB de escritura.
+### V4 — Lo único que queda vivo: el look **no está corregido en vídeo ni en la vista en vivo**.
+La LUT y la curva son **las mismas** para foto y vídeo (un búfer por modo, `+0x8c8 + n·0x654`, y la etapa es idéntica en vivo y en foto, G94 §8/§39),
+pero la **gamma sí cambia por modo**: foto y vídeo difieren entre 134 y 437 niveles de 1 023 (G94 §47) y el look se ajustó asumiendo la gamma de foto
+(modo 0). Es decir: en la foto el look es el que se midió (0,61) y en **vídeo y vista en vivo el mismo look va sobre otra gamma**, así que no es el
+mismo color.
 
-**Riesgos:** el archivo no se ve en la cámara (ni miniatura ni reproducción), y 16 bits duplica el tamaño. No sirve para fotografía “desde la cámara”.
-
-### P2 — Dos LUTs 5×9×9 en serie dentro del ISP (medido en el simulador: 0,63 → 0,42)
-
-**Qué:** si la cadena de tono admite **un segundo punto de aplicación** de LUT, componer dos 5×9×9 da más resolución efectiva sin tocar el flujo ni el
-archivo: la foto sigue saliendo de la cámara como siempre.
-
-**Cómo:** (1) localizar/verificar en `av-cam` una segunda etapa con la misma geometría (hoy se usa una; las SRAM tienen 8 bancos y hay ranuras de curva
-libres); (2) ajustar las dos LUTs por descenso alternado — es lo que hace `scripts/lut/doble_lut.py` —, empaquetar las dos en el blob y medir en
-Unicorn.
-
-**Resultados posibles (medidos en el simulador, 8 films):** **0,633 → 0,422** con las dos cuantizadas; **0,376** sin cuantizar. Por film, de 0,50–0,75
-a 0,32–0,52. Es una mejora del **33 %** sin cambiar ni el flujo ni el archivo.
-
-**Riesgo:** depende de que exista esa segunda etapa; si no existe, no hay nada que hacer por esta vía (y entonces el techo es el de §4).
-
-### P3 — Lo que NO hay que hacer
-
-Aplicar el `.cube` y guardar JPEG: 0,7–0,9, **peor** que el 0,61 actual. Solo tiene sentido con salida sin pérdida (P1).
+**Cómo se haría:** ajustar una **curva por modo** (la tabla de 1 024 códigos de la ranura `c68[8]` para el modo 1, y la de foto como está) y, si el
+búfer por modo lo permite, una LUT por modo también; empaquetar las dos en el blob y comprobar en la vista en vivo que el aspecto coincide con la foto.
+**Finalidad:** que un look elegido se vea igual en la pantalla, en la foto y en el vídeo. **Resultado esperable:** no cambia el 0,61 de la foto; corrige
+la deriva de vídeo/LV, que hoy no está medida (falta la curva del modo 1 en el árbol). **Riesgo:** que el firmware recomponga el tono y devuelva el
+índice de foto (G98 §7) — hay que verificarlo en la cámara.
 
 ## 4. El límite máximo: dónde ya no se puede avanzar
 
 1. **La rejilla del ISP no crece.** 5×9×9 es el máximo del mapa de bancos: las SRAM van con paso 0x200/0x100 (≤128 y ≤64 palabras) y 5×9×9 usa
    75/60/60/48/50/40/40/32; **+1 en cualquier eje desborda** (G90 §C, VERIFICADO en bytes). Ni más nodos, ni más bits, ni otro espacio de color sin
-   otro hardware. Con una LUT, el suelo en cámara es ≈ **0,61**.
-2. **Con dos LUTs, ≈0,42** y ahí se acaba: el mismo simulador sin cuantizar da 0,376, así que el margen que queda por ajuste es de centésimas.
-3. **Por software el suelo lo pone el archivo, no el color:** 16 bits sin pérdida ⇒ ~0,10; 8 bits ⇒ 0,26; JPEG ⇒ +0,60 (0,7–0,9 en total). No hay
-   forma de bajar de 0,60 si el destino es un JPEG reescrito.
-4. **Por debajo de todo eso está el adaptador** escena→objetivo (θ y M ajustados sobre pares ARW+JPEG): no está medido aquí porque no hay ningún ARW en
-   el árbol, y es el candidato a dominar cualquier mejora futura. Con `sosang_a6000.par()` se puede medir en cuanto haya un ARW.
-5. **El objetivo no es un negativo escaneado, es una LUT de 33³** de spektrafilm/Fujifilm. Perseguir «1:1 con el film original» más allá de 0,10 exige
-   densitometría propia (escaneos con carta), no más ajuste: ese es el límite de lo que este proyecto puede afirmar.
+   otro hardware.
+2. **No hay una segunda etapa donde poner otra LUT** (G90 §43, G93 §13, VERIFICADO) ni **curvas por canal** (G92 §8, VERIFICADO). Se acaban ahí las
+   dos ideas que podrían haber bajado de 0,6.
+3. **Con una LUT, el suelo en foto es ≈0,61** y no se ha encontrado margen por ajuste: la cuantización aporta +0,02 (G90) y alternar curva y LUT
+   empeora (§3, V3). Lo que queda del error es el submuestreo a 405 nodos, y eso es el formato.
+4. **Por software dentro de la cámara no hay atajo:** `lutjpg` corre en la cámara, pero reescribe un JPEG y eso cuesta **0,60** (medido) más 0,26 de
+   8 bits: 0,7–0,9, peor que el 0,61 del ISP. Como la cámara solo guarda JPEG, ese peaje no se puede evitar en el flujo normal.
+5. **Por debajo de todo eso está el adaptador** escena→objetivo (θ y M, ajustados sobre pares ARW+JPEG): no está medido aquí porque no hay ARW en el
+   árbol, y es el candidato a dominar cualquier mejora futura. Con `sosang_a6000.par()` se puede medir en cuanto haya uno.
+6. **El objetivo no es un negativo escaneado, es una LUT de 33³.** Pedir más de 0,1 exige densitometría propia, y eso tampoco se hace en la cámara.
 
 ## 5. Límites de este análisis
 
