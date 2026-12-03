@@ -20,7 +20,7 @@ LIBRE_CABECERA = (0x4354141C, 0x435418D8)  # hueco verificado (test_e25_25_caves
 def _cuevas():
     g55, g57, g65, g69, r5, ad = (importlib.import_module(m) for m in ("bulb_timer_patch", "focus_bracket_patch", "jpeg_hook_patch", "color_chrome_patch", "patch_silent_r5", "avcam_dinamico"))
     return {
-        "g55": (g55.CAVE, g55.CAVE_END), "g57": (g57.CAVE, g57.CAVE_END), "g57 celda": (g57.CELDA, g57.CELDA + 4),
+        "g55": (g55.CAVE, g55.CAVE_END), "g57": (g57.CAVE, g57.CAVE_END), "g57 envoltorio": (g57.ENVOLTORIO, g57.ENVOLTORIO_FIN), "g57 celda": (g57.CELDA, g57.CELDA + 4),
         "g65": (g65.CAVE, g65.COUNTER + 4), "g69": (g69.CAVE, g69.CAVE_END), "g38/g63 silent": (r5.CAVE, r5.CAVE_END),
         "g73 A": ad.ZONA_A, "g73 B": ad.ZONA_B,
     }

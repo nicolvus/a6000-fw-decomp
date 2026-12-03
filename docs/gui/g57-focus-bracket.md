@@ -44,3 +44,9 @@ Se investigó arrancar el bracketing «nativo» desde el menú. Resultado: no ex
 
 
 > Actualización 15-11-2026 ([g74](g74-auditoria-cuevas-campana.md)): cueva acotada a `0x43541500…0x435415C0` (celda `0x435417F0` sin cambio); verificada cero fichero/vivo.
+
+## 7. Gancho de fin de captura: candidato implementado (03-12-2026, VERIFICADO en Unicorn con bytes reales; NO en cámara)
+- Sitio: `0x438C6F68` (`bl 0x438c6d30` en `Stage_EncodeJpeg_MainYC`, el mismo de [G65](../capture/) `jpeg_hook_patch`): una llamada por captura, con el YC ya leído del sensor. `focus_bracket_patch.apply_bytes` lo sustituye por `bl ENVOLTORIO` (`0x435415C0…0x43541600`), que conserva r0-r3/r12/lr, llama a `fb_paso` y sigue con `b.w 0x438c6d30`.
+- Prueba (`python3 scripts/g57/focus_bracket_patch.py`): N = 5 → 4 tramas `0x1D` con el paso del ajuste en 5 capturas, registros intactos y 5 llegadas al destino.
+- Excluyente con `jpeg_hook_patch` (G65, contador sin efecto) por el mismo sitio: `apply_bytes` falla si el gancho ya no es el original. El CFW «objetivos» lleva G65 y **no** lleva Focus Bracket aún.
+- Sin medir: que el sitio se ejecute una vez por captura en cuerpo real (también en ráfaga), y que el siguiente disparo espere `0x43adcc22`; el movimiento se emite durante la codificación JPEG, así que disparo único e intervalo son los casos a probar primero.
