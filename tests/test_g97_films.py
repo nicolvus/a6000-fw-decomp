@@ -171,6 +171,7 @@ def test_userland_no_escribe_la_receta_y_conserva_la_copia_del_usuario(compilado
     assert bk.lee(FU.BK_ID) == FU.blob_esperado(0, NPZ, copia) and bk.escrituras.count(FU.BK_ID) == 2
 
 
+@pytest.mark.skipif(not (ROOT / "luts/vlog-alchemy/Fujifilm/FLog2C_to_ACROS_VLog.cube").exists(), reason="falta la referencia Acros de V-Log Alchemy (licencia: no versionada)")
 def test_film5_los_tres_bn_son_curva_1d_a_ceros_y_entregan_su_objetivo():
     """FILM-5: cada B/N va en el npz con la LUT a ceros (identidad), curva `T_grises` monótona igual a la calculada, y el ΔE de la curva
     entregada frente a su objetivo es de cuantización (≤0,05). La receta no fija estilo, así que el B/N nativo del usuario se conserva."""
