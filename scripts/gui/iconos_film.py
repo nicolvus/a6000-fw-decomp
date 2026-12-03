@@ -25,7 +25,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lut"))
 ABREV = ("OFF",
          "E100", "EKTAR", "GOLD", "K64", "P160", "P400", "P800", "P800+1", "P800+2", "UMAX", "V200D", "V200T", "V250D", "V500T", "V50D",
          "C200", "400H", "RDP", "RVP", "XTRA", "ET250", "E250D", "ET400", "ET500", "EV160", "EV250", "EV500", "F64D", "R500D",
-         "ASTIA", "CC", "CN", "ETERNA", "E-BB", "PRO N", "PROVIA", "REALA", "VELVIA")
+         "ASTIA", "CC", "CN", "ETERNA", "E-BB", "PRO N", "PROVIA", "REALA", "VELVIA",
+         "TRI-X", "HP5", "ACROS")
 PP = ("OFF",) + tuple(f"PP{k}" for k in range(1, 11))
 
 
