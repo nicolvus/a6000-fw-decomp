@@ -80,6 +80,9 @@ Orden recomendado: 7 con lo que ya hay (es lo único que valida todo lo anterior
 **NO verificado**: efecto en imagen; consumidores de `+0x7a`/`+0x7b` distintos de las dos funciones (si alguno indexa una tabla de tamaño fijo con ellos, los índices `0x10`/`0x11`/`0x19` saldrían de rango); que los deltas de la A6300 tengan el mismo significado en la función de la A6000 (misma estructura, sin demostrar numéricamente); la caché de instrucciones al parchear código en ejecución (G25).
 Uso: `pp_curves_patch.py av-cam.bin SALIDA --color` (añade 14 escrituras a las de las curvas: 40 en total) y menú/`libObj` con `--color-gamut`.
 
+**G118 (02-12-2026) — corrige y amplía este §6:** `pp_color_patch.py` conserva los casos `0x18`/`0x19` y **añade el monocromo real**: el tipo 8 (B&W) deja de valer id 0 y vale `0x1b`, que el `switch` traduce a la matriz pancromática `0x12` (filas iguales `306/601/117`, croma exactamente 0). Los deltas usan el conjunto **`0x18` nativo** (24 ceros en la propiedad `0x30001`, `+0x390`), así que la función de deltas `0x437a44d0` ya **no** se parchea (antes copiaba un conjunto `0x19` que también era todo ceros) y la cueva de color acaba en `0x43FB74E2`. El texto de §6 se lee como histórico en lo que respecta a «8 y 9 siguen en 0» y al conjunto `0x19`. Detalle y pruebas: [G118](g118-modo-monocromo-real.md).
+
+
 ## 7. CFW 3.60 «completo» (construido offline, NO instalado)
 
 `scripts/gui/build_cfw_completo.py SALIDA --version 3.60` encadena lo hecho hasta ahora (25 min, la mayor parte recomprimiendo `/usr`):

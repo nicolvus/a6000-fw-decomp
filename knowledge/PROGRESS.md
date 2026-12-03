@@ -1,5 +1,16 @@
 # Progreso — sistema de conocimiento Sony A6000
 
+## G118 — modo monocromo real (02-12-2026)
+
+El B&W del Picture Profile deja de ser un efecto: el tipo 8 pasa a un id propio (`0x1b`) y el `switch` de Color Mode le
+da una matriz pancromática de **filas iguales** (`306/601/117`, los coeficientes Y del núcleo ×1024), de modo que el ISP
+produce R'=G'=B' y el croma sale **exactamente 0** (BT.601/JPEG tienen coeficientes de croma que suman cero). Sin croma
+no hay «desaturación» que valga: el archivo no guarda color. Cambios en `pp_color_patch.py` (tabla de tipos, caso del
+`switch`, índice de matriz `0x12`; el conjunto de deltas pasa al `0x18` nativo —24 ceros— y la función de deltas deja de
+parchearse), 5 pruebas nuevas en `tests/test_g118_mono_real.py` y las 4 de `test_g27_color_core` actualizadas. Medido
+sobre `DSC03085.JPG` real: `max abs(Cb−128) = max abs(Cr−128) = 0`, −45 % de tamaño, luminancia intacta (0,85 códigos
+de diferencia media). Queda la prueba en cámara (MONO-1). [Informe](../docs/gui/g118-modo-monocromo-real.md).
+
 ## G22 — sincronización del arranque de la vista (27-11-2026)
 
 El hilo de apertura espera el gestor, el gestor de modelos y los símbolos de eventos: dos arranques fríos llegaron a la vista de disparo, uno con opacidad 0,0823. La reproducción abre la capa `0x17` pero queda negra: `model/MEDIA` = 1, `@M010` = 0 incluso tras precrearlo y `model/INDEX_PB` = 1. Próximo paso: identificar por qué no se inicializa `ModelBrowser` y su cadena de contenidos; completar además 3/3 arranques con OSD. [Informe](../reports/g22-arranque-espera-gestor-20261127.md).
