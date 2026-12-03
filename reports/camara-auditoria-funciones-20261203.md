@@ -24,5 +24,5 @@
 - `build.sh` compila, pasa la autoprueba de `Series` y firma el APK; verificado de nuevo.
 - Fin de movimiento: `shiftFocusPosition` es una orden síncrona (`CommandProcessorCameraShiftFocusPosition::SyncProcessor::execute` espera el evento de fin, ver [g57](../docs/gui/g57-focus-bracket.md) §1 y §6), así que el retorno de `shift` precede a la siguiente toma. Es inferencia estática: no medida en el cuerpo.
 - Paso s8 (−128…127): `Series` lo valida igual que el límite de `0x765a`.
-- Límites del prototipo: no devuelve el enfoque a la posición inicial tras la serie; tras un error la sesión solo se recupera saliendo y reentrando; `setFocusMode("manual")`, vista previa, toma, cancelación y objetivo no verificados en cámara.
+- Límites del prototipo: al terminar la serie devuelve el enfoque a su posición inicial (movimientos ≤127, probado en la autoprueba); tras un error la sesión solo se recupera saliendo y reentrando; `setFocusMode("manual")`, vista previa, toma, cancelación y objetivo no verificados en cámara.
 - Presentación: es una aplicación de cámara con los botones físicos, no una entrada del menú nativo. La vía de menú sigue abierta con `FOCUSSHIFT-HOOK` (g57). Si el requisito es menú nativo, la aplicación no lo cumple.

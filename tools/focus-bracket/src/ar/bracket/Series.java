@@ -24,10 +24,23 @@ final class Series {
     void start() throws Exception { ops.capture(1); }
     void cancel() { active = false; }
 
+    /** Returns the lens to its starting focus, in moves the s8 step limit allows. */
+    private void rewind() throws Exception {
+        for (int left = -(count - 1) * step; left != 0; ) {
+            int move = Math.max(-127, Math.min(127, left));
+            if (!ops.shift(move)) throw new IOException("No se pudo devolver el enfoque");
+            left -= move;
+        }
+    }
+
     boolean saved(int number) throws Exception {
         if (!active || number != saved + 1) return false;
         saved = number;
-        if (saved == count) { cancel(); return true; }
+        if (saved == count) {
+            rewind();
+            cancel();
+            return true;
+        }
         if (!ops.shift(step)) {
             cancel();
             throw new IOException("Paso rechazado por el objetivo");
