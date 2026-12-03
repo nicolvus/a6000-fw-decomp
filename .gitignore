@@ -147,3 +147,6 @@ references/external/*
 
 # G120: datos externos de LUTs (sosang 89 MB, V-Log Alchemy 47 MB); se versionan solo las tablas derivadas
 luts/
+
+# G91/G120: binario ARM de lutjpg (zig cc + libjpeg para musl), se reconstruye con scripts/lut/lutjpg.py
+build/lutjpg/
