@@ -28,9 +28,11 @@ METHODS = {
 
 class FakeCamera:
     def __init__(self, jpegs: list[bytes], port: int = 0, fps: float = 15.0,
-                 available: list[str] | None = None) -> None:
+                 available: list[str] | None = None, af_result: bool = True) -> None:
         self.jpegs = jpegs
         self.fps = fps
+        self.af_result = af_result
+        self.shots = 0
         self.af_calls: list[tuple[float, float]] = []
         self.cancels = 0
         self.focus_modes: list[str] = []
@@ -74,7 +76,7 @@ class FakeCamera:
             if len(params) < 2:
                 raise ValueError("params")
             self.af_calls.append((float(params[0]), float(params[1])))
-            return [0, {"AFResult": True, "AFType": "Touch"}]
+            return [0, {"AFResult": self.af_result, "AFType": "Touch"}]
         if method == "getTouchAFPosition":
             x, y = self.af_calls[-1] if self.af_calls else (0.0, 0.0)
             return [[x, y]]
@@ -89,6 +91,7 @@ class FakeCamera:
                     "IDLE", 1 if self.liveview_started else 0,
                     list(self.af_calls[-1]) if self.af_calls else []]
         if method == "actTakePicture":
+            self.shots += 1
             return [[f"{self.url}/photo.jpg"]]
         raise KeyError(method)
 
@@ -120,6 +123,14 @@ class FakeCamera:
                 self.wfile.write(data)
 
             def do_GET(self):
+                if self.path.startswith("/photo.jpg"):
+                    jpg = cam.jpegs[0]
+                    self.send_response(200)
+                    self.send_header("Content-Type", "image/jpeg")
+                    self.send_header("Content-Length", str(len(jpg)))
+                    self.end_headers()
+                    self.wfile.write(jpg)
+                    return
                 if not self.path.startswith("/liveviewstream"):
                     self.send_error(404)
                     return

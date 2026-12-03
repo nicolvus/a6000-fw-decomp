@@ -120,3 +120,22 @@ Prueba del bucle sin cámara:
 .venv/bin/python tools/eye-af/fake_camera.py --image tools/eye-af/tests/data/obama-2012-retrato-dominio-publico.jpg --port 8080 &
 .venv/bin/python scripts/eye_af.py --host 127.0.0.1 --dry-run --max-seconds 3
 ```
+
+## Focus bracketing (`eyeaf/bracket.py`)
+
+La cámara no expone por su API remota «mueve el enfoque N pasos» (el comando de lente `0x1D`
+solo se alcanza desde el firmware; ver `docs/capture/focus-bracket-pc.md`). Lo que sí expone es
+el punto de AF por toque: al moverlo, la cámara enfoca a la distancia del objeto que hay ahí.
+Recorriéndolo y disparando en cada paso sale la serie que necesita el apilado.
+
+```shell
+# desde tools/eye-af; 7 tomas recorriendo el punto de AF en vertical (y = 30..70 % del encuadre)
+.venv/bin/python -m eyeaf.bracket --host <IP> --shots 7 --from 30 --to 70 --axis y --out fotos/
+
+# en horizontal, con más espera para el motor de enfoque
+.venv/bin/python -m eyeaf.bracket --host <IP> --shots 9 --axis x --settle 0.8
+```
+
+Deja `fotos/fb-001.jpg … fb-00N.jpg` (si se pasa `--out`). Sin `--out` solo dispara y muestra la
+URL. Los pasos dependen de la escena (no son dioptrías fijas) y con la cámara en MF el toque no
+mueve el enfoque: ver los límites del informe.
