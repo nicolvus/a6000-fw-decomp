@@ -156,9 +156,9 @@ maquina:
     ldrb r2, [r1, #1]
     cmp r0, r2
     beq.w m_sal
-    ldrb r2, [r1, #2]
+    ldrb r2, [r1, #3]
     adds r2, #1
-    strb r2, [r1, #2]
+    strb r2, [r1, #3]
     tst.w r2, #31
     bne.w m_sal
 m_forzar:
@@ -403,7 +403,7 @@ def emula_tono(img: bytes, ack: int, blob: bytes | None, gamma_idx: int = 0, bd1
             "c68_8": struct.unpack("<I", mu.mem_read(C68_8, 4))[0]}
 
 
-def emula_maquina(img: bytes, pasos: list[tuple[int, bytes | None]]) -> list[bool]:
+def emula_maquina(img: bytes, pasos: list[tuple[int, bytes | None]], celda: bytearray | None = None) -> list[bool]:
     """Pasadas de la máquina (`maquina`) con (ACK, blob) por pasada; cuando fuerza, se ejecuta el gancho LUT como haría el Copy3DLUT de esa pasada.
     → por pasada, si forzó la recarga (`[obj+0x8a0] = 1`)."""
     from unicorn.arm_const import (
@@ -432,6 +432,8 @@ def emula_maquina(img: bytes, pasos: list[tuple[int, bytes | None]]) -> list[boo
             mu.reg_write(UC_ARM_REG_LR, m["end"] | 1)
             mu.emu_start(ent["lut0"] | 1, m["end"], count=2_000_000)
         out.append(forzo)
+    if celda is not None:
+        celda[:] = mu.mem_read(CELDA, 0x10)
     return out
 
 

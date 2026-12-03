@@ -287,3 +287,12 @@ def test_g124_video_igual_que_foto_y_off_sin_tocar_bd6(parcheado):
     assert on_video["ok"] and (on_video["rejilla"], on_video["curva"]) == (on_foto["rejilla"], on_foto["curva"])
     assert max(abs(a - b) for a, b in zip(fab_video["curva"], on_video["curva"])) > 100     # de fábrica la diferencia es grande: no es un no-op
     assert FP.emula_tono(parcheado, 0, None, foto=1) == fab_video                           # Off: fábrica
+
+
+def test_contador_de_reintentos_no_pisa_el_bd6_guardado(parcheado):
+    """La máquina cuenta reintentos en CELDA+0xb; CELDA+0xa es el bd6 de fábrica que Off devuelve al vídeo."""
+    import film_patch as FP
+    b0 = FU.blob_esperado(0, NPZ)
+    celda = bytearray()
+    FP.emula_maquina(parcheado, [(0, b0)] * 3 + [(7, b0)] * 10, celda)
+    assert celda[0xa] == 0 and celda[0xb] == 9
