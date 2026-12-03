@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Verifica un paquete CFW (4.24) contra su base 4.22 y contra los parches que debe llevar: solo cambian nflasha3, nflasha15 y part_image.sum; el av-cam final trae
-cada parche (Film, ISO, NR, Focus Bracket) byte a byte, sin solapes entre ellos; el /usr trae los textos y filas nuevos. Uso: verifica_cfw424.py TAR_FINAL TAR_BASE_4_22 → JSON, sale 1 si falla."""
+"""Verifica un paquete CFW (4.25) contra su base 4.22 y contra los parches que debe llevar: solo cambian nflasha3, nflasha15 y part_image.sum; el av-cam final trae
+cada parche (Film, NR, Focus Bracket) byte a byte, sin solapes entre ellos, y no trae el núcleo ISO (bucle de reinicios de G105-B). Uso: verifica_cfw424.py TAR_FINAL TAR_BASE_4_22 → JSON, sale 1 si falla."""
 import itertools
 import json
 import sys
@@ -30,14 +30,15 @@ def main(final: Path, base422: Path) -> dict:
     nuevo, previo = avcam(mf[n3]), avcam(mb[n3])
     orig = avcam(miembros(C.BASE_TAR)[n3])
     F._reubica_fb()
-    parches = {"film": F.film_patch.apply_bytes, "iso": F.iso_avcam_patch.apply_bytes, "nr": lambda d: F.nr_avcam_patch.apply_bytes(d)[0],
-               "fb": F.focus_bracket_patch.apply_bytes}
+    parches = {"film": F.film_patch.apply_bytes, "nr": lambda d: F.nr_avcam_patch.apply_bytes(d)[0], "fb": F.focus_bracket_patch.apply_bytes}
     toc = {}
     for k, f in parches.items():
         o = f(orig)
         toc[k] = {i for i, (a, b) in enumerate(zip(orig, o)) if a != b}
         r[f"avcam.{k}.bytes_en_el_paquete"] = all(nuevo[i] == o[i] for i in toc[k])
         r[f"avcam.{k}.ausente_en_la_4_22"] = any(previo[i] != o[i] for i in toc[k]) if k in ("nr", "fb") else None
+    iso = F.iso_avcam_patch.apply_bytes(orig)
+    r["avcam.sin_nucleo_iso"] = not all(nuevo[i] == iso[i] for i, (a, b) in enumerate(zip(orig, iso)) if a != b)   # G105-B: bucle de reinicios al arrancar
     r["avcam.sin_solapes"] = all(not toc[a] & toc[b] for a, b in itertools.combinations(toc, 2))
     r["avcam.bytes_cambiados_vs_4_22"] = sum(1 for a, b in zip(previo, nuevo) if a != b)
     r["avcam.mismo_tamano"] = len(nuevo) == len(previo)
