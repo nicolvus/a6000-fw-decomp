@@ -21,7 +21,7 @@ import build_package_nflasha15
 import build_pp_menu
 import bulb_timer_patch
 import cfw_ajustes
-import jpeg_hook_patch
+import focus_bracket_patch
 import pp_menu_spec as M
 import sd_lut
 
@@ -29,11 +29,13 @@ _configurar = build_pp_menu.configurar
 
 
 def _cuevas_fuera_del_bloque_0() -> None:
-    """Bulb Timer y el contador Live ND tienen su cueva en el hueco de la cabecera de av-cam (`0x43541600/700`), dentro del bloque TPZL 0 de `nflasha3`: R55 mostró
+    """Bulb Timer y Focus Bracket tienen su cueva en el hueco de la cabecera de av-cam (`0x43541600/700`), dentro del bloque TPZL 0 de `nflasha3`: R55 mostró
     que un bloque 0 distinto del de Sony cuelga la lectura de `dnflasha3`. Se reubican en el hueco G18 verificado (g72: `0x43fb7ec0…0x43fb8ee0`, cero fichero/vivo, sin referencias)."""
     bulb_timer_patch.CAVE, bulb_timer_patch.CAVE_END = 0x43FB7F00, 0x43FB7F80
-    jpeg_hook_patch.CAVE, jpeg_hook_patch.CAVE_END = 0x43FB7F80, 0x43FB7FC0
-    jpeg_hook_patch.COUNTER = jpeg_hook_patch.CAVE_END
+    fb = focus_bracket_patch
+    fb.CAVE, fb.CAVE_END = 0x43FB7F80, 0x43FB8040           # fb_paso (≤ 0xC0 B)
+    fb.ENVOLTORIO, fb.ENVOLTORIO_FIN = 0x43FB8040, 0x43FB8080
+    fb.CELDA = 0x43FB8080                                    # contador de tomas (u32)
 
 
 def bionz_objetivos(tri: bytes) -> bytes:

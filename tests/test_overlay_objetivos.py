@@ -42,7 +42,7 @@ def test_avcam_junto_al_overlay_es_cargable_y_distinto_del_de_fabrica(overlay):
     av = avcam_fuente.avcam_de(Path(str(overlay) + ".nflasha3"))
     stock = (ROOT / "analysis/rea-independent/input/av-cam.bin").read_bytes()
     assert len(av) == len(stock) and av != stock
-    for modulo in (O.bulb_timer_patch, O.jpeg_hook_patch):   # cuevas de G55/G65 con el código escrito
+    for modulo in (O.bulb_timer_patch, O.focus_bracket_patch):   # cuevas de G55/G57 con el código escrito
         assert any(av[modulo.CAVE - 0x43541000:modulo.CAVE - 0x43541000 + 8])
 
 
@@ -70,3 +70,15 @@ def test_cueva_sq_y_drp_funcionan_sobre_el_libobj_del_conjunto(overlay):
     assert est["llego"][:4] == (0x111, 0x222, 0x333, 0x444)
     msgs = O.drp_patch.emular(img, {O.cfw_ajustes.POR_ID["dr_prior"].backup: 2})["msgs"]
     assert msgs and msgs[0][2] == O.drp_patch.DRO_LV5
+
+
+def test_focus_bracket_funciona_en_el_avcam_final_del_overlay(overlay):
+    """El av-cam entregado (con todos los parches encadenados) mueve el enfoque N−1 veces en N capturas y conserva el flujo de fábrica."""
+    import avcam_fuente
+    import cfw_ajustes
+    fb = O.focus_bracket_patch
+    av = avcam_fuente.avcam_de(Path(str(overlay) + ".nflasha3"))
+    assert av[fb.GANCHO - fb.BASE:fb.GANCHO - fb.BASE + 4] != fb.GANCHO_VIEJO
+    n5 = [v for _, v in cfw_ajustes.POR_ID["fb_n"].opciones].index(5)
+    tramas, regs, llegadas = fb.emular_gancho(av, n5, 1, 5)
+    assert len(tramas) == 4 and llegadas == 5

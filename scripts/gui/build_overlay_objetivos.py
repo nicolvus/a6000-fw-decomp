@@ -17,7 +17,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-for d in ("scripts", "scripts/gui", "scripts/g55", "scripts/g61", "scripts/g63", "scripts/g65", "scripts/g68", "scripts/g69", "scripts/g76", "scripts/g84", "scripts/lut", "references/pmca"):
+for d in ("scripts", "scripts/gui", "scripts/g55", "scripts/g61", "scripts/g63", "scripts/g57", "scripts/g65", "scripts/g68", "scripts/g69", "scripts/g76", "scripts/g84", "scripts/lut", "references/pmca"):
     sys.path.insert(0, str(ROOT / d))
 import bulb_timer_patch
 import build_base_pp
@@ -25,6 +25,7 @@ import cfw_ajustes
 import color_chrome_patch
 import drp_patch
 import flicker_scan_patch
+import focus_bracket_patch
 import hd120_list_patch
 import intervalo_patch
 import iso_list_patch
@@ -44,7 +45,7 @@ BASE_TAR = ROOT / "analysis/gui/g22/base-380.tar"
 USR = DEV_A / "nflasha15_unpacked_unpacked"
 CAUTION = (quality_exfine_patch.patch, iso_list_patch.patch, hd120_list_patch.patch)
 LIBOBJ = (iso_max_patch.patch, xavcs_card_patch.patch, intervalo_patch.apply_bytes, drp_patch.apply_bytes, zebra_patch.apply_bytes, sq_libobj_patch.apply_bytes)
-AVCAM = (flicker_scan_patch.apply_bytes, bulb_timer_patch.apply_bytes, color_chrome_patch.apply_bytes, lut_patch.apply_bytes, sq120_patch.patch, jpeg_hook_patch.apply_bytes)
+AVCAM = (flicker_scan_patch.apply_bytes, bulb_timer_patch.apply_bytes, color_chrome_patch.apply_bytes, lut_patch.apply_bytes, sq120_patch.patch, focus_bracket_patch.apply_bytes)   # Focus Bracket ocupa el sitio del contador G65 (jpeg_hook_patch, sin efecto)
 
 
 def encadena(d: bytes, parches) -> bytes:
