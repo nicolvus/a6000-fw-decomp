@@ -1,0 +1,214 @@
+"""SA-0 — regresión del arnés de máquina completa, sin QEMU.
+
+Comprueba las piezas nuevas de `scripts/emu/camara.py` y `build/emu425/harness.py` que no necesitan
+la cámara emulada:
+
+* el lector del Backup (`Backup`, `lector_backup`, `backup`) con una imagen BK4 sintética y un
+  `Sesion` de mentira que responde a `memoria()`, incluido el caso de cabecera ausente;
+* el contador de capturas (`fotos`, `cuenta_fotos`), que distingue 1 de N y no cuenta vídeos ni
+  ficheros de fuera de `DCIM/`;
+* el analizador de tramas del bus de lente (`tramas_lente`), con los dos formatos de log: la trama
+  entera en hexa que escribe la sonda (`A6K_LENS_LOG=1`) y el evento de traza `a6k_lens_frame` que
+  hay sin el parche. Incluye el paso **con signo** del comando `0x1D` (G57 §1);
+* `bloqueo()`: exclusión real entre dos descriptores, tope de espera y anotación del pid;
+* `Camara` sin arrancar: no toca el emulador y no inventa capturas.
+
+La prueba lenta contra QEMU de verdad no va aquí: se lanza aparte (`A6000_EMU=1 pytest
+tests/emu/test_vivo.py`) porque cada arranque son ~150 s y un QEMU de 1 GiB.
+"""
+from __future__ import annotations
+
+import os
+import struct
+from pathlib import Path
+
+import camara as C
+import harness
+import pytest
+
+RAIZ = Path(__file__).resolve().parents[2]
+
+
+# --------------------------------------------------------------------------- Backup
+
+def _bk4(props: dict[int, bytes], *, cookie: int = 0xAAAAAAAA) -> bytes:
+    """Imagen BK4 sintética con la misma forma que la de la cámara: `props = {id: bytes}`.
+
+    El id es `(subsistema << 16) | índice`, igual que en `backup.ko`; los huecos del subsistema se
+    rellenan con una entrada de 1 B para que la tabla quede contigua, como en el Backup real.
+    """
+    ns = max(p >> 16 for p in props) + 1
+    filas: list[tuple[int, bytes | None]] = []
+    primera = [0] * ns
+    cuenta = [0] * ns
+    for sub in range(ns):
+        idxs = [pid & 0xFFFF for pid in props if pid >> 16 == sub]
+        cuenta[sub] = (max(idxs) + 1) if idxs else 0
+        primera[sub] = len(filas)
+        filas += [((sub << 16) | i, props.get((sub << 16) | i)) for i in range(cuenta[sub])]
+    np = len(filas)
+    doff = 0x100 + 6 * ns + 6 * np
+    cuerpo = bytearray(b"\xee")                     # relleno de los huecos (1 B, tamaño fijo)
+    entradas = bytearray()
+    for _, datos in filas:
+        if datos is None:
+            entradas += struct.pack("<HI", 0, (1 << 24) | doff)
+        else:
+            entradas += struct.pack("<HI", 0, (len(datos) << 24) | (doff + len(cuerpo)))
+            cuerpo += datos
+    cab = bytearray(0x100)
+    struct.pack_into("<3I", cab, 0, 0x82EC0000, cookie, 1)
+    cab[0xC:0x10] = b"BK4\x00"
+    struct.pack_into("<5I", cab, 0x10, ns, np, doff, len(cuerpo), 0)
+    subs = b"".join(struct.pack("<HI", cuenta[i], primera[i]) for i in range(ns))
+    img = bytearray(cab + subs + entradas + bytes(cuerpo))
+    struct.pack_into("<I", img, 0x20, sum(b for i, b in enumerate(img)
+                                          if not 0x20 <= i < 0x24) & 0xFFFFFFFF)
+    return bytes(img)
+
+
+class SesionFalsa:
+    """Lo mínimo de `completa.Sesion` que usa el lector: `memoria(pa, n)` (pmemsave)."""
+
+    def __init__(self, imagen: bytes, base: int = 0x82EC0000) -> None:
+        self.base, self.imagen, self.lecturas = base, imagen, []
+
+    def memoria(self, pa: int, n: int) -> bytes:
+        self.lecturas.append((pa, n))
+        off = pa - self.base
+        assert 0 <= off < len(self.imagen), f"lectura fuera de la imagen: 0x{pa:x}+{n}"
+        return self.imagen[off:off + n]
+
+
+def test_backup_lee_ids_por_subsistema() -> None:
+    img = _bk4({0x1070107: b"\x02", 0x107021A: b"\x00"})
+    b = C.Backup(img)
+    assert (b.ns, b.np) == (0x108, 539)             # 0x108 subsistemas y los huecos contados como entradas
+    assert b.get(0x1070107) == b"\x02"
+    assert b.get(0x107021A) == b"\x00"
+    assert b.saca(0x107021B) is None            # índice fuera del subsistema
+    assert b.saca(0x2000000) is None            # subsistema inexistente
+    with pytest.raises(KeyError):
+        b.get(0x107021B)
+    with pytest.raises(ValueError):
+        C.Backup(b"no es un backup")
+
+
+def test_lector_backup_por_pmemsave_y_su_fallo_claro() -> None:
+    img = _bk4({0x1070107: b"\x01", 0x107021A: b"\x0c"})
+    s = SesionFalsa(img + bytes(0xD1000 - len(img)))     # la RAM sigue con ceros detrás
+    assert C.backup(s, 0x107021A) == b"\x0c"
+    assert C.backup(s, 0x1070107) == b"\x01"
+    lect = C.lector_backup(s)
+    assert lect.get(0x1070107) == b"\x01"
+    # la cabecera se lee una vez (0x100) y después solo `total` redondeado a página
+    assert s.lecturas[0] == (0x82EC0000, 0x100)
+    total = struct.unpack_from("<I", img, 0x18)[0] + struct.unpack_from("<I", img, 0x1C)[0]
+    assert s.lecturas[1] == (0x82EC0100, ((total + 0xFFF) & ~0xFFF) - 0x100)   # redondeo a página
+    with pytest.raises(ValueError, match="BK4"):
+        C.lector_backup(SesionFalsa(bytes(0xD1000)))          # RAM a cero: sin userland
+    with pytest.raises(ValueError, match="cookie"):
+        C.lector_backup(SesionFalsa(_bk4({0x100000: b"x"}, cookie=0x12345678) + bytes(0x1000)))
+
+
+def test_backup_de_un_volcado_real_si_esta() -> None:
+    volcado = RAIZ / "analysis/camera-dumps/20261020-first/backup_mem.bin"
+    if not volcado.is_file():
+        pytest.skip("sin volcado de Backup de la cámara")
+    b = C.Backup(volcado.read_bytes())
+    assert (b.ns, b.np) == (403, 17167)
+    assert b.total == 852_647
+    assert b.ck == b.suma()
+    assert isinstance(b.get(C.ID_FILM), bytes)
+
+
+# --------------------------------------------------------------------------- contador de capturas
+
+def test_contador_de_capturas_distingue_1_de_n() -> None:
+    una = ["DCIM/100MSDCF/DSC00001.JPG"]
+    tres = una + ["DCIM/100MSDCF/DSC00002.JPG", "DCIM/100MSDCF/DSC00003.ARW"]
+    assert C.cuenta_fotos([]) == 0
+    assert C.cuenta_fotos(una) == 1
+    assert C.cuenta_fotos(tres) == 3
+    assert C.cuenta_fotos(tres + ["DCIM/100MSDCF/DSC00003.JPG"]) == 4
+
+
+def test_contador_ignora_video_y_lo_que_no_es_dcim() -> None:
+    lista = ["DCIM/100MSDCF/DSC00001.JPG", "MP_ROOT/100ANV01/MAH00001.MP4",
+             "AVF_INFO/AVF1.BIN", "PRIVATE/M4ROOT/CLIP/C0001.MP4", "DSC00009.JPG"]
+    assert C.fotos(lista) == ["DCIM/100MSDCF/DSC00001.JPG"]
+    assert C.cuenta_fotos(lista) == 1
+
+
+# --------------------------------------------------------------------------- tramas de lente
+
+def _trama(paso: int, b4: int = 0x26, tipo: int = 2) -> str:
+    """Trama `0x1D` como la construye av-cam (`{1D, paso_lo, paso_hi, 00, b4}`, G57 §1) en hexa."""
+    bloque = bytes([0x1D]) + struct.pack("<h", paso) + bytes([0x00, b4])
+    n = 5 + len(bloque) + 3
+    marco = bytearray([0xF0, n & 0xFF, n >> 8, tipo, b4]) + bloque + bytes(3)
+    marco[n - 1] = 0x55
+    suma = sum(marco[1:n - 3]) & 0xFFFF
+    marco[n - 3], marco[n - 2] = suma & 0xFF, suma >> 8
+    return marco.hex()
+
+
+def test_tramas_lente_con_datos_y_paso_con_signo() -> None:
+    log = ("basura\n"
+           f"qemu-system-arm: info: sony-a6000: lens frame 13 B t=123456us {_trama(-4)}\n"
+           f"sony-a6000: lens frame 13 B t=223456us {_trama(16, b4=0x27)}\n")
+    t = C.tramas_lente(log)
+    assert [e["paso"] for e in t] == [-4, 16]          # s16 con signo, no u16
+    assert all(e["id"] == C.LENTE_CMD_ENFOQUE and e["completo"] for e in t)
+    assert [e["t"] for e in t] == [123456, 223456]
+    assert [e["b4"] for e in t] == [0x26, 0x27]
+    assert len(C.tramas_lente(log, cmd=0x1D)) == 2
+    assert C.tramas_lente(log, cmd=0x09) == []         # otro comando: filtrado
+
+
+def test_tramas_lente_sin_sonda_solo_cabecera() -> None:
+    log = ("qemu-system-arm: a6k_lens_frame body frame len 13 type 2 b4 0x02 "
+           "first block 0x1d t=777\n")
+    t = C.tramas_lente(log)
+    assert len(t) == 1
+    assert t[0]["id"] == 0x1D and t[0]["t"] == 777
+    assert t[0]["completo"] is False and t[0]["paso"] is None
+
+
+def test_tramas_lente_descarta_lineas_rotas() -> None:
+    assert C.tramas_lente("sony-a6000: lens frame 13 B t=1us f0") == []
+
+
+# --------------------------------------------------------------------------- bloqueo
+
+def test_bloqueo_es_exclusivo_y_anota_el_pid(tmp_path: Path) -> None:
+    ruta = tmp_path / "emu.lock"
+    with harness.bloqueo(espera=1, ruta=ruta):
+        assert f"pid {os.getpid()}" in harness.duenyo(ruta)
+        with pytest.raises(TimeoutError, match="ocupado|sigue ocupado"), \
+                harness.bloqueo(espera=0.2, ruta=ruta):
+            raise AssertionError("no debe entrar: el flock es exclusivo")
+    with harness.bloqueo(espera=1, ruta=ruta):        # liberado al salir
+        pass
+
+
+def test_bloqueo_en_serie_no_bloquea(tmp_path: Path) -> None:
+    ruta = tmp_path / "emu.lock"
+    for _ in range(3):
+        with harness.bloqueo(espera=0, ruta=ruta):
+            pass
+
+
+# --------------------------------------------------------------------------- Camara sin QEMU
+
+def test_camara_sin_arrancar_no_inventa_nada(tmp_path: Path) -> None:
+    c = harness.Camara(tmp_path)
+    assert c.sd is None and not c.nand.exists()
+    assert c.fotos() == [] and c.capturas() == 0
+    assert c.resumen()["sd"] is None
+    c.para()                                          # sin sesión: no hace nada y no falla
+
+
+def test_camara_avisa_si_falta_la_nand(tmp_path: Path) -> None:
+    with pytest.raises(FileNotFoundError, match="NAND"):
+        harness.Camara(tmp_path, nand=tmp_path / "no-existe.nand").arranca()

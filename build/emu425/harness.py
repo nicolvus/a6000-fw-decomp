@@ -1,0 +1,395 @@
+#!/usr/bin/env python3
+"""SA-0 — arnés de la máquina completa (CFW 4.28): **un QEMU a la vez** y una cámara emulada con API.
+
+Todo el equipo lo usa así (contrato de `build/EQUIPO-CFW428.md`):
+
+```python
+from pathlib import Path
+from harness import bloqueo, Camara          # sys.path: build/emu425 y scripts/emu
+
+with bloqueo():                              # flock exclusivo del emulador (15 GB de RAM, 1 QEMU)
+    with Camara(Path("build/emu/SA1"), sd=False) as c:   # NAND sellada 4.25 por defecto
+        c.listo()                            # espera el arranque y acepta los diálogos de primera vez
+        c.tecla("m"); c.tecla("down"); c.tecla("ret")
+        c.captura("menu.png")                # -> build/emu/SA1/menu.png
+        n = c.capturas()                     # nº de JPEG en la SD emulada (0 si sd=False)
+        v = c.backup(0x107021A)              # bytes de la propiedad del Backup
+        t = c.tramas_lente()                 # tramas del bus cuerpo→objetivo (0x1D = paso de enfoque)
+        c.apaga(); c.enciende()              # apagado normal (palanca) y arranque nuevo
+```
+
+Decisiones que fija este arnés:
+
+* **`bloqueo()`** toma `flock` exclusivo sobre `~/.cache/a6000-emu/completo/emu.lock`, con reintentos
+  cada 3 s, mensaje con el pid de quien lo tiene y tope (`A6000_EMU_ESPERA`, 3600 s por defecto).
+  Si se acaba el tope, `TimeoutError` con el mensaje claro: nunca se lanza un segundo QEMU.
+* **`Camara`** copia la NAND a su carpeta (`cp --reflink=auto`: la sellada no se toca), crea la SD si
+  se pide (`sd=True`, imagen dispersa de 4 GiB, `completa.sd_crea`), arranca `Sesion` y para el QEMU
+  al salir del `with`. Los `qemu.log` de cada ciclo de alimentación se conservan (`qemu-1.log`, …) y
+  `qemu_log()` los devuelve todos juntos, que es de donde leen `dmesg`/`tramas_lente`.
+* **`listo()`** espera `A6000_ARRANQUE` segundos (150 medidos hasta live view), pulsa «abajo» (el
+  «Cancelar» del reloj de una NAND sin pila) y deja que `completa.listo` acepte los diálogos de
+  primera vez; devuelve cuántos aceptó.
+* **Contador de capturas** (`capturas()`): nº de `.JPG/.JPEG/.ARW` de `DCIM/` en la SD emulada; sin
+  SD no hay tarjeta donde escribir y devuelve 0 (la cámara real tampoco guarda sin tarjeta).
+* **`backup(id)`**: bytes de la propiedad del Backup que el userland tiene en RAM. La tabla se
+  localiza comprobando la cabecera BK4 en `0x82EC0000` (la PA que el propio fichero lleva en su
+  primera palabra; medido en 31 volcados de cámara y en el emulador,
+  `reports/emu-wbi-100/tema-06-backup.md` §1). Detalle del formato y del lector en
+  `scripts/emu/camara.py`; comprobado contra el menú con `0x1070107` (Film) y `0x107021A` (Grano).
+* **`tramas_lente()`**: tramas `F0` del bus de la montura. Con `A6K_LENS_LOG=1` el modelo de objetivo
+  del emulador imprime la trama entera en hexa (parche `scripts/emu/maquina/152-lente-trama-log.patch`)
+  y se ve el argumento (paso s16 si el comando es `0x1D`); sin el parche queda el evento de traza
+  `a6k_lens_frame` (longitud, tipo, `b4` e id del primer bloque, sin datos).
+
+Uso directo:
+
+```bash
+P=/home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/.venv/bin/python
+$P build/emu425/harness.py humo build/emu/SA0          # prueba de humo (~4 min)
+$P build/emu425/harness.py humo build/emu/SA0 --sd
+```
+"""
+from __future__ import annotations
+
+import fcntl
+import os
+import shutil
+import subprocess
+import sys
+import time
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Self
+
+RAIZ = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(RAIZ / "scripts"), str(RAIZ / "scripts/emu"), str(RAIZ / "build/emu425")]
+
+import camara as C  # scripts/emu/camara.py: Backup, contador de capturas, tramas de lente
+import completa as K  # scripts/emu/completa.py: Sesion, listo, sd_crea, sd_lista
+
+CACHE = Path(os.environ.get("A6000_COMPLETO") or
+             Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "a6000-emu/completo")
+BLOQUEO = CACHE / "emu.lock"
+NAND_SELLADA = RAIZ / "build/emu425/escalera/escalera.nand"   # 4.25 sellada por la escalera (live view OK)
+ARRANQUE = float(os.environ.get("A6000_ARRANQUE") or 150)    # s hasta live view (medido, ver informe)
+DIALOGOS = int(os.environ.get("A6000_DIALOGOS") or 4)        # diálogos de primera vez de una NAND sin pila
+
+
+def duenyo(ruta: Path = BLOQUEO) -> str:
+    """Quién tiene el emulador según el contenido del fichero de bloqueo ('' si no hay nadie)."""
+    try:
+        return ruta.read_text().strip() or "(vacío)"
+    except OSError:
+        return "(libre)"
+
+
+@contextmanager
+def bloqueo(espera: float | None = None, ruta: Path = BLOQUEO):
+    """flock exclusivo del emulador: un solo QEMU a la vez en toda la máquina.
+
+    `espera` en segundos (por defecto `A6000_EMU_ESPERA`, 3600) es el tope de la cola; al agotarse
+    lanza `TimeoutError` con el pid del que lo tiene. Se reintenta cada 3 s y cada espera se anuncia.
+    """
+    tope = float(os.environ.get("A6000_EMU_ESPERA") or 3600) if espera is None else float(espera)
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    f = ruta.open("a+")
+    t0 = time.monotonic()
+    try:
+        try:
+            fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print(f"emu: emulador ocupado por {duenyo(ruta)}; espero turno (tope {tope:.0f} s)", flush=True)
+            while True:
+                if time.monotonic() - t0 > tope:
+                    raise TimeoutError(f"emu: sigue ocupado tras {tope:.0f} s ({duenyo(ruta)}); "
+                                       "sube A6000_EMU_ESPERA o mira quién lo tiene") from None
+                time.sleep(3)
+                try:
+                    fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError:
+                    continue
+            print(f"emu: turno tras {time.monotonic() - t0:.0f} s de espera", flush=True)
+        f.seek(0)
+        f.truncate()
+        f.write(f"pid {os.getpid()} desde {time.strftime('%Y-%m-%d %H:%M:%S')}\n")
+        f.flush()
+        yield ruta
+    finally:
+        try:
+            f.seek(0)
+            f.truncate()
+            f.flush()
+            fcntl.flock(f.fileno(), fcntl.LOCK_UN)
+        finally:
+            f.close()
+
+
+class Camara:
+    """Una cámara emulada con API de prueba: arranque, teclas, capturas, Backup, SD, lente y apagado."""
+
+    def __init__(self, carpeta: Path | str, sd: bool = False, nand: Path | str | None = None,
+                 sensor: Path | str | None = None, extra: tuple[str, ...] = (), arranque: float | None = None,
+                 dialogos: int | None = None, copia: bool = True, traza: bool = True, sonda_lente: bool = True):
+        self.carpeta = Path(carpeta)
+        self.carpeta.mkdir(parents=True, exist_ok=True)
+        self.nand_fuente = Path(nand) if nand else NAND_SELLADA
+        self.nand = self.carpeta / "camara.nand"
+        self.sd = self.carpeta / "sd.img" if sd else None
+        self.sensor = Path(sensor) if sensor else None
+        self.arranque = ARRANQUE if arranque is None else float(arranque)
+        self.dialogos = DIALOGOS if dialogos is None else int(dialogos)
+        self.extra = tuple(extra)
+        self.copia = copia
+        self.traza = traza
+        self.sonda_lente = sonda_lente
+        self.sesion = None
+        self.t0 = 0.0
+        self.tiempos: dict[str, float] = {}
+        self.dialogos_aceptados: int | None = None
+        self._logs: list[Path] = []
+
+    # ---------------------------------------------------------------- arranque y parada
+
+    def arranca(self) -> None:
+        """Copia la NAND a la carpeta, prepara la SD si toca y lanza QEMU (no espera live view)."""
+        if not (K.E / "run.sh").exists():
+            raise RuntimeError(f"falta el árbol del emulador en {K.E}: móntalo con "
+                               f"`python3 scripts/emu/completa.py montar`")
+        if not self.nand_fuente.exists():
+            raise FileNotFoundError(f"no existe la NAND {self.nand_fuente} (¿escalera 4.25 sin sellar?)")
+        if self.copia or not self.nand.exists():
+            subprocess_cp(self.nand_fuente, self.nand)
+        if self.sd is not None and not self.sd.exists():
+            K.sd_crea(self.sd)
+        if self.sonda_lente:
+            os.environ["A6K_LENS_LOG"] = "1"       # el modelo de objetivo imprime la trama entera
+        extra = list(self.extra)
+        if self.traza:
+            extra += ["-trace", "enable=a6k_lens_frame"]   # sin el parche: id y longitud de la trama
+        self.sesion = K.Sesion(self.nand, self.carpeta / "vm", tuple(extra), sd=self.sd, sensor=self.sensor)
+        self.t0 = time.monotonic()
+
+    def listo(self, dialogos: int | None = None, arranque: float | None = None) -> int:
+        """Deja la cámara en la pantalla de disparo: espera el arranque y acepta los diálogos de primera vez.
+
+        Devuelve cuántos diálogos aceptó (4 medidos con la NAND sellada 4.25 sin SD).
+        """
+        if self.sesion is None:
+            raise RuntimeError("Camara.listo() sin arrancar: usa el context manager o arranca()")
+        falta = (self.arranque if arranque is None else float(arranque)) - (time.monotonic() - self.t0)
+        if falta > 0:
+            time.sleep(falta)
+        self.tiempos["arranque_s"] = round(time.monotonic() - self.t0, 1)
+        self.sesion.tecla("down")        # «Cancelar» del reloj de una NAND sin pila
+        time.sleep(2)
+        t = time.monotonic()
+        self.dialogos_aceptados = K.listo(self.sesion, self.carpeta,
+                                          self.dialogos if dialogos is None else dialogos)
+        self.tiempos["listo_s"] = round(time.monotonic() - t, 1)
+        self.captura("00-listo.png")
+        return self.dialogos_aceptados
+
+    def para(self, espera: int = 15) -> None:
+        """Mata el QEMU por la vía limpia (`quit` del monitor) y espera a que salga."""
+        if self.sesion is not None:
+            self.sesion.para()
+            self.sesion = None
+
+    def apaga(self, espera: int = 90) -> bool:
+        """Apagado normal con la palanca ON/OFF (guarda ajustes e imagen de reposo en la NAND)."""
+        if self.sesion is None:
+            return False
+        t = time.monotonic()
+        ok = self.sesion.apaga(espera)
+        self.tiempos["apagado_s"] = round(time.monotonic() - t, 1)
+        return ok
+
+    def enciende(self, listo: bool = True) -> None:
+        """Ciclo de alimentación: para el QEMU y arranca otro sobre la misma NAND (ya con los ajustes)."""
+        self.para()
+        self._rota_log()
+        self.arranca()
+        if listo:
+            self.listo()
+
+    def _rota_log(self) -> None:
+        log = self.carpeta / "qemu.log"
+        if log.exists() and log.stat().st_size:
+            destino = self.carpeta / f"qemu-{len(self._logs) + 1}.log"
+            log.rename(destino)
+            self._logs.append(destino)
+
+    def __enter__(self) -> Self:
+        self._rota_log()
+        self.arranca()
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self.para()
+
+    # ---------------------------------------------------------------- teclas y pantalla
+
+    def tecla(self, k: str, ms: int = 300) -> None:
+        """Una tecla: `m` menú, `f` Fn, `spc` disparador, `up/down/left/right`, `ret`, `o` palanca."""
+        self.sesion.tecla(k, ms)
+
+    def teclas(self, *ks: str, pausa: float = 1.0) -> None:
+        for k in ks:
+            self.tecla(k)
+            time.sleep(pausa)
+
+    def captura(self, nombre: Path | str) -> Path:
+        """Captura de pantalla PNG en la carpeta de la sesión (`nombre` puede llevar subcarpeta)."""
+        p = Path(nombre)
+        png = p if p.is_absolute() else self.carpeta / p
+        if png.suffix.lower() != ".png":
+            png = png.with_suffix(".png")
+        png.parent.mkdir(parents=True, exist_ok=True)
+        return self.sesion.captura(png)
+
+    def ocr(self, nombre: Path | str) -> str:
+        """OCR de una captura ya hecha (texto comprobable sin abrir la imagen)."""
+        p = Path(nombre)
+        return C.texto(p if p.is_absolute() else self.carpeta / p)
+
+    def menu(self, espera: float = 12, nombre: str = "10-menu.png") -> Path:
+        """Abre (o cierra) el menú con `m` y deja la captura."""
+        self.tecla("m")
+        time.sleep(espera)
+        return self.captura(nombre)
+
+    def fn(self, espera: float = 15, nombre: str = "30-fn.png") -> Path:
+        """Abre (o cierra) el menú Fn con `f` y deja la captura."""
+        self.tecla("f")
+        time.sleep(espera)
+        return self.captura(nombre)
+
+    def dispara(self, ms: int = 1500) -> None:
+        """Disparador a fondo (mantener: av-cam muestrea cada ~43 ms, como en `completa.prueba`)."""
+        self.tecla("spc", ms)
+
+    # ---------------------------------------------------------------- SD y contador
+
+    def sd_ficheros(self) -> list[str]:
+        """Rutas de los ficheros de la SD emulada (lista vacía si `sd=False`)."""
+        return K.sd_lista(self.sd) if self.sd is not None and self.sd.exists() else []
+
+    def fotos(self) -> list[str]:
+        """Capturas guardadas: `.JPG/.JPEG/.ARW` de `DCIM/` en la SD emulada."""
+        return C.fotos(self.sd_ficheros())
+
+    def capturas(self) -> int:
+        """Contador de capturas: nº de JPEG/ARW en la SD (distingue 1 de N)."""
+        return len(self.fotos())
+
+    def foto(self, espera: float = 180, pausa: float = 10) -> list[str]:
+        """Dispara y espera a que aparezca una captura nueva en la SD; devuelve las nuevas (vacío si no)."""
+        antes = set(self.fotos())
+        self.dispara()
+        fin = time.monotonic() + espera
+        while time.monotonic() < fin:
+            time.sleep(pausa)
+            nuevas = [f for f in self.fotos() if f not in antes]
+            if nuevas:
+                return nuevas
+        return []
+
+    def extrae_sd(self, destino: Path | str | None = None) -> Path:
+        """Copia el contenido de la SD emulada a `destino` (por defecto `carpeta/sd/`)."""
+        return K.sd_extrae(self.sd, Path(destino) if destino else self.carpeta / "sd")
+
+    # ---------------------------------------------------------------- RAM: Backup y registros
+
+    def lector_backup(self) -> C.Backup:
+        """Imagen del Backup de la RAM (BK4) lista para consultar varios ids sin releerla."""
+        return C.lector_backup(self.sesion)
+
+    def backup(self, pid: int, lector: C.Backup | None = None) -> bytes | None:
+        """Valor de la propiedad `pid` del Backup (`0x1070107` Film, `0x107021A` Grano…)."""
+        return C.backup(self.sesion, pid, lector=lector)
+
+    def memoria(self, pa: int, n: int) -> bytes:
+        """Lectura de RAM por `pmemsave` del monitor. `pa` es una dirección física."""
+        return self.sesion.memoria(pa, n)
+
+    def tramas_lente(self, cmd: int | None = None) -> list[dict]:
+        """Tramas del bus cuerpo→objetivo que hay en los logs (`cmd=0x1D` filtra el paso de enfoque)."""
+        return C.tramas_lente(self.qemu_log(), cmd)
+
+    def qemu_log(self) -> str:
+        """Log de QEMU de todos los ciclos de alimentación de esta cámara (el actual incluido)."""
+        trozos = [p.read_text(errors="replace") for p in self._logs]
+        actual = self.carpeta / "qemu.log"
+        if actual.exists():
+            trozos.append(actual.read_text(errors="replace"))
+        return "".join(trozos)
+
+    def dmesg(self, mib: int = 48) -> list[str]:
+        """Log del kernel de la cámara leído de su `log_buf` en la DDR (sin consola)."""
+        return self.sesion.dmesg(mib)
+
+    def klog(self) -> list[str]:
+        """Anillo klog de Sony (`0x834E0000`, 128 KiB)."""
+        return self.sesion.klog()
+
+    def resumen(self) -> dict:
+        """Lo que se apunta la prueba: tiempos, diálogos, capturas y ficheros de la SD."""
+        return {"carpeta": str(self.carpeta), "nand": str(self.nand),
+                "sd": str(self.sd) if self.sd else None, "nand_fuente": str(self.nand_fuente),
+                "tiempos_s": dict(self.tiempos), "dialogos_aceptados": self.dialogos_aceptados,
+                "capturas": self.capturas(), "fotos": self.fotos(),
+                "tramas_lente": len(self.tramas_lente())}
+
+
+def subprocess_cp(origen: Path, destino: Path) -> None:
+    """Copia reflink si el sistema de ficheros lo permite (la NAND son 513 MiB por sesión)."""
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    r = subprocess.run(["cp", "--reflink=auto", str(origen), str(destino)], check=False)
+    if r.returncode:
+        shutil.copyfile(origen, destino)
+
+
+def humo(carpeta: Path | str, sd: bool = False) -> dict:
+    """Prueba de humo del arnés: bloqueo, arranque, live view, menú, Fn, disparo y (con SD) la foto."""
+    with bloqueo(), Camara(carpeta, sd=sd) as c:
+        res = {"sd": sd}
+        res["dialogos"] = c.listo()
+        base = c.captura("01-live.png")
+        menu = c.menu()
+        res["menu_abre"] = C.cambia(base, menu) > 0.02
+        res["menu_cierra"] = C.cambia(base, c.menu(nombre="12-menu-cerrado.png")) < 0.02
+        antes_power = c.qemu_log().count("power-on")
+        vista = c.captura("20-fn.png")
+        fn = c.fn(nombre="21-fn-menu.png")
+        res["fn_cambia"] = C.cambia(vista, fn) > 0.02
+        time.sleep(20)
+        res["fn_power_on"] = c.qemu_log().count("power-on") - antes_power
+        res["fn_asserts"] = [ln for ln in c.dmesg() if "assert" in ln or "panic" in ln][:5]
+        res["fotos"] = c.foto(espera=120) if sd else []
+        res["capturas"] = c.capturas()
+        res["backup_film"] = (c.backup(C.ID_FILM) or b"").hex()
+        c.captura("99-final.png")
+        res["resumen"] = c.resumen()
+    ok = res["menu_abre"] and res["menu_cierra"] and res["fn_cambia"] and not res["fn_power_on"]
+    res["PASS"] = bool(ok and (res["capturas"] >= 1 if sd else True))
+    return res
+
+
+def main(argv: list[str]) -> int:
+    import argparse
+    import json
+    ap = argparse.ArgumentParser(description="Arnés de la máquina completa (SA-0): prueba de humo.")
+    ap.add_argument("orden", choices=["humo"])
+    ap.add_argument("carpeta", type=Path)
+    ap.add_argument("--sd", action="store_true")
+    a = ap.parse_args(argv)
+    res = humo(a.carpeta, sd=a.sd)
+    (a.carpeta / "humo.json").write_text(json.dumps(res, indent=1, ensure_ascii=False))
+    print(json.dumps(res, indent=1, ensure_ascii=False))
+    return 0 if res.get("PASS") else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))
