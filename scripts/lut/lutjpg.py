@@ -51,8 +51,10 @@ def compila(destino: Path = SALIDA) -> Path:
 
 
 def ejecuta(cube: Path, ent: Path, sal: Path, q: int = 98, binario: Path = SALIDA,
-            textura: tuple[int, int, int, int] | None = None) -> subprocess.CompletedProcess:
+            textura: tuple[int, int, int, int] | None = None, rapido: bool = False) -> subprocess.CompletedProcess:
     t = ["-t", ",".join(map(str, textura))] if textura else []
+    if rapido:
+        t = ["-r", *t]
     return subprocess.run(["qemu-arm", str(binario), "-q", str(q), *t, str(cube), str(ent), str(sal)],
                           capture_output=True, text=True, check=False)
 

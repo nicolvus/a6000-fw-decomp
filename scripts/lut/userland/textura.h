@@ -10,6 +10,7 @@ typedef struct {
     int bloom;      /* 0…100: intensidad del halo neutro */
     int vineta;     /* 0…100: caída radial hasta las esquinas */
     uint32_t semilla;
+    int rapido;     /* 1 = versión de coste mínimo (halo a 1/8, grano por tabla, viñeta separable); 0 = referencia */
 } textura_params;
 
 /* Aplica la textura in situ a `px` (w*h*canales, uint8; canales = 1 o 3). */

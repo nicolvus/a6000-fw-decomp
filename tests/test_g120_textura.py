@@ -19,7 +19,7 @@ DUMP = sorted((ROOT / "analysis/camera-dumps").glob("*/*.jpg"))
 
 class P(ctypes.Structure):
     _fields_ = [("grano", ctypes.c_int), ("halation", ctypes.c_int), ("bloom", ctypes.c_int), ("vineta", ctypes.c_int),
-                ("semilla", ctypes.c_uint32)]
+                ("semilla", ctypes.c_uint32), ("rapido", ctypes.c_int)]
 
 
 @pytest.fixture(scope="module")
@@ -37,7 +37,7 @@ def lib(tmp_path_factory):
 def _en_c(lib, img: np.ndarray, *args) -> np.ndarray:
     a = np.ascontiguousarray(img).copy()
     h, w = a.shape[:2]
-    p = P(*args)
+    p = P(*args) if len(args) == 6 else P(*args, 0)   # 6º campo: modo de coste mínimo
     lib.textura_aplica(a.ctypes.data_as(ctypes.POINTER(ctypes.c_uint8)), w, h, 1 if a.ndim == 2 else a.shape[2], ctypes.byref(p))
     return a
 
@@ -147,3 +147,15 @@ def test_g122_auditoria_de_la_cadena_es_coherente():
     dl = json.loads((ROOT / "analysis/lut/g97/doble_lut.json").read_text())
     media = lambda k: sum(v[k] for v in dl.values()) / len(dl)
     assert media("dos") < 0.8 * media("una") and media("dos_inf") <= media("dos")     # dos LUTs en serie mejoran
+
+
+def test_g122_la_version_de_coste_minimo_da_lo_mismo(lib):
+    """Todo en cámara y con el mínimo cálculo: grano y viñeta salen **idénticos** (el mosaico de 512 es el mismo patrón que usa la versión normal y la
+    viñeta es separable), y el halo a 1/8 solo se desvía en una imagen realista (en alta frecuencia el muestreo 1/64 no puede seguir el detalle)."""
+    yy, xx = np.mgrid[0:240, 0:320].astype(float)
+    suave = np.clip(70 + 120 * (0.5 + 0.5 * np.sin(xx / 37)) * (0.6 + 0.4 * np.cos(yy / 53)), 0, 255).astype(np.uint8)
+    img = np.stack([suave, (suave * 0.8).astype(np.uint8), (suave * 0.6).astype(np.uint8)], -1)
+    img[40:90, 60:140] = 250                                   # una luz para la halation
+    for args, tol in (((30, 0, 0, 0, 7), 0), ((0, 0, 0, 60, 7), 0), ((0, 60, 40, 0, 7), 8), ((30, 60, 40, 30, 7), 8)):
+        a, b = _en_c(lib, img, *args), _en_c(lib, img, *args, 1)
+        assert np.abs(a.astype(int) - b.astype(int)).max() <= tol, args

@@ -60,7 +60,27 @@ Hoy el reparto es secuencial (la curva hace el tono del neutro y la LUT el resid
 **0,505 → 0,855** en Astia. Reajustar los 405 nodos sin el modelo y los pesos de `lut_opt` sobreajusta; el reparto que hay es mejor. No hay margen
 por ajuste.
 
-### V4 — Lo único que queda vivo: el look **no está corregido en vídeo ni en la vista en vivo**.
+### V4 — Hardcodear la textura: mesa de tablas en vez de cálculo (`-r`). **Hecho y medido: 30,3 s → 15,5 s.**
+El único cálculo de verdad que quedaba en la cámara era la textura de FILM-3 (`lutjpg -t`), porque el look en sí ya está horneado en el blob (405
+nodos + curva) y lo aplica el ISP sin coste de CPU. Se ha añadido un **modo de coste mínimo** que cambia cálculo por tablas:
+
+| Etapa | Antes | Ahora (`-r`) |
+|---|---|---|
+| Grano | hash de coordenadas por píxel (6 ops + módulo) | **mosaico de 512×512** pregenerado una vez (256 KB), `& 511` y módulo |
+| Viñeta | `d²` por píxel | **dos tablas separables** (`fx[x]`, `fy[y]`, una vez por foto) y una multiplicación |
+| Halation/bloom | box de 2 pasadas a resolución completa | **máscara a 1/8** (64× menos píxeles) y bilineal al alza |
+| Recorridos | tres pasadas (halo, viñeta, grano) | **una sola pasada** para viñeta + grano |
+
+**Medido:** en el binario ARM real bajo `qemu-arm` sobre un JPEG de 24 MP, **30,3 s → 15,5 s** por foto (−49 %); en x86 nativo, 1,64 s → 0,80 s
+(−51 %). Y la salida es **el mismo byte**: grano y viñeta idénticos por construcción (el mosaico usa el mismo patrón periódico que la versión normal,
+y la viñeta separable es álgebra exacta); el halo a 1/8 da **0 LSB de diferencia** a 24 MP y ≤3 LSB en un recorte pequeño (0,002 ΔE).
+`tests/test_g120_textura.py` fija las tres cosas.
+
+**Para qué:** que la cámara gaste lo mínimo en la única etapa que aún calcula, y que el coste sea predecible.
+**Resultado:** −49 % de tiempo con la misma imagen. **Límite:** el mosaico de 512 hace el grano periódico (invisible: grano de 1 px), y el halo a 1/8
+solo es exacto cuando la máscara de luces es de baja frecuencia, que es el caso de una foto real; en una imagen sintética de alta frecuencia se desvía.
+
+### V5 — Lo único que queda vivo: el look **no está corregido en vídeo ni en la vista en vivo**.
 La LUT y la curva son **las mismas** para foto y vídeo (un búfer por modo, `+0x8c8 + n·0x654`, y la etapa es idéntica en vivo y en foto, G94 §8/§39),
 pero la **gamma sí cambia por modo**: foto y vídeo difieren entre 134 y 437 niveles de 1 023 (G94 §47) y el look se ajustó asumiendo la gamma de foto
 (modo 0). Es decir: en la foto el look es el que se midió (0,61) y en **vídeo y vista en vivo el mismo look va sobre otra gamma**, así que no es el

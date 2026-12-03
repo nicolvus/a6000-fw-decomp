@@ -92,7 +92,7 @@ def aplica(px: np.ndarray, grano: int = 0, halation: int = 0, bloom: int = 0, vi
     if grano:
         amp = grano * GRANO_MAX * lum * (255 - lum) // 1625600
         y, x = np.mgrid[0:h, 0:w]
-        r = _hash(x, y, semilla) % (2 * amp + 1).astype(U32)
+        r = (_hash(x % 512, y % 512, semilla) & U32(0xFF)) % (2 * amp + 1).astype(U32)   # igual que el tile del C
         img += (r.astype(np.int64) - amp)[:, :, None]
     out = np.clip(img, 0, 255).astype(np.uint8)
     return out[:, :, 0] if mono else out

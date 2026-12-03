@@ -7,7 +7,7 @@
  * cada píxel y escribe un JPEG nuevo conservando los marcadores APP1 (EXIF) y el
  * submuestreo de croma. Proceso por filas: memoria ≈ LUT (N³·6 B) + unas filas.
  *
- * Uso: lutjpg [-q calidad] [-t grano,halation,bloom,vineta] LUT.cube entrada.jpg salida.jpg
+ * Uso: lutjpg [-q calidad] [-r] [-t grano,halation,bloom,vineta] LUT.cube entrada.jpg salida.jpg
  *      (-t, FILM-3: textura después del .cube; con ella la imagen se procesa entera, memoria 3·w·h)
  * Compilación: scripts/lut/lutjpg.py (zig cc + libjpeg-turbo estática).
  */
@@ -125,9 +125,10 @@ static int lee_textura(const char *s, textura_params *p)
 int main(int argc, char **argv)
 {
     int q = 98, a = 1;
-    textura_params tp = {0, 0, 0, 0, 1};
+    textura_params tp = {0, 0, 0, 0, 1, 0};
     while (a + 1 < argc) {
         if (!strcmp(argv[a], "-q")) { q = atoi(argv[a + 1]); a += 2; }
+        else if (!strcmp(argv[a], "-r")) { tp.rapido = 1; a += 1; }
         else if (!strcmp(argv[a], "-t")) {
             if (lee_textura(argv[a + 1], &tp)) {
                 fprintf(stderr, "lutjpg: -t quiere cuatro valores 0-100: grano,halation,bloom,vineta\n");
@@ -138,7 +139,7 @@ int main(int argc, char **argv)
         else break;
     }
     if (argc - a != 3 || q < 1 || q > 100) {
-        fprintf(stderr, "uso: lutjpg [-q 1-100] [-t grano,halation,bloom,vineta] LUT.cube entrada.jpg salida.jpg\n");
+        fprintf(stderr, "uso: lutjpg [-q 1-100] [-r] [-t grano,halation,bloom,vineta] LUT.cube entrada.jpg salida.jpg\n");
         return 2;
     }
     Lut L;

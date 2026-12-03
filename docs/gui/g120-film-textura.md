@@ -56,10 +56,11 @@ Orden: halation → bloom → viñeta → grano (el grano es lo último que fija
 |---|---|---|
 | `lutjpg` ARM bajo `qemu-arm`, sin `-t` | 6,8 s | 0,28 s/MP |
 | `lutjpg` ARM bajo `qemu-arm`, con `-t 30,8,6,12` | **33,9 s** | 1,41 s/MP |
+| lo mismo con `-r` (coste mínimo: mosaico de grano, viñeta separable, halo a 1/8) | **15,5 s** | 0,65 s/MP |
 | C nativo x86 de `textura.c` solo (`clang -O2`) | 1,62 s | 67 ms/MP |
 | numpy (referencia, `textura.py --mide`) | 2,5 s | 105 ms/MP |
 
-La textura añade **27,1 s** a la foto de 24 MP en el binario ARM real ejecutado con `qemu-arm` (1,13 s/MP de textura sola). `qemu-arm` ejecuta las
+El modo `-r` (G122 §V4) deja el mismo byte con la mitad de tiempo: **30,3 s → 15,5 s** por foto de 24 MP en el binario ARM. La textura añade **27,1 s** (13,7 s con `-r`) a la foto de 24 MP en el binario ARM real ejecutado con `qemu-arm` (1,13 s/MP de textura sola). `qemu-arm` ejecuta las
 mismas instrucciones ARM que la cámara pero interpretadas, así que esta cifra es una **cota superior razonable del hardware**, no una medida del
 hardware: en la Cortex-A5 a 1 GHz (sin NEON, VFPv4 escalar, que es lo que usa este código) el mismo código debería tardar menos, pero no hay cristal
 para saber cuánto hasta probarlo en la cámara. Para comparar: 24 MP de LUT 17³ sin textura son 6,8 s en el mismo entorno.
