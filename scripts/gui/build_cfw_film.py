@@ -23,19 +23,24 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-for d in ("scripts/gui", "scripts", "scripts/lut", "scripts/g22"):
+for d in ("scripts/gui", "scripts", "scripts/lut", "scripts/g22", "scripts/g57"):
     sys.path.insert(0, str(ROOT / d))
 import build_base_pp
+import build_nr_off_menu
 import build_cfw_completo as C
 import build_nflasha15
 import build_package_nflasha15
 import build_pp_menu
 import build_silent_menu_test
 import exfine_size_patch
+import cfw_ajustes
 import film_patch
+import focus_bracket_patch
 import film_userland as FU
 import iconos_film
 import iso_avcam_patch
+import nr_avcam_patch
+import uxc_strings
 import iso_libobj_patch
 import iso_ui_patch
 import iso_ui_recursos
@@ -52,10 +57,31 @@ LOOKS = ROOT / "analysis/lut/g97/looks.npz"
 AYUDA_PP = "Picture Profile: choose from the full list of values."
 
 
-FUNCIONES = frozenset({"film", "pp", "exfine", "iso", "og"})   # G105: base = Silent (tres estados + Silent calibrado + Darwin v3); cada función se suma aparte
+FUNCIONES = frozenset({"film", "pp", "exfine", "iso", "og", "nr", "fb"})   # G105: base = Silent (tres estados + Silent calibrado + Darwin v3); cada función se suma aparte
 BISECCION = frozenset({"film_ui", "film_nucleo", "iso_ui", "iso_nucleo"})   # G106: solo la parte userland o solo la capa del núcleo de film/iso (aislar fallos en cámara)
 NUCLEO_FILM, NUCLEO_ISO, UI_FILM, UI_ISO = {"film", "film_nucleo"}, {"iso", "iso_nucleo"}, {"film", "film_ui"}, {"iso", "iso_ui"}
 POR_DEFECTO = frozenset({"film", "exfine", "iso"})     # el CFW Film 3.92 (con `--pp` además «pp»)
+
+
+FB_IDS = (0x107020E, 0x107020F)     # ids de Backup de Focus Bracket: 0x107020C/D (los de `cfw_ajustes`) ya son filas de Film; estos dos no los usa Film ni PP (G107)
+FB_CUEVAS = (0x43FB8160, 0x43FB8220, 0x43FB8220, 0x43FB8240, 0x43FB8240)   # fb_paso, su fin, envoltorio, su fin, celda: tras Film (…0x43FB8150), antes de ISO (0x43FB8280)
+
+
+def ajustes_fb():
+    """Focus Bracket con ids de Backup propios de esta build (en `cfw_ajustes.POR_ID` para el menú y para la cueva de av-cam)."""
+    from dataclasses import replace
+    out = []
+    for nombre, bk in zip(("fb_n", "fb_paso"), FB_IDS):
+        cfw_ajustes.POR_ID[nombre] = replace(cfw_ajustes.POR_ID[nombre], backup=bk)
+        out.append(cfw_ajustes.POR_ID[nombre])
+    return out
+
+
+def _reubica_fb() -> None:
+    """Las cuevas de G57 van por defecto al hueco de la cabecera de av-cam (bloque TPZL 0, que Sony exige intacto, R55): se llevan a `ZONA_G18`."""
+    fb = focus_bracket_patch
+    fb.CAVE, fb.CAVE_END, fb.ENVOLTORIO, fb.ENVOLTORIO_FIN, fb.CELDA = FB_CUEVAS[0], FB_CUEVAS[1], FB_CUEVAS[2], FB_CUEVAS[3], FB_CUEVAS[4]
+    ajustes_fb()
 
 
 def bionz_de(funciones=POR_DEFECTO):
@@ -64,7 +90,12 @@ def bionz_de(funciones=POR_DEFECTO):
         d = build_base_pp.bionz_cfw(original) if "pp" in funciones else patch_silent_r5.apply_bytes(original)
         d = film_patch.apply_bytes(d) if NUCLEO_FILM & set(funciones) else d
         d = iso_avcam_patch.apply_bytes(d) if NUCLEO_ISO & set(funciones) else d
-        return og_avcam_patch.apply_bytes(d) if "og" in funciones else d   # G113: opengate (3:2 + 1440×960)
+        d = og_avcam_patch.apply_bytes(d) if "og" in funciones else d   # G113: opengate (3:2 + 1440×960)
+        d = nr_avcam_patch.apply_bytes(d)[0] if "nr" in funciones else d   # NR: nivel 0 solo con «OFF (total)» (cueva en +0x500)
+        if "fb" in funciones:
+            _reubica_fb()
+            d = focus_bracket_patch.apply_bytes(d)
+        return d
     return f
 
 
@@ -95,7 +126,7 @@ def menu_silent(stage: Path, dest: Path) -> None:
     (dest / "MANIFEST.json").write_text(json.dumps(man, indent=1, sort_keys=True))
 
 
-def menu_film(pp: bool = False, maximo: int = 99, film: bool = True) -> dict:
+def menu_film(pp: bool = False, maximo: int = 99, film: bool = True, fb: bool = False) -> dict:
     """Sin `pp`: la especificación del menú pasa a ser solo la carpeta «Film» (los ajustes guardan 1 B en el Backup; sin Picture Profile).
     Con `pp` (G102): carpeta «Picture Profile» (configurar del 3.81; cada ajuste en UNA fila con todas sus opciones salvo `maximo` < 99) + carpeta «Film»;
     en el menú Fn «Film» y las listas completas de PP;
@@ -116,6 +147,13 @@ def menu_film(pp: bool = False, maximo: int = 99, film: bool = True) -> dict:
             M.SETTINGS[a.id] = M.S(a.id, a.label, 0, tuple((t, i) for i, (t, _) in enumerate(a.opciones)), "g97", backup=a.backup)
         M.PIDS[:] = range(M.PIDS[0], M.PIDS[0] + len(M.SETTINGS))
         build_pp_menu.EXTRA_TREES[:] = [("folder", FU.CARPETA, M.paginar([a.id for a in aj]))]
+        if fb:                                                         # Focus Bracket: carpeta «CFW» tras «Film» (ajustes de 1 B en el Backup, como los de g56)
+            ids = []
+            for a in ajustes_fb():
+                M.SETTINGS[a.id] = M.S(a.id, a.label, 0, tuple((t, i) for i, (t, _) in enumerate(a.opciones)), "g56", backup=a.backup)
+                ids.append(a.id)
+            M.PIDS[:] = range(M.PIDS[0], M.PIDS[0] + len(M.SETTINGS))
+            build_pp_menu.EXTRA_TREES.append(("folder", cfw_ajustes.CARPETA, M.paginar(ids)))
         build_pp_menu.FN_TREES[:] = [todas.id, *fn_pp]
         build_pp_menu.RUEDA[:] = [todas.id, fn_pp[0]]                  # el selector de perfil
         return kw
@@ -189,7 +227,9 @@ def build_files(work: Path, looks: Path, pp: bool = False, maximo: int = 99, fun
     pp_dir = work / "pp"
     img_fn = None
     if pp or film:
-        kw = menu_film(pp, maximo, film)
+        if "fb" in funciones and not (pp and film):
+            raise ValueError("Focus Bracket va en la carpeta CFW junto a Film y PP")
+        kw = menu_film(pp, maximo, film, "fb" in funciones)
         img_fn = iconos_fn(orig, pp, film, CON_ICONOS == "nativos") if CON_ICONOS else None
         build_pp_menu.main(stage, C.DEV_B, pp_dir, entradas_previas=[C.SILENT_DELTA], silent=True, **kw)
     else:
@@ -226,6 +266,16 @@ def build_files(work: Path, looks: Path, pp: bool = False, maximo: int = 99, fun
         vu2 = files / "lib/viewUnified2.so"
         vu2.write_bytes(iso_ui_patch.patch_vu2(vu2.read_bytes(), iso_ui_patch.N_CFW))
         (files / "lib/libObj.so").write_bytes(iso_libobj_patch.patch((files / "lib/libObj.so").read_bytes()))
+    if "nr" in funciones:                                              # «OFF (total)» en High ISO NR: etiqueta nueva en CautionConfig y en cada idioma ya reescrito
+        usadas = {i for f in (files / "share/app").glob("string_*.uxc") for i in uxc_strings.parse(f.read_bytes())[2]}
+        id_texto = build_nr_off_menu.free_id(orig, usadas)
+        cau = files / "lib/CautionConfig.so"
+        cau.write_bytes(build_nr_off_menu.patch_caution(cau.read_bytes(), orig / "lib/CautionConfig.so", id_texto))
+        for f in sorted((files / "share/app").glob("string_*.uxc")):
+            head, _, recs = uxc_strings.parse(f.read_bytes())
+            assert id_texto not in recs, f"ranura ocupada en {f.name}"
+            recs[id_texto] = build_nr_off_menu.ETIQUETA
+            f.write_bytes(uxc_strings.build(head, recs))
     man = {"idiomas": json.loads((ppd / "MANIFEST.json").read_text())["idiomas"], "nuevos": {}, "originales": {}, "parcheados": {}, "md5": {}}
     for rel in sorted(set(parcheados)):
         o, n = (orig / rel).read_bytes(), (files / rel).read_bytes()

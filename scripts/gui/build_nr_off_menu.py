@@ -36,9 +36,9 @@ RES = 0x0204_0000
 EXCLUIR = {0xF3E8, 0xF515, 0xF56A}        # ranuras de build_silent_menu_test (G09)
 
 
-def free_id(dev: Path) -> int:
+def free_id(dev: Path, extra=frozenset()) -> int:
     """Ranura vacía en todos los idiomas reescribibles y sin referencia 0x0204xxxx en las bibliotecas."""
-    ocupadas, heads = set(), []
+    ocupadas, heads = set(extra), []
     for f in (dev / "share/app").glob("string_*.uxc"):
         if f.name.endswith("_guide.uxc"):
             continue

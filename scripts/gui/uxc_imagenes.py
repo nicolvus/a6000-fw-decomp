@@ -3,7 +3,7 @@
 Formato (VERIFICADO: las 38 de `image_Fn_Menu_169.uxc` y las 658+4 de `image_cmn_169.uxc` con tamaño de salida exacto se decodifican):
   * cabecera 16 B; cuenta de ranuras = u32 +12 & 0x1fff; id de la ranura i = primer id + i (0xc000 en `image_cmn`, deducido de cualquier registro); tabla u16 por ranura (índice en palabras desde
     `base` = 0x10 + 2·cuenta, 0xffff = vacía); registro de 20 B en `base + 4·t`: u16 id, u16 0x1a05, u32 formato (0xc0…), u16 ancho, u16 alto,
-    u32 tamaño, u32 desplazamiento. Los de formato 0xc8… miden 40 B y no apuntan a datos.
+    u32 tamaño, u32 desplazamiento. Los de formato 0xc8… miden 40 B y llevan tamaño y desplazamiento en +32 y +36.
   * **Los datos están en `base + 4·t + 4 + desplazamiento`**: relativo al propio registro (G104 lo tomaba relativo a `base + 4` y solo acertaba con el
     primero; por eso sus iconos ISO no salían).
   * Datos = registros LZPT (`0xF0` LZ77 / `0x0F` almacenado, los del LDEC por hardware, `/dev/ldec`) de ≤ 4096 B de salida; salida = RGBA4444 (u16 LE,
@@ -97,25 +97,26 @@ def anade(d: bytes, imagenes: list[np.ndarray], ocupadas=frozenset()) -> tuple[b
     assert len(libres) >= len(imagenes), "no hay ranuras libres"
     regs = sorted((primero + i, base + 4 * t) for i, t in enumerate(tab) if t != VACIA)
     largo = {rid: 2 * REG if d[p + 7] == 0xC8 else REG for rid, p in regs}
-    inicio = {rid: p + 4 + struct.unpack_from("<I", d, p + 16)[0] for rid, p in regs if d[p + 7] in (0xC0, 0xE0)}
-    orden = sorted(inicio, key=inicio.get)
+    inicio = {rid: p + 4 + struct.unpack_from("<I", d, p + largo[rid] - 4)[0]
+              for rid, p in regs if d[p + 7] in (0xC0, 0xC8, 0xE0)}
+    orden = sorted(inicio, key=inicio.__getitem__)
     assert orden == sorted(inicio), "los datos de origen no van en orden de id"
     trozo = {a: d[inicio[a]:inicio[b] if b else len(d)] for a, b in zip(orden, [*orden[1:], None])}
-    entradas = {rid: [bytearray(d[p:p + largo[rid]]), trozo.get(rid)] for rid, p in regs}
+    entradas = {rid: (bytearray(d[p:p + largo[rid]]), trozo.get(rid)) for rid, p in regs}
     ids = []
     for img, rid in zip(imagenes, libres):
         datos = codifica(img)
-        entradas[rid] = [bytearray(struct.pack("<HHIHHII", rid, SELLO, FORMATO, img.shape[1], img.shape[0], len(datos), 0)),
-                         datos + b"\0" * (-len(datos) % 4)]
+        entradas[rid] = (bytearray(struct.pack("<HHIHHII", rid, SELLO, FORMATO, img.shape[1], img.shape[0], len(datos), 0)),
+                         datos + b"\0" * (-len(datos) % 4))
         ids.append(rid)
     fin_regs = sum(len(r) for r, _ in entradas.values())
     assert fin_regs // 4 <= 0xFFFF and (base + fin_regs) % 4 == 0
     tabla, zona_r, zona_d = bytearray(d[:base]), bytearray(), bytearray()
     for rid in sorted(entradas):
-        reg, datos = entradas[rid]
+        reg, bloque = entradas[rid]
         struct.pack_into("<H", tabla, 0x10 + 2 * (rid - primero), len(zona_r) // 4)
-        if datos is not None:
-            struct.pack_into("<I", reg, 16, fin_regs + len(zona_d) - len(zona_r) - 4)
-            zona_d += datos
+        if bloque is not None:
+            struct.pack_into("<I", reg, len(reg) - 4, fin_regs + len(zona_d) - len(zona_r) - 4)
+            zona_d += bloque
         zona_r += reg
     return bytes(tabla + zona_r + zona_d), ids

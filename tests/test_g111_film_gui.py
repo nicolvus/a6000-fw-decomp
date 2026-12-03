@@ -225,6 +225,20 @@ def test_imagenes_uxc_ida_y_vuelta():
     for img, rid in zip(film[:3] + pp[:2], ids):
         assert np.abs(U.decodifica(nuevo, rid).astype(int) - img.astype(int)).max() <= 8   # RGBA4444
     assert all((U.decodifica(nuevo, rid) == U.decodifica(d, rid)).all() for rid in (0xC000, 0xC7A6, 0xDC97))
+    def datos_c8(blob):
+        _, base, primero, tabla = U._indice(blob)
+        bloques = {}
+        for i, entrada in enumerate(tabla):
+            pos = base + 4 * entrada
+            if entrada != U.VACIA and blob[pos + 7] == 0xC8:
+                size, offset = struct.unpack_from("<II", blob, pos + 32)
+                start = pos + 4 + offset
+                bloques[primero + i] = blob[start:start + size]
+        return bloques
+
+    originales = datos_c8(d)
+    assert len(originales) == 90
+    assert datos_c8(nuevo) == originales
     assert U.anade(d, [])[0] == d                                              # CAM-394: sin imágenes, el original byte a byte
     _, _, primero, tab = U._indice(nuevo)
     ids_reg = [i for _, i in sorted((t, primero + i) for i, t in enumerate(tab) if t != U.VACIA)]
