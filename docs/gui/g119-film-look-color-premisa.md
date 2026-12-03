@@ -46,7 +46,7 @@ entero en la LUT y la curva.
 | Comprobación | Resultado |
 |---|---|
 | La tabla que la cámara desempaqueta del blob = la ajustada (ida y vuelta por el empaquetador del ISP, 21 bits + permutación) | **0 de 38** con diferencia |
-| ΔE2000 de la cadena de la cámara frente a la película (píxeles reales) | **0,48–1,61** de media (peor: Fujifilm Provia, 1,61); p95 máximo **5,55** |
+| ΔE2000 de la cadena de la cámara frente a la película (píxeles reales) | **0,48–1,61** de media (peor: Fujifilm Provia, 1,61); p95 máximo **5,55** — *estado antes del reajuste de §5–§7; el vigente es **0,33–1,12** en los 38 y **0,33–0,55** en los 9 Fujifilm Sim (`fidelidad.json`)* |
 | Looks por encima de «se ve distinto» (media > 2 o p95 > 6) | **0 de 38** |
 | Nodos al tope del rango s7 (la LUT no llega) | 40–526; los peores son los Fujifilm Sim (bleach bypass 526, Reala Ace 400), por el croma que piden, no por el tono |
 

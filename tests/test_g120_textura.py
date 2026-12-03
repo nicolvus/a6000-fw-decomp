@@ -124,3 +124,13 @@ def test_jpeg_real_de_la_camara_gana_textura_y_no_rompe_el_rango(tmp_path):
 def test_coste_por_megapixel_se_puede_medir():
     m = T.mide(240, 320)
     assert m["mp"] == pytest.approx(0.0768, abs=0.01) and 0 < m["s_por_mp"] < 60
+
+
+def test_g121_techos_de_los_mecanismos_estan_medidos_y_son_coherentes():
+    """G121: el informe compara los mecanismos con el mismo juez; si el ajuste óptimo de un mecanismo empeorase, la conclusión cambiaría."""
+    import json
+    d = json.loads((ROOT / "analysis/lut/g97/techo_mecanismos.json").read_text())
+    assert len(d) == 15 and {"cfw_real", "lut5x9x9+curva", "cube33", "matriz3x3+curva", "wb+sat+curva", "curva"} <= set(next(iter(d.values())))
+    m = {c: sum(v[c] for v in d.values()) / len(d) for c in next(iter(d.values()))}
+    assert m["cfw_real"] < 0.8 and m["cfw_real"] >= 0.9 * m["lut5x9x9+curva"]        # el look real está en el techo de su vía
+    assert m["cube33"] < 0.2 < m["matriz3x3+curva"] < m["wb+sat+curva"] < m["curva"] < 5.0
