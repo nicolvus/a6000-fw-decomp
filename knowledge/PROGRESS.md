@@ -1556,3 +1556,6 @@ puesto (11 dispositivos, sin cámara: SENSER=no, UVC=no).
 Carril U en `docs/PENDIENTES.md`: U2 y U4 pasan a **PARCIAL** (U2: herramienta y procedimiento listos, falta la
 cámara; U4: transporte documentado, falta el formato), U3 sigue **DIFERIDO** pero acotado por la ABI. Cero
 escrituras en cámara o firmware.
+## 03-12-2026 — Auditoría previa a cámara y aplicación de focus bracketing
+
+[Resultados, candidatos y criterios físicos](../reports/camara-auditoria-funciones-20261203.md). Próximo paso: verificar una serie de tres planos con la aplicación en un cuerpo identificado.
