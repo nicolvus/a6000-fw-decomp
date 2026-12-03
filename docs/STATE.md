@@ -733,3 +733,7 @@ builds), no direcciones. Darwin/EFCS/recuperación y DFE son duplicados o ya est
 El catálogo `sabin/scenario` (44 programas DSP, 35 `.so`, `scenario.elf`) y el DFE 2015 de la
 A6300 (mismo chip, MMU y 5 bloques extra) quedan como ideas de módulo/experimento, no adoptadas:
 el swap DFE exige autorización y un A/B previo de qué copia arranca.
+
+## Composición de Film y NR (03-12-2026)
+
+La rama de NR sobrescribe diez bytes de código de Film si se aplica después. [Medición y criterios de prueba](../reports/camara-auditoria-funciones-20261203.md).

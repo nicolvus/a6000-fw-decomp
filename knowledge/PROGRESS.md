@@ -1498,3 +1498,7 @@ solicita a ModelRoot el apagado BIS. Los tramos hasta UPM del 4.11 coinciden con
 ## 30-11-2026 — CAM-418: el 4.19 reanuda en cámara y se apaga con SUS_ERROR; corrección 4.20
 - Cámara real: el 4.19 (= 4.18 con otra versión) reanuda la WBI horneada (`liro resume complete`, `Restarting tasks`, interfaz hasta `APP_ON`) y se apaga a ~20 s con `add_off_factor: 0x13` + `SUS_ERROR`, también con la cámara fría.
 - Causa estática: `upm.ko:.data` de la WBI sellada en el PC lleva una batería inventada (tipo 0x09, id 0xff02, autenticación 0xffff) frente a la real (0x07, 0x0713); la rutina de calor por batería fija el factor 19 → apagado frío. Corrección: `scripts/wbi/injerta_bateria.py` (14 palabras de la WBI genuina), integrada en `--sellada-pc`; candidato 4.20 (`a2da0f0f…`), 0 fallos de auditoría, reanuda en el emulador. Pendiente probar en cámara.
+
+## 03-12-2026 — Auditoría previa a cámara y aplicación de focus bracketing
+
+[Resultados, candidatos y criterios físicos](../reports/camara-auditoria-funciones-20261203.md). Próximo paso: verificar una serie de tres planos con la aplicación en un cuerpo identificado.
