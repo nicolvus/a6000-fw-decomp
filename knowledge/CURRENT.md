@@ -7,7 +7,9 @@
 > 0,48–1,61 ΔE frente a la película sobre píxeles reales. **Auditoría 1:1 de los 38 looks** (mismo informe §5, `scripts/lut/film_reajuste.py`):
 > foto 0,795→0,764 ΔE y p95 1,822→1,702, 10 looks mejoran y 0 empeoran; 32/38 quedan en ≤1,0 ΔE. El reparto curva/LUT está agotado (6 tandas con esfuerzo
 > alto dieron 1 mejora): el residuo es del hardware, rail s7 y malla 5×9×9 de croma. **FILM-12 cerrado**: la matriz 3×3 M medida con el
-> mismo juez empeora (1,16→6,68 en Reala Ace; 1,14→8,03 en Bleach Bypass) y la rejilla es fija: no queda etapa. [G119](../docs/gui/g119-film-look-color-premisa.md).
+> mismo juez empeora (1,16→6,68 en Reala Ace; 1,14→8,03 en Bleach Bypass) y la rejilla es fija: no queda etapa. **Los 9 Fujifilm Sim ya vienen de los LUT
+> oficiales de Fujifilm GFX adaptados a V-Log** (`luts/vlog-alchemy/Fujifilm`, no versionado): 1,08→**0,45** ΔE y los 38 quedan en **0,616** con **37 de 38**
+> en ≤1,0; el rail de astia cae 327→12. [G119](../docs/gui/g119-film-look-color-premisa.md).
 
 > **Arnés con máquina completa (29-11-2026).** `scripts/emu/completa.py` (y la pestaña «Máquina completa» del lanzador)
 > ejecuta el kernel, Loader3 (sustituto) y el userland de Sony en QEMU. Sobre a6k-emulator añade: escalera BIS, WBI,

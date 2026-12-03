@@ -28,6 +28,15 @@ import cube_a6000 as C
 import tono_post
 
 DATOS = ROOT / "luts/sosang"
+# G120 — simulaciones Fujifilm de origen fiable: los LUT oficiales de GFX (F-Log2C) ya convertidos a **V-Log/V-Gamut** por
+# V-Log Alchemy (Apache 2.0), que es la entrada que esta cadena sabe generar exacta. Sustituyen al apaño STD de la S1II (inversa 33³
+# interpolada de otro cuerpo), que inflaba la demanda de croma: 1,08 -> 0,47 ΔE medio en foto en los 9 looks.
+FUJI = ROOT / "luts/vlog-alchemy/Fujifilm"
+FUJI_DE = {"fuji_sim_astia": "FLog2C_to_ASTIA_VLog.cube", "fuji_sim_velvia": "FLog2C_to_Velvia_VLog.cube",
+           "fuji_sim_provia": "FLog2C_to_PROVIA_VLog.cube", "fuji_sim_classic_chrome": "FLog2C_to_CLASSIC-CHROME_VLog.cube",
+           "fuji_sim_classic_neg": "FLog2C_to_CLASSIC-Neg_VLog.cube", "fuji_sim_pro_neg": "FLog2C_to_PRO-Neg_Std_VLog.cube",
+           "fuji_sim_reala_ace": "FLog2C_to_REALA-ACE_VLog.cube", "fuji_sim_eterna": "FLog2C_to_ETERNA_VLog.cube",
+           "fuji_sim_eterna_bleach_bypass": "FLog2C_to_ETERNA-BB_VLog.cube", "fuji_sim_acros": "FLog2C_to_ACROS_VLog.cube"}
 GRIS_DISPLAY = 118 / 255                      # ISO 12232 SOS: 18 % → 118 en sRGB
 VGAMUT_XYZ = np.array([[0.679644, 0.152211, 0.118600], [0.260686, 0.774894, -0.035580], [-0.009310, -0.004612, 1.102980]])
 XYZ_VGAMUT = np.linalg.inv(VGAMUT_XYZ)
@@ -45,7 +54,9 @@ def catalogo() -> list[dict]:
     for l in (DATOS / "lista.tsv").read_text().splitlines():
         i, n, _, _, _, papel = l.split("\t")
         v = DATOS / "vlog" / f"{i}.cube"
-        out.append({"id": i, "nombre": n, "papel": None if papel in ("-", "None") else papel, "vlog": v if v.exists() else None, "std": DATOS / "std" / f"{i}.cube"})
+        f = FUJI / FUJI_DE[i] if i in FUJI_DE else None
+        out.append({"id": i, "nombre": n, "papel": None if papel in ("-", "None") else papel, "vlog": v if v.exists() else None, "std": DATOS / "std" / f"{i}.cube",
+                    "fuji": f if f and f.exists() else None})
     return out
 
 
@@ -163,6 +174,9 @@ def _inversa_s2v():
 
 def objetivo(look: dict, ad: dict):
     """f(x) RGB de la A6000 [M,3] → RGB sRGB de la película."""
+    if look.get("fuji") is not None:                        # G120: LUT oficial de GFX ya adaptado a V-Log/V-Gamut
+        tab, lo, hi = C.lee_cube(look["fuji"])
+        return lambda x: np.clip(C.aplica_cube(tab, lo, hi, np.clip(vlog(escena(ad, x) @ XYZ_VGAMUT.T), 0, 1)), 0, 1)
     if look["vlog"] is not None:
         tab, lo, hi = C.lee_cube(look["vlog"])
         return lambda x: np.clip(C.aplica_cube(tab, lo, hi, np.clip(vlog(escena(ad, x) @ XYZ_VGAMUT.T), 0, 1)), 0, 1)

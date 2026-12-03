@@ -129,3 +129,41 @@ pipeline (`C.descompone(f, usa_M=…, usa_T=True, usa_L=True, foto=…)`, el mis
 
 **FILM-12 cerrado como descartado con medición**, no como pendiente: las dos vías que enumeraba (matriz M, subir la rejilla) están medidas o
 verificadas como inviables. Lo que queda para ganar el último ΔE es hardware distinto, no firmware.
+
+## 7. Fuente Fujifilm de origen para los 9 Fujifilm Sim (02-12-2026, MEDIDO)
+
+El bloque peor de §5 (0,82–1,37 ΔE) no fallaba por el ajuste: venía de un `.cube` **STD de una LUMIX S1II** convertido con una inversa 33³
+interpolada (`S1IIS2V`), que inflaba la demanda de croma hasta el rail. Fuente nueva: los **LUT oficiales de Fujifilm GFX (F-Log2C)** que el
+proyecto [V-Log Alchemy](https://github.com/shenmintao/V-Log-Alchemy) (Apache 2.0) publica ya convertidos a **V-Log/V-Gamut** — exactamente la
+entrada que esta cadena sabe generar con su fórmula:
+
+```
+escena (adaptador) → V-Gamut → V-Log (vlog(), exacto) → FLog2C_to_<sim>_VLog.cube (33³) → sRGB
+```
+
+Comprobado en los ficheros: `#LUMIXPHOTOSTYLE VLOG` (entrada V-Log), `LUT_3D_SIZE 33`, sin `LUT_1D_SIZE`, salida display. La salida se lee como
+sRGB; tratarla como Rec.709→sRGB da prácticamente lo mismo (la curva 1D absorbe la diferencia de gamma: 0,47 vs 0,46 ΔE medio), así que se usa
+sRGB por simplicidad. Ficheros en `luts/vlog-alchemy/Fujifilm/` (**no versionados**, 47 MB: `git clone --depth 1` del repo; solo se versionan las
+tablas derivadas).
+
+| Look | ΔE foto antes | ΔE foto ahora | Uniforme antes | Uniforme ahora | Rail antes | Rail ahora |
+|---|---|---|---|---|---|---|
+| `fuji_sim_eterna` | 0,85 | **0,37** | 1,89 | 0,47 | 270 | 114 |
+| `fuji_sim_pro_neg` | 0,98 | **0,38** | 1,63 | 0,49 | 255 | **11** |
+| `fuji_sim_eterna_bleach_bypass` | 1,14 | **0,38** | 5,19 | 2,00 | 526 | 295 |
+| `fuji_sim_classic_chrome` | 0,98 | **0,39** | 1,97 | 1,03 | 291 | 107 |
+| `fuji_sim_astia` | 1,24 | **0,41** | 2,97 | 0,51 | 327 | **12** |
+| `fuji_sim_provia` | 1,15 | **0,42** | 2,11 | 0,48 | 288 | **17** |
+| `fuji_sim_reala_ace` | 1,16 | **0,52** | 4,10 | 0,89 | 400 | 165 |
+| `fuji_sim_classic_neg` | 0,82 | **0,54** | 3,23 | 1,18 | 418 | 210 |
+| `fuji_sim_velvia` | 1,37 | **0,65** | 1,92 | 1,01 | 159 | 84 |
+| **Media de los 9** | **1,08** | **0,45** | 2,72 | **0,90** | — | — |
+
+**Conjunto de los 38** (mismo juez): foto 0,764 → **0,616** ΔE, p95 1,702 → **1,343**, plausibles 1,135 → **0,890**, uniformes 1,529 → **1,083**;
+looks en ≤ 1,0 ΔE: 32 → **37 de 38**. Entrega: 0 de 38 rota, ninguno fuera de umbral (`fidelidad.json`).
+
+El rail se desploma en los looks de diapositiva (astia 327→12, provia 288→17, pro_neg 255→11): con la fuente correcta el look cabe casi entero en
+±64. Los tres que siguen tocando el rail (bleach 295, classic_neg 210, reala_ace 165) conservan además la cola alta que ya traían del propio `.cube`
+(clipping de rojos a 0,999466 en el borde). El candidato de etapa lo elige el ajuste: `T_grises` y `T_intervalos` se reparten los 9.
+
+Queda `FLog2C_to_ACROS_VLog.cube` descargado y listo para FILM-5 (B/N), que hasta ahora no tenía origen fiable.

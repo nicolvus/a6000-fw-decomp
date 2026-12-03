@@ -1,0 +1,175 @@
+{
+ "fotos": 156,
+ "esfuerzo": "normal",
+ "looks": 9,
+ "mejorados": 9,
+ "media": {
+  "foto": [
+   5.553,
+   0.45
+  ],
+  "plaus": [
+   6.845,
+   0.699
+  ],
+  "unif": [
+   7.907,
+   0.896
+  ]
+ },
+ "detalle": {
+  "fuji_sim_astia": {
+   "look": "fuji_sim_astia",
+   "curva": "T_intervalos",
+   "tope": 12,
+   "antes": {
+    "foto": 5.437,
+    "plaus": 7.538,
+    "unif": 9.429
+   },
+   "despues": {
+    "foto": 0.413,
+    "plaus": 0.577,
+    "unif": 0.509
+   },
+   "p95": 0.84,
+   "gana": true
+  },
+  "fuji_sim_classic_chrome": {
+   "look": "fuji_sim_classic_chrome",
+   "curva": "T_grises",
+   "tope": 107,
+   "antes": {
+    "foto": 5.147,
+    "plaus": 6.332,
+    "unif": 7.047
+   },
+   "despues": {
+    "foto": 0.393,
+    "plaus": 0.751,
+    "unif": 1.026
+   },
+   "p95": 0.889,
+   "gana": true
+  },
+  "fuji_sim_classic_neg": {
+   "look": "fuji_sim_classic_neg",
+   "curva": "T_grises",
+   "tope": 210,
+   "antes": {
+    "foto": 5.515,
+    "plaus": 6.627,
+    "unif": 7.758
+   },
+   "despues": {
+    "foto": 0.535,
+    "plaus": 0.733,
+    "unif": 1.175
+   },
+   "p95": 1.286,
+   "gana": true
+  },
+  "fuji_sim_eterna": {
+   "look": "fuji_sim_eterna",
+   "curva": "sin_T",
+   "tope": 114,
+   "antes": {
+    "foto": 4.984,
+    "plaus": 5.819,
+    "unif": 6.563
+   },
+   "despues": {
+    "foto": 0.368,
+    "plaus": 0.536,
+    "unif": 0.474
+   },
+   "p95": 0.898,
+   "gana": true
+  },
+  "fuji_sim_eterna_bleach_bypass": {
+   "look": "fuji_sim_eterna_bleach_bypass",
+   "curva": "T_grises",
+   "tope": 295,
+   "antes": {
+    "foto": 5.922,
+    "plaus": 8.196,
+    "unif": 9.421
+   },
+   "despues": {
+    "foto": 0.384,
+    "plaus": 0.751,
+    "unif": 2.002
+   },
+   "p95": 1.021,
+   "gana": true
+  },
+  "fuji_sim_pro_neg": {
+   "look": "fuji_sim_pro_neg",
+   "curva": "T_intervalos",
+   "tope": 11,
+   "antes": {
+    "foto": 5.264,
+    "plaus": 5.965,
+    "unif": 6.791
+   },
+   "despues": {
+    "foto": 0.375,
+    "plaus": 0.521,
+    "unif": 0.49
+   },
+   "p95": 0.691,
+   "gana": true
+  },
+  "fuji_sim_provia": {
+   "look": "fuji_sim_provia",
+   "curva": "T_intervalos",
+   "tope": 17,
+   "antes": {
+    "foto": 5.374,
+    "plaus": 7.701,
+    "unif": 9.345
+   },
+   "despues": {
+    "foto": 0.416,
+    "plaus": 0.617,
+    "unif": 0.485
+   },
+   "p95": 0.899,
+   "gana": true
+  },
+  "fuji_sim_reala_ace": {
+   "look": "fuji_sim_reala_ace",
+   "curva": "sin_T",
+   "tope": 165,
+   "antes": {
+    "foto": 6.186,
+    "plaus": 6.806,
+    "unif": 8.487
+   },
+   "despues": {
+    "foto": 0.518,
+    "plaus": 0.736,
+    "unif": 0.893
+   },
+   "p95": 0.938,
+   "gana": true
+  },
+  "fuji_sim_velvia": {
+   "look": "fuji_sim_velvia",
+   "curva": "T_grises",
+   "tope": 84,
+   "antes": {
+    "foto": 6.146,
+    "plaus": 6.625,
+    "unif": 6.326
+   },
+   "despues": {
+    "foto": 0.645,
+    "plaus": 1.071,
+    "unif": 1.006
+   },
+   "p95": 1.698,
+   "gana": true
+  }
+ }
+}
