@@ -12,7 +12,7 @@ sys.path.insert(0, str(ROOT / "scripts/lut"))
 import cube_a6000 as C
 import lutjpg as J
 
-JPG = ROOT / "analysis/camera-dumps/20261117-traza-S5/DSC03986.JPG"
+JPG = ROOT / "analysis/camera-dumps/20261026-T024-darwin-tipo0/fotos/DSC03085.JPG"   # 6000×4000, 4:2:2, EXIF + MPF
 pytestmark = pytest.mark.skipif(not J.disponible(), reason="falta zig / libjpeg-turbo ARM / qemu-arm")
 
 
@@ -99,6 +99,26 @@ def test_jpeg_corrupto_borra_salida_y_misma_ruta(binario, recorte, tmp_path):
     assert J.ejecuta(cube, malo, tmp_path / "o2.jpg", binario=binario).returncode == 5
     assert not (tmp_path / "o2.jpg").exists()
     assert J.ejecuta(cube, malo, malo, binario=binario).returncode == 2
+
+
+def test_textura_film3_se_aplica_despues_del_cube(binario, recorte, tmp_path):
+    """FILM-3: `-t` añade grano/halation/bloom/viñeta al resultado del `.cube`, y sólo cuando se pide."""
+    cube = tmp_path / "t.cube"
+    C.escribe_cube(cube, C.lut_pelicula, 33, "t")
+    sin, con = tmp_path / "sin.jpg", tmp_path / "con.jpg"
+    assert J.ejecuta(cube, recorte / "c444.jpg", sin, q=100, binario=binario).returncode == 0
+    assert J.ejecuta(cube, recorte / "c444.jpg", con, q=100, binario=binario, textura=(30, 8, 6, 12)).returncode == 0
+    import textura as T
+    ref = T.aplica(_rgb(sin).astype(np.uint8), 30, 8, 6, 12)
+    d = np.abs(_rgb(con) - ref)
+    assert d.mean() < 1.0                                    # la recompresión JPEG se lleva parte del grano fino
+    assert np.abs(_rgb(con) - _rgb(sin)).max() > 4           # pero la textura está
+    g, a = tmp_path / "g.jpg", _rgb(sin)
+    assert J.ejecuta(cube, recorte / "c444.jpg", g, q=100, binario=binario, textura=(30, 0, 0, 0)).returncode == 0
+    d3 = _rgb(g) - a
+    assert np.abs(d3[:, :, 0] - d3[:, :, 1]).max() <= 3 and np.abs(d3[:, :, 1] - d3[:, :, 2]).max() <= 3   # grano neutro
+    mal = J.ejecuta(cube, recorte / "c444.jpg", tmp_path / "m.jpg", binario=binario, textura=(200, 0, 0, 0))
+    assert mal.returncode == 2 and not (tmp_path / "m.jpg").exists()
 
 
 def test_binario_es_arm_estatico_sin_neon(binario):

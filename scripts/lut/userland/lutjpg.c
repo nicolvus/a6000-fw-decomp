@@ -7,7 +7,8 @@
  * cada píxel y escribe un JPEG nuevo conservando los marcadores APP1 (EXIF) y el
  * submuestreo de croma. Proceso por filas: memoria ≈ LUT (N³·6 B) + unas filas.
  *
- * Uso: lutjpg [-q calidad] LUT.cube entrada.jpg salida.jpg
+ * Uso: lutjpg [-q calidad] [-t grano,halation,bloom,vineta] LUT.cube entrada.jpg salida.jpg
+ *      (-t, FILM-3: textura después del .cube; con ella la imagen se procesa entera, memoria 3·w·h)
  * Compilación: scripts/lut/lutjpg.py (zig cc + libjpeg-turbo estática).
  */
 #include <stdio.h>
@@ -15,6 +16,8 @@
 #include <string.h>
 #include <setjmp.h>
 #include <jpeglib.h>
+
+#include "textura.h"
 
 typedef struct {
     int n;                 /* nodos por eje */
@@ -110,12 +113,32 @@ static void aplica_fila(const Lut *L, const Eje E[3], JSAMPLE *px, JDIMENSION w)
 struct err { struct jpeg_error_mgr m; jmp_buf salto; };
 static void sale(j_common_ptr ci) { (*ci->err->output_message)(ci); longjmp(((struct err *)ci->err)->salto, 1); }
 
+static int lee_textura(const char *s, textura_params *p)
+{
+    int v[4];
+    if (sscanf(s, "%d,%d,%d,%d", &v[0], &v[1], &v[2], &v[3]) != 4) return 1;
+    for (int i = 0; i < 4; i++) if (v[i] < 0 || v[i] > 100) return 1;
+    p->grano = v[0]; p->halation = v[1]; p->bloom = v[2]; p->vineta = v[3]; p->semilla = 1;
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     int q = 98, a = 1;
-    if (argc > 2 && !strcmp(argv[1], "-q")) { q = atoi(argv[2]); a = 3; }
+    textura_params tp = {0, 0, 0, 0, 1};
+    while (a + 1 < argc) {
+        if (!strcmp(argv[a], "-q")) { q = atoi(argv[a + 1]); a += 2; }
+        else if (!strcmp(argv[a], "-t")) {
+            if (lee_textura(argv[a + 1], &tp)) {
+                fprintf(stderr, "lutjpg: -t quiere cuatro valores 0-100: grano,halation,bloom,vineta\n");
+                return 2;
+            }
+            a += 2;
+        }
+        else break;
+    }
     if (argc - a != 3 || q < 1 || q > 100) {
-        fprintf(stderr, "uso: lutjpg [-q 1-100] LUT.cube entrada.jpg salida.jpg\n");
+        fprintf(stderr, "uso: lutjpg [-q 1-100] [-t grano,halation,bloom,vineta] LUT.cube entrada.jpg salida.jpg\n");
         return 2;
     }
     Lut L;
@@ -125,6 +148,7 @@ int main(int argc, char **argv)
 
     FILE *fi = fopen(argv[a + 1], "rb");
     FILE *volatile fo = NULL;   /* se modifica tras setjmp */
+    unsigned char *volatile rgb = NULL;   /* sólo con -t; se libera también al saltar por error */
     if (!fi) { perror(argv[a + 1]); return 4; }
     if (!strcmp(argv[a + 1], argv[a + 2])) { fprintf(stderr, "lutjpg: la salida no puede ser la entrada\n"); return 2; }
 
@@ -137,7 +161,7 @@ int main(int argc, char **argv)
     if (setjmp(ed.salto) || setjmp(ec.salto)) {
         jpeg_destroy_decompress(&di); jpeg_destroy_compress(&co);
         if (fo) { fclose(fo); remove(argv[a + 2]); }   /* nunca dejar un JPEG a medias */
-        fclose(fi); free(L.t);
+        free(rgb); fclose(fi); free(L.t);
         return 5;
     }
     jpeg_create_decompress(&di);
@@ -170,10 +194,29 @@ int main(int argc, char **argv)
             jpeg_write_marker(&co, mk->marker, mk->data, mk->data_length);
 
     fila = (*di.mem->alloc_sarray)((j_common_ptr)&di, JPOOL_IMAGE, di.output_width * 3, 1);
-    while (di.output_scanline < di.output_height) {
-        jpeg_read_scanlines(&di, fila, 1);
-        aplica_fila(&L, E, fila[0], di.output_width);
-        jpeg_write_scanlines(&co, fila, 1);
+    if (!(tp.grano || tp.halation || tp.bloom || tp.vineta)) {
+        while (di.output_scanline < di.output_height) {
+            jpeg_read_scanlines(&di, fila, 1);
+            aplica_fila(&L, E, fila[0], di.output_width);
+            jpeg_write_scanlines(&co, fila, 1);
+        }
+    } else {
+        /* FILM-3: la textura mira vecinos (halation/bloom) y la imagen entera (viñeta), así que se procesa de una vez. */
+        const size_t n = (size_t)di.output_width * di.output_height * 3;
+        rgb = malloc(n);
+        if (!rgb) { fprintf(stderr, "lutjpg: sin memoria para la textura (%zu B)\n", n); longjmp(ed.salto, 1); }
+        for (JDIMENSION y = 0; y < di.output_height; y++) {
+            jpeg_read_scanlines(&di, fila, 1);
+            aplica_fila(&L, E, fila[0], di.output_width);
+            memcpy(rgb + (size_t)y * di.output_width * 3, fila[0], (size_t)di.output_width * 3);
+        }
+        textura_aplica(rgb, (int)di.output_width, (int)di.output_height, 3, &tp);
+        for (JDIMENSION y = 0; y < di.output_height; y++) {
+            memcpy(fila[0], rgb + (size_t)y * di.output_width * 3, (size_t)di.output_width * 3);
+            jpeg_write_scanlines(&co, fila, 1);
+        }
+        free(rgb);
+        rgb = NULL;
     }
     jpeg_finish_compress(&co);
     jpeg_finish_decompress(&di);

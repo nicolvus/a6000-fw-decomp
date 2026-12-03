@@ -1,19 +1,32 @@
 # G120 — FILM-3: textura de película sobre el JPEG (grano, halation, bloom, viñeta)
 
-Estado: **hecho offline 02-12-2026** (medido en este equipo; falta el post-proceso en cámara y el tiempo por foto real). Origen: G98 §5.
+Estado: **hecho y compilado para ARM 02-12-2026** (integrado en `lutjpg` con `-t`, ejecutado bajo `qemu-arm` sobre un JPEG real de la cámara; falta
+cronometrarlo en la cámara física). Origen: G98 §5.
 
 ## 1. Dónde va y por qué
 
 El JPEG sale del ISP ya con la gamma y el color hechos: la textura no puede ir en `av-cam` (no hay etapa de grano y el ISP solo admite 5×9×9, G90 §C). Va **después del `.cube`**, en el mismo sitio que ya recorre los píxeles: `scripts/lut/userland/lutjpg.c` (LUT 3D completa por software, G91). Ahí el buffer está en RGB de 8 bits y en la cámara se dispone de libjpeg estática para musl.
 
-`scripts/lut/userland/textura.c` (+ `textura.h`) es una unidad independiente de ~150 líneas, sin libjpeg ni malloc por píxel: recibe el búfer y cuatro enteros 0…100 (grano, halation, bloom, viñeta) más la semilla. La llamada en `lutjpg.c` va justo antes de `jpeg_write_scanlines`, cuando ya se tiene la imagen entera:
+`scripts/lut/userland/textura.c` (+ `textura.h`) es una unidad independiente de ~150 líneas, sin libjpeg ni malloc por píxel: recibe el búfer y cuatro
+enteros 0…100 (grano, halation, bloom, viñeta) más la semilla. **Ya está enganchada** en `lutjpg.c` con la opción `-t grano,halation,bloom,vineta`
+(se aplica después del `.cube`, antes de escribir el JPEG):
 
-```c
-textura_params tp = {30, 8, 6, 12, 1};
-textura_aplica(rgb, di.output_width, di.output_height, 3, &tp);
+```
+lutjpg [-q 1-100] [-t grano,halation,bloom,vineta] LUT.cube entrada.jpg salida.jpg
 ```
 
-No se ha enganchado todavía en `lutjpg.c` porque aquí **no hay toolchain ARM con libjpeg** (`zig`/`qemu-arm`/`arm-jpeg` no están, los tests de G91 se saltan): añadir la llamada sería un cambio que no puedo compilar ni ejecutar, y `lutjpg` es el binario que corre en la cámara. Queda como paso de integración de una línea.
+Sin `-t` el bucle sigue siendo por filas (memoria ≈ LUT + una fila). Con `-t`, la halation y el bloom necesitan vecinos y la viñeta la imagen
+entera, así que el JPEG se procesa de una vez: **3·w·h bytes** de búfer (72 MB a 24 MP), liberado también en el camino de error (`longjmp`).
+
+Se compiló con el toolchain ARM montado el 02-12-2026: `zig` (0.17.1) + `qemu-user` (11.1.3) del repo, y **libjpeg-9f estática** para
+`arm-linux-musleabihf` compilada con `zig cc` en `~/.local/arm-jpeg` (`LUTJPG_JPEG`). Binario: 273 KB, ARM estático, sin NEON.
+
+```sh
+sudo pacman -S zig qemu-user
+tar xzf jpegsrc.v9f.tar.gz && cd jpeg-9f
+./configure --host=arm-linux-musleabihf CC="zig cc -target arm-linux-musleabihf" \
+            --prefix=$HOME/.local/arm-jpeg --disable-shared --enable-static && make install
+```
 
 ## 2. El algoritmo
 
@@ -37,18 +50,24 @@ Orden: halation → bloom → viñeta → grano (el grano es lo último que fija
 - **JPEG real de la cámara**: sobre un `analysis/camera-dumps/*/*.jpg` (reducido ×4 en el test) el pipeline no rompe el rango, añade grano medible y el JPEG de salida se escribe.
 - `clang -O2 -Wall -Wextra` sobre `textura.c`: sin avisos. `ruff` y `mypy` limpios en `textura.py`.
 
-## 4. Coste (MEDIDO en x86, ESTIMADO en la cámara)
+## 4. Coste (MEDIDO)
 
-| Implementación | 24 MP, todas las etapas | Por megapíxel |
+| Ejecución | 24 MP (6000×4000), LUT 17³ | Por megapíxel |
 |---|---|---|
-| C nativo (`clang -O2`, x86) | **1,62 s** | 67 ms/MP |
+| `lutjpg` ARM bajo `qemu-arm`, sin `-t` | 6,8 s | 0,28 s/MP |
+| `lutjpg` ARM bajo `qemu-arm`, con `-t 30,8,6,12` | **33,9 s** | 1,41 s/MP |
+| C nativo x86 de `textura.c` solo (`clang -O2`) | 1,62 s | 67 ms/MP |
 | numpy (referencia, `textura.py --mide`) | 2,5 s | 105 ms/MP |
 
-**Estimación ARM (no medida):** la Cortex-A5 de la cámara no tiene NEON y todo el código es entero escalar; frente a un x86 moderno en este tipo de bucles, 10–25× es el orden habitual ⇒ **≈ 0,7–1,7 s/MP**, es decir **17–40 s** para un JPEG de 24 MP (6000×4000). Un JPEG pequeño (2 MP) quedaría en 1,5–3,5 s. Es una estimación, no una medida: sin `qemu-arm` ni libjpeg para ARM no se puede cronometrar aquí.
+La textura añade **27,1 s** a la foto de 24 MP en el binario ARM real ejecutado con `qemu-arm` (1,13 s/MP de textura sola). `qemu-arm` ejecuta las
+mismas instrucciones ARM que la cámara pero interpretadas, así que esta cifra es una **cota superior razonable del hardware**, no una medida del
+hardware: en la Cortex-A5 a 1 GHz (sin NEON, VFPv4 escalar, que es lo que usa este código) el mismo código debería tardar menos, pero no hay cristal
+para saber cuánto hasta probarlo en la cámara. Para comparar: 24 MP de LUT 17³ sin textura son 6,8 s en el mismo entorno.
 
 ## 5. Límites
 
-- **No integrado aún en `lutjpg.c`** (ver §1): falta compilar y cronometrar en ARM.
+- El tiempo está medido con `qemu-arm`, no en la cámara (ver §4); falta el cronómetro real.
 - El grano es un modelo estadístico (ruido uniforme con envolvente `l·(255−l)`), no un barrido de un negativo real; el tamaño de grano es de 1 píxel (no hay parámetro de tamaño). `shortcut: grano de 1 px y halation/bloom con box blur, subir a grano con tamaño y desenfoque gaussiano si se compara con un escaneado real`.
-- La halation y el bloom necesitan la imagen entera en memoria (blur): en la cámara eso es 3·w·h bytes ≈ 72 MB a 24 MP. Si no cabe, la ruta por filas sólo admite grano y viñeta (los dos son locales por píxel).
+- Con `-t` la imagen entera va en memoria: 3·w·h ≈ 72 MB a 24 MP, además del JPEG descodificado. Si en la cámara no cupiese, el grano y la viñeta
+  podrían quedarse en la ruta por filas (son locales por píxel) y la halation/bloom exigirían un búfer de bandas.
 - Falta la comparación 1:1 con un JPEG de la cámara revelado a mano (FILM-11) y el tiempo por foto en cámara.

@@ -22,6 +22,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
 SRC = Path(__file__).parent / "userland/lutjpg.c"
+TEXTURA = Path(__file__).parent / "userland/textura.c"      # FILM-3: grano, halation, bloom y viñeta tras el .cube
 SALIDA = ROOT / "build/lutjpg/lutjpg"
 # Cortex-A5 de la cámara (CPU part 0xc05): VFPv4-D16, sin NEON (/proc/cpuinfo de los volcados)
 CPU = "cortex_a5-neon-d32"
@@ -44,13 +45,16 @@ def compila(destino: Path = SALIDA) -> Path:
     j = _jpeg()
     destino.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run([_zig(), "cc", "-target", "arm-linux-musleabihf", f"-mcpu={CPU}", "-O2", "-static", "-s",
-                    "-Wall", "-Wextra", "-Werror", f"-I{j / 'include'}", str(SRC), str(j / "lib/libjpeg.a"),
+                    "-Wall", "-Wextra", "-Werror", f"-I{j / 'include'}", str(SRC), str(TEXTURA), str(j / "lib/libjpeg.a"),
                     "-o", str(destino)], check=True)
     return destino
 
 
-def ejecuta(cube: Path, ent: Path, sal: Path, q: int = 98, binario: Path = SALIDA) -> subprocess.CompletedProcess:
-    return subprocess.run(["qemu-arm", str(binario), "-q", str(q), str(cube), str(ent), str(sal)], capture_output=True, text=True, check=False)
+def ejecuta(cube: Path, ent: Path, sal: Path, q: int = 98, binario: Path = SALIDA,
+            textura: tuple[int, int, int, int] | None = None) -> subprocess.CompletedProcess:
+    t = ["-t", ",".join(map(str, textura))] if textura else []
+    return subprocess.run(["qemu-arm", str(binario), "-q", str(q), *t, str(cube), str(ent), str(sal)],
+                          capture_output=True, text=True, check=False)
 
 
 def tetra(tab: np.ndarray, lo, hi, x: np.ndarray) -> np.ndarray:
