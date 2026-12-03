@@ -132,9 +132,10 @@ class Camara:
     def __init__(self, carpeta: Path | str, sd: bool = False, nand: Path | str | None = None,
                  sensor: Path | str | None = None, extra: tuple[str, ...] = (), arranque: float | None = None,
                  dialogos: int | None = None, copia: bool = True, traza: bool = True, sonda_lente: bool = True):
-        self.carpeta = Path(carpeta)
+        self.carpeta = Path(carpeta).resolve()   # abs: QEMU arranca con cwd del árbol del emulador
         self.carpeta.mkdir(parents=True, exist_ok=True)
-        self.nand_fuente = Path(nand) if nand else NAND_SELLADA
+        self.dir_vm = self.carpeta / "vm"        # donde `Sesion` deja mon.sock, qmp.sock y qemu.log
+        self.nand_fuente = Path(nand).resolve() if nand else NAND_SELLADA
         self.nand = self.carpeta / "camara.nand"
         self.sd = self.carpeta / "sd.img" if sd else None
         self.sensor = Path(sensor) if sensor else None
@@ -168,7 +169,7 @@ class Camara:
         extra = list(self.extra)
         if self.traza:
             extra += ["-trace", "enable=a6k_lens_frame"]   # sin el parche: id y longitud de la trama
-        self.sesion = K.Sesion(self.nand, self.carpeta / "vm", tuple(extra), sd=self.sd, sensor=self.sensor)
+        self.sesion = K.Sesion(self.nand, self.dir_vm, tuple(extra), sd=self.sd, sensor=self.sensor)
         self.t0 = time.monotonic()
 
     def listo(self, dialogos: int | None = None, arranque: float | None = None) -> int:
@@ -215,7 +216,7 @@ class Camara:
             self.listo()
 
     def _rota_log(self) -> None:
-        log = self.carpeta / "qemu.log"
+        log = self.dir_vm / "qemu.log"
         if log.exists() and log.stat().st_size:
             destino = self.carpeta / f"qemu-{len(self._logs) + 1}.log"
             log.rename(destino)
@@ -321,7 +322,7 @@ class Camara:
     def qemu_log(self) -> str:
         """Log de QEMU de todos los ciclos de alimentación de esta cámara (el actual incluido)."""
         trozos = [p.read_text(errors="replace") for p in self._logs]
-        actual = self.carpeta / "qemu.log"
+        actual = self.dir_vm / "qemu.log"
         if actual.exists():
             trozos.append(actual.read_text(errors="replace"))
         return "".join(trozos)
