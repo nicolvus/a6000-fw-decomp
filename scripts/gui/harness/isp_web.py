@@ -19,7 +19,7 @@ ETAPAS = [  # (etapa, estado, fuente); detalle por etapa en docs/gui/g23-isp-bio
     ("Black Level / Black Gamma / Knee", "REAL (estructura del CFW) / ESTIMADO (constantes)", "los aplica el CFW del proyecto sobre la curva (pp_tone.c, G33): mismas operaciones enteras; no son valores de Sony"),
     ("Saturación / Color Phase / Color Depth", "APROX", "−8 = B&W es REAL (G27); el firmware reenvía los valores a otro procesador (G34): escalas y pesos por tono sin verificar"),
     ("Detail", "APROX", "máscara de enfoque sobre la luminancia; el firmware calcula ganancias APC con tablas por ISO (G33) que no se han mapeado a la imagen"),
-    ("YCbCr/rango, DRO real, ruido", "NO_VERIFICADO", "no implementado (DRO solo como ganancia global); cola de 13 u16 de cada curva sin decodificar"),
+    ("YCbCr/rango, DRO real, ruido", "NO_VERIFICADO (NR: APROX en CPU y shader)", "DRO solo como ganancia global; cola de 13 u16 de cada curva sin decodificar. NR: caja de 5 tomas con peso por nivel (0 OFF … 3 Alto, de la NVRAM 0x1070107) en `modelo.nr_aplica` y en el shader (`nrw`); fuerza sin medir contra ARW (g117)"),
 ]
 
 HTML = """<fieldset id="isp"><legend>ISP (BIONZ X emulado)</legend>
@@ -30,6 +30,7 @@ HTML = """<fieldset id="isp"><legend>ISP (BIONZ X emulado)</legend>
 <select id="isp_ob2"></select></label><div id="isp_par"></div><div id="isp_info"><small></small></div><details><summary>Etapas</summary><small id="isp_et"></small></details></fieldset>"""
 
 JS = r"""
+var NRP=[0,.15,.35,.65];   /* nivel de High ISO NR (NVRAM 0x1070107) → peso; igual que modelo.NR_PESO */
 var ISP={on:false,gl:null,t:null,perfil:0,p:{},k:2,curvas:[],q:null,kk:null,_nv:0,
 async init(){this.t=await (await fetch('/isp/tablas.json')).json();this.curvas=this.t.curvas;
 const sel=document.getElementById('isp_pp');this.t.perfiles.forEach((n,i)=>sel.add(new Option(n,i)));
@@ -56,11 +57,12 @@ gl_init(){const cv=this.cv=document.createElement('canvas');const gl=this.gl=cv.
 const vs=`#version 300 es
 in vec2 a;out vec2 uv;void main(){uv=a*.5+.5;uv.y=1.-uv.y;gl_Position=vec4(a,0,1);}`;
 const fs=`#version 300 es
-precision highp float;uniform sampler2D img;uniform highp sampler2D lut;uniform float k,row,sat,ph,det;uniform mat3 M;uniform float d[6];uniform float bd[8];uniform vec2 px;in vec2 uv;out vec4 o;
-const vec3 W=vec3(.2126,.7152,.0722);const float H[6]=float[6](0.,2.0943951,4.1887902,3.1415927,5.2359878,1.0471976);
+precision highp float;uniform sampler2D img;uniform highp sampler2D lut;uniform float k,row,sat,ph,det,nrw;uniform mat3 M;uniform float d[6];uniform float bd[8];uniform vec2 px;in vec2 uv;out vec4 o;
+const vec3 W=vec3(.2126,.7152,.0722);const float WK[5]=float[5](.0625,.25,.375,.25,.0625);const float H[6]=float[6](0.,2.0943951,4.1887902,3.1415927,5.2359878,1.0471976);
 vec3 s2l(vec3 v){return mix(pow((v+.055)/1.055,vec3(2.4)),v/12.92,lessThanEqual(v,vec3(.04045)));}
 float L(float x){float f=clamp(x,0.,1.)*2047.;int i=min(int(f),2046);float t=f-float(i);return mix(texelFetch(lut,ivec2(i,int(row)),0).r,texelFetch(lut,ivec2(i+1,int(row)),0).r,t);}
 void main(){vec3 c=texture(img,uv).rgb;
+if(nrw>0.){vec3 m=vec3(0);for(int i=-2;i<=2;i++){float wi=WK[i+2];for(int j=-2;j<=2;j++){m+=wi*WK[j+2]*texture(img,uv+vec2(px.x*float(j),px.y*float(i))).rgb;}}c=mix(c,m,nrw);}   /* NR: gaussiano separable 1-4-6-4-1 con borde repetido, igual que modelo.desenfoca (APROX) */
 if(det!=0.){float a=dot(c,W),b=0.;b+=dot(texture(img,uv+vec2(px.x,0)).rgb,W);b+=dot(texture(img,uv-vec2(px.x,0)).rgb,W);b+=dot(texture(img,uv+vec2(0,px.y)).rgb,W);b+=dot(texture(img,uv-vec2(0,px.y)).rgb,W);c+=det*(a-b*.25);}
 float fy=clamp(uv.y*8.-.5,0.,7.);int fi=min(int(fy),6);float gb=mix(bd[fi],bd[fi+1],fy-float(fi));vec3 l=s2l(clamp(c,0.,1.))*k*gb;l=max(M*l,0.);vec3 y=vec3(L(l.r),L(l.g),L(l.b));
 float lu=dot(y,W),cb=(y.b-lu)/1.8556,cr=(y.r-lu)/1.5748;float cs=cos(ph),sn=sin(ph);float cb2=cb*cs-cr*sn,cr2=cb*sn+cr*cs;float h=atan(cr2,cb2),g=0.;
@@ -76,7 +78,7 @@ params(){const p=this.p,t=this.t,gl=this.gl,u=this.u;const m=t.matrices[t.matriz
 gl.uniform1f(u('k'),this.k);gl.uniform1f(u('row'),this.nl);this.sube_curva();
 gl.uniformMatrix3fv(u('M'),false,new Float32Array([m[0]/1024,m[3]/1024,m[6]/1024,m[1]/1024,m[4]/1024,m[7]/1024,m[2]/1024,m[5]/1024,m[8]/1024]));
 gl.uniform1f(u('sat'),Math.max(0,1+p.saturation*t.pasos.sat));gl.uniform1f(u('ph'),p.phase*t.pasos.fase*Math.PI/180);
-gl.uniform1fv(u('d'),new Float32Array(['r','g','b','c','m','y'].map(c=>p['cd_'+c]*t.pasos.depth)));gl.uniform1f(u('det'),p.det_level*t.pasos.detalle);gl.uniform1fv(u('bd'),new Float32Array(this.bandas()))},
+gl.uniform1fv(u('d'),new Float32Array(['r','g','b','c','m','y'].map(c=>p['cd_'+c]*t.pasos.depth)));gl.uniform1f(u('det'),p.det_level*t.pasos.detalle);gl.uniform1f(u('nrw'),NRP[p.nr|0]||0);gl.uniform1fv(u('bd'),new Float32Array(this.bandas()))},
 /* Black Level / Black Gamma / Knee: puerto de modelo.curva_pp (pp_tone.c); fila nl de la textura = curva activa */
 curva_pp(b,g,q){const log=g==2||g==10||g==11,bl=q.black_level,bgl=log?0:q.bg_level,r=Math.min(q.bg_range,2),RG=[400,256,128],RK=[2621,4096,8192],SA=[96,128,160];let pt=0,sl=256,kn=false;
 if(g>=3&&g<=5){if(q.knee_mode==1){pt=Math.floor(1023*(750+25*Math.min(q.knee_point,12))/1000);sl=128-18*q.knee_slope}else{pt=Math.floor(1023*(900+25*Math.min(q.knee_max,4))/1000);sl=SA[Math.min(q.knee_sens,2)]}kn=pt<1023&&sl<256}
