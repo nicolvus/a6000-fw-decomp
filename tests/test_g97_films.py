@@ -265,3 +265,25 @@ def test_cfw_film_390_lleva_film_con_los_42_en_el_menu_fn_y_las_12_ranuras():
         m = {a: v for a, _, v in (cau.u(cau.u(cau.u(fila + 12)[0])[0] + 12 * j, 3) for j in range(6))}
         assert en[m[0] & 0xFFFF] == "Film" and (t1 if r == 1 else tn)[m[0xF]] == F.VALOR_LUT
     assert T._srnum(vu4, F.VALOR_LUT) == F.SRNUM_LUT
+
+def test_g123_grano_en_fichero_para_lutjpg(compilado):
+    """G123: la fila «Grano» no es un look; el hilo deja su intensidad en /tmp/film_grano (texto) para `lutjpg -t` y no toca la película activa."""
+    bk = FU.emula(FU.Backup(), compilado, [None, lambda b: _fila(b, 4, 1), None, lambda b: _fila(b, 4, 3), None])
+    assert bk.fich.get("/tmp/film_grano", b"").strip() == b"12"                 # Fuerte = 12
+    assert [bk.lee(a.backup)[0] for a in FU.ajustes()[:4]] == [0, 0, 0, 0]      # el grano no cambia la película
+    assert FU.ajustes()[4].backup == FU.ID_GRANO and bk.lee(FU.ID_GRANO)[0] == 3
+
+
+def test_g124_video_igual_que_foto_y_off_sin_tocar_bd6(parcheado):
+    """G124: con look activo, en vídeo (`bd6 = 1`) la cadena da EXACTAMENTE lo mismo que en foto (rejilla de 96 nodos y curva de 512 puntos) porque el
+    gancho pasa la cadena a la gamma de foto; con Off el tono es el de fábrica, sin tocar `bd6`."""
+    import film_patch as FP
+    img = C.BIN.read_bytes()
+    z = np.load(NPZ)
+    look = next(n for n, i in enumerate(FU.orden(), 1) if str(z["curva"][[str(x) for x in z["ids"]].index(i)]) != "sin_T")
+    blob = FU.blob_esperado(look, NPZ)
+    fab_video = FP.emula_tono(img, 0, None, entrada=None, foto=1)
+    on_foto, on_video = FP.emula_tono(parcheado, look, blob), FP.emula_tono(parcheado, look, blob, foto=1)
+    assert on_video["ok"] and (on_video["rejilla"], on_video["curva"]) == (on_foto["rejilla"], on_foto["curva"])
+    assert max(abs(a - b) for a, b in zip(fab_video["curva"], on_video["curva"])) > 100     # de fábrica la diferencia es grande: no es un no-op
+    assert FP.emula_tono(parcheado, 0, None, foto=1) == fab_video                           # Off: fábrica

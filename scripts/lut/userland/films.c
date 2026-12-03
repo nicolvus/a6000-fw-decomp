@@ -9,6 +9,8 @@
  * guarda y `libObj` no se entera. La aplica `films_antes`, que corre en el hilo de la GUI (gancho de `CmnViewProcessDataMgr::setValue`) con los mismos
  * setters que el menú; la copia de los ajustes del usuario va en el blob (`OFF_REC`, `struct copia`), que este hilo conserva al reescribirlo.
  * `films_gris` (gancho de `isGrayedOut`) pone en gris lo que el look fija o anula, y Film mientras haya un PP.
+ * G123: la fila «Grano» no es un look. El hilo la lee y deja su intensidad (0/3/7/12) en el fichero `GRANO_FICH` para que `lutjpg -t` la use; el
+ * JPEG se procesa después, desde el shell, y no puede leer el Backup.
  * Contratos (g89 §2): Backup_read(id, buf) · Backup_write(id>>16, id, buf). */
 typedef unsigned int u32;
 typedef int i32;
@@ -23,6 +25,8 @@ typedef unsigned char u8;
 #define MAGIC 0x4D4C4946u /* "FILM" */
 #define TAM_TABLA 1064
 #define OFF_T 0x1000
+#define GRANO_FICH "/tmp/film_grano"
+#define O_WRONLY_CREAT_TRUNC 0x241                 /* O_WRONLY|O_CREAT|O_TRUNC, 0644 */
 #define SONDEO_US 300000u
 #define VERIFICA 10
 #define NCAT (NFILAS - 1) /* G100: la última fila es la lista única del menú Fn (Off + los 38, base 0) */
@@ -32,6 +36,9 @@ struct api {
     i32 (*b_write)(u32, u32, const void *);
     void *(*m_alloc)(u32);
     i32 (*s_usleep)(u32);
+    i32 (*abrir)(const char *, i32, i32);          /* libc: open/write/close (ninguna si el proceso no las expone) */
+    i32 (*escribir)(i32, const void *, u32);
+    i32 (*cerrar)(i32);
 };
 
 struct ctx {
@@ -39,7 +46,7 @@ struct ctx {
     u8 blob[BK_TAM];
     u8 tmp[BK_TAM];
     u8 celda[NFILAS];
-    i32 activo, escrito, vueltas;
+    i32 activo, escrito, vueltas, grano;
 };
 
 /* Copia de los ajustes del usuario antes del primer look (blob + OFF_REC; valores en el dominio de los wrappers de la GUI). */
@@ -127,10 +134,12 @@ i32 films_escribe(struct ctx *c, i32 n) {
     return !igual;
 }
 
-/* Un solo look activo: lo muestran su fila de categoría y la lista única; las demás filas quedan en Off. */
+/* Un solo look activo: lo muestran su fila de categoría y la lista única; las demás filas quedan en Off. La fila del grano (G123) no es un look:
+ * no se sincroniza ni se cuenta como cambio de look (si no, elegir grano cambiaría la película). */
 static void sincroniza(struct ctx *c) {
     i32 rc = fila_de(c->activo);
     for (i32 r = 0; r < NFILAS; r++) {
+        if (r == FILA_GRANO) continue;
         i32 v = r == NCAT ? c->activo : r == rc ? c->activo - FILA_BASE[r] : 0;
         if (fila(c, r) != v) escribe_byte(c, FILA_ID[r], v);
         c->celda[r] = (u8)v;
@@ -142,6 +151,7 @@ void films_inicio(struct ctx *c) {
     i32 primera = c->a.b_read(BK_ID, c->tmp) < 0 || *(u32 *)c->tmp != MAGIC;
     c->activo = 0;
     for (i32 r = 0; r < NFILAS; r++) {
+        if (r == FILA_GRANO) continue;
         if (primera && fila(c, r)) escribe_byte(c, FILA_ID[r], 0);
         c->celda[r] = (u8)(primera ? 0 : fila(c, r));
     }
@@ -159,6 +169,7 @@ void films_inicio(struct ctx *c) {
 i32 films_paso(struct ctx *c) {
     i32 cambio = 0;
     for (i32 r = 0; r < NFILAS; r++) {
+        if (r == FILA_GRANO) continue;
         i32 v = fila(c, r);
         if (v == c->celda[r]) continue;
         c->celda[r] = (u8)v;
@@ -173,6 +184,23 @@ i32 films_paso(struct ctx *c) {
     if (c->activo == c->escrito) return 0;
     films_escribe(c, c->activo);
     return 1;
+}
+
+/* G123: fila «Grano» → `/tmp/film_grano` (texto decimal) para `lutjpg -t`. Solo escribe cuando cambia el índice; sin libc no hace nada (la
+ * cámara sigue igual, sin grano). */
+static void grano_paso(struct ctx *c) {
+    u8 b[8] = {0};
+    i32 idx = c->a.b_read(FILA_GRANO_ID, b) < 0 || b[0] >= GRANO_N ? 0 : b[0];
+    if (idx == c->grano) return;
+    c->grano = idx;
+    if (!c->a.abrir || !c->a.escribir || !c->a.cerrar) return;
+    char s[3] = {(char)('0' + GRANO_VAL[idx] / 10), (char)('0' + GRANO_VAL[idx] % 10), '\n'};
+    char *q = GRANO_VAL[idx] < 10 ? s + 1 : s;          /* 0…9 → un dígito; 10…12 → dos */
+    i32 n = GRANO_VAL[idx] < 10 ? 2 : 3;
+    i32 fd = c->a.abrir(GRANO_FICH, O_WRONLY_CREAT_TRUNC, 0644);
+    if (fd < 0) return;
+    c->a.escribir(fd, q, (u32)n);
+    c->a.cerrar(fd);
 }
 
 /* Entrada del hilo (pthread_create(&t, 0, films_hilo, dlsym)). */
@@ -193,9 +221,14 @@ void *films_hilo(dlsym_t dl) {
     c->a.b_read = dl(bk, "Backup_read");
     c->a.b_write = dl(bk, "Backup_write");
     if (!c->a.s_usleep || !c->a.b_read || !c->a.b_write) return 0;
+    c->a.abrir = dl(0, "open");
+    c->a.escribir = dl(0, "write");
+    c->a.cerrar = dl(0, "close");
+    c->grano = -1;
     films_inicio(c);
     for (;;) {
         films_paso(c);
+        grano_paso(c);
         c->a.s_usleep(SONDEO_US);
     }
 }
@@ -244,7 +277,7 @@ static i32 lee(void *mgr, i32 pid) {
 /* Look (0…NLOOKS) que deja `val` en la fila de pid `pid`; -1 si el pid no es de Film. */
 static i32 look_de(i32 pid, i32 val) {
     for (i32 r = 0; r < NFILAS; r++)
-        if (FILA_PID[r] == pid) return val > 0 && val < FILA_N[r] ? FILA_BASE[r] + val : 0;
+        if (r != FILA_GRANO && FILA_PID[r] == pid) return val > 0 && val < FILA_N[r] ? FILA_BASE[r] + val : 0;
     return -1;
 }
 

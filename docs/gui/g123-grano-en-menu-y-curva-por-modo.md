@@ -29,6 +29,10 @@ grano son `[0, 3, 7, 12]`.
 
 ## 2. Curva por modo: el look en vídeo va sobre otra gamma
 
+> **Corregido en [G124](g124-curva-por-modo-y-grano-en-camara.md) §1:** el arnés empaquetaba dos veces el índice de la gamma, así que la tabla de abajo
+> compara dos modos de foto. La diferencia real foto↔vídeo es de **134–174 niveles** (modo 5 el peor; el modo 2 no tiene tabla de vídeo). Los números de
+> esta sección se conservan como registro de lo que se midió, no como el dato vigente.
+
 La cadena es `T(gamma(x))`: el firmware elige la gamma de fábrica por modo (`gamma[bd9·2+bd6]`, 7 modos × foto/vídeo) y después va nuestra curva de
 1 024 códigos, que hasta ahora era **la misma para los dos**. Y las gammas no son iguales: en el modo Estándar, foto y vídeo difieren **hasta 31 niveles
 de 1 023** (media 14,8) medidas sobre la curva de 512 que sale de `FUN_438538e4`.

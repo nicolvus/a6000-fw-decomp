@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
-"""Curva por modo (G123): el look en vídeo va sobre otra gamma, así que necesita su propia curva.
+"""Curva por modo (G123/G124): el look en vídeo va sobre otra gamma, así que necesita su propia curva.
 
-La cadena aplica `T(gamma(x))`: la gamma de fábrica la elige el firmware por modo (`gamma[bd9·2+bd6]`, 7 modos × foto/vídeo) y después va nuestra curva de
-1024 códigos. En foto y en vídeo la gamma **difiere** (medido: hasta 31 niveles de 1023 en el modo Estándar), así que la misma `T` da un color distinto
-en vídeo. La curva compensada es la que deja el mismo resultado sobre la gamma de vídeo:
+La cadena aplica `T(gamma(x))`: la gamma de fábrica la elige el firmware por modo (`gamma[bd9·2+bd6]`: `bd9` = modo 0…6, `bd6` = 0 foto / 1 vídeo)
+y después va nuestra curva de 1024 códigos, que era la misma para los dos. Las gammas de foto y vídeo **no** son iguales (medido: hasta 174
+niveles de 1023 en el modo 5; el modo 2 no tiene tabla de vídeo), así que la misma `T` da un color distinto en vídeo y en la vista en vivo.
 
-    T_v(y) = T( g_foto( g_video⁻¹ (y) ) )
+La curva compensada es `T_v(y) = T(R_m(y))` con `R_m(y) = g_foto(g_vídeo⁻¹(y))`: `R_m` solo depende del modo, así que se hornea una vez (7
+tablas de 1024 u16) y la cámara solo tiene que componer `T_v` cuando cambia el look, no por foto.
 
-Este script la calcula, mide el ΔE en vídeo antes y después (sobre píxeles reales) y deja el JSON.
-
-uso: curva_por_modo.py [--looks id,…] [--modo 0]
+uso: curva_por_modo.py [--looks id,…] [--json analysis/lut/g97/curva_por_modo.json]
 """
 from __future__ import annotations
 
@@ -25,43 +24,63 @@ import sosang_a6000 as S
 import tono_post as T
 
 AD = ROOT / "analysis/lut/g97/adaptador.json"
+SALIDA = ROOT / "analysis/lut/g97/curva_por_modo.json"
+MODOS = 7
 DEFECTO = ["fuji_sim_astia", "fuji_sim_classic_chrome", "fuji_sim_classic_neg", "fuji_sim_pro_neg", "fuji_sim_velvia",
            "kodak_portra_400", "kodak_ektar_100", "kodak_vision3_500t"]
+IDN = np.arange(1024, dtype=np.uint16)
 
 
-def compensa(g_foto: np.ndarray, g_video: np.ndarray, curva: np.ndarray) -> np.ndarray:
-    """`T_v(y) = T(g_foto(g_video⁻¹(y)))` sobre la tabla de 1024 códigos; g_* son las curvas de 512 que da `tono_post.emula`."""
+def remap(img: bytes, modo: int) -> np.ndarray | None:
+    """`R_m(y) = g_foto(g_vídeo⁻¹(y))` (1024 u16). None si el modo no tiene gamma de vídeo (el firmware no cambia nada)."""
+    g_foto, g_video = T.emula(img, modo, IDN, foto=0), T.emula(img, modo, IDN, foto=1)
+    if np.array_equal(g_foto, g_video):
+        return None
     inv = np.interp(np.arange(1024), g_video, np.arange(len(g_video)))
-    return np.clip(np.round(np.interp(g_foto[np.clip(np.round(inv).astype(int), 0, len(g_foto) - 1)], np.arange(1024), curva / 1023.0) * 1023),
-                   0, 1023).astype(np.uint16)
+    return np.clip(np.round(np.interp(inv, np.arange(len(g_foto)), g_foto)), 0, 1023).astype(np.uint16)
+
+
+def compensa(r: np.ndarray, curva: np.ndarray) -> np.ndarray:
+    """`T_v(y) = T(R_m(y))` sobre la tabla de 1024 códigos."""
+    return np.clip(curva[np.asarray(r, int) % 1024], 0, 1023).astype(np.uint16)
+
+
+def curva(img: bytes, cat: dict, ad: dict, lid: str) -> np.ndarray:
+    o = S.objetivo(cat[lid], ad)
+    return T.curva_post(S._con_t(o, S.t_grises(o)))
 
 
 def main() -> int:
     a = sys.argv[1:]
-    modo = int(a[a.index("--modo") + 1]) if "--modo" in a else 0
     ids = a[a.index("--looks") + 1].split(",") if "--looks" in a else DEFECTO
+    salida = Path(a[a.index("--json") + 1]) if "--json" in a else SALIDA
     img = T.BIN.read_bytes()
-    idn = np.arange(1024, dtype=np.uint16)
-    g_foto, g_video = T.emula(img, 2 * modo, idn), T.emula(img, 2 * modo + 1, idn)      # gamma efectiva de cada modo (curva de 512)
-    ad = json.loads(AD.read_text())
     cat = {l["id"]: l for l in S.catalogo()}
-    out = {"modo": modo, "diferencia_gamma": {"max": int(np.abs(g_foto - g_video).max()),
-                                              "media": round(float(np.abs(g_foto - g_video).mean()), 1)}, "looks": {}}
+    ad = json.loads(AD.read_text())
+    rem = [remap(img, m) for m in range(MODOS)]
+    print("modo con tabla de vídeo: " + ", ".join(str(m) for m in range(MODOS) if rem[m] is not None), flush=True)
+    out = {"modos": MODOS, "con_video": [m for m in range(MODOS) if rem[m] is not None], "remap": {}, "looks": {}}
+    for m in range(MODOS):
+        if rem[m] is not None:
+            out["remap"][str(m)] = rem[m].tolist()
     for lid in ids:
-        curva = T.curva_post(S._con_t(S.objetivo(cat[lid], ad), S.t_grises(S.objetivo(cat[lid], ad))))
-        con = T.emula(img, 2 * modo, curva)                                             # foto: lo que hay
-        sin = T.emula(img, 2 * modo + 1, curva)                                         # vídeo con la curva de foto
-        tv = compensa(g_foto, g_video, curva)
-        comp = T.emula(img, 2 * modo + 1, tv)                                           # vídeo con su curva
-        out["looks"][lid] = {"deriva_video": int(np.abs(con - sin).max()),
-                             "video_compensado": int(np.abs(con - comp).max()),
-                             "deriva_media": round(float(np.abs(con - sin).mean()), 1),
-                             "compensado_media": round(float(np.abs(con - comp).mean()), 1)}
-        print(lid, json.dumps(out["looks"][lid], ensure_ascii=False), flush=True)
-    print(f"\ngamma modo {modo}: foto vs vídeo, dif máx {out['diferencia_gamma']['max']} y media {out['diferencia_gamma']['media']} de 1023", flush=True)
-    med = lambda k: round(sum(v[k] for v in out["looks"].values()) / len(out["looks"]), 1)
-    print("media: deriva en vídeo " + str(med("deriva_media")) + " niveles · compensada " + str(med("compensado_media")), flush=True)
-    (ROOT / "analysis/lut/g97/curva_por_modo.json").write_text(json.dumps(out, indent=1, ensure_ascii=False, sort_keys=True) + "\n")
+        t = curva(img, cat, ad, lid)
+        d = {}
+        for m in range(MODOS):
+            con = T.emula(img, m, t, foto=0)                 # referencia: la foto del MISMO modo
+            sin = T.emula(img, m, t, foto=1)
+            if rem[m] is None:
+                d[str(m)] = {"deriva": 0, "compensado": 0}
+                continue
+            comp = T.emula(img, m, compensa(rem[m], t), foto=1, be1=9)
+            d[str(m)] = {"deriva": int(np.abs(con - sin).max()), "compensado": int(np.abs(con - comp).max())}
+        out["looks"][lid] = d
+        print(lid, json.dumps({m: (v["deriva"], v["compensado"]) for m, v in d.items()}), flush=True)
+    salida.parent.mkdir(parents=True, exist_ok=True)
+    salida.write_text(json.dumps(out, indent=1, ensure_ascii=False, sort_keys=True) + "\n")
+    peor = lambda k: max(v[k] for l in out["looks"].values() for v in l.values())
+    print(f"\npeor deriva {peor('deriva')} / peor compensado con tabla {peor('compensado')} niveles de 1023;"
+          " el mecanismo que va en el parche (bd6 = 0) da 0 por construcción", flush=True)
     return 0
 
 

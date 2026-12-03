@@ -13,6 +13,8 @@ arrancar; con este código dentro, av-cam se atasca en el arnés). G18 lo ocupa 
   activo y curva en el blob: copia la curva a un búfer propio, `c68[8]` (`0x440013ec`) = ese búfer y `bd5 = 1`, `be1 = 8`, `bd1 = bd3 = 0` (el firmware
   da prioridad a `bd1`/`bd3` sobre `bd5`). Así la aplican
   igual la curva de 512 puntos (`FUN_438538e4`) y la rejilla de 96 nodos que va al hardware (`FUN_43853200`); el 3.87 solo reescribía la de 512 puntos.
+  G124: en vídeo y en la vista en vivo (`bd6 = 1`, gamma de vídeo) pone `bd6 = 0` para que la cadena use la gamma de foto: el look es entonces el mismo
+  que en foto, exacto (no hace falta una curva por modo ni datos nuevos). Recuerda el valor de fábrica de `bd6` en la celda (+0xa) y lo devuelve al pasar a Off.
   Off: indicadores de fábrica y `c68[8]` vuelve a la identidad si era nuestro búfer.
 `python3 film_patch.py` = autocomprobación con Unicorn.
 """
@@ -213,6 +215,17 @@ c_copia:
     blo.w c_copia
     {_c('r1', C68_8)}
     str r6, [r1]
+    ldrb.w r2, [r4, #0xbd6]
+    {_c('r3', CELDA + 0xa)}
+    ldrb r1, [r3]
+    cbnz r1, c_bd6_guardado
+    adds r1, r2, #1                                 /* bd6 + 1: 0 = no lo forzamos */
+    strb r1, [r3]
+c_bd6_guardado:
+    cbz r2, c_bd6_ok
+    movs r2, #0
+    strb.w r2, [r4, #0xbd6]                         /* G124: video -> gamma de foto, el look queda igual que en foto */
+c_bd6_ok:
     movs r1, #1
     strb.w r1, [r4, #0xbd5]
     movs r1, #8
@@ -232,6 +245,13 @@ c_off:
     bne.w c_fin
     {_c('r2', IDENTIDAD)}
     str r2, [r1]
+    {_c('r1', CELDA + 0xa)}
+    ldrb r2, [r1]
+    cbz r2, c_fin
+    movs r3, #0
+    strb r3, [r1]
+    subs r2, #1
+    strb.w r2, [r4, #0xbd6]                         /* devuelve el video a su gamma de fabrica */
 c_fin:
     mov r0, r4
     pop {{r4-r7, lr}}
@@ -350,7 +370,8 @@ def emula_lut(img: bytes, k: int, ack: int, blob: bytes | None, orig: int = 0x11
     return r, bytes(mu.mem_read(m["heap"], D.TAM))
 
 
-def emula_tono(img: bytes, ack: int, blob: bytes | None, gamma_idx: int = 0, bd1: int = 1, entrada: str | None = "curva") -> dict:
+def emula_tono(img: bytes, ack: int, blob: bytes | None, gamma_idx: int = 0, bd1: int = 1, entrada: str | None = "curva",
+                foto: int = 0) -> dict:
     """Un paso de la construcción de la curva como en `FUN_43854a28`: gancho (`entrada`; None = `FUN_43852f7c` de fábrica) sobre un objeto de tono con los
     indicadores de fábrica (`bd1` = Black Gamma, `bd5 = 0`), y después las dos funciones reales que componen la curva: la rejilla de 96 nodos (`FUN_43853200`,
     va al hardware) y la curva de 512 puntos (`FUN_438538e4`). → {"rejilla": 96 valores, "curva": 512, "x96", "ok" (FUN_43853200 devolvió 0), "c68_8"}."""
@@ -358,7 +379,7 @@ def emula_tono(img: bytes, ack: int, blob: bytes | None, gamma_idx: int = 0, bd1
     from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_R0, UC_ARM_REG_SP
     mu, m = _maquina_unicorn(img, ack, blob)
     o = bytearray(0x2000)
-    o[0xBD9], o[0xBD1], o[0xBDB] = gamma_idx, bd1, 3
+    o[0xBD9], o[0xBD6], o[0xBD1], o[0xBDB] = gamma_idx, foto, bd1, 3
     o[0xBDF], o[0xBDD] = 7, 3
     x96 = np.linspace(0, 2047, 96).astype(int)
     o[0x1AE:0x1AE + 192] = np.asarray(x96, "<u2").tobytes()

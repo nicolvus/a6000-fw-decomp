@@ -35,8 +35,8 @@ def gamma(img: bytes, idx: int, foto: int = 0) -> np.ndarray:
 
 
 def emula(img: bytes, gamma_idx: int, tabla: np.ndarray | None = None, bd5: int = 1, be1: int = RANURA,
-          bd1: int = 0, bd3: int = 0, x: np.ndarray | None = None) -> np.ndarray:
-    """Ejecuta FUN_438538e4 sobre un objeto mínimo; `tabla` (1024 u16) sustituye a c68[be1]. → 512 valores de obj+0x26e."""
+          bd1: int = 0, bd3: int = 0, x: np.ndarray | None = None, foto: int = 0) -> np.ndarray:
+    """Ejecuta FUN_438538e4 sobre un objeto mínimo; `tabla` (1024 u16) sustituye a c68[be1]; `foto` = bd6 (0 foto, 1 vídeo). → 512 valores de obj+0x26e."""
     from unicorn import UC_ARCH_ARM, UC_MODE_THUMB, Uc
     from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_R0, UC_ARM_REG_SP
     mu = Uc(UC_ARCH_ARM, UC_MODE_THUMB)
@@ -46,7 +46,7 @@ def emula(img: bytes, gamma_idx: int, tabla: np.ndarray | None = None, bd5: int 
     for a in (obj, pila, tab, ret):
         mu.mem_map(a, 0x10000)
     o = bytearray(0x1000)
-    o[0xBD9], o[0xBD6], o[0xBD1], o[0xBD3], o[0xBD5], o[0xBE1] = gamma_idx, 0, bd1, bd3, bd5, be1
+    o[0xBD9], o[0xBD6], o[0xBD1], o[0xBD3], o[0xBD5], o[0xBE1] = gamma_idx, foto, bd1, bd3, bd5, be1
     o[0xBDF], o[0xBDB], o[0xBDD] = 7, 3, 3                      # sin knee/contraste (valores neutros del propio código)
     o[0x66E:0x66E + 1024] = np.asarray(np.arange(512) * 4 if x is None else x, "<u2").tobytes()
     struct.pack_into("<H", o, 0x66C, 0x3FF)

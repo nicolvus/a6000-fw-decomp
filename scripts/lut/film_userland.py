@@ -156,6 +156,8 @@ def datos_h(npz: Path, pids: dict | None = None, pp_pids: tuple[int, int, int] =
         "static const i32 FILA_N[NFILAS] = {" + ",".join(str(len(x.opciones)) for x in a) + "};",
         "static const u8 LOOK_USA_T[NLOOKS] = {" + ",".join(map(str, usa)) + "};",
         f"#define OFF_REC {OFF_REC:#x}",
+        f"#define FILA_GRANO {len(a) - 2}", f"#define FILA_GRANO_ID {ID_GRANO:#x}u", f"#define GRANO_N {len(GRANO)}",
+        "static const u8 GRANO_VAL[GRANO_N] = {" + ",".join(str(v) for _, v in GRANO) + "};",
         f"#define PID_PP_SEL {pp_pids[0]}", f"#define PID_PP_PRIMERO {pp_pids[1]}", f"#define PID_PP_ULTIMO {pp_pids[2]}",
         "static const i16 RECETA_GUI[NLOOKS][9] = {" + ",".join("{" + ",".join(map(str, receta_gui(RECETA_DE.get(i, i)))) + "}" for i in ids) + "};",
         "static const u8 LOOK_LUT[NLOOKS][1064] = {" + ",".join("{" + hx(t) + "}" for t in luts) + "};",
@@ -247,6 +249,7 @@ class Backup:
     ids: dict = field(default_factory=dict)       # id → bytes
     escrituras: list = field(default_factory=list)
     pierde: int = 0                               # nº de escrituras del blob que se pierden (Backup que aún no las ha asentado)
+    fich: dict = field(default_factory=dict)      # G123: ficheros que escribe el hilo (nombre → bytes), p. ej. GRANO_FICH
 
     def lee(self, i: int) -> bytes:
         return self.ids.get(i, bytes(BK_TAM if i == BK_ID else 8))
@@ -267,7 +270,8 @@ def emula(bk: Backup, compilado, pasos: list, entrada: str = "films_hilo", max_i
     for a, s in ((code, (len(blob) + 0xFFFF) & ~0xFFFF), (stubs, 0x1000), (heap, 0x100000), (stack, 0x20000)):
         mu.mem_map(a, s)
     mu.mem_write(code, blob)
-    nombres = ["dlsym", "dlopen", "malloc", "usleep", "Backup_read", "Backup_write"]
+    nombres = ["dlsym", "dlopen", "malloc", "usleep", "Backup_read", "Backup_write", "open", "write", "close"]
+    fds: dict = {}
     dir_ = {n: stubs + 0x10 * i for i, n in enumerate(nombres)}
     inv = {a: n for n, a in dir_.items()}
     brk = [heap]
@@ -299,6 +303,20 @@ def emula(bk: Backup, compilado, pasos: list, entrada: str = "films_hilo", max_i
         elif n == "Backup_read":
             d = bk.lee(r(0))
             mu.mem_write(r(1), d)
+        elif n == "open":
+            fds[7] = [cstr(r(0)), bytearray()]                      # (nombre, contenido); fd fijo
+            ret = 7
+        elif n == "write":
+            if r(0) in fds:
+                fds[r(0)][1] += bytes(mu.mem_read(r(1), r(2)))
+                ret = r(2)
+            else:
+                ret = -1
+        elif n == "close":
+            if r(0) in fds:
+                bk.fich[fds[r(0)][0]] = bytes(fds[r(0)][1])
+                del fds[r(0)]
+            ret = 0
         elif n == "Backup_write":
             i = r(1)
             assert r(0) == i >> 16
