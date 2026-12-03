@@ -3,7 +3,7 @@
  * El núcleo recibe estos ajustes en el mensaje LIRO 0x4066 (bytes 0x17…0x26) pero no hay código que los aplique. Aquí se aplican sobre los 2048 puntos
  * de la curva que luego muestrean los constructores de la LUT de 96 puntos (sitios 0x43853226, 0x4385392e y 0x43853c8e): el gancho `pp_curve` devuelve
  * un puntero a una copia modificada (W) en vez del de la tabla. Compilado con clang a Thumb-2 sin libc (ver pp_tone_patch.py).
- * shortcut: una sola copia W compartida (los constructores usan el puntero de inmediato, en una sola tarea); si dos se solaparan saldría una curva mezclada.
+ * shortcut: una sola copia W compartida (en el montón del núcleo) (los constructores usan el puntero de inmediato, en una sola tarea); si dos se solaparan saldría una curva mezclada.
  */
 typedef unsigned char u8;
 typedef signed char s8;
@@ -12,7 +12,8 @@ typedef unsigned int u32;
 typedef int s32;
 
 #define TAB ((const u32 *)0x44001404)           /* punteros de curva: [gamma*2 + modo], modo 1 = vídeo */
-#define W ((u16 *)0x43FB7EC0)                   /* copia de trabajo: 0x101A B (2048 puntos + 26 B de parámetros) */
+#define WCELL (*(u16 *volatile *)0x43FB7E70)    /* puntero a la copia de trabajo W: 0x101A B (2048 puntos + 26 B de parámetros), reservada con el `malloc` del núcleo en el primer uso */
+#define MALLOC ((void *(*)(u32))0x43561165)     /* 0x43561164 | 1 */
 #define N 2048
 #define TAIL 0x1000
 #define TAILN 0x1A
@@ -49,6 +50,7 @@ u16 *pp_curve(u16 *orig, u32 idx)
     u32 sel, r, rk, i, t;
     s32 prev, top, rtop;
     int log_, knee;
+    u16 *W;
 
     sel = pp.sel;
     if (!orig || !sel)
@@ -77,6 +79,14 @@ u16 *pp_curve(u16 *orig, u32 idx)
     }
     if (!bl && !bgl && !knee && base == orig)
         return orig;
+    W = WCELL;
+    if (!W) {                                                       /* FN-PP-1: W ya no vive en la cueva (pisaba el código de Film, ZONA_G18) */
+        W = (u16 *)MALLOC(0x1020);
+        if (!W)
+            return orig;
+        WCELL = W;
+        cache.ok = 0;
+    }
     if (cache.ok && cache.src == (u32)orig && cache.key[0] == k[0] && cache.key[1] == k[1] && cache.key[2] == k[2] && cache.key[3] == k[3])
         return W;
 

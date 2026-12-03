@@ -7,7 +7,7 @@ Piezas (todas en la cueva `0x43FB7500…0x43FB8EE0` del hueco de G18, tras los 0
   · gancho del desempaquetador del 0x4066 (`0x43802b64`): copia los bytes 0x17…0x26 del mensaje al snapshot.
   · tres tramplines en los sitios donde los constructores de la LUT cargan el puntero de curva (`ldr.w rX,[rY,rZ,lsl #2]` → `bl`) que llaman a `pp_curve` (pp_tone.c).
   · dos tramplines a mitad de las funciones APC (ganancias `0x438b3570`, coring `0x438b2ac4`) que llaman a `pp_gain` / `pp_coring`.
-  · copia de trabajo `W` (0x1020 B) al final de la cueva.
+  · `WCELL` (0x43FB7E70, 4 B): puntero a la copia de trabajo `W` (0x1020 B), reservada con `malloc` en el primer uso (ya no está en la cueva).
 `pp_tone.bin` y `pp_tone.syms` (la parte compilada de pp_tone.c) se versionan; regenerarlos exige `clang`, `ld.lld`, `llvm-objcopy` y `llvm-nm` (`pp_tone_patch.py` sin argumentos).
 Los tramplines se ensamblan con `keystone`.
 """
@@ -20,7 +20,8 @@ HERE = Path(__file__).parent
 BASE = 0x43541000
 SNAP, CACHE = 0x43FB7500, 0x43FB7510
 ASM, CODE = 0x43FB7528, 0x43FB75B8                  # parte en ensamblador (≤ 0x90 B) y parte compilada
-W, CAVE_END = 0x43FB7EC0, 0x43FB8EE0
+WCELL, CAVE_END = 0x43FB7E70, 0x43FB8EE0   # FN-PP-1: la copia de trabajo W (0x1020 B) sale de la cueva (solapaba ZONA_G18 de Film) y se reserva con malloc; WCELL guarda su puntero
+CODE_TOPE = 0x43FB7E00                              # Silent r5 ocupa 0x43FB7E00…0x43FB7EC0
 UNPACK_SITE, UNPACK_BACK, UNPACK_ORIG = 0x43802B64, 0x43802B68, "90f83520"       # ldrb.w r2, [r0, #0x35]
 SITES = {   # sitio del `ldr.w` original → (bytes originales, tramplín: antes de la llamada, después)
     0x43853226: ("53f82130", "push {r0, r1, r2, ip, lr}; ldr.w r0, [r3, r1, lsl #2]", "mov r3, r0; pop {r0, r1, r2, ip, pc}"),
@@ -94,7 +95,7 @@ def ensamblar() -> dict[int, bytes]:
 def patches(base: bytes) -> list[tuple[int, bytes, str]]:
     """Escrituras (dirección virtual, bytes, descripción) con las comprobaciones del estado original."""
     code = BIN.read_bytes()
-    assert CODE + len(code) <= W, f"pp_tone.bin ({len(code):#x} B) no cabe antes de la copia de trabajo"
+    assert CODE + len(code) <= CODE_TOPE, f"pp_tone.bin ({len(code):#x} B) no cabe antes de la copia de trabajo"
     assert not any(base[SNAP - BASE:CAVE_END - BASE]), "la cueva de G33 no está a cero"
     assert base[UNPACK_SITE - BASE:UNPACK_SITE - BASE + 4].hex() == UNPACK_ORIG, "desempaquetador del 0x4066 distinto del fw3.21"
     for site, v in {**SITES, **DETAIL}.items():
