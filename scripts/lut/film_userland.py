@@ -45,6 +45,12 @@ FILAS = (
 )
 CARPETA = "Film Simulation"
 
+# G123 — fila de grano: no es un look, es un ajuste de la textura (FILM-3) que se guarda en su propio id del Backup para que `lutjpg -t` lo lea.
+# El valor es la intensidad 0…100 que espera `textura_aplica` (0 = Off).
+GRANO = (("Off", 0), ("Suave", 3), ("Medio", 7), ("Fuerte", 12))
+# Id del grano: siguiente del hueco de g56 (0x1070210…0x1070219, todos ocupados). **No verificado en cámara**: 1 B, valor 0 de fábrica.
+ID_GRANO = 0x107021A
+
 # G99 — receta nativa por look: valores de RecipeLab 1.13.1 (`Recipes.java`, voxivoid; mismas codificaciones que `Params.writes`).
 # (estilo 1…14, sat, con, nitidez, modo WB (1 = AWB, 14 = K), kelvin, A-B, G-M, EV en 1/3, DRO (0 Off, 1…5 Lv, 6 Auto)).
 RECIPELAB = {
@@ -103,10 +109,11 @@ def orden() -> list[str]:
 
 
 def ajustes() -> list[cfw.Ajuste]:
-    """Una fila del menú = un ajuste CFW de 1 B (ids libres de g56; el ACK usa el siguiente)."""
+    """Una fila del menú = un ajuste CFW de 1 B (ids libres de g56; el ACK usa el siguiente). La última fila es el grano (G123)."""
     assert len(FILAS) <= 8
-    return [cfw.Ajuste(f"film{k + 1}", et, cfw.ID_LIBRES[k], (("Off", 0),) + tuple((n, j + 1) for j, (_, n) in enumerate(looks)), cfw.PID_PRIMERO + k)
-            for k, (et, looks) in enumerate(FILAS)]
+    filas = [cfw.Ajuste(f"film{k + 1}", et, cfw.ID_LIBRES[k], (("Off", 0),) + tuple((n, j + 1) for j, (_, n) in enumerate(looks)), cfw.PID_PRIMERO + k)
+             for k, (et, looks) in enumerate(FILAS)]
+    return filas + [cfw.Ajuste("film_grano", "Grano", ID_GRANO, GRANO, cfw.PID_PRIMERO + len(FILAS) + 1)]
 
 
 def ajuste_todas() -> cfw.Ajuste:

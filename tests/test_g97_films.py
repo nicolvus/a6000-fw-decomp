@@ -43,8 +43,10 @@ def test_menu_una_fila_por_marca_y_numera_los_41():
     FILM-5: cuarta fila «B/N» con los tres monocromos (curva 1D, estilo nativo intacto)."""
     a = FU.ajustes()
     assert len(FU.orden()) == 41 == len(set(FU.orden())) and FU.CARPETA == "Film Simulation"
-    assert [x.label for x in a] == ["Kodak", "Fujifilm", "Fujifilm Sim", "B/N"] and [len(x.opciones) for x in a] == [16, 15, 10, 4]
+    assert [x.label for x in a] == ["Kodak", "Fujifilm", "Fujifilm Sim", "B/N", "Grano"]
+    assert [len(x.opciones) for x in a] == [16, 15, 10, 4, 4]
     assert len({x.backup for x in a} | {FU.ACK_ID}) == len(a) + 1
+    assert a[-1].backup == FU.ID_GRANO and [v for _, v in a[-1].opciones] == [0, 3, 7, 12]   # G123: grano 0…12 (intensidad de textura)
     assert all(len(t) <= 12 for x in a for t, _ in x.opciones)
 
 
@@ -199,14 +201,14 @@ def test_userland_lista_unica_y_filas_sincronizadas(compilado):
     pasos = [lambda b: _todas(b, look), lambda b: vistos.append(_filas(b)), lambda b: _fila(b, 0, 14), lambda b: vistos.append(_filas(b)),
              lambda b: _todas(b, 0), lambda b: vistos.append(_filas(b))]
     bk = FU.emula(bk, compilado, pasos)
-    filas = [0] * len(FU.FILAS)
+    filas = [0] * len(FU.ajustes())                                  # 4 marcas + la fila de grano, que el hilo no toca
     filas[2] = 2
     assert vistos[0] == filas + [look]                              # la fila de su marca lo muestra; las demás en Off
     v5 = FU.bases()[0] + 14                                         # Vision3 500T
-    filas = [0] * len(FU.FILAS)
+    filas = [0] * len(FU.ajustes())
     filas[0] = 14
     assert vistos[1] == filas + [v5]                                # elegido por categoría: la lista única lo sigue
-    assert vistos[2] == [0] * (len(FU.FILAS) + 1) and bk.lee(FU.ACK_ID)[0] == 0
+    assert vistos[2] == [0] * (len(FU.ajustes()) + 1) and bk.lee(FU.ACK_ID)[0] == 0
 
 
 def test_userland_arranque_ignora_restos_en_la_lista_unica(compilado):
