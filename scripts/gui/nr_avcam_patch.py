@@ -11,9 +11,9 @@ Qué hace el núcleo sin parche (VERIFICADO en bytes de `av-cam.bin` 3.21; vaddr
     `FUN_438a0058` (`CalcSk`) repite el patrón; `FUN_4389f834` copia 10 B de offset/clamp.
 
 El parche sustituye el `str r3,[sp,#0x134]` de `0x438a1f0e` (donde convergen las tres ramas) por un salto a una
-cueva que escribe 0 y sigue con `add r0,sp,#0x138`, así que **el nivel de NR es 0 para cualquier ISO**: las tres
-funciones toman su rama de ceros en JPEG y en RAW. No consulta el menú (`High ISO NR`) porque el menú no
-alimenta este cálculo (la NVRAM `0x1070107` sigue reflejando el ajuste elegido; ver docs/gui/g117-modo-nr-off.md).
+cueva que lee `High ISO NR` del Backup (`0x1070107`) y, solo con «OFF (total)» (0), escribe nivel 0 para cualquier ISO: las tres
+funciones toman su rama de ceros en JPEG y en RAW. Con los demás valores conserva el nivel por ISO de fábrica. El menú no
+alimenta ese cálculo (la NVRAM `0x1070107` sigue reflejando el ajuste elegido; ver docs/gui/g117-modo-nr-off.md).
 Cueva en el hueco G18 (`avcam_dinamico.ZONA_G18`), a cero en la base 3.21.
 
 Uso: nr_avcam_patch.py ENTRADA SALIDA · `apply_bytes` es idempotente y valida los bytes originales.
@@ -22,15 +22,17 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(ROOT / "scripts/gui")]
+sys.path[:0] = [str(ROOT / "scripts/gui"), str(ROOT / "scripts")]
 import avcam_dinamico as D
+import cfw_ajustes as cfw
 
 BASE = D.BASE
 NIVEL_OFF = 0                                        # valor que el firmware trata como «sin NR» (rama de ceros)
-CUEVA = D.ZONA_G18[0] + 0x100                        # 0x43FB7F80
+CUEVA = D.ZONA_G18[0] + 0x500                        # 0x43FB8380: Film ocupa hasta +0x2d0, ISO +0x400…+0x4e0, objetivos +0x600
 PUNTO = 0x438A1F0E                                   # str r3,[sp,#0x134] + add r0,sp,#0x138 (las tres ramas convergen aquí)
 PUNTO_BYTES = bytes.fromhex("4d934ea8")
 SIGUE = 0x438A1F12
+NR_ID = 0x1070107                                    # id de Backup de High ISO NR: 0 = «OFF (total)»
 
 
 def _asm(src: str, va: int) -> bytes:
@@ -39,9 +41,22 @@ def _asm(src: str, va: int) -> bytes:
 
 
 def _cueva() -> bytes:
-    """Nivel de NR = 0, la instrucción desplazada y vuelta al flujo de fábrica."""
+    """Lee High ISO NR del Backup: solo con «OFF (total)» (0) el nivel pasa a 0; con cualquier otro valor, o si la lectura falla (0xFF), queda el nivel por ISO."""
     return _asm(f"""
-        movs r3, #{NIVEL_OFF}
+        push {{r0-r3, r12, lr}}
+        sub sp, #8
+        movs r0, #0xff
+        str r0, [sp]
+        movw r0, #{NR_ID & 0xFFFF:#x}
+        movt r0, #{NR_ID >> 16:#x}
+        mov r1, sp
+        bl {cfw.BACKUP_READ:#x}
+        ldrb r0, [sp]
+        add sp, #8
+        cbnz r0, sigue_fabrica
+        str r0, [sp, #12]
+    sigue_fabrica:
+        pop {{r0-r3, r12, lr}}
         str r3, [sp, #0x134]
         add r0, sp, #0x138
         b.w {SIGUE:#x}

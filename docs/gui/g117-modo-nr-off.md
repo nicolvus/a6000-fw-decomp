@@ -123,3 +123,8 @@ Cadena completa, con capturas en `reports/evidence/g117-nr-off/`:
 * El shader aplica un NR **aproximado** (gaussiano 1-4-6-4-1 con pesos sin calibrar contra ARW reales).
 * Sin cámara: nada instalado ni flasheado; el `.dat` del CFW no se ha construido. Falta la prueba en cámara
   (JPEG+RAW a ISO alto comparando con el firmware de fábrica).
+
+## Corrección 03-12-2026 (auditoría previa a cámara)
+- La cueva ya **no fuerza nivel 0 siempre**: lee `High ISO NR` del Backup (`0x1070107`) y solo con «OFF (total)» (0) escribe nivel 0; con High/Normal/Low, o si la lectura falla (0xFF), conserva el nivel por ISO de fábrica.
+- La cueva pasó de `ZONA_G18+0x100` a `+0x500` (46 B): la anterior caía dentro del código de Film (`+0x10…+0x2d0`). Prueba `test_film_y_nr_se_aplican_juntos_en_cualquier_orden_sin_pisarse`.
+- Sin medir en cámara: que el Backup `0x1070107` valga 0 con «OFF (total)» en el cuerpo real (medido solo en el arnés).

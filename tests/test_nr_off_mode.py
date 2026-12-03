@@ -80,36 +80,61 @@ def test_parche_avcam_valida_bytes_e_es_idempotente():
 
 @needs
 def test_cueva_dentro_del_hueco_g18_y_aislada_del_punto():
-    assert P.CUEVA == P.D.ZONA_G18[0] + 0x100
+    assert P.CUEVA == P.D.ZONA_G18[0] + 0x500
     assert P.CUEVA + len(P._cueva()) <= P.D.ZONA_G18[1]
     assert P.allowed_addresses() == {P.PUNTO + i for i in range(4)} | {P.CUEVA + i for i in range(len(P._cueva()))}
     assert not any(AVCAM.read_bytes()[P.CUEVA - P.BASE:P.D.ZONA_G18[1] - P.BASE])
 
 
-@needs
-def test_unicorn_la_cueva_fuerza_nivel_cero_y_devuelve_el_flujo():
-    """El hook escribe 0 en [sp+0x134] (el nivel de NR), deja r0 = sp+0x138 y vuelve a 0x438a1f12."""
+def _cueva_con_nr(valor: int | None, nivel: int = 2):
+    """Ejecuta el gancho con `Backup_read(0x1070107)` simulado (None = la lectura no escribe nada) → (nivel escrito, r0, flujo devuelto)."""
     unicorn = pytest.importorskip("unicorn")
     from unicorn import arm_const
     mu = unicorn.Uc(unicorn.UC_ARCH_ARM, unicorn.UC_MODE_ARM)
     mu.mem_map(P.BASE, 0x2000000)
     mu.mem_write(P.BASE, P.apply_bytes(AVCAM.read_bytes())[0])
+    ids = []
+    stub = P._asm("bx lr" if valor is None else f"movs r2, #{valor}\n strb r2, [r1]\n bx lr", P.cfw.BACKUP_READ)
+    mu.mem_write(P.cfw.BACKUP_READ, stub)
     pila = 0x44000000
     mu.reg_write(arm_const.UC_ARM_REG_SP, pila)
-    mu.reg_write(arm_const.UC_ARM_REG_R3, 2)                      # la rama «Alto» del cálculo por ISO
+    mu.reg_write(arm_const.UC_ARM_REG_R3, nivel)
+    mu.reg_write(arm_const.UC_ARM_REG_LR, 0x43000001)
     visto = []
 
     def hook(uc, addr, size, _):
+        if addr == P.cfw.BACKUP_READ:
+            ids.append(uc.reg_read(arm_const.UC_ARM_REG_R0))
         if addr == P.SIGUE:
             visto.append(addr)
             uc.emu_stop()
 
     mu.hook_add(unicorn.UC_HOOK_CODE, hook)
-    mu.emu_start(P.PUNTO | 1, 0, count=20)
-    assert visto == [P.SIGUE], "la cueva tiene que devolver el flujo a 0x438a1f12"
-    assert struct.unpack("<I", bytes(mu.mem_read(pila + 0x134, 4)))[0] == 0
-    assert mu.reg_read(arm_const.UC_ARM_REG_R3) == 0
+    mu.emu_start(P.PUNTO | 1, 0, count=60)
+    assert ids == [P.NR_ID] and visto == [P.SIGUE], "lee High ISO NR y devuelve el flujo a 0x438a1f12"
+    assert mu.reg_read(arm_const.UC_ARM_REG_SP) == pila and mu.reg_read(arm_const.UC_ARM_REG_LR) == 0x43000001
     assert mu.reg_read(arm_const.UC_ARM_REG_R0) == pila + 0x138
+    return struct.unpack("<I", bytes(mu.mem_read(pila + 0x134, 4)))[0], mu.reg_read(arm_const.UC_ARM_REG_R3)
+
+
+@needs
+def test_unicorn_off_total_fuerza_nivel_cero():
+    assert _cueva_con_nr(0) == (0, 0)
+
+
+@needs
+@pytest.mark.parametrize("valor", [1, 2, 3, None])
+def test_unicorn_normal_alto_bajo_o_lectura_fallida_conservan_el_nivel_de_iso(valor):
+    for nivel in (0, 1, 2):
+        assert _cueva_con_nr(valor, nivel) == (nivel, nivel)
+
+
+@needs
+def test_cueva_de_nr_no_pisa_el_codigo_de_film():
+    sys.path.insert(0, str(ROOT / "scripts/lut"))
+    import film_patch as FP
+    film = (FP.CODIGO, FP.CODIGO + len(FP.codigo()[0]))
+    assert P.CUEVA >= film[1] or P.CUEVA + len(P._cueva()) <= film[0]
 
 
 def _corre(entrada: int, nivel: int) -> bytes:
@@ -255,3 +280,16 @@ def test_el_avcam_parcheado_arranca_igual_en_la_liro_vm(tmp_path):
                 len([x for x in vm.log if "ERROR" in x]), any(x.estado == "espera" and x.espera[:2] == ("rcv", 0x30001) for x in vm.tasks.values()))
 
     assert arranca(parcheado) == arranca(mod.AVCAM) == (113, arranca(mod.AVCAM)[1], True, 0, True)
+
+
+@needs
+def test_film_y_nr_se_aplican_juntos_en_cualquier_orden_sin_pisarse():
+    sys.path.insert(0, str(ROOT / "scripts/lut"))
+    import film_patch as FP
+    base = AVCAM.read_bytes()
+    film_primero = P.apply_bytes(FP.apply_bytes(base))[0]
+    nr_primero = FP.apply_bytes(P.apply_bytes(base)[0])
+    assert film_primero == nr_primero
+    c = FP.codigo()[0]
+    assert film_primero[FP.CODIGO - P.BASE:FP.CODIGO - P.BASE + len(c)] == c
+    assert film_primero[P.CUEVA - P.BASE:P.CUEVA - P.BASE + len(P._cueva())] == P._cueva()
