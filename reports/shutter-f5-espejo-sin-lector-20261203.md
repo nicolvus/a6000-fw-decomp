@@ -119,6 +119,48 @@ velocidad, y el de `0x6fc730`, `G+0x1fc`. Los campos de la velocidad los emiten 
   objeto, que se rellena desde el bloque del driver (`FUN_438d2544` ← `0x43a1d97c`) o por la ingesta
   `FUN_437a9d30` (`dest+0x150…+0x166`). Nada de eso pasa por `G`.
 
+
+## 4-bis. Dónde está **de verdad** el Tv de la foto: `[objeto+0x1448]` y `[objeto+0x144a]` (nuevo)
+
+El traspaso decía que el Tv de la foto «entra por la ingesta `FUN_437a9d30` desde un bloque de
+mensaje». **No es un mensaje**: `FUN_437a9d30` lee el par directamente del objeto de ajustes (`r5`),
+en el constructor del bloque de exposición:
+
+```
+437aa45a: add.w r2, r5, #0x1440        ; r2 = objeto_de_ajustes + 0x1440
+437aa49c: ldrh r0, [r2]                ; +0x1440   437aa49e: ldrh r6, [r2, #2]            ; +0x1442    >  tres pares (num, den)
+437aa4a4: ldrh r0, [r2, #4]            ; +0x1444   /
+...
+437aa4b0: ldrh r0, [r2, #8]            ; +0x1448  = numerador
+437aa4b2: ldrh r2, [r2, #0xa]          ; +0x144a  = denominador
+437aa4b8: strh.w r0, [r3, #0x15c]      ; cmd+0x15c = numerador
+437aa4bc: strh.w r2, [r3, #0x15e]      ; cmd+0x15e = denominador  ⇒ lo que lee el EC
+```
+
+Es decir: **el valor que consume el control de exposición en `[r8+0x15e]` sale de `objeto+0x144a`**
+(copiado a `cmd+0x15e`), y su pareja de `objeto+0x1448` va a `cmd+0x15c`. La **unidad no se afirma**:
+el traspaso midió que el conversor `0x4382fefc` acota `[r8+0x15e]` a `0x1101…0x117F`, y eso no cuadra
+con un denominador de la escalera (máx. 4000 = `0xfa0`), así que queda como *código* de 16 bits cuyo
+significado hay que medir — pero su **origen** ya no es una incógnita de mensajes: es ese par.
+El par viaja además como puntero: el llamador (`0x437f8872`) pasa `[r4+0x4ad0]+0x1448`, que es
+`&(objeto+0x1448)`.
+
+**Quién escribe ese par: no localizado.** Barridos hechos (todos con `shutter_limit_scan.py`, bytes de
+`av-cam.bin` 3.21):
+
+| barrido | aciertos | resultado |
+|---|---|---|
+| `imm 0x1448`, `imm 0x144a` | 0 y 0 | no se pueden codificar (`> 0xFFF`): el compilador siempre suma antes |
+| `add #0x1440` (40 sitios) + almacenamiento en `+8`/`+0xa` | 0 | solo el lector de arriba |
+| `add #0x1400` (76 sitios) + almacenamiento en `+0x48`/`+0x4a` | 0 | ninguno es este objeto |
+| `imm 0x448` / `0x44a` (135 / 13) | 0 sobre objeto | todos son `[sp, …]` |
+| `strh`/`str` en el grupo rastreado por registro (0x300 B alrededor de cada `add #0x1440`) | 0 escritores | el par no se escribe con esos idiomas |
+
+⇒ El par lo escribe un **copista de bloque** o un escritor que recibe el puntero (`&objeto+0x1448`) ya
+calculado en otro sitio; por eso no aparece con barridos de inmediato. Ese es el eslabón que falta, y
+es **más estrecho** que el que dejó el traspaso: no hay que buscar «el calculista de la AE» en general,
+sino **quién escribe `objeto+0x1448` y `+0x144a`** (12 B antes: `+0x1440…+0x144a`, tres pares).
+
 ## 5. Los envoltorios de `libObj`: familia de 16, sin llamante
 
 * `0x6fc0a0 … 0x6fcd70`: **16 envoltorios consecutivos**, uno por id, todos con el mismo patrón —
@@ -137,28 +179,34 @@ velocidad, y el de `0x6fc730`, `G+0x1fc`. Los campos de la velocidad los emiten 
 `scripts/gui/shutter_mirror_dump.py` (NAND sellada 4.25, dial por QOM, `sd=False`) volcó
 `G` (`PA 0x83edf684`, 0x580 B) en P y en A con su OCR de pantalla.
 
-<!--VOLCADO-->
+| modo | OCR de la pantalla | `vel_num` | `vel_den` | `min_num` | `min_den` | `max_num` | `max_den` | `+0x544` | bytes que cambian en 4 s |
+|---|---|---|---|---|---|---|---|---|---|
+| P | *(seguía el diálogo de área/fecha)* | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 0 |
+| **A** | `A EF1 24u FINE … AWB … AUTO … 30" F-- 150 AUTO` | **0** | **0** | **0** | **0** | **0** | **0** | 1 | **0** |
+
+**Lo decisivo**: en modo A el OSD pinta `30"` con ISO `AUTO` y el espejo tiene **los seis campos a
+cero** y no se mueve en 4 s (0 bytes distintos). O sea, la velocidad que se ve **no pasa por el
+espejo**: los mensajes `0x4060…0x4089` no están alimentando nada en modo A. El espejo es un depósito
+de ajustes que nadie lee (§3) y que en la pantalla de disparo está vacío.
+
 
 ## 7. Qué falta exactamente (para retomar esto con criterio)
 
-1. **El punto donde la AE elige la velocidad sigue sin localizarse.** No está en el espejo de la AE
-   (§3), no está en los envoltorios de `libObj` (§5) y no está en los 169 escritores de
-   `[struct+0x15e]` de `av-cam` (traspaso §3). Lo que falta es **quién produce el par (num, den) que
-   `av-cam` publica en `0x2014`** y **quién produce el Tv que el `EC` lee en `[r8+0x15e]`**; si es el
-   mismo valor, el parche es un único `cmp`/`mov` sobre él y F5 se vuelve barato.
-2. **La unidad de `[r8+0x15e]`** (`0x1101…0x117F`, origen `0x1180`, por defecto `0x1100`) sigue sin
-   calibrar: con dos puntos medidos (escena oscura y clara) se escribe el límite en sus unidades. Es
-   la única incógnita que la sonda del traspaso (§4.1) puede resolver sin REA.
-3. **El byte de modo.** Sin él, cualquier límite se aplicaría también en S y M. El dial lo lee
-   `input.ko` y llega por mensaje; `G` **no** lo guarda.
+1. **Quién escribe `objeto+0x1448` y `+0x144a`** (§4-bis). Es el único sitio que hace falta: su valor
+   es el que acaba en el bloque de exposición (`+0x15c`/`+0x15e`) y, con ello, en el `EC`. Cómo
+   buscarlo sin barridos de inmediato: localizar la función que recibe `&(objeto+0x1448)` -el llamador
+   `0x437f8872` la construye-, o poner una **trampa de escritura** en el emulador sobre el par (el
+   `hmp` del monitor lo permite) y leer el `pc` que escribe.
+2. **De dónde salen el num/den del `0x2014`** (§4). Si también son ese par, el parche es único; si no,
+   son dos consumidores del mismo dato y habría que recortar en los dos. El emisor está localizado en
+   su *transporte*: despachador de casos `0x435ebdf0` (caso `0x70` → `0x2014`), bomba genérica
+   `0x43a4c2ac` → thunk `0x43a64f12` → `0x43a64d60`; lo que falta es el **relleno del par**.
+3. **El byte de modo.** Sin él, cualquier límite se aplicaría también en S y M. `G` no lo guarda.
 4. **Id de Backup**: `ID_LIBRES` de G56 está agotado y los ids del equipo (focus bracket
-   `0x107020E/F`, «Grano» `0x107021A`) están tomados. Antes de pintar la fila en el menú hay que
-   repetir el barrido de G56 §2 sobre el `backup_flash` del 4.28 y demostrar el hueco con el volcado.
-5. **Cueva**: `ZONA_G18+0x2d0…+0x400` (304 B) sigue libre en `av-cam`; en `libObj` no hace falta
-   buscar cueva mientras el parche no vaya allí (§0).
-
-Nada de esto se ha inventado: son los cuatro datos que la cadena necesita y que ninguna de las tres
-sesiones (G38, G40, F5) ha conseguido.
+   `0x107020E/F`, «Grano» `0x107021A`) están tomados; antes de pintar la fila hay que repetir el
+   barrido de G56 §2 sobre el `backup_flash` del 4.28 y demostrar el hueco con el volcado.
+5. **Cueva**: `ZONA_G18+0x2d0…+0x400` (304 B) sigue libre en `av-cam`, y no solapa con nada de la
+   cadena (§3 del traspaso y §5 del informe anterior).
 
 ## 8. Herramientas y regresión
 
