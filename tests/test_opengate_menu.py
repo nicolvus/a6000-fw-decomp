@@ -75,12 +75,20 @@ def _a1(img: bytes, opcion: int, indice: int) -> int:
     return cuerpo[0]
 
 
-def _c2(img: bytes, opcion: int, byte: int) -> tuple[int, int]:
-    """Ejecuta el gancho del modo de sensor. Devuelve (r3 que queda, byte de la celda que se leyó)."""
+def _c2(img: bytes, opcion: int, byte: int, modo: int = 0x1A) -> tuple[int, int]:
+    """Ejecuta el gancho del modo de sensor. Devuelve (r3 que queda, byte de la celda que se leyó).
+
+    `modo` es el byte 0 de la petición `DAT_43e994d0` (el que el selector de vídeo acaba de calcular): 0x1a es el del
+    vídeo de la familia medida (30p); 0x01/0x03 son el Live View de foto; 0x19 es 24p.
+    """
     mu, visto = _mu(img), []
     celda = 0x20000000                       # página de trabajo: r5 apunta aquí y +0xb3 es la celda de Sony
     mu.mem_map(celda, 0x2000)
     mu.mem_write(celda + 0xB3, bytes([byte]))
+    peticion = P.PETICION & ~0xFFF
+    if peticion > P.BASE + len(img):          # la petición cae dentro de la imagen (bss): sólo se escribe
+        mu.mem_map(peticion, 0x1000)
+    mu.mem_write(P.PETICION, bytes([modo]))
     fin = []
 
     def code(uc, addr, size, _):
@@ -154,6 +162,19 @@ def test_on_el_modo_de_sensor_pasa_a_3(img):
     assert _c2(nuevo, 1, 9) == (P.MODO_SENSOR_OG, 9)      # ni siquiera un valor raro la cambia
 
 
+def test_on_solo_en_los_modos_de_video_de_la_familia_medida(img):
+    """La guarda: con On, la petición de modo tiene que ser de vídeo 59,94/50 Hz; si no, se devuelve el byte de Sony."""
+    _, nuevo = img
+    for modo in P.MODOS_VIDEO:                            # 0x05/0x10/0x18/0x1a → 0x03
+        assert _c2(nuevo, 1, 0, modo) == (P.MODO_SENSOR_OG, 0), hex(modo)
+    for modo in (0x01, 0x03, 0x0B, 0x0F, 0x2F):           # foto y Live View: como de fábrica
+        assert _c2(nuevo, 1, 0, modo) == (0, 0), hex(modo)
+    for modo in (0x07, 0x19):                             # 24p (periodo de 48 Hz): como de fábrica
+        assert _c2(nuevo, 1, 0, modo) == (0, 0), hex(modo)
+    assert _c2(nuevo, 1, 7, 0x19) == (7, 7)               # y respeta un byte de Sony no nulo
+    assert _c2(nuevo, 0, 0, 0x1A) == (0, 0)               # con el ajuste en Off tampoco se aplica en vídeo
+
+
 def test_fabrica_no_hace_nada(img):
     """La imagen sin parchear, con el mismo arranque del gancho, no da el comportamiento de OpenGate (regresión)."""
     orig, _ = img
@@ -210,3 +231,33 @@ def test_fila_en_la_carpeta_cfw_solo_con_og():
 
 def cfw_ajustes_carpeta() -> str:
     return cfw.CARPETA
+
+
+# ------------------------------------------------------------------ todo dentro de la cámara
+
+def test_la_fila_es_un_descriptor_nativo_solo_respaldo():
+    """La fila no lleva modelo ni código propio en el userland: clona el descriptor nativo «solo respaldo» (`0x55`),
+    que escribe el índice de la opción en el id de Backup y persiste con la NVRAM. Nada de SD, PC ni telnet."""
+    import build_pp_menu as B
+    import pid_space
+    assert pid_space.PID_BACKUP == 0x55
+    assert B.SD_USERLAND is False                     # sin el userland que lee `.cube` de la SD
+    fila = cfw.Ajuste("opengate", "OpenGate", P.ID_BACKUP, (("Off", 0), ("On", 1)))
+    assert fila.backup == P.ID_BACKUP and fila.opciones == (("Off", 0), ("On", 1))
+
+
+def test_el_parche_solo_lee_el_backup(img):
+    """El único servicio que llama la cueva del modo es `Backup_read` (`0x435613b0`): ni ficheros, ni red, ni SD."""
+    from capstone import CS_ARCH_ARM, CS_MODE_THUMB, Cs
+    _, cueva = P.cuevas()[1]
+    saltos = [i for i in Cs(CS_ARCH_ARM, CS_MODE_THUMB).disasm(cueva, P.CUEVA_C2) if i.mnemonic in ("bl", "blx")]
+    assert len(saltos) == 1, [f"{i.address:#x} {i.mnemonic} {i.op_str}" for i in saltos]
+    destino = int(saltos[0].op_str.lstrip("#"), 16)     # capstone da el destino absoluto
+    assert destino == cfw.BACKUP_READ, hex(destino)
+
+
+def test_el_modulo_del_parche_no_toca_ficheros_ni_procesos():
+    """`og_avcam_patch` sólo transforma bytes: sin `open`, sin `subprocess`, sin sockets (lo que se instala vive en la cámara)."""
+    src = Path(P.__file__).read_text()
+    for prohibido in ("open(", "subprocess", "socket", "requests", "urllib"):
+        assert prohibido not in src, prohibido

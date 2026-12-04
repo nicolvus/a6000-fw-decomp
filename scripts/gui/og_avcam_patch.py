@@ -20,6 +20,13 @@ Los dos ganchos van a cuevas de `ZONA_G18` y leen el byte del ajuste con `Backup
 está en Off el comportamiento es **byte a byte el de fábrica** (el gancho de A1 despacha a los seis cuerpos originales, el de
 C2 deja el byte tal cual). En la cámara eso no se puede comprobar sin ejecutarla; en el PC sí (Unicorn, `tests/test_opengate_menu.py`).
 
+**Guarda por modo (G125, 04-12-2026).** El gancho de C2 lee antes la petición de modo que Sony acaba de copiar en
+`DAT_43e994d0` (`0x4380f440`, byte 0 = modo; verificado en el emulador: en Live View de foto vale `0x01`) y sólo fuerza
+`0x03` si es de la familia de vídeo 1996×1124 de 59,94/50 Hz (`0x05/0x10/0x18/0x1a`, la del 30p medido). En foto
+(`0x01/0x03`), en 24p (`0x07/0x19`, periodo de 48 Hz) y en cualquier otro valor devuelve el byte de Sony: el ajuste en On
+**no cambia nada** fuera de vídeo. La fila del menú y el ajuste viven en el firmware y en la NVRAM: no hay fichero en la
+SD, ni PC, ni telnet; el stub de GDB del emulador es sólo la herramienta de desarrollo que hace de `/dev/mem`.
+
 Uso: og_avcam_patch.py ENTRADA SALIDA
 """
 from __future__ import annotations
@@ -46,6 +53,16 @@ A1_3_2 = 2                           # caso que A1 hace usar al 16:9 (cuerpo 0x4
 HOOK_C2 = 0x437937C2                 # `ldrb.w r3,[r5,#0xb3]`; la celda es 0x43e95a03 = r5+0xb3
 C2_ORIG = bytes.fromhex("95f8b330")
 MODO_SENSOR_OG = 3                   # 0x03: 2000×800, 3:2 completo del sensor (binning 5)
+
+# --- Guarda: sólo en los modos de vídeo de la familia medida ------------------------------------------------
+# `0x4380f440` copia la petición de modo que calcula el selector de vídeo/Live View (`DAT_43eea2e4`, 0x44 B) a
+# `DAT_43e994d0`; el byte 0 es el modo que se acaba de pedir y es justo lo que el `str r3,[r7]` de después escribe
+# (docs/capture/imx210-video-readout.md, «Sesión 3», VERIFICADO). El modo de Sony se lee **antes** de anularlo, así que
+# con el ajuste en On sólo se fuerza 0x03 si la cámara iba a grabar en un modo 1996×1124 de 59,94/50 Hz
+# (0x05/0x10/0x18/0x1a, el de la familia medida: 30p = 0x1a); en foto (0x01/0x03), en 24p (0x07/0x19, periodo de 48 Hz)
+# y en cualquier otro valor, el gancho devuelve el byte de Sony y no cambia nada.
+PETICION = 0x43E994D0                # `DAT_43e994d0`: petición de modo (byte 0 = modo)
+MODOS_VIDEO = (0x05, 0x10, 0x18, 0x1A)   # vídeo 1080 a 59,94/50 Hz (tabla de modos IMX210); 24p (0x07/0x19) NO entra
 
 # --- Cuevas (ZONA_G18: Film ≤ +0x29c, ISO +0x400/+0x420, fb +0x2e0…+0x3c0, LUT desde +0x980) -------------------
 CUEVA_A1 = D.ZONA_G18[0] + 0x700     # 0x43fb8580; ~0x70 B
@@ -93,17 +110,24 @@ def _a1_asm() -> str:
 
 
 def _c2_asm() -> str:
-    """Lee el byte de anulación como Sony y, con el ajuste en On, devuelve 3 en r3 (la celda sigue valiendo 0)."""
+    """Lee el byte de anulación como Sony y, con el ajuste en On **y la cámara en un modo de vídeo de la familia medida**,
+    devuelve 3 en r3 (la celda del firmware sigue valiendo 0). En foto, 24p o cualquier otro modo devuelve el byte de Sony."""
+    modos = "".join(f"        cmp r0, #{m:#x}\n        beq video\n" for m in MODOS_VIDEO)
     return f"""
-        push {{r0, r1, lr}}
-        ldrb.w r3, [r5, #0xb3]
-        push {{r3}}
+        push {{r0, r1, r2, lr}}
+        movw r0, #{PETICION & 0xFFFF:#x}
+        movt r0, #{PETICION >> 16:#x}
+        ldrb r0, [r0]
+{modos}        b fabrica
+    video:
         {cfw.leer_asm(AJUSTE, "ogc")}
-        pop {{r3}}
-        cbz r0, fin
+        cbz r0, fabrica
         movs r3, #{MODO_SENSOR_OG}
+        b fin
+    fabrica:
+        ldrb.w r3, [r5, #0xb3]
     fin:
-        pop {{r0, r1, lr}}
+        pop {{r0, r1, r2, lr}}
         bx lr"""
 
 
