@@ -261,3 +261,28 @@ $P scripts/gui/shutter_limit_scan.py funcion 0x4383ff60 --largo 0x80
 * Base del 4.28: `build/cfw425/firmware.tar` (`== 4.27` instalado).
 * NAND de la sonda: `build/emu425/escalera/escalera.nand` (4.25 sellada; copia en `build/emu/SA4/f5/p0/camara.nand`).
 * Sin paquete construido: **este informe no produce `.dat` ni `firmware.tar`** (no hay parche).
+
+## 12. Paso 1-bis: emisor dentro de `libObj.so` (03-12-2026, VERIFICADO en bytes)
+
+`build/cmp/t425/lib/libObj.so` (3,3 MB), búsqueda de la codificación Thumb-2 exacta de `movw rX,#imm16`
+(16 registros): los ids del espejo de la AE están **juntos en un solo módulo de funciones**, offsets
+`0x6fc226`/`0x6fc23e` (id `0x4060`), `0x6fc276`/`0x6fc28e` (`0x4061`), `0x6fc73c`/`0x6fc74e` (`0x4072`).
+
+* **`0x6fc210`** — envoltorio que **envía** el mensaje `0x4060` con la velocidad: recibe un **float** en
+  `r0` (`vmov s16,r0`), lo convierte con `vcvt.f64.f32 d7,s16`, arma `r2,r3` con el doble, `r1=0`, el 4.º
+  argumento en la pila (`str r4,[sp]`) y llama al emisor genérico **`0x6f9820`**; después repite con
+  `r1=2`. Bytes originales en el sitio del inmediato: `40 f2 60 00` (`movw r0,#0x4060`).
+* **`0x6fc730`** — envoltorio gemelo para `0x4072` (dos argumentos, `r2=r0`, `r3=r1`), mismo emisor.
+* **`0x6f9820`** — emisor genérico de mensajes de `libObj`: **252 llamantes** directos.
+* **Los dos envoltorios no tienen ningún `bl` que los llame** (barrido completo con re-sincronización,
+  0 sitios): se invocan **por puntero** (tabla/vtable o símbolo exportado del `.so`), así que su llamante
+  está **fuera de `libObj.so`** (la UI o `av-cam`) o en una tabla de métodos del modelo. Ése es el
+  siguiente eslabón exacto: leer la entrada de tabla que apunta a `0x6fc210` (y a `0x6fc730`) y su
+  llamante, o el símbolo exportado homónimo en la `.dynsym`.
+
+**Consecuencia para el clamp**: el punto donde el valor se **calcula** no está ni en `av-cam` (espejo) ni
+en estos envoltorios (solo formatean y envían): está en el llamante del envoltorio `0x6fc210`. Por eso la
+cueva **no va en `ZONA_G18`** (`av-cam`); va en el hueco libre de `libObj.so` con el criterio de
+`patch_libobj_pp.py`/`patch_libobj_ppeco.py` (reserva declarada + `comprobar_zonas` + prueba de ceros),
+que queda como paso siguiente junto con el id de Backup (barrido G56 §2) — **ninguno de los dos se ha
+hecho todavía, y no se inventan**.
