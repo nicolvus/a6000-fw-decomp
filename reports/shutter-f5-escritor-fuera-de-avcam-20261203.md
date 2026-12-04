@@ -3,6 +3,8 @@
 **Área**: SA-4 · **Rama/worktree**: `cfw/422-integrado` en `work/camara-integrado` · **Base**: `084e2eb3`.
 **Sin cámara, sin flasheo, sin SWD.** Estático sobre los bytes de `av-cam.bin` 3.21 (`analysis/rea-independent/input/`)
 y de `libObj.so` del 4.25 (`build/cmp/t425/lib/`), y emulación de máquina completa cuando hubo plaza.
+Cuarta vuelta (las dos u16 y el tope de ISO, ya respondidas en negativo):
+[shutter-f5-par-437b061c-20261204.md](shutter-f5-par-437b061c-20261204.md).
 Tercera sesión de F5; continúa
 [shutter-f5-espejo-sin-lector-20261203.md](shutter-f5-espejo-sin-lector-20261203.md).
 
