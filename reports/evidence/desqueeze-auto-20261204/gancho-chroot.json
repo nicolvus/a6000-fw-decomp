@@ -8,8 +8,8 @@
   "sobrevive_a_un_SIGHUP": true,
   "el_clip_del_arranque_queda_en_27_32": true,
   "los_fotogramas_son_los_mismos": true,
-  "el_clip_diferido_se_procesa_solo": true,
   "el_clip_recien_escrito_no_se_toca": true,
+  "el_clip_diferido_se_procesa_solo": true,
   "no_repite_en_las_vueltas_siguientes": true,
   "el_estado_apunta_cada_clip_una_vez": true,
   "el_vigilante_sigue_vivo_al_final": true
@@ -22,7 +22,7 @@
    "bytes": 83462,
    "sha256": "eecedcff7c1b2202309669a196c22e695614c712ebfd1b9afe558a6576235e31"
   },
-  "pid_vigilante": 575160,
+  "pid_vigilante": 594605,
   "clip_despues": {
    "ffprobe": "width=1920\nheight=1080\nsample_aspect_ratio=27:32\ndisplay_aspect_ratio=3:2",
    "sar": "27:32",
@@ -30,26 +30,25 @@
    "bytes": 83462,
    "sha256": "6835a64e0dad365b3e40241b1682faf9b9ed11d6a9b96576f6bcac46c381d1e1"
   },
+  "clip_recien": {
+   "sar": "1:1",
+   "bytes": 83462,
+   "sha256": "eecedcff7c1b2202309669a196c22e695614c712ebfd1b9afe558a6576235e31",
+   "edad_s": 0.2
+  },
   "clip_diferido": {
    "ffprobe": "width=1920\nheight=1080\nsample_aspect_ratio=27:32\ndisplay_aspect_ratio=3:2",
    "sar": "27:32",
    "md5": "4b0bf433423bd3e4244cb359d84a309d",
    "bytes": 83462
   },
-  "clip_recien": {
-   "sar": "1:1",
-   "bytes": 83462,
-   "sha256": "eecedcff7c1b2202309669a196c22e695614c712ebfd1b9afe558a6576235e31",
-   "edad_s": 0.6
-  },
-  "estado": "1796407013 /android/mnt/sdcard/DCIM/100MSDCF/CLIP.MP4\n1796407015 /android/mnt/sdcard/DCIM/100MSDCF/CLIP2.MP4\n",
+  "estado": "1796410523 /android/mnt/sdcard/DCIM/100MSDCF/CLIP.MP4\n1796410543 /android/mnt/sdcard/DCIM/100MSDCF/CLIP2.MP4\n",
   "log_lote": "desqueeze : 1 clips, 0 fallos\ndesqueeze : 1 clips, 0 fallos\n",
   "vueltas": {
    "lineas_lote": 2,
    "foto": {
     "CLIP.MP4": "6835a64e0dad365b3e40241b1682faf9b9ed11d6a9b96576f6bcac46c381d1e1",
-    "CLIP2.MP4": "6835a64e0dad365b3e40241b1682faf9b9ed11d6a9b96576f6bcac46c381d1e1",
-    "RECIEN.MP4": "eecedcff7c1b2202309669a196c22e695614c712ebfd1b9afe558a6576235e31"
+    "CLIP2.MP4": "6835a64e0dad365b3e40241b1682faf9b9ed11d6a9b96576f6bcac46c381d1e1"
    }
   }
  }

@@ -1,0 +1,51 @@
+{
+ "ok": true,
+ "comprobaciones": {
+  "el_script_del_paquete_lleva_los_dos_ganchos": true,
+  "el_vigilante_arranca_solo_y_escribe_su_log": true,
+  "el_script_padre_termina": true,
+  "el_vigilante_sigue_vivo_tras_salir_el_padre": true,
+  "sobrevive_a_un_SIGHUP": true,
+  "la_copia_con_grano_aparece_sola": true,
+  "la_copia_es_byte_a_byte_la_de_grano_7": true,
+  "la_copia_lleva_grano": true,
+  "el_original_no_se_toca": true,
+  "el_estado_apunta_la_foto_una_vez": true,
+  "no_repite_en_las_vueltas_siguientes": true,
+  "la_foto_recien_escrita_no_se_toca": true,
+  "el_vigilante_sigue_vivo_al_final": true
+ },
+ "medidas": {
+  "foto_antes": {
+   "sigma": 0.323,
+   "sha256": "a950ed359b97209712c70b9c7eb608b80c4ee82500d2290d05e3da64cb24a7cd",
+   "bytes": 10891
+  },
+  "pid_vigilante": 591591,
+  "copia_despues": {
+   "sigma": 0.649,
+   "bytes": 47369,
+   "grano_sigma": 1.039,
+   "sha256": "02bd26eab43c9c530a7b763130bc7d56d38505ccec2fa740d673546b0be5f2a3"
+  },
+  "referencia_g7": {
+   "bytes": 47369,
+   "sha256": "02bd26eab43c9c530a7b763130bc7d56d38505ccec2fa740d673546b0be5f2a3",
+   "sigma": 1.039
+  },
+  "referencia_sin_grano": {
+   "bytes": 28043,
+   "sha256": "ec3e0f1d3c95912227e53774fa2405815c1eb85a141a8e5bb92bee5084d9b897",
+   "sigma": 0.0
+  },
+  "estado": "1796410010 /android/mnt/sdcard/DCIM/100MSDCF/FOTO.JPG\n",
+  "carpeta_g7": [
+   "100MSDCF_FOTO.JPG"
+  ],
+  "foto2": {
+   "copia": false,
+   "edad_s": 4.0,
+   "estado": "1796410010 /android/mnt/sdcard/DCIM/100MSDCF/FOTO.JPG"
+  }
+ }
+}

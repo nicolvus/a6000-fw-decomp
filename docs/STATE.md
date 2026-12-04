@@ -1,5 +1,17 @@
 # Estado vigente — Sony A6000 reverse engineering
 
+## El grano, sin PC: el arranque lanza el vigilante de las fotos (04-12-2026, medido)
+
+> `s_start_android.sh` del paquete lleva **dos** ganchos (de-squeeze y grano), cada uno una línea
+> `( trap '' HUP; exec /bin/sh …/LUT/*_watch.sh ) &`; el del grano espera a que la foto más reciente de
+> `DCIM/*/*.JPG` lleve ≥10 s quieta y llama a `lutdcim.sh LUT/LUT1.cube 98 ultima` una vez por foto (estado en
+> `/tmp`, sin `/tmp/film_grano` no hace nada). Probado en un `chroot` con el busybox real de la cámara y el
+> `lutjpg` ARM: la copia `LUT_OUT/LUT1/g7/…` sale sola y es **byte a byte** la del mismo binario con
+> `-t 7,0,0,0`. Paquete `7a63f697…b6118` (`nflasha15` + `part_image.sum`).
+> **Medido y corregido de paso:** la cámara **no tiene `head` ni `tr`** (busybox de 91 applets; `/usr/bin` del
+> paquete tampoco) — `lutdcim.sh` los usaba y se quedaba sin grano (`tr`) y sin `ultima` (`head`); ahora usa
+> `sed`. Informe: [grano-auto-20261204](../reports/grano-auto-20261204.md).
+
 ## El gancho del de-squeeze, probado con el busybox real de la cámara (04-12-2026, medido)
 
 > `scripts/video/prueba_gancho_arranque.py` ejecuta el `/usr/bin/s_start_android.sh` **sacado del `.dat`**

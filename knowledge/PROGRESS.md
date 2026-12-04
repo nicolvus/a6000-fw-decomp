@@ -1589,3 +1589,20 @@ el `grep` del busybox 1.13.4 no tiene `-x`, `grep -qxF` devolvía 2 y el vigilan
 cada vuelta; ahora el estado se consulta con `read` (builtin) y queda un guardián estático en
 `tests/video/test_desqueeze_watch.py`. Es un arreglo de la SD: el `.dat` no cambia (`7730fc23…97735`). 21 pruebas
 verdes en `tests/video` + `tests/gui/test_cfw_boot_hook.py` y `ruff` limpio.
+
+## 04-12-2026 — El grano deja de depender del PC (FILM-16)
+
+`s_start_android.sh` gana una segunda línea de arranque (`LUT/grano_watch.sh`) con el mismo patrón que el
+vigilante del de-squeeze; el generador (`build_cfw_hooks.con_vigilantes`) aplica los dos con `assert` e
+idempotencia y deja el resto del fichero idéntico byte a byte (+402 B entre los dos bloques). El vigilante del
+grano espera a la SD y a que la foto más reciente de `DCIM/*/*.JPG` lleve ≥10 s quieta, y llama a
+`lutdcim.sh LUT/LUT1.cube 98 ultima` una sola vez por foto (estado en `/tmp`, sin `/tmp/film_grano` no hace nada).
+Prueba de punta a punta en un `chroot` con `unshare -r -m` + `binfmt_misc` privado + el busybox real de la cámara
+(`scripts/lut/prueba_grano_arranque.py`): la copia `LUT_OUT/LUT1/g7/100MSDCF_FOTO.JPG` aparece sola y es **byte a
+byte** la del mismo binario en el host con `-t 7,0,0,0` (σ 1,039 LSB frente a 0,0 sin grano), el original no
+cambia, una foto recién escrita no se toca y no repite. **Bug real encontrado y corregido:** el busybox de la
+cámara no trae `head` ni `tr` (91 applets) y `lutdcim.sh` los usaba — sin `tr` no había grano nunca y sin `head`
+la opción `ultima` no procesaba nada; ahora usa `sed`, con guardián estático en `tests/lut/test_grano_arranque.py`.
+Paquete reconstruido `7a63f6974873507112622f7a9c0abab1401c669da7b1a2213849ef0f2c1b6118`, cambian solo
+`nflasha15` (+195 B de ext2, un solo fichero) y `part_image.sum`; `verifica_cfw428.py --reconstruye --dat` da
+`todo_ok`. Sin `ps` del invitado en el emulador: el vigilante se comprueba por PID desde el host.

@@ -1,0 +1,17 @@
+raíz falsa:
+  usr/bin/s_start_android.sh  sha256 7266ad1b46199264… (2132 B, del .dat firmware_packed.dat)
+  bin/busybox                 sha256 fd5c4cc7fe62f47c… (233448 B, del rootfs nflasha7)
+  LUT/lutjpg                  sha256 9a447be86c6ffabc…
+  DCIM/100MSDCF/FOTO.JPG      600×400, sha256 a950ed359b972097…
+
+foto de origen: σ(paso alto) 0.323 · 10891 B
+
+$ unshare -r -m -- sh build/grano-watch/corre-raiz.sh   (binfmt qemu-arm + chroot build/grano-watch/raiz)
+
+/tmp/grano_watch.log:
+grano: inicio Fri Dec  4 18:45:08 UTC 2026 pid 590603
+
+script padre: rc=0
+vigilante pid 590603: vivo tras el padre y tras SIGHUP = True/True
+
+sin /tmp/film_grano: copia=False · LUT_OUT=False · estado=False

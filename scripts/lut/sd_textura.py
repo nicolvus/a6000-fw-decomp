@@ -33,11 +33,13 @@ import cube_a6000 as C
 import lutjpg as J
 
 SCRIPT = Path(__file__).parent / "userland/lutdcim.sh"
+VIGILANTE = Path(__file__).parent / "userland/grano_watch.sh"
 IDENTIDAD = 17           # nodos por eje: suficiente para una identidad exacta y 4 KB de fichero
 QUE_LLEVAR = (
     ("LUT/lutjpg", "binario ARM estático; lo compila `lutjpg.py` (zig + libjpeg-turbo estática)"),
     ("LUT/LUT1.cube", "LUT 3D (cualquier `LUT_3D_SIZE` 2…129); la identidad deja el color y solo pone el grano"),
     ("LUT/lutdcim.sh", "el lote que llama a `lutjpg -r -n <tamaño> -t <grano>,0,0,0`"),
+    ("LUT/grano_watch.sh", "el vigilante que lanza `lutdcim.sh … ultima` solo, al arrancar (FILM-16)"),
     ("(entorno)", "`FILM_GRANO_TAM=1…16` ajusta el tamaño del grano por lote; por defecto 1, sin fichero"),
     ("DCIM/<carpeta>/*.JPG", "las fotos de la cámara (las escribe ella); los originales no se tocan"),
     ("LUT_OUT/…", "lo crea `lutdcim.sh`: `LUT_OUT/<lut>/g<grano>/<carpeta>_<foto>.JPG`"),
@@ -62,6 +64,8 @@ def main(destino: Path, cube: Path | None = None, binario: Path | None = None) -
         origen_cube = str(cube)
     shutil.copyfile(SCRIPT, lut / "lutdcim.sh")
     (lut / "lutdcim.sh").chmod(0o755)
+    shutil.copyfile(VIGILANTE, lut / "grano_watch.sh")
+    (lut / "grano_watch.sh").chmod(0o755)
     return {"carpeta": str(destino), "lutjpg": str(lut / "lutjpg"), "cube": origen_cube,
             "tamano_lutjpg": (lut / "lutjpg").stat().st_size, "script": str(lut / "lutdcim.sh")}
 

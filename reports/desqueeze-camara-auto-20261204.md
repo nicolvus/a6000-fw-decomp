@@ -266,8 +266,14 @@ Resultado (`gancho-chroot.json`, `"ok": true`):
 | el vigilante **sobrevive** al padre y a un `SIGHUP` | vivo con `kill -0` después de ambos |
 | clip del arranque | **SAR 27:32 / DAR 3:2**, md5 de fotogramas `4b0bf433…` idéntico (el `pasp` entra en el hueco del `moov`: mismo tamaño) |
 | clip copiado después | **27:32 / 3:2** sin que nadie lo pida |
-| clip recién escrito (fecha de ahora) | **intacto**, SAR 1:1 |
+| clip recién escrito (fecha de ahora) | **intacto**, SAR 1:1 — medido al instante (0,2 s de fecha) y retirado acto seguido: pasados los 10 s de la ventana el vigilante **debe** procesarlo, y eso es lo correcto (ver nota) |
 | vueltas siguientes | el lote no crece (`2 → 2` líneas) y el estado tiene una línea por clip |
+
+**Carrera de la propia prueba, corregida (04-12, al juntar las suites):** la primera versión copiaba
+`RECIEN.MP4` y **después** esperaba hasta 40 s a que el clip diferido quedara en 27:32; si la vuelta del vigilante
+llegaba pasados los 10 s, procesaba también el «recién escrito» (correcto) y el test se ponía rojo por su cuenta
+(medido: `SAR 27:32`, estado con 3 líneas). Ahora se copia, se mide **en el acto** (0,2 s) y se retira; las
+comprobaciones de «no repite» y del estado quedan deterministas. La prueba del clip diferido va después.
 
 **Bug encontrado y corregido por esta prueba:** el `grep` del busybox 1.13.4 de la cámara **no tiene `-x`**
 (`Usage: grep [-HhrilLnqvsoeFEABC]`). Con `grep -qxF` devolvía 2, la comparación nunca acertaba y el vigilante

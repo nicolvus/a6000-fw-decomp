@@ -1,0 +1,23 @@
+raíz falsa:
+  usr/bin/s_start_android.sh  sha256 7266ad1b46199264… (2132 B, del .dat firmware_packed.dat)
+  bin/busybox                 sha256 fd5c4cc7fe62f47c… (233448 B, del rootfs nflasha7)
+  LUT/lutjpg                  sha256 9a447be86c6ffabc…
+  DCIM/100MSDCF/FOTO.JPG      600×400, sha256 a950ed359b972097…
+
+foto de origen: σ(paso alto) 0.323 · 10891 B
+
+$ unshare -r -m -- sh build/grano-watch/corre-raiz.sh   (binfmt qemu-arm + chroot build/grano-watch/raiz)
+
+/tmp/grano_watch.log:
+grano: inicio Fri Dec  4 18:48:50 UTC 2026 pid 591591
+
+script padre: rc=0
+vigilante pid 591591: vivo tras el padre y tras SIGHUP = True/True
+
+copia LUT_OUT/LUT1/g7/100MSDCF_FOTO.JPG: σ(paso alto) 0.323 -> 0.649 · grano σ(copia−original) 1.039 · 47369 B
+control con el mismo binario en el host: grano 7 → 47369 B sha 02bd26eab43c9c53… (σ 1.039); sin grano → 28043 B sha ec3e0f1d3c959122… (σ 0.0)
+la copia de la cámara es la de grano 7 byte a byte: True
+una vuelta más: ['100MSDCF_FOTO.JPG'] -> ['100MSDCF_FOTO.JPG']; estado 1 -> 1 líneas
+
+copiada FOTO2.JPG con la fecha de ahora (recién escrita)
+foto recién escrita: copia=False · intacta=True · edad 4.0 s

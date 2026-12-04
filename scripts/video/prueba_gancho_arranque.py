@@ -221,19 +221,23 @@ def arma_raiz(script: bytes, bb: bytes, libs: dict[str, bytes], mp4: Path) -> di
             "desqueeze": hashlib.sha256(DESQ.read_bytes()).hexdigest()}
 
 
-def corre_unshare(segundos: int) -> subprocess.Popen:
-    """Dentro de `unshare -r -m`: binfmt + dobles montados + chroot; el padre se lanza y termina solo."""
-    guion = RAIZ.parent / "corre.sh"
+def corre_unshare(comando: str, segundos: int, raiz: Path = RAIZ) -> subprocess.Popen:
+    """Dentro de `unshare -r -m`: binfmt + dobles montados + chroot, y `comando` en segundo plano.
+
+    `comando` es la línea que corre **dentro** del chroot (p. ej. `/bin/busybox sh /usr/bin/s_start_android.sh`);
+    el padre de esa línea se ejecuta en un subshell para poder comprobar que el vigilante le sobrevive.
+    """
+    guion = raiz.parent / f"corre-{raiz.name}.sh"
     guion.write_text(f"""set -e
 mount -t binfmt_misc binfmt_misc /proc/sys/fs/binfmt_misc
 printf '%s' '{BINFMT}' > /proc/sys/fs/binfmt_misc/register
-mount --bind /usr/lib64/ld-linux-x86-64.so.2 {RAIZ}/lib64/ld-linux-x86-64.so.2
-mount --bind /usr/lib {RAIZ}/usr/lib
-mount --bind /usr/bin/qemu-arm {RAIZ}/usr/bin/qemu-arm
-mount --bind /dev/null {RAIZ}/dev/null
-mount --bind /dev/zero {RAIZ}/dev/zero
-( DESQ_CADA=2 chroot {RAIZ} /bin/busybox sh /usr/bin/s_start_android.sh >{RAIZ}/tmp/padre.salida 2>&1;
-  echo $? >{RAIZ}/tmp/padre.rc ) &
+mount --bind /usr/lib64/ld-linux-x86-64.so.2 {raiz}/lib64/ld-linux-x86-64.so.2
+mount --bind /usr/lib {raiz}/usr/lib
+mount --bind /usr/bin/qemu-arm {raiz}/usr/bin/qemu-arm
+mount --bind /dev/null {raiz}/dev/null
+mount --bind /dev/zero {raiz}/dev/zero
+( chroot {raiz} {comando} >{raiz}/tmp/padre.salida 2>&1;
+  echo $? >{raiz}/tmp/padre.rc ) &
 sleep {segundos}
 """)
     return subprocess.Popen(["unshare", "-r", "-m", "--", "sh", str(guion)],
@@ -321,7 +325,7 @@ def main(argv: list[str] | None = None) -> int:
         apunta("\nclip de origen (antes):\n" + antes["ffprobe"] + f"\nmd5 fotogramas {antes['md5']} · {antes['bytes']} B")
 
         apunta("\n$ unshare -r -m -- sh build/desqueeze/corre.sh   (binfmt qemu-arm + chroot build/desqueeze/raiz)")
-        proceso = corre_unshare(a.segundos)
+        proceso = corre_unshare("/bin/busybox sh /usr/bin/s_start_android.sh", a.segundos)
         log = RAIZ / "tmp/desqueeze_watch.log"
         rc = RAIZ / "tmp/padre.rc"
         dcim = RAIZ / "android/mnt/sdcard/DCIM/100MSDCF"
@@ -359,29 +363,30 @@ def main(argv: list[str] | None = None) -> int:
         apunta("\nclip del arranque (después):\n" + despues["ffprobe"] +
                f"\nmd5 fotogramas {despues['md5']} · {despues['bytes']} B (+{despues['bytes'] - antes['bytes']} B)")
 
-        # caso diferido: un clip copiado con la cámara ya arriba (fecha vieja, como al copiar del PC) y otro
-        # recién escrito (fecha de ahora), que no se debe tocar en esta vuelta
-        shutil.copyfile(mp4, dcim / "CLIP2.MP4")
-        os.utime(dcim / "CLIP2.MP4", (time.time() - 120, time.time() - 120))
-        shutil.copyfile(mp4, dcim / "RECIEN.MP4")
-        apunta("\ncopiados CLIP2.MP4 (fecha de hace 2 min) y RECIEN.MP4 (fecha de ahora) con la cámara arriba")
-        res["comprobaciones"]["el_clip_diferido_se_procesa_solo"] = espera(lambda: sar(dcim / "CLIP2.MP4") == "27:32", 40)
-        dos = {"ffprobe": ffprobe(dcim / "CLIP2.MP4"), "sar": sar(dcim / "CLIP2.MP4"),
-               "md5": md5_fotogramas(dcim / "CLIP2.MP4"), "bytes": (dcim / "CLIP2.MP4").stat().st_size}
-        res["medidas"]["clip_diferido"] = dos
-        apunta("clip diferido (después):\n" + dos["ffprobe"] + f"\nmd5 fotogramas {dos['md5']} · {dos['bytes']} B")
-
+        # caso "recién escrito": un clip con fecha de ahora mismo no se toca mientras no lleve 10 s quieto.
+        # Se mide al instante y se retira: si se dejara, la primera vuelta que llegue pasados los 10 s lo
+        # procesaría (que es lo correcto) y ensuciaría las comprobaciones de "no repite".
         rec = dcim / "RECIEN.MP4"
-        # el clip recién escrito (fecha de ahora) no se toca hasta que lleve 10 s quieto: se mira ya
-        apunta(f"RECIEN.MP4 tiene {time.time() - rec.stat().st_mtime:.1f} s de fecha: se comprueba dentro de la ventana")
+        shutil.copyfile(mp4, rec)
         res["comprobaciones"]["el_clip_recien_escrito_no_se_toca"] = (
             hashlib.sha256(rec.read_bytes()).hexdigest() == antes["sha256"] and sar(rec) != "27:32")
         res["medidas"]["clip_recien"] = {"sar": sar(rec), "bytes": rec.stat().st_size,
                                          "sha256": hashlib.sha256(rec.read_bytes()).hexdigest(),
                                          "edad_s": round(time.time() - rec.stat().st_mtime, 1)}
-        apunta("clip recién escrito: intacto = " +
-               str(res["comprobaciones"]["el_clip_recien_escrito_no_se_toca"]) +
-               f" (SAR {res['medidas']['clip_recien']['sar'] or 'sin pasp'})")
+        apunta(f"\nRECIEN.MP4 recién copiado ({res['medidas']['clip_recien']['edad_s']} s de fecha): intacto = "
+               f"{res['comprobaciones']['el_clip_recien_escrito_no_se_toca']} "
+               f"(SAR {res['medidas']['clip_recien']['sar'] or 'sin pasp'}); se retira para no ensuciar el resto")
+        rec.unlink()
+
+        # caso diferido: un clip copiado con la cámara ya arriba y fecha vieja (como al copiar del PC)
+        shutil.copyfile(mp4, dcim / "CLIP2.MP4")
+        os.utime(dcim / "CLIP2.MP4", (time.time() - 120, time.time() - 120))
+        apunta("\ncopiado CLIP2.MP4 (fecha de hace 2 min) con la cámara arriba")
+        res["comprobaciones"]["el_clip_diferido_se_procesa_solo"] = espera(lambda: sar(dcim / "CLIP2.MP4") == "27:32", 40)
+        dos = {"ffprobe": ffprobe(dcim / "CLIP2.MP4"), "sar": sar(dcim / "CLIP2.MP4"),
+               "md5": md5_fotogramas(dcim / "CLIP2.MP4"), "bytes": (dcim / "CLIP2.MP4").stat().st_size}
+        res["medidas"]["clip_diferido"] = dos
+        apunta("clip diferido (después):\n" + dos["ffprobe"] + f"\nmd5 fotogramas {dos['md5']} · {dos['bytes']} B")
 
         # no repite: tres vueltas más sin que crezca el lote ni cambie ningún clip
         log_lote = lut / "desqueeze.log"

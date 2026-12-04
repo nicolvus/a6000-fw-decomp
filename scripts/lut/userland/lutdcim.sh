@@ -18,7 +18,7 @@ MEMINFO=${MEMINFO:-/proc/meminfo}
 CUBE=$SD/${1:-LUT/LUT1.cube}
 Q=${2:-98}
 # G123/F3: intensidad del grano vigente al arrancar el lote (0…100). Sin fichero o 0 → sin `-t`.
-G=$(cat "$GRANO_FICH" 2>/dev/null | tr -dc 0-9)
+G=$(cat "$GRANO_FICH" 2>/dev/null | sed 's/[^0-9]//g')   # sin `tr`: el busybox de la cámara no lo trae
 [ -n "$G" ] || G=0
 [ "$G" -le 100 ] 2>/dev/null || G=100
 case $G in
@@ -33,7 +33,7 @@ OUT=$SD/LUT_OUT/$(basename "$CUBE" .cube)${T:+/g$G}
 # Con textura la imagen entera va en memoria: 3·w·h (RGB) + 2·w·h (luminancia y máscara) ≈ 120 MB a 24 MP.
 # Si no cabe, `textura.c` volvía sin avisar y el JPEG salía sin grano: mejor no procesar y decirlo (exit 2).
 if [ -n "$T" ]; then
-    LIBRE=$(sed -n 's/^MemAvailable: *//p' "$MEMINFO" 2>/dev/null | tr -dc 0-9)
+    LIBRE=$(sed -n 's/^MemAvailable: *//p' "$MEMINFO" 2>/dev/null | sed 's/[^0-9]//g')
     if [ -n "$LIBRE" ] && [ "$LIBRE" -lt 150000 ]; then
         echo "sin memoria para la textura: ${LIBRE} kB disponibles, hacen falta ~150000 kB" >&2
         exit 2
@@ -41,7 +41,7 @@ if [ -n "$T" ]; then
 fi
 mkdir -p "$OUT" || exit 1
 if [ "$3" = ultima ]; then
-    lista=$(ls -t $SD/DCIM/*/*.JPG 2>/dev/null | head -n 1)
+    lista=$(ls -t $SD/DCIM/*/*.JPG 2>/dev/null | sed -n '1p')   # sin `head`: no está en la cámara
 else
     lista=$(ls $SD/DCIM/*/*.JPG 2>/dev/null)
 fi
