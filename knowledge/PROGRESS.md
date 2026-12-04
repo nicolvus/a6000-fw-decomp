@@ -1559,3 +1559,19 @@ escrituras en cámara o firmware.
 ## 03-12-2026 — Auditoría previa a cámara y aplicación de focus bracketing
 
 [Resultados, candidatos y criterios físicos](../reports/camara-auditoria-funciones-20261203.md). Próximo paso: verificar una serie de tres planos con la aplicación en un cuerpo identificado.
+
+## 04-12-2026 — Arranque en frío del emulador para el vigilante del de-squeeze (G127)
+
+Se buscaba que el vigilante del OpenGate arrancara **solo** en la cámara emulada (que corra `/sbin/init`, y con él
+`/usr/bin/s_start_android.sh`). `warm-resume` **no** era la palanca: `sony_a6000.c` solo la usa al apagar (`:2320`)
+y al despertar (`:2836`); el arranque de cero lo decide `nflasha5[0:4]` en `provision/loader.sh:56-68`. Se
+consiguió el frío por bytes (`nflasha5='invl'` + propiedad `0x510027` del `/setting/Backup.bin` a 0) sobre
+`build/emu/frio/frio.nand` (volcado real + `nflasha15` del paquete 4.28): `power-on (DDR and IRAM cleared)`,
+`stage 2 — kernel 3478912 B, initrd 4079616 B from NAND`, sin `LD3: Load Image WBI1` ni `HOT resume`, y el klog
+llega a 355 líneas con la última de `init (1)`. **Límite del modelo:** a partir de ahí el invitado repite la misma
+lectura LZPT (`ldec` de 64 KiB: 259 veces en 100 s con `-trace enable=cxd_nand_op`), `/usr` no se monta y no hay
+verdadero userland (ni shell, ni `ps`, ni clip), igual con o sin SD; el cargador sí monta `dnflasha3` comprimido con
+`nand.ko boot_mode=1`, y el invitado usa `boot_mode=0` (no inicializa el ARM7, `docs/reference/NAND_PROTOCOL.md` §1). Pantalla
+negra 240 s y QEMU al ~15 %. Evidencia y guiones en `reports/evidence/desqueeze-auto-20261204/`; informe en
+`reports/desqueeze-camara-auto-20261204.md` §4; fila OG-DESQ-AUTO de `docs/PENDIENTES.md` actualizada. 19 pruebas
+`tests/video` + `tests/gui/test_cfw_boot_hook.py` verdes y `ruff` limpio.

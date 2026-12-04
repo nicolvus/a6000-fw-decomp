@@ -1,5 +1,20 @@
 # Estado vigente — Sony A6000 reverse engineering
 
+## Arranque en frío de la cámara emulada: llega a `init` y muere en el `ldec` (04-12-2026, medido)
+
+> El HOT resume **no** se evita con `-M warm-resume=off`: esa propiedad solo se usa al apagar
+> (`sony_a6000.c:2320`) y al despertar (`:2836`). Se evita con **bytes**: `nflasha5[0:4] = "invl"` y la
+> propiedad `0x510027` del `/setting/Backup.bin` a 0 → Loader3 elige MODE#01
+> (`provision/loader.sh:56-68`). Con eso la NAND `build/emu/frio/frio.nand` arranca en frío de verdad
+> (`power-on (DDR and IRAM cleared)`, `stage 2 — kernel 3478912 B, initrd 4079616 B from NAND`, sin
+> `LD3: Load Image WBI1` ni `HOT resume`) y el klog llega a 355 líneas, la última de `init (1)`.
+> **Límite del modelo:** a partir de ahí el invitado repite la misma lectura LZPT (`ldec` de 64 KiB:
+> 259 veces en 100 s, `-trace enable=cxd_nand_op`), así que `/usr` no se monta y no hay
+> `/usr/bin/s_start_android.sh`, Android, shell, `ps` ni clip. El cargador sí monta `dnflasha3`
+> comprimido con `nand.ko boot_mode=1`; el invitado usa `boot_mode=0` y no inicializa el ARM7
+> (`docs/reference/NAND_PROTOCOL.md` §1). Pantalla negra 240 s y QEMU al ~15 %: ni avanza ni se cuelga.
+> Informe: [desqueeze-camara-auto-20261204](../reports/desqueeze-camara-auto-20261204.md) §4.
+
 ## CFW 4.28 integrado: solo cambia `/usr` (04-12-2026, estático + emulador)
 
 > **El 4.28 va sobre `build/cfw425/firmware.tar` (el 4.27 instalado) y, en bytes, es el 4.27 con seis

@@ -141,26 +141,65 @@ $P scripts/gui/verifica_cfw428.py build/cfw428-auto/firmware.tar \
 dentro del `nflasha15` del `.dat`, incluido `bin/s_start_android.sh`. El `cfw428-final` entregado
 (`b49045a6…ea01`) **no se ha tocado**.
 
-## 4. Emulador: lo que se midió y lo que no se puede
+## 4. Emulador: el arranque en frío llega a `init` y muere en el `ldec`
 
-Se arrancó la cámara emulada (`scripts/emu/completa.py` + `build/emu425/harness.py`, plaza con `bloqueo()`) con la
-NAND sellada que existe (`build/emu/SA3-iconos/escalera/escalera.nand`) y una SD de 4 GiB con
-`LUT/{desqueeze,desqueeze.sh,desqueeze_watch.sh,muestra.mp4}`:
+La prueba pedida era arrancar la cámara emulada **en frío** (que corra `/sbin/init` y con él
+`/usr/bin/s_start_android.sh`), con la SD del vigilante y un clip sin `pasp`, y mirar **sin tocar nada**. Se
+hizo; esto es lo medido, con la evidencia cruda en `reports/evidence/desqueeze-auto-20261204/`.
+
+### 4.1 `warm-resume` no es la palanca (código)
+
+En `qemu/hw/arm/sony_a6000.c` la propiedad solo se usa al **apagar** (`:2320`, para decidir `dram_retained`) y al
+**despertar** dentro de la misma sesión de QEMU (`:2836`). El arranque de cero no la mira: decide por el
+descriptor que deja la etapa 1 (`:3505`), y la etapa 1 por los **4 primeros bytes de `nflasha5`**
+(`provision/loader.sh:56-68`): `invl` + Backup `0x510027` ≠ 0 → MODE#0c (BIS); `invl` + `0x510027` = 0 → MODE#01
+(frío normal); `WBI0|WBI1` → MODE#0b (reanuda). Por eso el HOT resume se evita con **bytes**, no con la opción.
+
+### 4.2 El frío ocurre, y llega a `init`
+
+NAND `build/emu/frio/frio.nand` (537 935 872 B, sha256 `3f4e3df5…4693`): volcado real de la cámara +
+`nflasha15` del paquete 4.28 + `nflasha5[0:4]="invl"` + propiedad `0x510027` del `/setting/Backup.bin` a 0, y
+nada más (`nand_frio.py`, `backup_bis.py`). `qemu.log`:
+
+```
+sony-a6000: power-on (DDR and IRAM cleared)
+sony-a6000: stage 2 — kernel 3478912 B, initrd 4079616 B from NAND
+sony-a6000: stage 2 — command line from /setting/kemco.txt (2533 chars)
+```
+
+Sin `LD3: Load Image WBI1` ni `HOT resume` (los dos que sí salen con la NAND sellada de la escalera). El klog
+llega a 355 líneas y la última la escribe el propio `init` (pid 1):
+`[1.222813] init (1): /proc/1/oom_adj is deprecated…`; no hay `Restarting system.` en esta NAND.
+
+### 4.3 … y ahí se queda: 259 peticiones idénticas de `ldec`
+
+Con las trazas del modelo encendidas (`-trace enable=cxd_nand_op`, 100 s): **259** lecturas `ldec` de la misma
+ventana de 64 KiB y **43** de la segunda, ~3 por segundo, sin avanzar nunca de bloque. Es el montaje de una
+partición comprimida (`/usr` y `/system` van por `ldec`; el `/sbin/init` de la cámara trae «mounting /usr as
+ext2 failed, trying no-compress/cramfs/vfat») reintentando la misma lectura: lo que devuelve el modelo no le
+sirve. El cargador **sí** monta `dnflasha3` comprimido en esa misma sesión (de ahí saca núcleo e initrd), así que
+el camino LZPT funciona cuando lo inicializa el cargador (`nand.ko boot_mode=1` + `a6kcopy -mumin`) y no con el
+`nand.ko` del invitado (`boot_mode=0`, que según `docs/reference/NAND_PROTOCOL.md` §1 no inicializa el ARM7
+porque asume que lo dejó el bootloader). Pantalla negra 240 s, QEMU al ~15 % de CPU, klog congelado; con la SD
+puesta, exactamente igual. Ningún byte de la NAND cambia lo que devuelve el `ldec` del modelo.
+
+### 4.4 Lo que el emulador sí sabe hacer (reanudar), medido antes
 
 | Medición | Resultado |
 |---|---|
-| Arranque hasta live view | **OK** en dos corridas completas (75,2 s y 120,8 s; 4 y 5 diálogos de primera vez; captura `00-listo.png`); una tercera se paró a mano esperando diálogos y no cuenta |
-| La cámara usa **esta** SD | la prepara y escribe en ella: tras un arranque con la tarjeta puesta, la imagen tenía `PRIVATE/AVCHD/BDMV/{MOVIEOBJ,INDEX}.BDM` y `PRIVATE/M4ROOT/{MEDIAPRO.XML,STATUS.BIN}` (de Sony) con `LUT/` intacto |
-| Consola de invitado por `A6K_SHELL` (UART2, opción del motor) | **NO HAY SHELL**: `a6kshell: no shell on the socket`; el chardev TCP conecta y el invitado no contesta |
-| Causa, en el motor | `LD3: Load Image WBI1 MODE#11 (RMEM lost): 1110 sections, 0xa4f8000 bytes, resume vector 0x800523bc` y `power-on, HOT resume (DDR kept) -> 0x800523cc` — la cámara **reanuda** la instantánea (WBI), no arranca Linux |
-| Causa, dentro del invitado | `dmesg` **sin una línea de consola** (ni banner ni `Kernel command line`) y `[4.08] Restarting tasks ... done.` en el anillo (en otra lectura: `[LIRO]: entry_resume`, `PM: resume of devices complete after 2.349 msecs`): `/sbin/init` no corre y su `shell_loop` de ttyAM1 no abre nada |
-| ¿Por qué no se instala el paquete y se arranca limpio? | la escalera BIS **no sella** desde el 03-12 22:45 (`"sellada": false, "pasos": []`, dos intentos propios y dos de SA-1) → sin sello el invitado se queda tras `init (1)` |
+| Arranque con la NAND sellada hasta live view | **OK** en dos corridas (75,2 s y 120,8 s; 4 y 5 diálogos de primera vez) |
+| La cámara usa **esta** SD | la prepara y escribe en ella (`PRIVATE/AVCHD/BDMV/{MOVIEOBJ,INDEX}.BDM`, `PRIVATE/M4ROOT/MEDIAPRO.XML`) con `LUT/` intacto |
+| Consola de invitado (`A6K_SHELL`) | **NO HAY SHELL**: `a6kshell: no shell on the socket` |
+| Causa | `LD3: Load Image WBI1 MODE#11 … resume vector 0x800523bc` + `power-on, HOT resume (DDR kept)`; `/sbin/init` no corre y su `shell_loop` de `ttycons` no abre nada |
+| ¿Instalar el paquete y arrancar limpio? | la escalera BIS **no sella** desde el 03-12 22:45 (`"sellada": false, "pasos": []`); la causa medida es del arnés, no del paquete: `provision.sh` es de un solo inquilino y con dos plazas la NAND sale a medias (`docs/STATE.md`, 04-12-2026) |
 
-Así que **el arranque automático no se puede ejecutar en este emulador**: no hay donde escribir la línea. Es el
-caso (b) del enunciado, bloqueado por una causa medida, no por falta de ganas; la evidencia que sí queda es
-byte a byte (§1, §3) y la del host (§5). El script que hace la prueba completa está en
-`reports/evidence/desqueeze-auto-20261204/sesion.py`: si mañana hay una NAND que arranque en frío (o un emulador con
-shell), hace los cuatro pasos sin tocarlo (lanza la línea, `ps`, clip que aparece, `pull` + `ffprobe`).
+### 4.5 Consecuencia
+
+Sin `/usr` montado no se ejecuta `/usr/bin/s_start_android.sh`, así que en este emulador **no hay `ps` del
+vigilante ni clip que medir**: lo que queda es byte a byte (§1, §3) y host (§5). Los tres guiones que lo
+intentaron están en `reports/evidence/desqueeze-auto-20261204/` (`vivo_frio.py`, `vivo_sd.py`, `traza_frio.py`)
+junto al klog y la traza crudos (`frio-klog.txt`, `frio-traza-nand.txt`); `sesion_frio.py` es la prueba completa
+—`ps`, log, clip del arranque, clip diferido, `ffprobe`— lista para cuando el frío pase de ahí.
 
 ## 5. Pruebas (host, SD falsa, binario ARM real bajo `qemu-arm`)
 
@@ -186,6 +225,10 @@ All checks passed!
 
 ## 6. Qué queda sin verificar (cámara real, lista corta)
 
+Antes de la lista: **ni el `ps` ni el `ffprobe` existen hoy dentro de un invitado** en este repo — el frío se queda
+en el `ldec` (§4.3) y el caliente reanuda (§4.4). Eso se resuelve con la cámara delante (puntos 1-4) o arreglando
+el camino frío del modelo de NAND.
+
 1. **Que el vigilante siga vivo** tras el arranque: `ps` en la cámara a los 30 s y a los 5 min
    (`/bin/ps | grep desqueeze_watch`) y `cat /tmp/desqueeze_watch.log` (`watch: inicio …`). Es la pieza que G29
    midió rota con un `( … ) &` pelado; aquí hay `trap '' HUP`, pero **el `ps` de la cámara es la prueba que falta**.
@@ -206,6 +249,8 @@ All checks passed!
 
 ---
 
-**Evidencia en el repo:** `reports/evidence/desqueeze-auto-20261204/` (`sesion.py` ejecutable, `sesion.json`,
-`sesion.log`, `sin-shell.txt`, `emulador.txt`, `arranque.json`) · verificador y JSON en `build/cfw428-auto/` (no
-versionado).
+**Evidencia en el repo:** `reports/evidence/desqueeze-auto-20261204/` — arranque en frío: `emulador-frio.txt`
+(mediciones), `nand_frio.py` y `backup_bis.py` (la NAND, reproducible), `vivo_frio.py`, `vivo_sd.py`,
+`traza_frio.py` (los tres guiones), `frio-klog.txt` (355 líneas crudas) y `frio-traza-nand.txt` (745 trazas del
+modelo); reanudación: `sesion.py`, `sesion_frio.py`, `sesion.json`, `sesion.log`, `sin-shell.txt`, `emulador.txt`,
+`arranque.json` · verificador y JSON en `build/cfw428-auto/` (no versionado).

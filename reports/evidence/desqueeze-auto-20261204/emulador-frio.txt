@@ -1,0 +1,95 @@
+# Arranque EN FRÍO de la cámara emulada para el vigilante (04-12-2026, G127)
+
+Objetivo: que `/sbin/init` corra para que `/usr/bin/s_start_android.sh` (con la línea del gancho) lance el
+vigilante, y comprobarlo con `ps` + log + `ffprobe`. Resultado medido: el arranque en frío **sí** ocurre y
+**sí** llega a `init`, pero se queda en el montaje de la partición comprimida (`ldec`), así que no hay
+`/android`, ni SD montada, ni `ps`. El detalle, con trazas, en §4.
+
+## 1. `warm-resume` no es la palanca (código)
+
+`qemu/hw/arm/sony_a6000.c`:
+
+* `:354` `bool warm_resume; /* -M warm-resume=on|off */` y `:5695` por defecto `true`.
+* `:2320` es su **único** uso: al **apagar** (`if (s->warm_resume && s->off_info_valid && (o[A6K_OFF_WARM] & 1))`
+  → `s->dram_retained`), y `:2836` en el **despertar** dentro de la misma sesión de QEMU
+  (`if (s->dram_retained && a6k_hot_resume_ok(s))`). No se consulta al arrancar de cero.
+* El arranque de cero decide por el descriptor que deja la etapa 1 (`:3505`
+  `uint32_t whdr = ldl_le_phys(as, A6K_WBI_DESC); if (whdr == A6K_WBI_MAGIC) { if (a6k_wbi_boot(s)) hot = true; }`),
+  y la etapa 1 decide por los **4 primeros bytes de nflasha5** (`provision/loader.sh:56-68`):
+  `invl` + Backup 0x510027 != 0 → MODE#0c (BIS 1.º, camino del actualizador);
+  `invl` + Backup 0x510027 == 0 → MODE#01 (frío normal); `WBI0|WBI1` → MODE#0b (carga la imagen, reanuda).
+
+Así que el HOT resume se evita con **bytes**, no con la propiedad: `nflasha5[0:4] = "invl"` (lo que deja
+`ud_wbi_drop` en la instalación) y la propiedad `0x510027` del `/setting/Backup.bin` a cero.
+
+## 2. NAND construida (`build/emu/frio/frio.nand`, 537 935 872 B, sha256 3f4e3df5…4693)
+
+Volcado real de la cámara (`analysis/camera-dumps/nand-20261020/dev_nflasha.bin`) + `provision.sh`, con
+**tres** cambios y nada más (`nand_frio.py`, `backup_bis.py`, en esta misma carpeta):
+
+1. `nflasha15` (/usr) = el del paquete `build/cfw428-auto/package-4.28/firmware_packed.dat` (0x5203c00 B @ 0x8b40000),
+   que lleva la línea del gancho. El resto de particiones, las del volcado.
+2. `nflasha5[0:4]`: `b'WBI1'` → **`b'invl'`**.
+3. `/setting/Backup.bin` propiedad `0x510027`: `b'\x01'` → `b'\x00'` (checksum BK4 recalculado —suma de bytes
+   sin 0x20..0x23— y comprobado contra el guardado `0x0579cfd6` antes de tocar nada; queda `0x0579cfd5`).
+
+## 3. El arranque es EN FRÍO (para el motor y para el invitado)
+
+`build/emu/desqueeze-auto-frio/vm/qemu.log`:
+
+    sony-a6000: power-on (DDR and IRAM cleared)
+    sony-a6000: stage 1 (loader)
+    …
+    sony-a6000: stage 2 — kernel 3478912 B, initrd 4079616 B from NAND
+    sony-a6000: stage 2 — command line from /setting/kemco.txt (2533 chars)
+    sony-a6000: stage 2 — wbi_memclr = 0, other wbimem regions cleared by the board
+
+En todo el registro **no aparece** ni `LD3: Load Image WBI1 …` ni `HOT resume` (los dos que sí salen con la
+NAND sellada de la escalera): el cargador leyó el núcleo de la NAND y saltó. El núcleo monta su raíz ext2 desde
+el initrd y arranca `/sbin/init` (`init (1)`, 355 líneas de klog, la última):
+
+    [    1.222813] init (1): /proc/1/oom_adj is deprecated, please use /proc/1/oom_score_adj instead.
+
+Ese mensaje lo escribe el propio `init` de la cámara (el `/sbin/init` del initrd, que entre sus cadenas lleva
+`/proc/1/oom_adj` y los montajes de `/usr`; también `/dev/ttycons` para su `shell_loop`), no un reinicio: **no hay
+`Restarting system.`** en esta NAND.
+
+## 4. … y ahí se acaba: `init` reintenta la misma lectura LZPT para siempre
+
+Con las trazas del modelo de NAND encendidas (`-trace enable=cxd_nand_op -trace enable=cxd_nand_arm7_cmd`,
+`traza_frio.py`, 100 s), el invitado hace:
+
+| Petición | Veces en 100 s |
+|---|---|
+| `ldec` ventana de 64 KiB, primera (`n 65536`) | **259** |
+| `ldec` ventana de 64 KiB, segunda | **43** |
+| resto (comandos ARM7 del FTL, 2 lecturas sueltas) | 60 |
+
+Es decir, ~3 peticiones por segundo **de la misma ventana de 64 KiB**: el montaje de una partición comprimida
+(`/usr` o `/system`; las dos van por `ldec`, `/sbin/init` imprime «mounting /usr as ext2 failed, trying
+no-compress/cramfs/vfat») reintentando una y otra vez la misma lectura, sin avanzar de bloque. El cargador
+**sí** monta `dnflasha3` comprimido en la misma sesión (de ahí saca el núcleo y el initrd de la etapa 2), así
+que el camino LZPT funciona cuando lo inicializa el cargador (`nand.ko boot_mode=1` + `a6kcopy -mumin`) y se
+queda en bucle con el `nand.ko` del invitado (`boot_mode=0`, que según `docs/reference/NAND_PROTOCOL.md` §1
+no inicializa el ARM7 porque asume que lo dejó el bootloader).
+
+Consecuencias medidas: pantalla negra 240 s, CPU del QEMU ~15 % (no avanza, no se cuelga girando), klog
+congelado en 355 líneas, `ps` imposible (no hay shell), y **con la SD puesta pasa exactamente lo mismo**
+(`frio-sd`), así que no es la tarjeta. Tres variantes, mismo destino:
+
+| Variante | /setting | nflasha5 | Backup 0x510027 | Resultado |
+|---|---|---|---|---|
+| paquete entero (`instala_paquete_nand.instala`) | del paquete | `invl` (lo trae el paquete) | 1 | MODE#0c: escalera BIS (no sella) → reinicio a 2,2 s |
+| paquete entero, `/setting` devuelto del volcado | del volcado | `invl` | 1 | MODE#0c, igual |
+| solo `nflasha15` + `invl` + BIS = 0 (la de este informe) | del volcado | `invl` | **0** | MODE#01: frío de verdad → `init` → bucle `ldec` (§3, §4) |
+
+Las dos variantes que llegan a `init` piden lo mismo; no hay ningún byte de la NAND que cambie lo que devuelve el
+`ldec` del modelo. Es un límite del emulador en el camino frío (`ldec` del `nand.ko` del invitado), no del
+vigilante ni del gancho.
+
+## 5. Lo que queda listo para cuando el frío llegue a userland
+
+`sesion_frio.py` (esta carpeta) hace la prueba entera sin tocar la cámara: espera el shell, lee `ps` y
+`/tmp/desqueeze_watch.log`, deja que el vigilante ponga el `pasp` al clip que ya estaba en `DCIM/`, copia un
+clip nuevo con la cámara arriba y comprueba el segundo, y saca los dos por el shell serie para medirlos con
+`ffprobe`. La NAND ya está construida (`nand_frio.py`, reproducible).
