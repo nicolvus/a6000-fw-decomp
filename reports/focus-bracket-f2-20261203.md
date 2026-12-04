@@ -67,7 +67,7 @@ armarlo al disparar y desarmarlo al llegar a N, que es lo que hace `scripts/g57/
 
   | Pieza | Bytes | sha256 |
   |---|---|---|
-  | `firmware_packed.dat` | 183 455 100 | `903baba7be304534b89e60a951090fbcaea6901c3c2bcd1c3026b365ccdcd47b` |
+  | `firmware_packed.dat` | 172 501 144 | `903baba7be304534b89e60a951090fbcaea6901c3c2bcd1c3026b365ccdcd47b` |
   | `firmware.tar` | 171 682 816 | `d892cc95dcf6e96bccd7486edf26f1edc9282368145307f09c7de364a4f97219` |
   | `nflasha15` (`/usr`) | 85 992 448 | `ec59ec533b610f95531ffa117e6fc09f107fca16cb1cdca1032c7a266fce36df` |
   | `nflasha3` (av-cam, TPZL) | 11 505 152 | `ead6f2ef42b7e9ae5f62126a6fc08f16af2288fa86ee7b593599944f12888bee` |
