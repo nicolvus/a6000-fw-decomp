@@ -188,10 +188,26 @@ def test_bloqueo_es_exclusivo_y_anota_el_pid(tmp_path: Path, monkeypatch) -> Non
     with harness.bloqueo(espera=1, ruta=ruta, plazas=1) as plaza:
         assert f"pid {os.getpid()}" in harness.duenyo(plaza)
         with pytest.raises(TimeoutError, match="sin plaza"), \
-                harness.bloqueo(espera=0.2, ruta=ruta, plazas=1):
+                harness.bloqueo(espera=0.2, ruta=ruta, plazas=1, reentrante=False):
             raise AssertionError("no debe entrar: la plaza está tomada")
     with harness.bloqueo(espera=1, ruta=ruta, plazas=1) as plaza:      # liberada al salir
         assert f"pid {os.getpid()}" in harness.duenyo(plaza)
+
+
+def test_bloqueo_es_reentrante_en_el_mismo_proceso(tmp_path: Path, monkeypatch) -> None:
+    """Un `bloqueo()` anidado devuelve la misma plaza: si no, el proceso se espera a sí mismo.
+
+    Medido el 03-12-2026: un agente con la plaza 0 tomada tenía además un ticket esperando 12 min, y
+    con él paradas las dos plazas y la cola entera.
+    """
+    ruta, cola = _rutas(tmp_path)
+    monkeypatch.setattr(harness, "COLA", cola)
+    with harness.bloqueo(espera=1, ruta=ruta, plazas=1) as fuera:
+        with harness.bloqueo(espera=0.3, ruta=ruta, plazas=1) as dentro:
+            assert dentro == fuera, "el anidado pidió otra plaza"
+        assert not (cola / f"00000000000000000000-{os.getpid()}.ticket").exists()
+    with harness.bloqueo(espera=1, ruta=ruta, plazas=1):    # y al salir del todo queda libre
+        pass
 
 
 def test_bloqueo_en_serie_no_bloquea(tmp_path: Path, monkeypatch) -> None:
@@ -338,11 +354,12 @@ def test_bloqueo_da_dos_plazas_a_la_vez(tmp_path: Path, monkeypatch) -> None:
     ruta, cola = _rutas(tmp_path)
     monkeypatch.setattr(harness, "COLA", cola)
     monkeypatch.setattr(harness, "memoria_disponible_mib", lambda: 8000)
+    # reentrante=False en la segunda: hace de segundo agente dentro de este proceso
     with harness.bloqueo(espera=1, ruta=ruta, plazas=2) as p0, \
-            harness.bloqueo(espera=1, ruta=ruta, plazas=2) as p1:
+            harness.bloqueo(espera=1, ruta=ruta, plazas=2, reentrante=False) as p1:
         assert p0 != p1 and p0.name.endswith(".0") and p1.name.endswith(".1")
         with pytest.raises(TimeoutError, match="sin plaza"), \
-                harness.bloqueo(espera=0.3, ruta=ruta, plazas=2):
+                harness.bloqueo(espera=0.3, ruta=ruta, plazas=2, reentrante=False):
             raise AssertionError("no debe haber una tercera plaza")
     # las dos quedan libres y se pueden volver a tomar
     with harness.bloqueo(espera=1, ruta=ruta, plazas=2):
@@ -356,7 +373,7 @@ def test_bloqueo_no_abre_la_segunda_plaza_sin_ram(tmp_path: Path, monkeypatch) -
     monkeypatch.setattr(harness, "memoria_disponible_mib", lambda: 900)
     with harness.bloqueo(espera=1, ruta=ruta, plazas=2), \
             pytest.raises(TimeoutError, match="sin plaza"), \
-            harness.bloqueo(espera=0.3, ruta=ruta, plazas=2):
+            harness.bloqueo(espera=0.3, ruta=ruta, plazas=2, reentrante=False):
         raise AssertionError("sin RAM no debe abrirse la segunda cámara")
 
 

@@ -150,8 +150,12 @@ def _suelta(f) -> None:
         f.close()
 
 
+_POSEIDAS: dict[str, tuple[Path, int]] = {}   # plaza que ya tiene este proceso: str(ruta) -> (plaza, hondura)
+
+
 @contextmanager
-def bloqueo(espera: float | None = None, ruta: Path = BLOQUEO, plazas: int | None = None):
+def bloqueo(espera: float | None = None, ruta: Path = BLOQUEO, plazas: int | None = None,
+            reentrante: bool = True):
     """Plaza del emulador: hasta `plazas` QEMU a la vez, con turno por cola de tickets.
 
     Medido el 03-12-2026 en esta máquina: un QEMU de la cámara ocupa **1,4–1,6 GB de RSS** (RAM 1 GiB
@@ -167,7 +171,28 @@ def bloqueo(espera: float | None = None, ruta: Path = BLOQUEO, plazas: int | Non
 
     `espera` es el tope de la cola en segundos (`A6000_EMU_ESPERA`, 3600 por defecto); al agotarse
     lanza `TimeoutError` con el estado de las plazas. Devuelve el fichero de la plaza tomada.
+
+    **Es reentrante por proceso**: si el proceso ya tiene plaza, un `bloqueo()` anidado devuelve la
+    misma y no pide turno. Sin esto, un guion que prepara el emulador (`prepara_emu.main`) dentro de su
+    propia plaza se quedaba esperando a sí mismo hasta una hora **sin soltar el QEMU que ya tenía**:
+    medido el 03-12-2026 en `estado()`, un proceso con la plaza 0 tomada desde las 22:24 tenía además un
+    ticket esperando 12 min, y con él paradas las dos plazas y la cola entera.
+    `reentrante=False` desactiva esa comodidad: solo lo usan las pruebas, para hacer de segundo
+    pretendiente dentro del mismo proceso y comprobar que el flock y el turno funcionan.
     """
+    clave = str(ruta)
+    if reentrante and clave in _POSEIDAS:      # anidado: la plaza ya es mía
+        mi_plaza, hondura = _POSEIDAS[clave]
+        _POSEIDAS[clave] = (mi_plaza, hondura + 1)
+        try:
+            yield mi_plaza
+        finally:
+            p_actual, h = _POSEIDAS[clave]
+            if h <= 1:
+                del _POSEIDAS[clave]
+            else:
+                _POSEIDAS[clave] = (p_actual, h - 1)
+        return
     n = PLAZAS if plazas is None else int(plazas)
     tope = float(os.environ.get("A6000_EMU_ESPERA") or 3600) if espera is None else float(espera)
     ruta.parent.mkdir(parents=True, exist_ok=True)
@@ -206,8 +231,12 @@ def bloqueo(espera: float | None = None, ruta: Path = BLOQUEO, plazas: int | Non
         f.write(f"pid {os.getpid()} desde {time.strftime('%Y-%m-%d %H:%M:%S')}"
                 f" agente {os.environ.get('A6000_AGENTE', '?')}\n")
         f.flush()
+        if reentrante:
+            _POSEIDAS[clave] = (tomada, 1)
         yield tomada
     finally:
+        if reentrante:
+            _POSEIDAS.pop(clave, None)
         mi_ticket.unlink(missing_ok=True)
         if f is not None:
             try:
