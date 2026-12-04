@@ -196,8 +196,13 @@ ejecutada con sus bytes (§6.1) y el paquete byte a byte (§6.2).
   decisión y la cueva ya están.
 * **Histéresis de un cuadro**: la liberación del suelo se decide con la marca del cuadro anterior. Con la AE a
   30 Hz el retardo es de ~33 ms; no se ha medido en cámara si eso se ve como un parpadeo del OSD.
-* **Coste**: una lectura de Backup cada 30 llamadas de la decisión (≈1 Hz). No se ha medido la latencia de
-  `Backup_read` en la cámara; si fuera alta, subir `REFRESCO` es cambiar una constante.
+* **Coste y contexto**: una lectura de Backup cada 30 llamadas de la decisión (≈1 Hz). No se ha medido la
+  latencia de `Backup_read` (servicio `0x435613b0`) en la cámara ni si es seguro llamarlo desde el hilo de la
+  AE a 30 Hz; el mismo servicio ya se llama desde la cueva del Bulb Timer, pero en otro contexto. Si diera
+  problemas: subir `REFRESCO` o leer el byte en el gancho de `0x437b0810` (el desempaquetador del bloque, que
+  corre al cambiar los ajustes, no en cada cuadro).
+* **La marca de saturación es por proceso**: si la cámara conmutase de sensor/objeto de AE (`0x43ea5b4c` vs
+  `0x43eee770`), la marca es la misma; no se ha medido el caso.
 * **Ids de Backup**: el criterio es negativo (sin literal de 32 bits). `0x1070205` es 1 B = 0 en el volcado y no
   es id de PP, pero un acceso `base + índice` no se puede descartar por estático; se revalida con la cámara.
 * **El byte fuera de tabla** se trata como `Off`; no se ha probado qué escribe la UI con la NVRAM corrupta.
