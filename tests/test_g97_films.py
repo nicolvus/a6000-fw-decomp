@@ -46,7 +46,7 @@ def test_menu_una_fila_por_marca_y_numera_los_41():
     assert [x.label for x in a] == ["Kodak", "Fujifilm", "Fujifilm Sim", "B/N", "Grano"]
     assert [len(x.opciones) for x in a] == [16, 15, 10, 4, 4]
     assert len({x.backup for x in a} | {FU.ACK_ID}) == len(a) + 1
-    assert a[-1].backup == FU.ID_GRANO and [v for _, v in a[-1].opciones] == [0, 3, 7, 12]   # G123: grano 0…12 (intensidad de textura)
+    assert a[-1].backup == FU.ID_GRANO and [v for _, v in a[-1].opciones] == [0, 20, 50, 100]   # G123/F3: intensidad de textura 0…100
     assert all(len(t) <= 12 for x in a for t, _ in x.opciones)
 
 
@@ -270,7 +270,7 @@ def test_cfw_film_390_lleva_film_con_los_42_en_el_menu_fn_y_las_12_ranuras():
 def test_g123_grano_en_fichero_para_lutjpg(compilado):
     """G123: la fila «Grano» no es un look; el hilo deja su intensidad en /tmp/film_grano (texto) para `lutjpg -t` y no toca la película activa."""
     bk = FU.emula(FU.Backup(), compilado, [None, lambda b: _fila(b, 4, 1), None, lambda b: _fila(b, 4, 3), None])
-    assert bk.fich.get("/tmp/film_grano", b"").strip() == b"12"                 # Fuerte = 12
+    assert bk.fich.get("/tmp/film_grano", b"").strip() == b"100"                # Fuerte = 100 (F3: 0…100, tres dígitos)
     assert [bk.lee(a.backup)[0] for a in FU.ajustes()[:4]] == [0, 0, 0, 0]      # el grano no cambia la película
     assert FU.ajustes()[4].backup == FU.ID_GRANO and bk.lee(FU.ID_GRANO)[0] == 3
 
