@@ -66,8 +66,43 @@ armarlo al disparar y desarmarlo al llegar a N, que es lo que hace `scripts/g57/
 - `scripts/g57/revisa_paquete_fb.py`: ganchos y cueva presentes en el `libObj.so` que viaja en `nflasha15`, gancho de `av-cam` y su cueva
   presentes, y hashes de los miembros.
 - NAND emulada: `scripts/g57/prepara_nand_fb.py` (escalera BIS con el paquete + sellado, para que la WBI no reanude la `/usr` del 4.25) y
-  `scripts/g57/prueba_emulador_fb.py` (menú por teclas + OCR para «Focus Bracket = 3» y «Focus Br. paso = Grueso», un pulso del disparador y
-  cuenta de capturas de la SD emulada y de tramas `0x1D` de la montura).
+  `scripts/g57/prueba_emulador_fb.py`, que **deja el ajuste como lo dejaría el menú**: escribe el índice de la opción (`3` → `01`, `Grueso` → `02`)
+  en el `/setting/Backup.bin` **del volcado**, antes de `provision.sh`, comprobando que los dos ids son propiedades de 1 B a cero y rehaciendo el
+  checksum `0x20` contra `Backup.suma`. Un solo arranque, un solo pulso del disparador, y cuenta de capturas de la SD emulada y de tramas `0x1D`
+  de la montura (`harness.tramas_lente`).
+- `scripts/g57/emulador_fb_todo.py encadena los dos pasos (cada uno toma el `bloqueo()` del arnés por separado, nunca anidado).
+- **Paquete de la escalera** (`prepara_nand_fb.paquete_escalera`): el `.dat` del CFW se construye **sin WBI**, así que no lleva
+  `0700_part_image/dev/nflasha5` (los `0x40000` B de cabecera `invl` que arrancan la escalera en el peldaño 0) ni el `DmmConfig.bin`
+  corregido. Con el `.dat` tal cual, la emulada reanuda la WBI del 4.27 (`LD3: Load Image WBI1 MODE#11 (RMEM lost)`, 1,7 GB de secciones) y no
+  llega a sellar en 17 min de reloj; por eso la escalera corre sobre el `firmware.tar` del 4.25 —la receta que ya selló
+  (`build/emu425/escalera/escalera.json`) — con **solo tres miembros** sustituidos por los del 4.28 (`nflasha15`, `nflasha3` y
+  `part_image.sum`) con `e25_27.tarball.rebuild`. Comprobado: el tar resultante tiene `nflasha15 0x5202400` (4.28), `nflasha16 0x38477ef`,
+  `nflasha3 0xaf8e00` (4.28), `nflasha5 0x40000`, `nflasha7 0x32ba4f` y `DmmConfig.bin 97544 B`, igual que la escalera del 4.25.
+- **Ajuste comprobado sobre el `Backup.bin` real de la cámara** (`/setting` del volcado `nand-20261020`, sin QEMU): los dos ids existen como
+  propiedades de 1 B **a cero** (`0x107020E` entrada `0x135a6` → off `0x94198` = 0; `0x107020F` entrada `0x135ac` → off `0x94199` = 0) y el
+  checksum guardado (`0x0579cfd6`) es exactamente `Backup.suma`, así que `fija_backup` no inventa nada: con «3» + «Grueso» deja `01`/`02` y
+  cambia **3 B** (los dos valores y un byte de la suma, `0x0579cfd9`).
+
+- **La escalera del paquete 4.28 sella** (2 de 2 intentos): `build/g57-f2/escalera.json` → `"sellada": true` con los cuatro arranques
+  (`prof` `0x800523a4` → `prof` `0x800523ac` → `WBI0` `0x800523b4` → `SSBI Create Completed!`) y `nflasha5.bin` volcado. Con el `.dat` tal cual
+  (sin WBI) la emulada se queda en `LD3 Load Image WBI1 MODE#11 (RMEM lost)` sin sellar (17 min con la CPU al 128 %), por eso se fusiona el tar.
+- **La emulada arranca con el ajuste puesto**: `backup_en_camara = {'0x107020e': '01', '0x107020f': '02'}` en tres sesiones
+  (`build/g57-f2/prueba.json`, `build/g57-f4/prueba.json`, `build/g57-f6/prueba.json`), así que el `/setting/Backup.bin` del volcado llega a la
+  RAM de la cámara. También se cierra el aviso de área/fecha con «abajo» + «Intro» (`cierra_aviso`), con la pantalla de disparo verificada por OCR.
+- **El paquete está bien montado** (Capstone sobre `build/cfw428-SA2/files/lib/libObj.so`, 18 127 472 B): ganchos `0x67DD50` = `e7f7c2f0` y
+  `0x67DD58` = `e7f7bef0`, `0x66DF4E` = `f7f705f0`, y la cueva lee el id correcto (`0x264EE4: movw r0,#0x20e`, `0x264EE8: movt r0,#0x107`,
+  `0x264EEE: blx 0xdd5f4`, `0x264EF8: cmp r0,#7`, celda `0x10E2C20`). No es un fallo de construcción.
+- **Montura**: sin objetivo la emulada no emite **ninguna** trama (`run.sh` fija `-M sony-a6000` y el modelo arranca con la montura vacía,
+  `lens=none`). Con `lens=ekit` (`maquina_con_objetivo`, que repite la cadena de `run.sh` porque no hay parámetro en el arnés) salen 16–42 tramas
+  de handshake/keepalive (`first block 0x01`/`0x07`) y **ninguna `0x1D`**.
+- **Lo que no se ha podido demostrar**: `capturas_nuevas` = 1 en dos sesiones y **0** en otras dos, y `tramas_1d` = 0 siempre. El disparador de
+  la emulada no es fiable todavía (misma NAND, mismo ajuste, distinto resultado) y ninguna sesión ha pasado de una toma, así que la serie de N no
+  se ha visto en el emulador. Pista independiente de SA-3 (03-12): una NAND **ya sellada** no arranca si se le inyectan `nflasha3`/`nflasha15`
+  nuevos (`build/emu/ORQ/boot425`: 2 power-on, pantalla negra), así que mientras no se sepa qué código reanuda la WBI sellada no se puede afirmar
+  que el emulador esté ejecutando el `libObj` del paquete. La carpeta «CFW» del menú tampoco se ha podido confirmar por OCR (`menu.png` sale
+  ilegible y `abre_carpeta("CFW", pestanas=13)` no la encuentra).
+- **Lo que sí queda listo para la cámara**: el `.dat` (hashes del §4) y la receta de la escalera; en cuanto el arnés permita montura y se
+  confirme que la emulada corre el `/usr` del paquete, la misma prueba (`scripts/g57/prueba_emulador_fb.py`) da el PASS sin tocar nada más.
 
 ## 5. Límites
 - Sin cámara: no se ha medido que un objetivo real acepte el paso `0x1D` en el modo de disparo ni cuánto tarda; `ESPERA_MS` = 600 ms y los

@@ -87,7 +87,41 @@ def cierra_aviso(c: Camara, carpeta: Path) -> dict:
 CELDA = 0x10E2C20          # celda de la serie en el .bss de `libObj` (`+0` tomas, `+4` N; `focus_bracket_serie.CELDA`)
 
 
-def maquina_con_objetivo(carpeta: Path) -> tuple[str, ...]:
+def shell_camara(puerto: int, orden: str, espera: float = 6) -> str:
+    """Ejecuta `orden` en la consola de la cámara (el modelo la abre con `shell-socket`) y devuelve lo que conteste."""
+    import socket
+
+    with socket.create_connection(("127.0.0.1", puerto), timeout=10) as s:
+        s.settimeout(espera)
+        s.sendall(f"{orden}\n".encode())
+        datos = b""
+        try:
+            while True:
+                trozo = s.recv(65536)
+                if not trozo:
+                    break
+                datos += trozo
+        except OSError:
+            pass
+    return datos.decode("utf-8", "replace")
+
+
+def huellas_de_la_camara(carpeta: Path, puerto: int) -> dict:
+    """`md5sum` de `/usr/lib/libObj.so` y `/system/av-cam.bin` dentro de la cámara: dice qué código corre de verdad.
+
+    Se compara con los hashes del paquete: si coinciden, la NAND sellada reanuda el 4.28; si no, la foto de la WBI manda y el parche no está
+    en RAM (que es lo que explicaría que un pulso dé una sola toma y no salga ninguna trama `0x1D`).
+    """
+    out: dict = {}
+    for etiqueta, ruta in (("libObj", "/usr/lib/libObj.so"), ("avcam", "/system/av-cam.bin")):
+        salida = shell_camara(puerto, f"md5sum {ruta}; ls -l {ruta}")
+        out[etiqueta] = {"ruta": ruta, "salida": salida.strip()[-300:]}
+    out["mounts"] = shell_camara(puerto, "cat /proc/mounts | grep -i nflasha", espera=4).strip()[-400:]
+    (carpeta / "shell.txt").write_text(json.dumps(out, indent=1, ensure_ascii=False))
+    return out
+
+
+def maquina_con_objetivo(carpeta: Path, shell: int | None = None) -> tuple[str, ...]:
     """`-M` completa con un objetivo E montado (`lens=ekit`), que es lo que hace falta para que salgan tramas de montura.
 
     `run.sh` fija `-M sony-a6000` sin propiedades de objetivo y su valor por defecto es la montura vacía (`lens=none`): sin objetivo,
@@ -100,6 +134,8 @@ def maquina_con_objetivo(carpeta: Path) -> tuple[str, ...]:
     maquina = (f"sony-a6000,audiodev=snd0,submicro=on,submicro-frames={E}/data/submicro_frames.bin,"
                f"nand={nand},loader={E}/provision/loader.cpio,preload={E}/data/handoff_80021000.bin@0x80021000,"
                f"lens=ekit")
+    if shell:
+        maquina += f",shell-socket=127.0.0.1:{shell}"
     return ("-M", maquina)
 
 
@@ -115,7 +151,7 @@ def comprueba_menu(c: Camara, carpeta: Path) -> dict:
     out["ocr"] = texto[:600]
     out["tiene_cfw"] = "cfw" in C.normaliza(texto)
     if out["tiene_cfw"]:
-        carpeta_cfw = c.abre_carpeta("CFW")
+        carpeta_cfw = c.abre_carpeta("CFW", pestanas=13)   # SA-3: la carpeta está en la página 10 del menú
         out["carpeta"] = {k: carpeta_cfw.get(k) for k in ("ok", "pestana", "renglon", "destino", "vacia")}
         if carpeta_cfw.get("ok") and not carpeta_cfw.get("vacia"):
             aj = c.abre_ajuste("Focus Bracket", menu_abierto=True)
@@ -132,10 +168,13 @@ def main(carpeta: Path, nand: Path, n: int, menu: bool = True) -> dict:
     carpeta, nand = carpeta.resolve(), Path(nand).resolve()   # QEMU abre el monitor con esta ruta
     carpeta.mkdir(parents=True, exist_ok=True)
     res: dict = {"nand": str(nand), "n": n, "paso": PASO_GRUESO, "esperado": {"fb_n": f"{IDX_N[n]:02x}", "fb_paso": f"{IDX_GRUESO:02x}"}}
-    extra = maquina_con_objetivo(carpeta) if os.environ.get("A6000_FB_OBJETIVO", "ekit") != "no" else ()
+    puerto = int(os.environ.get("A6000_FB_SHELL") or 0)
+    extra = maquina_con_objetivo(carpeta, puerto) if os.environ.get("A6000_FB_OBJETIVO", "ekit") != "no" else ()
     with bloqueo(), Camara(carpeta, sd=True, nand=nand, arranque=170, extra=extra) as c:
         res["listo"] = c.listo()
         res["aviso"] = cierra_aviso(c, carpeta)
+        if puerto:
+            res["huellas"] = huellas_de_la_camara(carpeta, puerto)
         lector = c.lector_backup()
         res["backup_en_camara"] = {hex(k): (c.backup(k, lector) or b"").hex() for k in (FB_N, FB_PASO)}
         if menu:
