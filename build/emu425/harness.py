@@ -310,6 +310,12 @@ def estado(ruta: Path = BLOQUEO, plazas: int | None = None) -> dict:
     return fuera
 
 
+def _rotulos(etiqueta: str | tuple[str, ...]) -> tuple[str, ...]:
+    """Etiquetas normalizadas (minúsculas y sin tildes) para comparar con el OCR del menú."""
+    etiquetas = (etiqueta,) if isinstance(etiqueta, str) else tuple(etiqueta)
+    return tuple(C.normaliza(e) for e in etiquetas if e)
+
+
 class Camara:
     """Una cámara emulada con API de prueba: arranque, teclas, capturas, Backup, SD, lente y apagado."""
 
@@ -338,6 +344,9 @@ class Camara:
         self.tiempos: dict[str, float] = {}
         self.dialogos_aceptados: int | None = None
         self.dialogos_ocr: list[str] = []
+        self.avisos_fecha = 0                 # avisos de área/fecha cerrados por OCR (sin botón naranja)
+        self.pantalla_final = ""              # OCR de la pantalla en la que quedó `listo()`
+        self.pantalla_ok: bool | None = None  # False = sigue dentro del ajuste de fecha
         self._logs: list[Path] = []
 
     # ---------------------------------------------------------------- estado de la sesión
@@ -353,6 +362,7 @@ class Camara:
              "carpeta": str(self.carpeta), "nand": str(self.nand),
              "sd": str(self.sd) if self.sd else None, "qemu_pid": getattr(self.sesion, "p", None) and self.sesion.p.pid,
              "tiempos_s": dict(self.tiempos), "dialogos_aceptados": self.dialogos_aceptados,
+             "avisos_fecha": self.avisos_fecha,
              "hora": time.strftime("%Y-%m-%d %H:%M:%S")}
         texto = json.dumps(d, indent=1, ensure_ascii=False)
         try:
@@ -430,6 +440,23 @@ class Camara:
                     time.sleep(1.5)
                 time.sleep(10)
                 continue
+            if not K.negra(png):
+                # El aviso de «Configuración área / Fecha/Hora» no tiene botón naranja, así que
+                # `completa.dialogo()` no lo ve (SA-5, 03-12-2026): se reconoce por el texto y se cierra
+                # con «abajo» (foco a «Cancelar») + «Intro». Si no, la cámara se queda dentro de «Ajuste
+                # fecha/hora» y las teclas del menú cambian la fecha en vez de navegar.
+                txt = C.texto(png)
+                if C.aviso_fecha(txt) or (C.pagina_fecha(txt) and "cancelar" in C.normaliza(txt)):
+                    libres = 0
+                    pulsadas += 1
+                    vistos.append(txt)
+                    self.avisos_fecha += 1
+                    self.tiempos.setdefault("aviso_fecha_s", round(time.monotonic() - self.t0, 1))
+                    self.sesion.tecla("down")
+                    time.sleep(1.5)
+                    self.sesion.tecla("ret")
+                    time.sleep(10)
+                    continue
             if K.negra(png):
                 libres = 0
                 if vencido:
@@ -443,9 +470,139 @@ class Camara:
         self.tiempos["listo_s"] = round(time.monotonic() - t, 1)
         self.dialogos_ocr = vistos
         self.dialogos_aceptados = len(vistos)
-        self.captura("00-listo.png")
+        png, txt = self.pantalla("00-listo.png")
+        if C.aviso_fecha(txt) or C.pagina_fecha(txt):
+            # Todavía dentro: se cierra una vez más antes de dar la sesión por lista, y queda anotado.
+            self.tiempos["fecha_tras_listo"] = True
+            self.sesion.tecla("down")
+            time.sleep(1.5)
+            self.sesion.tecla("ret")
+            time.sleep(8)
+            png, txt = self.pantalla("00-listo-tras-fecha.png")
+            self.tiempos["fecha_tras_listo_arreglado"] = not (
+                C.aviso_fecha(txt) or C.pagina_fecha(txt))
+        self.pantalla_final = txt
+        self.pantalla_ok = not (C.aviso_fecha(txt) or C.pagina_fecha(txt))
         self.marca("live view")
         return self.dialogos_aceptados
+
+    # ---------------------------------------------------------------- navegación por OCR
+
+    def pantalla(self, nombre: str = "pantalla") -> tuple[Path, str]:
+        """Captura y OCR de lo que hay ahora: `(png, texto)`. Es la base de todo lo que sigue."""
+        png = self.captura(nombre)
+        return png, C.texto(png)
+
+    def renglones(self, png: Path | None = None) -> list[str]:
+        """Renglones del área de items (deja fuera la barra de pestañas y la línea de ayuda)."""
+        png = png or self.captura("renglones")
+        return [r["texto"] for r in C.filas_ocr(png) if 55 <= r["y0"] and r["y1"] <= 415]
+
+    def resaltado(self, nombre: str = "fila") -> str:
+        """Texto de la fila resaltada (la del cursor). Cadena vacía si no hay ninguna."""
+        return C.etiqueta_en(self.captura(nombre))
+
+    def abre_menu(self, espera: float = 10, nombre: str = "menu") -> tuple[Path, str]:
+        """Pulsa «m» (el menú tiene que estar cerrado) y devuelve la captura y el OCR del menú abierto."""
+        self.tecla("m")
+        time.sleep(espera)
+        self.marca("menú abierto")
+        return self.pantalla(nombre)
+
+    def _barra(self, espera: float = 0.25) -> None:
+        """Sube el cursor a la barra de pestañas y se va a la primera (la de la izquierda)."""
+        for _ in range(9):
+            self.tecla("up")
+            time.sleep(espera)
+        for _ in range(8):
+            self.tecla("left")
+            time.sleep(espera + 0.1)
+
+    def _arriba(self, espera: float = 0.25) -> None:
+        """Sube al primer renglón de la página que está abierta (sin cambiar de pestaña)."""
+        for _ in range(9):
+            self.tecla("up")
+            time.sleep(espera)
+
+    def _busca_pestana(self, rotulos: tuple[str, ...], pestanas: int, nombre: str) -> int | None:
+        """Recorre las pestañas leyendo sus renglones y devuelve la que tiene algún `rotulos`."""
+        for tab in range(pestanas):
+            png = self.captura(f"nav-{nombre}-pestana{tab}")
+            if any(any(x in C.normaliza(r) for x in rotulos) for r in self.renglones(png)):
+                return tab
+            self.tecla("right")
+            time.sleep(1.5)
+        return None
+
+    def _entra(self, rotulos: tuple[str, ...], *, nombre: str, menu_abierto: bool = False,
+               pestanas: int = 6, renglones: int = 10, espera: float = 6) -> dict:
+        """Busca `rotulos` por OCR en pestañas y renglones, pulsa «Intro» y devuelve lo que sale.
+
+        Camina leyendo la fila resaltada (`resaltado`) en vez de contar renglones: así vale igual en una
+        página del menú, dentro de una carpeta y en una lista.
+        """
+        salida: dict = {"ok": False, "etiqueta": "/".join(rotulos), "pestana": None, "renglon": None,
+                        "origen": "", "destino": "", "vacia": True, "pantalla": "", "ruta": None}
+        if not menu_abierto:
+            self.abre_menu()
+            self._barra()                    # barra de pestañas, en la primera
+            tab = self._busca_pestana(rotulos, pestanas, nombre)
+            if tab is None:
+                salida["destino"] = "no está en las pestañas"
+                return salida
+            salida["pestana"] = tab          # el cursor se queda en la barra de esa pestaña
+        else:
+            self._arriba()                   # ya estamos dentro: subir al primer renglón
+        for n in range(-1, renglones):           # -1: el renglón en el que ya está el cursor
+            if n >= 0:
+                self.tecla("down")
+                time.sleep(0.5)
+            txt = self.resaltado(f"nav-{nombre}-fila{max(n, 0)}")
+            if any(x in C.normaliza(txt) for x in rotulos):
+                salida["renglon"], salida["origen"] = max(n, 0), txt
+                self.tecla("ret")
+                time.sleep(espera)
+                png, destino = self.pantalla(f"nav-{nombre}-destino")
+                salida.update(destino=destino, pantalla=png.name, ruta=png,
+                              vacia=not destino.strip(), ok=bool(destino.strip()))
+                self.marca(f"abierto {nombre}")
+                return salida
+            salida["origen"] = txt
+        salida["destino"] = f"la fila «{salida['origen']}» no coincide"
+        return salida
+
+    def abre_carpeta(self, etiqueta: str | tuple[str, ...], *, menu_abierto: bool = False,
+                     pestanas: int = 6, renglones: int = 10, espera: float = 6) -> dict:
+        """Abre la carpeta `etiqueta` del menú buscándola por OCR (pestaña y renglón, no coordenadas).
+
+        Devuelve `{ok, etiqueta, pestana, renglon, origen, destino, vacia, pantalla, ruta}`: `pestana` y
+        `renglon` son la ruta que hay que reutilizar, `destino` el texto de la pantalla abierta y `vacia`
+        avisa de que la carpeta se abrió pero no tiene ni un renglón (el síntoma del 03-12-2026).
+        """
+        return self._entra(_rotulos(etiqueta), nombre=" ".join(_rotulos(etiqueta))[:12],
+                           menu_abierto=menu_abierto, pestanas=pestanas, renglones=renglones,
+                           espera=espera)
+
+    def abre_ajuste(self, etiqueta: str | tuple[str, ...], *, dentro_de: str | tuple[str, ...] | None = None,
+                    menu_abierto: bool = False, pestanas: int = 6, renglones: int = 10,
+                    espera: float = 6) -> dict:
+        """Abre un ajuste del menú por OCR; con `dentro_de`, primero entra en esa carpeta.
+
+        `abre_ajuste("Focus Bracket", dentro_de="CFW")` es el caso real: la fila vive dentro de la
+        carpeta CFW. Si se da `dentro_de`, se entra en ella y después se busca la etiqueta **en la
+        página abierta** (sin volver a recorrer pestañas).
+        """
+        if dentro_de is not None:
+            carpeta = self.abre_carpeta(dentro_de, menu_abierto=menu_abierto, pestanas=pestanas,
+                                        renglones=renglones, espera=espera)
+            if not carpeta["ok"] and not carpeta["vacia"]:
+                return {**carpeta, "etiqueta": "/".join(_rotulos(etiqueta))}
+            salida = self._entra(_rotulos(etiqueta), nombre="ajuste", menu_abierto=True,
+                                 pestanas=1, renglones=renglones, espera=espera)
+            salida["dentro_de"] = carpeta
+            return salida
+        return self._entra(_rotulos(etiqueta), nombre="ajuste", menu_abierto=menu_abierto,
+                           pestanas=pestanas, renglones=renglones, espera=espera)
 
     def para(self, espera: int = 15) -> None:
         """Mata el QEMU por la vía limpia (`quit` del monitor) y espera a que salga."""
@@ -599,6 +756,8 @@ class Camara:
         return {"carpeta": str(self.carpeta), "nand": str(self.nand),
                 "sd": str(self.sd) if self.sd else None, "nand_fuente": str(self.nand_fuente),
                 "tiempos_s": dict(self.tiempos), "dialogos_aceptados": self.dialogos_aceptados,
+                "avisos_fecha": self.avisos_fecha, "pantalla_ok": getattr(self, "pantalla_ok", None),
+                "pantalla_final": self.pantalla_final[:200],
                 "capturas": self.capturas(), "fotos": self.fotos(),
                 "tramas_lente": len(self.tramas_lente())}
 

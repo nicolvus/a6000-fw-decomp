@@ -282,8 +282,9 @@ class SesionGuionada:
     que `completa.dialogo` la reconozca igual que en el emulador.
     """
 
-    def __init__(self, pantallas: list[str]) -> None:
+    def __init__(self, pantallas: list[str], textos: list[str] | None = None) -> None:
         self.pantallas = pantallas
+        self.textos = textos or [""] * len(pantallas)
         self.teclas: list[str] = []
         self.despertares = 0
         self.i = 0
@@ -296,6 +297,8 @@ class SesionGuionada:
             im = Image.new("RGB", (640, 480), (0, 0, 0))
         elif clase == "viva":
             im = Image.new("RGB", (640, 480), (60, 60, 60))
+        elif clase == "aviso":                                   # sin botón naranja: dialogo() = False
+            im = Image.new("RGB", (640, 480), (30, 30, 30))
         else:
             im = Image.new("RGB", (640, 480), (20, 20, 20))
             ancho = 200 + (sum(map(ord, clase)) % 90)             # cada diálogo, una pantalla distinta
@@ -334,6 +337,25 @@ def test_listo_acepta_los_cuatro_dialogos_de_la_nand_sellada(tmp_path: Path) -> 
     assert s.teclas == ["down", "ret", "ret", "ret", "ret"], s.teclas
 
 
+def test_aviso_fecha_se_reconoce_por_el_texto() -> None:
+    """SA-5: el aviso de área/fecha/hora no tiene botón naranja, así que hay que verlo por el texto."""
+    assert C.aviso_fecha("Configuracion area Nueva.York/Bogota") is True
+    assert C.aviso_fecha("Ajustar área / Fecha-Hora") is True          # con tildes
+    assert C.aviso_fecha("P 7 456 EE1 24w FINE N el O AWB m A261") is False   # vista en vivo
+    assert C.pagina_fecha("Ajuste fecha/hora  Fecha 31-12-2037 0:00") is True
+    assert C.pagina_fecha("Formato fecha  DD/MM/AAAA") is False        # otra fila del menú, no la página
+
+
+def test_listo_cierra_el_aviso_de_fecha_sin_boton_naranja(tmp_path: Path, monkeypatch) -> None:
+    """El aviso que `completa.dialogo()` no ve: se cierra con «abajo» (Cancelar) + «Intro»."""
+    s = SesionGuionada(["negra", "aviso", "viva", "viva", "viva", "viva"],
+                       ["", "Configuracion area / Fecha-Hora  Cancelar", "", "", "", ""])
+    monkeypatch.setattr(C, "texto", lambda png, **kw: s.textos[min(max(s.i - 1, 0), len(s.textos) - 1)])
+    vistos = C.listo(s, tmp_path, dialogos=1, espera=0, espera_dialogo=0, espera_tecla=0)
+    assert len(vistos) == 1, vistos
+    assert s.teclas == ["down", "ret"], s.teclas
+
+
 def test_listo_varia_la_tecla_si_el_mismo_dialogo_se_repite(tmp_path: Path) -> None:
     """Un diálogo testarudo no deja la sesión dando vueltas: se prueban «abajo», «arriba» e «izquierda»."""
     secuencia = ["Ajustar area/fecha", "Ajustar area/fecha", "Ajustar area/fecha", "Ajustar area/fecha",
@@ -341,6 +363,102 @@ def test_listo_varia_la_tecla_si_el_mismo_dialogo_se_repite(tmp_path: Path) -> N
     s = SesionGuionada(secuencia)
     C.listo(s, tmp_path, dialogos=1, espera=0, espera_dialogo=0, espera_tecla=0)
     assert s.teclas[:8] == ["down", "ret", "down", "ret", "up", "ret", "left", "ret"], s.teclas
+
+
+# --------------------------------------------------------------------------- navegación por OCR
+
+class CamaraDeMentira:
+    """Menú de mentira con pestañas, renglones y una carpeta, para probar `abre_carpeta` sin QEMU."""
+
+    def __init__(self, tmp_path: Path) -> None:
+        self.tmp = tmp_path
+        self.pestanas = [["Lista de aplicaciones"],
+                         ["AEL con obturad.", "CFW", "e-Prim. cortin. obtur."]]
+        self.dentro: dict[str, list[str]] = {"CFW": ["Focus Bracket", "Focus Br. paso"]}
+        self.tab = self.fila = 0
+        self.barra = True                     # el cursor está en la barra de pestañas
+        self.abierta: str | None = None
+        self.teclas: list[str] = []
+
+    def filas(self) -> list[str]:
+        return self.dentro[self.abierta] if self.abierta else self.pestanas[self.tab]
+
+    def tecla(self, k: str, ms: int = 300) -> None:
+        self.teclas.append(k)
+        if k == "m":
+            self.tab = self.fila = 0
+            self.barra = True
+            self.abierta = None
+        elif k == "right":
+            self.tab = min(self.tab + 1, len(self.pestanas) - 1)
+        elif k == "left":
+            self.tab = max(self.tab - 1, 0)
+        elif k == "up":
+            if self.fila == 0:
+                self.barra = True
+            self.fila = max(self.fila - 1, 0)
+        elif k == "down":
+            if self.barra:
+                self.barra = False            # de la barra se entra en el primer renglón
+            else:
+                self.fila = min(self.fila + 1, len(self.filas()) - 1)
+        elif k == "ret":
+            if self.abierta is None and not self.barra and self.filas()[self.fila] in self.dentro:
+                self.abierta = self.filas()[self.fila]
+                self.fila = 0
+                self.barra = False            # dentro de la carpeta el cursor está en el 1.er renglón
+
+    def renglones(self, png: Path | None = None) -> list[str]:
+        return list(self.filas())
+
+    def resaltado(self, nombre: str = "fila") -> str:
+        return "" if self.barra else self.filas()[self.fila]
+
+    def pantalla(self, nombre: str = "pantalla") -> tuple[Path, str]:
+        p = self.tmp / f"{nombre}.png"
+        p.write_bytes(b"")
+        return p, " | ".join(self.filas())
+
+    def captura(self, nombre: Path | str) -> Path:
+        p = self.tmp / f"{Path(str(nombre)).stem}.png"
+        p.write_bytes(b"")
+        return p
+
+
+def _camara_navegable(tmp_path: Path, monkeypatch) -> tuple[harness.Camara, CamaraDeMentira]:
+    cam = harness.Camara(tmp_path / "nav")
+    f = CamaraDeMentira(tmp_path)
+    monkeypatch.setattr(harness.time, "sleep", lambda s: None)   # sin esperas reales
+    for nombre in ("tecla", "renglones", "resaltado", "pantalla", "captura"):
+        monkeypatch.setattr(cam, nombre, getattr(f, nombre), raising=False)
+    monkeypatch.setattr(cam, "abre_menu", lambda *a, **kw: (tmp_path / "m.png", ""), raising=False)
+    monkeypatch.setattr(cam, "marca", lambda *a, **kw: None, raising=False)
+    return cam, f
+
+
+def test_camara_abre_carpeta_dice_pestana_y_renglon(tmp_path: Path, monkeypatch) -> None:
+    """La ruta que reutilizan los demás: pestaña y renglón de «CFW» (SA-5: 2.º renglón, antes de AEL)."""
+    cam, f = _camara_navegable(tmp_path, monkeypatch)
+    r = cam.abre_carpeta("CFW")
+    assert r["ok"] is True and r["vacia"] is False, r
+    assert (r["pestana"], r["renglon"]) == (1, 1), r
+    assert "Focus Bracket" in r["destino"], r["destino"]
+    assert f.abierta == "CFW"
+
+
+def test_camara_abre_ajuste_dentro_de_la_carpeta(tmp_path: Path, monkeypatch) -> None:
+    cam, _f = _camara_navegable(tmp_path, monkeypatch)
+    r = cam.abre_ajuste("Focus Bracket", dentro_de="CFW")
+    assert r["ok"] is True, r
+    assert r["dentro_de"]["ok"] is True, r["dentro_de"]
+    assert "Focus Br. paso" in r["destino"], r["destino"]
+
+
+def test_camara_abre_carpeta_que_no_esta(tmp_path: Path, monkeypatch) -> None:
+    cam, _ = _camara_navegable(tmp_path, monkeypatch)
+    r = cam.abre_carpeta("Grano")
+    assert r["ok"] is False and r["vacia"] is True
+    assert "no está" in r["destino"]
 
 
 # --------------------------------------------------------------------------- plazas del emulador

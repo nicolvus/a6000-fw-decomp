@@ -288,6 +288,36 @@ def bl_thumb(datos: bytes, pa: int) -> int | None:
 ORDEN_DIALOGO = (("ret",), ("down", "ret"), ("up", "ret"), ("left", "ret"))
 
 
+def normaliza(txt: str) -> str:
+    """Texto en minúsculas y sin tildes, para comparar rótulos («Ajustar área» = «ajustar area»)."""
+    import unicodedata
+
+    sin = unicodedata.normalize("NFD", txt or "")
+    return "".join(c for c in sin if not unicodedata.combining(c)).lower()
+
+
+#: Frases del aviso de primera vez que **no** tiene botón naranja (SA-5, 03-12-2026): «Configuración
+#: área / Fecha/Hora». `completa.dialogo()` no lo ve porque cuenta píxeles del botón de acción.
+AVISO_FECHA = ("configuracion area", "configuracion de area", "ajustar area", "ajuste fecha",
+               "ajuste de fecha", "fecha/hora", "area/fecha", "ajustar fecha")
+
+#: Frases de la página de ajuste ya abierta (si el aviso se aceptó mal, la cámara acaba aquí y las
+#: teclas del menú cambian la fecha en vez de navegar).
+PAGINA_FECHA = ("ajuste fecha/hora", "fecha/hora", "fecha y hora", "zona horaria")
+
+
+def aviso_fecha(txt: str) -> bool:
+    """¿El OCR es el aviso de «Configuración área / Fecha/Hora»? (el que no tiene botón naranja)."""
+    n = normaliza(txt)
+    return any(x in n for x in AVISO_FECHA)
+
+
+def pagina_fecha(txt: str) -> bool:
+    """¿El OCR es la página de ajuste de fecha/hora? (la cámara quedó dentro y el menú no navega)."""
+    n = normaliza(txt)
+    return any(x in n for x in PAGINA_FECHA)
+
+
 def teclas_dialogo(txt: str = "", repeticiones: int = 0) -> tuple[str, ...]:
     """Teclas para aceptar un diálogo de primera vez según cuántas veces se ha repetido esa pantalla.
 
@@ -338,6 +368,27 @@ def listo(sesion, carpeta: Path, dialogos: int = 4, *, tope: int = 90, espera: f
                 time.sleep(espera_tecla)
             time.sleep(espera_dialogo)
             continue
+        if not K.negra(png):
+            # El aviso de «Configuración área / Fecha/Hora» no lleva botón naranja: si no se atiende, la
+            # cámara se queda dentro de «Ajuste fecha/hora» y las teclas del menú cambian la fecha
+            # (SA-5, 03-12-2026). Se reconoce por el texto, no por los píxeles del botón.
+            txt = texto(png)
+            if aviso_fecha(txt):
+                libres = 0
+                pulsadas += 1
+                vistos.append(txt)
+                sesion.tecla("down")             # el foco del aviso: de la fecha a «Cancelar»
+                time.sleep(espera_tecla)
+                sesion.tecla("ret")
+                time.sleep(espera_dialogo)
+                continue
+            if pagina_fecha(txt) and "cancelar" in normaliza(txt):
+                libres = 0
+                sesion.tecla("down")             # «Cancelar» y salir de la página
+                time.sleep(espera_tecla)
+                sesion.tecla("ret")
+                time.sleep(espera_dialogo)
+                continue
         if K.negra(png):
             libres = 0
             sesion.hmp("system_wakeup")
