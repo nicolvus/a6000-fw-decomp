@@ -136,13 +136,27 @@ class Prueba:
                        f"{rotulos} no está en la página; última fila resaltada: «{texto}»")
         return None
 
+    def _paso_de(self, d: dict, nombre: str, teclas: list[str]) -> dict:
+        """Convierte lo que devuelve `Camara.abre_carpeta/abre_ajuste` en una entrada de la bitácora."""
+        e = {"paso": nombre, "teclas": teclas,
+             "png": Path(d["pantalla"]).name if d.get("pantalla") else "",
+             "ocr": d.get("destino", ""),
+             "ruta": {k: d.get(k) for k in ("pestana", "pagina", "renglon")}}
+        self.bitacora.append(e)
+        with (self.c.carpeta / "ocr.txt").open("a") as f:
+            f.write(f"== {nombre} ruta={e['ruta']} {' '.join(teclas)}\n{e['ocr']}\n")
+        print(f"prueba: {nombre} ruta={e['ruta']} -> {e['ocr'][:110]}", flush=True)
+        return e
+
     def _abre(self, rotulos: tuple[str, ...], nombre: str) -> dict | None:
-        """Busca la pestaña que tiene la fila `rotulos` (sin abrir nada) y la abre con `_abre_pagina`."""
-        sitio = self._pagina(rotulos)
-        if sitio is None:
-            self.comprueba(f"fila_{nombre}", False, f"{rotulos} no aparece en 6 pestañas")
+        """Abre la fila `rotulos` con `Camara.abre_ajuste` (pestaña, página y renglón por OCR)."""
+        d = self.c.abre_ajuste(rotulos)
+        self.res.setdefault("rutas", {})[nombre] = {k: d.get(k) for k in ("pestana", "pagina", "renglon")}
+        if not d["ok"]:
+            self.comprueba(f"fila_{nombre}", False,
+                           f"ruta {self.res['rutas'][nombre]}: {d['destino'][:140]}")
             return None
-        return self._abre_pagina(rotulos, nombre)
+        return self._paso_de(d, nombre, ["ret"])
 
     def _tras_ret(self, tab: int, i: int) -> dict:
         """Abre la fila y, si la página queda negra, distingue lista vacía de aviso sin texto.
@@ -188,16 +202,15 @@ class Prueba:
         return False, texto
 
     def _carpeta(self, rotulos: tuple[str, ...], nombre: str) -> bool:
-        """Abre el menú, busca la fila `rotulos` y comprueba que dentro hay algo."""
-        self._menu()
-        e = self._abre(rotulos, nombre)
-        if e is None:
-            return False
-        dentro = bool(e["ocr"].strip())
-        self.comprueba(f"carpeta_{nombre}", dentro, f"{rotulos}: {e['ocr'][:130]}")
+        """Abre la carpeta `rotulos` con `Camara.abre_carpeta` y comprueba que tiene renglones."""
+        d = self.c.abre_carpeta(rotulos)
+        self.res.setdefault("rutas", {})[nombre] = {k: d.get(k) for k in ("pestana", "pagina", "renglon")}
+        dentro = bool(d["ok"]) and not d["vacia"]
+        self.comprueba(f"carpeta_{nombre}", dentro,
+                       f"ruta {self.res['rutas'][nombre]}: {d['destino'][:140] or 'página vacía'}")
+        if dentro:
+            self._paso_de(d, f"carpeta-{nombre}", ["ret"])
         return dentro
-
-    # ------------------------------------------------------------------ etapas
 
     def arranque(self) -> None:
         self.res["dialogos"] = self.c.listo()
@@ -210,24 +223,21 @@ class Prueba:
         Cada elección vuelve a abrir la lista de la fila «Kodak» y sube hasta «Off» antes de bajar, así
         no depende de dónde dejó el cursor la vez anterior.
         """
-        self.paso("menu", "m", pausa=10)
         if not self._entra_film():
             return
         for look in looks:
             self._elige_look(look)
 
     def _elige_look(self, look: int) -> None:
-        """Elige la opción `look` (0 = Off) de la fila «Kodak» y comprueba el valor en el Backup."""
-        for _ in range(6):                     # la fila «Kodak» es la primera de la carpeta
+        """Abre la fila «Kodak» de la página de marcas, elige la opción `look` (0 = Off) y mira el Backup."""
+        if self._abre_pagina(("kodak", "fujifilm"), "kodak") is None:
+            return
+        for _ in range(16):                    # la lista abre donde quedó: subir al principio («Off»)
             self.c.tecla("up")
-            time.sleep(0.25)
-        self.paso("film-kodak", "ret", pausa=5)
-        for _ in range(16):                    # al principio de la lista: «Off»
-            self.c.tecla("up")
-            time.sleep(0.2)
+            time.sleep(0.15)
         for _ in range(look):
             self.c.tecla("down")
-            time.sleep(0.6)
+            time.sleep(0.5)
         e = self.paso(f"film-look{look}", "ret", pausa=4)
         esperado = f"{look:02x}"
         v = self.ids()
@@ -241,48 +251,17 @@ class Prueba:
         return [r for r in C.filas_ocr(png) if 55 <= r["y0"] and r["y1"] <= 415]
 
     def _entra_film(self) -> bool:
-        """Va a la barra de pestañas, busca la fila «Film…» leyendo cada página y la abre.
-
-        El menú abre en la última pestaña usada, así que se va a la izquierda antes de buscar. No se
-        pulsa «Intro» sobre una fila que no se ha identificado: en la primera corrida, «Intro» sobre una
-        fila desconocida abrió la app y cerró el menú (capturas 03…08 de `build/emu/SA0-film`).
-        """
-        self._menu()
-        for tab in range(6):
-            png = self.c.captura(f"{len(self.bitacora):02d}-tab-{tab}")
-            filas = self._filas_pagina(png)
-            self.bitacora.append({"paso": f"tab-{tab}", "teclas": [], "png": png.name,
-                                  "ocr": C.texto(png)})
-            for i, r in enumerate(filas):
-                if "film" not in r["texto"].lower():
-                    continue
-                self.res["film_fila"] = {"pestana": tab, "indice": i, "rotulo": r["texto"]}
-                for _ in range(9):
-                    self.c.tecla("up")
-                    time.sleep(0.2)
-                for _ in range(i + 1):
-                    self.c.tecla("down")
-                    time.sleep(0.6)
-                e = self._tras_ret(tab, i)
-                dentro = any(x in e["ocr"].lower() for x in ("kodak", "fujifilm", "ektar"))
-                motivo = (f"pestaña {tab}, renglón {i} («{r['texto']}») → {e['ocr'][:110]}")
-                if not dentro and not e["ocr"].strip():
-                    motivo += (f"; el área de items quedó en negro ({e['png']}), sin renglones ni tras"
-                               f" «down» ni tras otro «Intro»")
-                self.comprueba("film_carpeta", dentro, motivo)
-                if dentro:
-                    return True
-                self.c.tecla("m")       # cerrar y volver a abrir el menú
-                time.sleep(6)
-                self.c.tecla("m")
-                time.sleep(8)
-                return False
-            self.comprueba(f"film_pestana_{tab}_vacia", True,
-                           f"pestaña {tab}: {[r['texto'][:18] for r in filas][:6]}")
-            self.c.tecla("right")           # siguiente pestaña
-            time.sleep(1.5)
-        self.comprueba("film_carpeta", False, "no se encontró la fila Film en 6 pestañas")
-        return False
+        """Abre «Film Simulation» por OCR y comprueba que dentro están las marcas (Kodak, Fujifilm…)."""
+        d = self.c.abre_ajuste(("film simulation", "film"))
+        self.res["film_ruta"] = {k: d.get(k) for k in ("pestana", "pagina", "renglon")}
+        dentro = any(x in C.normaliza(d["destino"]) for x in ("kodak", "fujifilm", "ektar", "off"))
+        motivo = f"ruta {self.res['film_ruta']}: {d['destino'][:140] or 'página vacía'}"
+        if d.get("vacia") and d.get("pantalla"):
+            motivo += f" (captura {Path(d['pantalla']).name})"
+        self.comprueba("film_carpeta", dentro, motivo)
+        if dentro:
+            self._paso_de(d, "film-abre", ["ret"])
+        return dentro
 
     def sale_menu(self) -> None:
         self.paso("menu-fuera", "m", pausa=10)

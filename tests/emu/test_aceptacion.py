@@ -103,6 +103,31 @@ class CamaraGuionada:
     def ocr(self, nombre: Path | str) -> str:
         return self.pantalla()
 
+    # --- API de navegación (la de verdad está probada en test_camara.py con su propio menú)
+    def abre_ajuste(self, etiqueta, **_kw) -> dict:
+        return self._abre_dict(etiqueta)
+
+    def abre_carpeta(self, etiqueta, **_kw) -> dict:
+        return self._abre_dict(etiqueta)
+
+    def _abre_dict(self, etiqueta) -> dict:
+        rot = (etiqueta,) if isinstance(etiqueta, str) else tuple(etiqueta)
+        rot = tuple(C.normaliza(r) for r in rot)
+        self.menu = True
+        for tab, filas in enumerate(self.pestanas):
+            for i, r in enumerate(filas):
+                if any(x in C.normaliza(r) for x in rot):
+                    self.tab, self.fila, self.barra = tab, i, False
+                    self.abierta = r if r in self.listas else None
+                    destino = " | ".join(self.listas[r]) if self.abierta else ""
+                    png = self.captura(f"abre-{i}")
+                    return {"ok": bool(destino), "etiqueta": "/".join(rot), "pestana": tab,
+                            "pagina": 0, "renglon": i, "origen": r, "destino": destino,
+                            "vacia": not destino, "pantalla": png.name, "ruta": png}
+        return {"ok": False, "etiqueta": "/".join(rot), "pestana": None, "pagina": None,
+                "renglon": None, "origen": "", "destino": "no está", "vacia": True,
+                "pantalla": "", "ruta": None}
+
 
 @pytest.fixture
 def guionada(tmp_path, monkeypatch):
@@ -127,43 +152,48 @@ def guionada(tmp_path, monkeypatch):
 # --------------------------------------------------------------------------- navegación
 
 
-def test_pagina_abre_la_fila_de_la_pestana_correcta(guionada):
-    cam = guionada()
+def test_entra_film_abre_y_registra_la_ruta(guionada):
+    """`_entra_film` delega en `Camara.abre_ajuste` y deja la ruta (pestaña, página, renglón) en el JSON."""
+    cam = guionada(pestanas=[["AEL con obturad.", "Film Simulation", "CFW"]],
+                   listas={"Film Simulation": ["Kodak", "Fujifilm", "Fujifilm Sim"]})
     a = A.Aceptacion(cam, con_sd=True)
-    a._menu()
-    e = a._abre(("film",), "film")
-    assert e is not None
-    assert cam.abierta == "Film", "no abrió la fila «Film»"
-    assert "Nivel 1" in e["ocr"], f"no leyó la lista: {e['ocr']!r}"
-    assert a.res["comprobaciones"] == {}, "abrir una fila no es un veredicto, no debe apuntar nada"
+    assert a._entra_film() is True
+    assert a.res["comprobaciones"]["film_carpeta"]["ok"] is True
+    assert a.res["film_ruta"]["pestana"] == 0 and a.res["film_ruta"]["renglon"] == 1
+    assert "Kodak" in a.res["comprobaciones"]["film_carpeta"]["detalle"]
 
 
-def test_pagina_sin_el_rotulo_no_pulsa_intro(guionada):
-    cam = guionada()
+def test_entra_film_con_la_pagina_en_negro_da_fallo(guionada):
+    cam = guionada(pestanas=[["AEL con obturad."]], listas={})
     a = A.Aceptacion(cam, con_sd=True)
-    a._menu()
-    assert a._abre(("focus bracket",), "fb") is None
-    assert cam.teclas_pulsadas.count("ret") == 0, "pulsó «Intro» a ciegas"
-    assert a.res["comprobaciones"]["fila_fb"]["ok"] is False
+    assert a._entra_film() is False
+    detalle = a.res["comprobaciones"]["film_carpeta"]["detalle"]
+    assert a.res["comprobaciones"]["film_carpeta"]["ok"] is False
+    assert "no está" in detalle or "vacía" in detalle, detalle
+
+
+def test_carpeta_cfw_exige_renglones(guionada):
+    cam = guionada(pestanas=[["CFW"]], listas={"CFW": ["Focus Bracket", "Focus Br. paso"]})
+    a = A.Aceptacion(cam, con_sd=True)
+    assert a._carpeta(("cfw",), "cfw") is True
+    assert a.res["rutas"]["cfw"]["renglon"] == 0
 
 
 def test_escoge_baja_hasta_la_opcion_y_la_confirma(guionada):
     cam = guionada()
+    cam.menu, cam.abierta, cam.sel = True, "Film", 0
     a = A.Aceptacion(cam, con_sd=True)
-    a._menu()
-    a._abre(("film",), "film")
     ok, texto = a._escoge("nivel 2")
     assert ok is True
     assert texto == "Nivel 2", f"no llegó a la opción: {texto!r}"
     assert cam.abierta is None, "no confirmó con «Intro»"
-    assert cam.teclas_pulsadas.count("ret") == 2, cam.teclas_pulsadas
+    assert cam.teclas_pulsadas.count("ret") == 1, cam.teclas_pulsadas
 
 
 def test_escoge_dice_que_no_cuando_la_opcion_no_esta(guionada):
     cam = guionada()
+    cam.menu, cam.abierta, cam.sel = True, "Film", 0
     a = A.Aceptacion(cam, con_sd=True)
-    a._menu()
-    a._abre(("film",), "film")
     ok, _ = a._escoge("nivel 9", tope=3)
     assert ok is False
     assert cam.abierta == "Film", "confirmó una opción que no era"

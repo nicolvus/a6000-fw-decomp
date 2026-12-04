@@ -577,7 +577,7 @@ class Camara:
             time.sleep(espera)
 
     def _busca_pestana(self, rotulos: tuple[str, ...], pestanas: int, nombre: str,
-                       paginas: int = 5) -> dict | None:
+                       paginas: int = 12) -> dict | None:
         """Busca `rotulos` en todas las pestañas **y en todas sus páginas**; devuelve dónde está.
 
         Medido el 03-12-2026: una pestaña tiene varias páginas (el indicador `1 2 3 4 5 6` de debajo de
