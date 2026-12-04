@@ -1,5 +1,27 @@
 # Estado vigente — Sony A6000 reverse engineering
 
+## CFW 4.28 integrado: solo cambia `/usr` (04-12-2026, estático + emulador)
+
+> **El 4.28 va sobre `build/cfw425/firmware.tar` (el 4.27 instalado) y, en bytes, es el 4.27 con seis
+> ficheros de `/usr` cambiados.** Las funciones de la base (`--funciones film,pp,exfine,nr,fb`) no tocan el
+> núcleo: el `av-cam` del paquete es byte a byte el del 4.27 (`f30036544aa132f9…`), así que `nflasha3` no
+> cambia y los cuatro arreglos del equipo viajan todos en `nflasha15` — F1 (pids de PP como lista), F2
+> (serie de N tomas con un pulso, cueva `0x264ED8…0x2650D8` de `libObj`), F3 (tabla de grano 0/20/50/100) y
+> F4 (iconos en `image_cmn_169.uxc` por sustitución en su sitio, SHA `169cafaa…bcc1`, el aprobado por el
+> emulador). Cambian 6 de 685 ficheros: `lib/libObj.so`, `lib/viewUnified2.so`, `lib/CautionConfig.so`,
+> `lib/viewUnified4.so`, `lib/viewUnified7.so` y `share/app/image_cmn_169.uxc`; `lib/libmprctrl.so` y los 25
+> `string_*.uxc` salen idénticos al 4.27 (sus parches son idempotentes sobre la base). `.dat`
+> `aa29f7e9…df3fe` con `fdat` `dbbeca57…ec3e`; verificador nuevo `scripts/gui/verifica_cfw428.py`
+> (`todo_ok` con `--reconstruye`: cada parche byte a byte, cero solapes entre PP/Film/NR/fb y entre las
+> cuevas de `libObj`, sin núcleo ISO ni opengate, `.uxc` con el SHA aprobado y en `/usr` solo los ficheros
+> previstos). **F5 queda descartado**: el límite de velocidad en modo A no se puede hacer en el emisor de
+> `libObj` porque el espejo de la AE de `av-cam` (`0x43edf684`) no tiene ningún lector.
+> **Límite hoy:** la escalera BIS **no sella** con este paquete en el emulador (dos intentos propios y dos
+> de SA-1 dan `"sellada": false`; el huésped se queda tras `init (1)` con el anillo klog parado en 1,7 s y
+> QEMU al 10 %), aunque selló con el paquete de SA-3 a las 22:19 con la misma receta. Sin NAND sellada no
+> hay aceptación, así que el 4.28 **no está probado** ni en emulador ni en cámara. Informe y comandos
+> exactos: [cfw-428-integracion-20261203](../reports/cfw-428-integracion-20261203.md).
+
 ## Descenso de versión al instalar un CFW: no directo; `--reflash`, `dat4` o VERSKIP (29-11-2026, estático)
 
 > **Un paquete USER con versión menor se rechaza antes de escribir** (guardas de `libupdaterufp` y `sauu`;
