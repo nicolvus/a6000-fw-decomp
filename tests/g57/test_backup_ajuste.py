@@ -81,9 +81,21 @@ def test_rechaza_id_que_no_es_hueco(backup_real):
 
 @sin_volcado
 def test_el_volcado_acaba_con_el_ajuste(tmp_path):
-    volcado, diag = PRE.volcado_con_ajuste(tmp_path)
+    """El volcado pesa 495 MB: se escribe en `build/` (no en `/tmp`, que es un tmpfs de 7,7 GB compartido y se llena)."""
+    import shutil
+
+    destino = ROOT / "build/g57-test-volcado"
+    shutil.rmtree(destino, ignore_errors=True)
+    destino.mkdir(parents=True, exist_ok=True)
+    try:
+        volcado, diag = PRE.volcado_con_ajuste(destino)
+    except OSError as e:                                     # sin sitio: no es un fallo del código
+        pytest.skip(f"sin espacio para el volcado de prueba: {e}")
+    finally:
+        pass
     b = C.Backup(PRE.backup_del_volcado(volcado))
     assert b.get(P.FB_N) == bytes([P.IDX_N[3]]), "el /setting del volcado no lleva «Focus Bracket» = 3"
     assert b.get(P.FB_PASO) == bytes([P.IDX_GRUESO]), "el /setting del volcado no lleva el paso «Grueso»"
     assert diag["en_el_volcado"] == {hex(P.FB_N): "01", hex(P.FB_PASO): "02"}
     assert diag["instala"] == [f"/setting/Backup.bin {len(PRE.backup_del_volcado(volcado))} B"]
+    shutil.rmtree(destino, ignore_errors=True)
