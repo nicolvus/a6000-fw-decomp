@@ -134,7 +134,11 @@ blob.
   así que si alguien construyera LUT + grano el parche **falla** en vez de pisar nada.
 - `test_la_ventana_cae_en_zona_g18_y_no_solapa_...` mide además que el parche **no cambia ni un byte fuera de su ventana**.
 - `test_es_idempotente_y_rechaza_una_zona_ocupada`: aplicarlo dos veces da el mismo byte y una ventana con algo dentro se rechaza.
-- `pytest tests/lut/test_grano_avcam.py` → **19 passed** (4,1 s). `ruff` limpio.
+- `pytest tests/lut/test_grano_avcam.py` → **19 passed**; `tests/lut/test_grano_avcam.py tests/lut/test_grano_cadena.py
+  tests/lut/test_grano_paso.py` → **38 passed**; y la regresión ancha del área
+  (`tests/gui/test_verifica_cfw428.py tests/test_g105_builds_por_funcion.py tests/test_g120_textura.py tests/lut/
+  tests/g57/test_parche_huellas.py tests/test_cfw_ajustes.py`) → **87 passed, 1 skipped**. `ruff` sin avisos nuevos (el único
+  `I001` de `build_cfw_film.py` ya estaba en `HEAD`).
 
 ## 4. Integración en la construcción y en el verificador
 
@@ -210,5 +214,5 @@ $P scripts/lut/grano_avcam_patch.py                 # autocomprobación: equival
 $P -m pytest tests/lut/test_grano_avcam.py -q
 $P scripts/gui/build_cfw_film.py build/grano-avcam/build --version 4.28 --funciones film,pp,exfine,nr,fb,og,grano
 $P scripts/gui/verifica_cfw428.py build/grano-avcam/build/firmware.tar --funciones film,pp,exfine,nr,fb,og,grano --json build/grano-avcam/verifica.json
-$P build/grano-avcam/sesion.py                      # una sesión de emulador (NAND ya sellada)
+$P build/grano-avcam/sesion_ram.py                  # una sesión de emulador (NAND ya sellada; herramientas de desarrollo, no versionadas)
 ```
