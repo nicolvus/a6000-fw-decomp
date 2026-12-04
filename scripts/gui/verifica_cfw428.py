@@ -63,6 +63,7 @@ OBLIGATORIOS = ("lib/libObj.so", "lib/viewUnified2.so", UXC)   # F2 (serie), F1+
 
 # Lo único que puede cambiar dentro de /usr en el 4.28 (y por qué):
 PREVISTOS = {
+    "bin/s_start_android.sh": "una línea de arranque del vigilante del de-squeeze (G127)",
     "lib/libObj.so": "serie de Focus Bracket (F2) sobre eco y PP de la base",
     "lib/viewUnified2.so": "userland de Film, tabla de grano 0/20/50/100 (F3) y pids PP como lista (F1)",
     "lib/CautionConfig.so": "«Extra fine» en Calidad y «OFF (total)» de High ISO NR",

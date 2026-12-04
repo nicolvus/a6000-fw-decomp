@@ -29,6 +29,7 @@ for d in ("scripts/gui", "scripts", "scripts/lut", "scripts/g22", "scripts/g57")
 import build_base_pp
 import build_nr_off_menu
 import build_cfw_completo as C
+import build_cfw_hooks as H
 import build_nflasha15
 import build_package_nflasha15
 import build_pp_menu
@@ -296,6 +297,10 @@ def build_files(work: Path, looks: Path, pp: bool = False, maximo: int = 99, fun
             assert id_texto not in recs, f"ranura ocupada en {f.name}"
             recs[id_texto] = build_nr_off_menu.ETIQUETA
             f.write_bytes(uxc_strings.build(head, recs))
+    ss = files / "bin/s_start_android.sh"                             # G127: el vigilante del de-squeeze arranca solo
+    ss.parent.mkdir(parents=True, exist_ok=True)
+    ss.write_text(H.con_gancho_desqueeze((orig / "bin/s_start_android.sh").read_text()))
+    parcheados.append("bin/s_start_android.sh")
     man = {"idiomas": json.loads((ppd / "MANIFEST.json").read_text())["idiomas"], "nuevos": {}, "originales": {}, "parcheados": {}, "md5": {}}
     for rel in sorted(set(parcheados)):
         o, n = (orig / rel).read_bytes(), (files / rel).read_bytes()

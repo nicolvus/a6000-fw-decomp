@@ -338,3 +338,29 @@ def test_lanzador_de_sd(piezas, tmp_path, binario):
     for archivo in (uno, otro, hecho):
         assert not V.valida(archivo, None, None)[0]
         assert (_probe(archivo, "sample_aspect_ratio"), _probe(archivo, "display_aspect_ratio")) == ("1:1", "16:9")
+
+
+def test_lanzador_con_ficheros_sueltos(piezas, tmp_path, binario):
+    """`desqueeze.sh ARCHIVO…` (lo que usa el vigilante): solo esos, y `-r` con fichero lo deshace."""
+    sd = tmp_path / "sd1"
+    (sd / "LUT").mkdir(parents=True)
+    (sd / "DCIM/100MSDCF").mkdir(parents=True)
+    elegido = sd / "DCIM/100MSDCF/C0009.MP4"
+    otro = sd / "DCIM/100MSDCF/C0010.MP4"
+    shutil.copyfile(piezas["base"], elegido)
+    shutil.copyfile(piezas["base"], otro)
+    envoltorio = tmp_path / "desqueeze"
+    envoltorio.write_text(f'#!/bin/sh\nexec qemu-arm "{binario}" "$@"\n')
+    envoltorio.chmod(0o755)
+    env = os.environ | {"DESQ_SD": str(sd), "DESQ_BIN": str(envoltorio), "DESQ_LOG": str(tmp_path / "log")}
+
+    def lanza(*args: str) -> subprocess.CompletedProcess:
+        return subprocess.run(["sh", str(SCRIPT), *args], env=env, capture_output=True, text=True, check=False)
+
+    r = lanza(str(elegido))
+    assert r.returncode == 0, r.stderr
+    assert "1 clips, 0 fallos" in r.stdout, r.stdout
+    assert (_probe(elegido, "sample_aspect_ratio"), _probe(elegido, "display_aspect_ratio")) == ("27:32", "3:2")
+    assert (_probe(otro, "sample_aspect_ratio"), _probe(otro, "display_aspect_ratio")) == ("1:1", "16:9")
+    assert lanza("-r", str(elegido)).returncode == 0
+    assert (_probe(elegido, "sample_aspect_ratio"), _probe(elegido, "display_aspect_ratio")) == ("1:1", "16:9")

@@ -1,0 +1,15 @@
+{
+ "arranque_1": {
+  "paso": "live view",
+  "tiempos_s": {
+   "primer_dialogo_s": 15.9,
+   "arranque_s": 75.2,
+   "listo_s": 75.2
+  },
+  "dialogos_aceptados": 4,
+  "nand": "/home/nicolas/Documents/a6000/work/camara-integrado/build/emu/desqueeze-auto/camara.nand",
+  "sd": "/home/nicolas/Documents/a6000/work/camara-integrado/build/emu/desqueeze-auto/sd.img",
+  "captura": "build/emu/desqueeze-auto/00-listo.png"
+ },
+ "nota": "el segundo arranque (13:13-13:16) aceptó 4 diálogos y llegó a live view; su vm/qemu.log tiene la reanudación WBI"
+}

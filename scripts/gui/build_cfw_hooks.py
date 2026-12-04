@@ -1,10 +1,22 @@
-"""G27 — gancho de arranque de `pp_ram.sh` en `s_start_android.sh` (el mismo texto que el CFW 3.56–3.59, G18)."""
+"""G27 — gancho de arranque de `pp_ram.sh` en `s_start_android.sh` (el mismo texto que el CFW 3.56–3.59, G18).
+G127 — gancho de arranque del vigilante del de-squeeze (`LUT/desqueeze_watch.sh` de la SD), con el mismo ancla."""
 
 ANCLA = "insmod /usr/kmod/usbg_adb.ko"
 GANCHO = ("# G18: gammas de Picture Profile en la RAM del núcleo (comprueba los bytes originales antes de escribir)\n"
           "( /usr/bin/pp_ram.sh > /android/data/pp_ram.log 2>&1 ) &\n\n")
 
+# G127: una línea. El `trap '' HUP` del subshell es la pieza medida en el emulador (G29: un `( … ) &` pelado muere
+# al salir el shell de arranque) y el busybox de la cámara no trae `setsid` ni `nohup` (91 applets). Si no hay SD,
+# `/bin/sh` no encuentra el script, se queja en el log y ya está: el arranque de Android no depende de esta línea.
+GANCHO_WATCH = ("# G127: de-squeeze de los clips OpenGate en cuanto la SD aparezca (el vigilante espera; no bloquea)\n"
+                "( trap '' HUP; exec /bin/sh /android/mnt/sdcard/LUT/desqueeze_watch.sh ) >/tmp/desqueeze_watch.log 2>&1 &\n\n")
+
 
 def con_gancho_ram(script: str) -> str:
     assert script.count(ANCLA) == 1 and "pp_ram.sh" not in script, "s_start_android.sh inesperado"
     return script.replace(ANCLA, GANCHO + ANCLA)
+
+
+def con_gancho_desqueeze(script: str) -> str:
+    assert script.count(ANCLA) == 1 and "desqueeze_watch" not in script, "s_start_android.sh inesperado"
+    return script.replace(ANCLA, GANCHO_WATCH + ANCLA)

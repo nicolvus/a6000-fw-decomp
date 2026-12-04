@@ -4,7 +4,8 @@
 #     sh /android/mnt/sdcard/LUT/desqueeze.sh
 # y para deshacerlo (quita el pasp y deja el clip como estaba):
 #     sh /android/mnt/sdcard/LUT/desqueeze.sh -r
-# Recorre DCIM/*/*.MP4 y DCIM/*/*.mp4. El binario es idempotente: si el clip ya
+# Sin argumentos recorre DCIM/*/*.MP4 y DCIM/*/*.mp4; con argumentos, solo esos ficheros (el vigilante
+# LUT/desqueeze_watch.sh le pasa uno). El binario es idempotente: si el clip ya
 # declara 27:32 no lo toca (no cambia ni la fecha), así que se puede repetir.
 # Los ficheros se abren en lectura/escritura: la cámara no debe estar grabando ni
 # reproduciendo el clip cuando se lanza. Solo escribe el log en LUT/desqueeze.log.
@@ -13,13 +14,13 @@ BIN=${DESQ_BIN:-/tmp/desqueeze}
 LOG=${DESQ_LOG:-$SD/LUT/desqueeze.log}
 RESTAURAR=""
 case $1 in
-    -r) RESTAURAR=-r ;;
-    '') ;;
-    *) echo "uso: sh desqueeze.sh [-r]" >&2; exit 2 ;;
+    -r) RESTAURAR=-r; shift ;;
+    -*) echo "uso: sh desqueeze.sh [-r] [ARCHIVO...]" >&2; exit 2 ;;
 esac
+[ $# -gt 0 ] || set -- "$SD"/DCIM/*/*.MP4 "$SD"/DCIM/*/*.mp4
 [ -x "$BIN" ] || { cp "$SD/LUT/desqueeze" "$BIN" && chmod 755 "$BIN"; } || exit 1
 n=0 fallos=0
-for f in "$SD"/DCIM/*/*.MP4 "$SD"/DCIM/*/*.mp4; do
+for f in "$@"; do
     [ -f "$f" ] || continue
     if "$BIN" $RESTAURAR "$f" 2>>"$LOG"; then
         n=$((n + 1))

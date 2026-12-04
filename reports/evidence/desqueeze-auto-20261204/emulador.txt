@@ -1,0 +1,51 @@
+# Emulador (04-12-2026, G127, `desqueeze_watch.sh`): arranque OK y por qué no hay shell dentro
+
+Corridas con la plaza del emulador (`bloqueo()` de build/emu425/harness.py), la NAND sellada que existe
+(`build/emu/SA3-iconos/escalera/escalera.nand`) y una SD de 4 GiB con `LUT/{desqueeze,desqueeze.sh,
+desqueeze_watch.sh,muestra.mp4}`. `A6K_SHELL=46423` (consola de invitado en ttyAM1 por el socket serie, opción
+del motor documentada en `docs/reference/RE_GUEST_SHELL.md`).
+
+## 1. Arranque hasta live view: OK
+
+`sesion.json` (corrida de las 13:41): `"arranque_a_live_view": 5` diálogos, `primer_dialogo_s: 15.5`,
+`arranque_s: 120.8`, captura `00-listo.png`. En la corrida de las 13:13 fueron 75,2 s y 4 diálogos
+(`build/emu/desqueeze-auto/ESTADO.json`). La cámara acepta la tarjeta y la usa: tras un arranque con ella
+puesta, `mdir` de la imagen mostraba las carpetas de Sony que crea la propia cámara
+(`PRIVATE/AVCHD/BDMV/{MOVIEOBJ,INDEX}.BDM`, `PRIVATE/M4ROOT/{MEDIAPRO.XML,STATUS.BIN}`) con `LUT/` intacto.
+
+## 2. No hay shell dentro de la cámara: la NAND **reanuda** la instantánea (WBI), no arranca Linux
+
+`build/emu/*/vm/qemu.log` de las tres corridas, la misma línea:
+
+    sony-a6000: LD3: Load Image WBI1 MODE#11 (RMEM lost): 1110 sections, 0xa4f8000 bytes, resume vector 0x800523bc
+
+y en la de `sd-en-camara`, además:
+
+    sony-a6000: power-on, HOT resume (DDR kept) -> 0x800523cc
+    sony-a6000: LD3: Kernel Jump MODE#2 (Backup 0x51000F := 2)
+
+`sin-shell.txt` (esta carpeta), leído del invitado:
+
+    dmesg (consola): 0 líneas
+    klog:
+    [    4.089536] Restarting tasks ... done.
+    …
+    a6kshell: no shell on the socket (is the guest booted with A6K_SHELL / console=ttyAM1? use --wait to wait for boot)
+
+`dmesg` sin una sola línea de consola (ni banner, ni `Kernel command line`) y un `Restarting tasks ... done.` a
+los 4 s son la firma de una **reanudación**: `/sbin/init` no se ejecuta, así que su `shell_loop` de
+`/dev/console` (ttyAM1) no abre ninguna shell, y por eso el socket serie conecta pero no contesta nadie.
+
+(En una corrida intermedia el anillo de la cámara lo dijo con más detalle — `[LIRO]: entry_resume`,
+`liro resume complete`, `UDIF: resume end: liro`, `PM: resume of devices complete after 2.349 msecs`,
+`Restarting tasks ... done.` — pero el anillo rota y `sin-shell.txt` guarda la última lectura.)
+
+## 3. Consecuencia
+
+La línea del paquete **no se puede ejecutar dentro de la cámara** con esta NAND: no hay consola. Instalar el
+paquete y arrancar limpio tampoco: la escalera BIS no sella desde el 03-12 22:45 (`"sellada": false, "pasos": []`,
+dos intentos propios y dos de SA-1) y sin sello el invitado se queda tras `init (1)`. Evidencia por bytes: §1 y §3
+del informe `reports/desqueeze-camara-auto-20261204.md`.
+
+`sesion.py` (esta carpeta) hace la prueba completa —controles de SIGHUP, la línea del paquete, `ps`, clip que
+aparece, `pull` + `ffprobe`— en cuanto haya una NAND que arranque Linux en frío: no hay que tocarlo.
