@@ -389,3 +389,17 @@ def test_camara_escribe_estado_json(tmp_path: Path) -> None:
     d = json.loads((tmp_path / "ESTADO.json").read_text())
     assert d["agente"] == "SA0" and d["paso"] == "live view" and d["pid"] == os.getpid()
     assert d["sd"] is None and d["inicio"]
+
+
+def test_estado_ve_las_sesiones_y_olvida_las_muertas(tmp_path: Path, monkeypatch) -> None:
+    ruta, cola, registro = tmp_path / "emu.lock", tmp_path / "cola", tmp_path / "sesiones"
+    monkeypatch.setattr(harness, "COLA", cola)
+    monkeypatch.setattr(harness, "REGISTRO", registro)
+    monkeypatch.setattr(harness, "memoria_disponible_mib", lambda: 8000)
+    c = harness.Camara(tmp_path / "sesion", agente="SA0")
+    c.marca("live view")                      # escribe el registro con el pid de este proceso
+    (registro / "muerta.json").write_text(json.dumps({"agente": "SA9", "pid": 999999,
+                                                      "carpeta": "/nadie"}))
+    e = harness.estado(ruta=ruta, plazas=1)
+    assert [s["agente"] for s in e["sesiones"]] == ["SA0"]
+    assert not (registro / "muerta.json").exists(), "una sesión de un pid muerto se borra del registro"

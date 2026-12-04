@@ -9,7 +9,7 @@ parche nuevo (`scripts/emu/maquina/152-lente-trama-log.patch`).
 Compilar escribe el binario compartido, así que **todo** se hace con `bloqueo()` tomado: nadie arranca un
 QEMU a medio enlazar. Se llama antes de las pruebas que necesitan el parche.
 
-Uso: prepara_emu.py [--seco]
+Uso: prepara_emu.py [--seco] [--compilar]   (--compilar relanza `ninja` aunque no haya parches nuevos)
 """
 from __future__ import annotations
 
@@ -28,7 +28,12 @@ MAQUINA = RAIZ / "scripts/emu/maquina"
 
 
 def aplica(seco: bool = False) -> dict:
-    """Aplica los parches de `orden.txt` que falten en el árbol y compila si alguno entró."""
+    """Aplica los parches de `orden.txt` que falten en el árbol y compila si alguno entró.
+
+    Primero se pregunta al árbol si el parche ya está (dry-run inverso): así no se crean `.rej` al
+    reintentar parches aplicados a mano, que es como quedó el árbol del emulador tras la primera
+    montada (solo tenía la marca del 01).
+    """
     E = harness.K.E
     lista = [ln.strip() for ln in (MAQUINA / "orden.txt").read_text().splitlines()
              if ln.strip() and not ln.strip().startswith("#")]
@@ -42,22 +47,22 @@ def aplica(seco: bool = False) -> dict:
         if marca.exists():
             saltados.append(nombre)
             continue
-        if seco:
-            r = subprocess.run(["patch", "-p1", "--dry-run", "-N", "-s", "--fuzz=0"], cwd=E,
-                               stdin=p.open("rb"), capture_output=True, text=True, check=False)
-            (aplicados if r.returncode == 0 else fallos).append(
-                nombre if r.returncode == 0 else f"{nombre}: {(r.stdout + r.stderr).strip()[-160:]}")
-            continue
-        r = subprocess.run(["patch", "-p1", "-N", "-s", "--fuzz=0"], cwd=E,
-                           stdin=p.open("rb"), capture_output=True, text=True, check=False)
-        if r.returncode != 0:
-            rev = subprocess.run(["patch", "-p1", "-R", "--dry-run", "-s"], cwd=E,
-                                 stdin=p.open("rb"), capture_output=True, text=True, check=False)
-            if rev.returncode == 0:            # ya estaba aplicado a mano: solo falta la marca
+        with p.open("rb") as f:
+            rev = subprocess.run(["patch", "-p1", "-R", "--dry-run", "-s", "--fuzz=0"], cwd=E,
+                                 stdin=f, capture_output=True, text=True, check=False)
+        if rev.returncode == 0:              # ya estaba aplicado: solo falta la marca
+            if not seco:
                 marca.touch()
-                saltados.append(nombre)
-            else:
-                fallos.append(f"{nombre}: {(r.stdout + r.stderr).strip()[-160:]}")
+            saltados.append(nombre)
+            continue
+        if seco:
+            aplicados.append(nombre)
+            continue
+        with p.open("rb") as f:
+            r = subprocess.run(["patch", "-p1", "-N", "-s", "--fuzz=0"], cwd=E,
+                               stdin=f, capture_output=True, text=True, check=False)
+        if r.returncode != 0:
+            fallos.append(f"{nombre}: {(r.stdout + r.stderr).strip()[-200:]}")
             continue
         marca.touch()
         aplicados.append(nombre)
@@ -77,6 +82,13 @@ def aplica(seco: bool = False) -> dict:
 def main(argv: list[str]) -> int:
     with harness.bloqueo():
         res = aplica(seco="--seco" in argv)
+        if "--compilar" in argv and not res["compilado"]:
+            t = time.monotonic()
+            r = subprocess.run(["ninja", "qemu-system-arm"], cwd=harness.K.E / "qemu/build",
+                               capture_output=True, text=True, check=False)
+            res.update(compilado=True, compilacion_s=round(time.monotonic() - t, 1),
+                       compilacion_ok=r.returncode == 0,
+                       salida=(r.stdout + r.stderr).strip().splitlines()[-6:])
     print(res)
     return 0 if not res["fallos"] else 1
 

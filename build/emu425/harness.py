@@ -57,6 +57,7 @@ $P build/emu425/harness.py humo build/emu/SA0 --sd
 from __future__ import annotations
 
 import fcntl
+import hashlib
 import json
 import os
 import shutil
@@ -82,6 +83,7 @@ DIALOGOS = int(os.environ.get("A6000_DIALOGOS") or 4)        # diálogos de prim
 
 
 COLA = CACHE / "cola"          # tickets de espera (uno por proceso que quiere una plaza)
+REGISTRO = CACHE / "sesiones"  # un ESTADO.json por sesión, esté donde esté su carpeta
 PLAZAS = int(os.environ.get("A6000_EMU_SLOTS") or os.environ.get("A6000_EMU_PLAZAS") or 2)
 MB_MINIMOS = 1500             # MiB disponibles para abrir la segunda plaza (medido, ver docstring)
 
@@ -233,11 +235,16 @@ def estado(ruta: Path = BLOQUEO, plazas: int | None = None) -> dict:
             fh.close()
         fuera["plazas"][p.name] = {"ocupada": ocupada, "quien": duenyo(p) if ocupada else ""}
     fuera["en_cola"] = len(list(COLA.glob("*.ticket"))) if COLA.exists() else 0
-    for e in sorted(RAIZ.glob("build/emu/*/ESTADO.json")):
+    vistos = set()
+    for e in sorted(REGISTRO.glob("*.json")) if REGISTRO.exists() else []:
         try:
             d = json.loads(e.read_text())
         except (OSError, ValueError):
             continue
+        if d.get("carpeta") in vistos or not _pid_vivo(int(d.get("pid") or 0)):
+            e.unlink(missing_ok=True)          # sesión terminada: fuera del registro
+            continue
+        vistos.add(d.get("carpeta"))
         d["fichero"] = str(e)
         fuera["sesiones"].append(d)
     return fuera
@@ -287,8 +294,15 @@ class Camara:
              "sd": str(self.sd) if self.sd else None, "qemu_pid": getattr(self.sesion, "p", None) and self.sesion.p.pid,
              "tiempos_s": dict(self.tiempos), "dialogos_aceptados": self.dialogos_aceptados,
              "hora": time.strftime("%Y-%m-%d %H:%M:%S")}
+        texto = json.dumps(d, indent=1, ensure_ascii=False)
         try:
-            (self.carpeta / "ESTADO.json").write_text(json.dumps(d, indent=1, ensure_ascii=False))
+            (self.carpeta / "ESTADO.json").write_text(texto)
+        except OSError:
+            pass
+        try:                                   # registro central: se ve desde cualquier carpeta
+            REGISTRO.mkdir(parents=True, exist_ok=True)
+            slug = str(self.carpeta).replace("/", "_").strip("_")
+            (REGISTRO / f"{slug}.json").write_text(texto)
         except OSError:
             pass
         return d
@@ -315,22 +329,60 @@ class Camara:
         self.t0 = time.monotonic()
         self.marca("qemu arrancado")
 
-    def listo(self, dialogos: int | None = None, arranque: float | None = None) -> int:
-        """Deja la cámara en la pantalla de disparo: espera el arranque y acepta los diálogos de primera vez.
+    def listo(self, dialogos: int | None = None, arranque: float | None = None, espera: float = 5) -> int:
+        """Deja la cámara en la pantalla de disparo: sondea desde el primer segundo y acepta los avisos.
 
-        Devuelve cuántos diálogos aceptó (4 medidos con la NAND sellada 4.25 sin SD).
+        Antes se dormían `A6000_ARRANQUE` segundos a ciegas; ahora se mira la pantalla cada `espera`
+        segundos y en cuanto aparece un diálogo se atiende, así el arranque se solapa con el sondeo y no
+        se pierde tiempo cuando la cámara llega antes (ni se pulsa nada antes de que el diálogo exista,
+        que es lo que abría el ajuste de fecha). Solo se manda el despertar pasados `arranque` segundos
+        (`A6000_ARRANQUE`, 150): antes, la pantalla en negro es el propio arranque. Devuelve cuántos
+        diálogos aceptó (su OCR queda en `dialogos_ocr`).
         """
         if self.sesion is None:
             raise RuntimeError("Camara.listo() sin arrancar: usa el context manager o arranca()")
-        falta = (self.arranque if arranque is None else float(arranque)) - (time.monotonic() - self.t0)
-        if falta > 0:
-            time.sleep(falta)
-        self.tiempos["arranque_s"] = round(time.monotonic() - self.t0, 1)
+        minimo = self.dialogos if dialogos is None else dialogos
+        piso = self.arranque if arranque is None else float(arranque)
         t = time.monotonic()
-        self.dialogos_ocr = C.listo(self.sesion, self.carpeta,
-                                    self.dialogos if dialogos is None else dialogos)
-        self.dialogos_aceptados = len(self.dialogos_ocr)
+        vistos: list[str] = []
+        pulsadas = libres = 0
+        anterior, repes = None, 0
+        primero = True
+        for _ in range(120):
+            vencido = time.monotonic() - self.t0 > piso
+            png = self.sesion.captura(self.carpeta / "dlg.png")
+            if K.dialogo(png):
+                libres = 0
+                pulsadas += 1
+                txt = C.texto(png)
+                vistos.append(txt)
+                if "primer_dialogo_s" not in self.tiempos:
+                    self.tiempos["primer_dialogo_s"] = round(time.monotonic() - self.t0, 1)
+                firma = hashlib.sha1(png.read_bytes()).hexdigest()
+                repes = repes + 1 if firma == anterior else 0
+                anterior = firma
+                if primero:
+                    self.sesion.tecla("down")        # el foco del aviso de área/fecha pasa a «Cancelar»
+                    time.sleep(1.5)
+                    primero = False
+                for k in C.teclas_dialogo(txt, repes):
+                    self.sesion.tecla(k)
+                    time.sleep(1.5)
+                time.sleep(10)
+                continue
+            if K.negra(png):
+                libres = 0
+                if vencido:
+                    self.sesion.hmp("system_wakeup")
+            else:
+                libres += 1
+            if libres >= 3 and pulsadas >= minimo:
+                break
+            time.sleep(espera)
+        self.tiempos["arranque_s"] = round(time.monotonic() - self.t0, 1)
         self.tiempos["listo_s"] = round(time.monotonic() - t, 1)
+        self.dialogos_ocr = vistos
+        self.dialogos_aceptados = len(vistos)
         self.captura("00-listo.png")
         self.marca("live view")
         return self.dialogos_aceptados
