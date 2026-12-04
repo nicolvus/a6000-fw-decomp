@@ -65,25 +65,42 @@ def fija_backup(img: bytes, valores: dict[int, int], *, estricto: bool = True) -
     return bytes(d), diag
 
 
+def que_hay_en_pantalla(texto: str) -> str:
+    """Clasifica el OCR de la pantalla: `aviso` (área/fecha), `disparo` (live view) u `otra`.
+
+    El aviso se reconoce por su texto —«Ajustar area/fecha/hora · Cancelar < Seleccionar @ Intro»— y la pantalla de disparo por el OSD que siempre
+    lleva (`FINE`/`AWB`). Con los textos reales medidos el 03-12: `build/g57-f8/disparo-1.png` es el aviso y `disparo-2.png` la pantalla de disparo.
+    """
+    t = C.normaliza(texto)
+    if any(x in t for x in ("ajustar area", "fecha/hora", "area/fecha")):
+        return "aviso"
+    if "fine" in t or "awb" in t:
+        return "disparo"
+    return "otra"
+
+
 def cierra_aviso(c: Camara, carpeta: Path) -> dict:
     """Deja la cámara en la pantalla de disparo: cierra el aviso de área/fecha y lo comprueba por OCR.
 
     `completa.dialogo()` reconoce los diálogos por el botón naranja grande y este aviso no lo tiene, así que `listo()` lo da por bueno y la cámara
-    se queda dentro («Ajustar area/fecha/hora · Cancelar < Seleccionar @ Intro»): las teclas editan la fecha y el disparador no dispara (medido:
-    `build/g57-f8/disparo-1.png`). Se cierra con «abajo» + «Intro» y no se da por cerrado hasta que el OCR ve la pantalla de disparo.
+    se queda dentro: el disparador se va en editar la fecha y salen 0 capturas (medido: `build/g57-f8/disparo-1.png`). En el aviso el botón de
+    cancelar es el de la **izquierda** (la barra dice «Cancelar < Seleccionar @ Intro»), así que se va a la izquierda y se pulsa Intro; si el OCR no
+    reconoce la pantalla se prueba Intro a secas. Solo se da por cerrado cuando se ve la pantalla de disparo.
     """
     pasos = []
     for intento in range(6):
         png = c.captura(f"0{intento + 1}-pantalla.png")
-        texto = C.normaliza(c.ocr(png))
-        aviso = any(x in texto for x in ("ajustar area", "fecha/hora", "area/fecha"))
-        disparo = "fine" in texto or "awb" in texto
-        pasos.append({"captura": str(png), "ocr": texto[:160], "aviso": aviso, "pantalla_de_disparo": disparo})
-        if disparo and not aviso:
+        texto = c.ocr(png)
+        clase = que_hay_en_pantalla(texto)
+        pasos.append({"captura": str(png), "ocr": C.normaliza(texto)[:160], "pantalla": clase})
+        if clase == "disparo":
             break
-        c.teclas("down", "ret", pausa=4)
+        if clase == "aviso":
+            c.teclas("left", "left", "left", "ret", pausa=3)
+        else:
+            c.teclas("ret", pausa=3)
         time.sleep(4)
-    return {"pasos": pasos, "cerrado": bool(pasos[-1]["pantalla_de_disparo"] and not pasos[-1]["aviso"])}
+    return {"pasos": pasos, "cerrado": pasos[-1]["pantalla"] == "disparo"}
 
 
 CELDA = 0x10E2C20          # celda de la serie en el .bss de `libObj` (`+0` tomas, `+4` N; `focus_bracket_serie.CELDA`)
