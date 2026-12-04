@@ -168,6 +168,12 @@ $ env LUT_SD=build/grano-f3/sd LUTJPG_BIN=<envoltorio de qemu-arm> … sh script
 La imagen sintética del emulador es muy lisa (σ 0,9), así que el grano se dispara; sobre las fotos reales de la cámara la subida es
 la de §1.2 (+5 / +26…97 / +80…248 %). El tamaño del JPEG con «Fuerte» (17 MB a q=98) es la factura de rellenar de ruido 24 MP.
 
+**Segunda sesión, para fijar el grano en el menú: no llegó.** Con `sd=True`, la SD y `listo(dialogos=0)` se aceptaron 2 avisos
+(primero a los 15,8 s) y a los ~640 s la pantalla quedó **negra con «SERROR»** en el OSD (el `qemu.log` no muestra `power-on` de
+más: la cámara se quedó en el estado de excepción). El Backup `0x107021A` se leyó `00` y el menú no se abrió. No hay `assert` en
+`dmesg`/`klog` (la RAM estaba ya reiniciada). Evidencia: `build/grano-f3/sesion2/` (`menu.log`, `menu.json`, `d.png`). Con esto, la
+lectura del Backup por el menú queda pendiente para el arnés de SA-0 (`abre_ajuste`/`abre_carpeta` por OCR).
+
 ## 5. Regresiones
 
 `tests/lut/test_grano_cadena.py` (8 pruebas, todas verdes). Las dos que fallan **con el código anterior**:
