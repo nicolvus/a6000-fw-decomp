@@ -351,7 +351,7 @@ class Prueba:
 
 
 def main(carpeta: Path, con_sd: bool = True, lente: bool = False, fn: bool = True,
-         ciclo: bool = False, prepara: bool = False) -> dict:
+         ciclo: bool = False, prepara: bool = False, objetivo: str | None = None) -> dict:
     """Una sesión: (opcional) parches y compilación del emulador, y después la prueba con la cámara.
 
     `prepara=True` aplica los parches pendientes y recompila **dentro de la misma plaza**: así la sonda
@@ -362,7 +362,7 @@ def main(carpeta: Path, con_sd: bool = True, lente: bool = False, fn: bool = Tru
         if prepara:
             import prepara_emu
             print(f"prueba: emulador preparado {prepara_emu.aplica()}", flush=True)
-        with harness.Camara(carpeta, sd=con_sd) as c:
+        with harness.Camara(carpeta, sd=con_sd, lente=objetivo) as c:
             p = Prueba(c, con_sd)
             try:
                 p.arranque()
@@ -393,9 +393,11 @@ def main_cli(argv: list[str]) -> int:
     ap.add_argument("--ciclo", action="store_true", help="apagar y encender al final para ver que persiste")
     ap.add_argument("--prepara", action="store_true",
                     help="aplica los parches pendientes y recompila el emulador en la misma plaza")
+    ap.add_argument("--objetivo", choices=("ekit",), default=None,
+                    help="objetivo emulado (ekit): sin él no hay ninguna trama de lente")
     a = ap.parse_args(argv)
     res = main(a.carpeta, con_sd=not a.sin_sd, lente=a.lente, fn=not a.sin_fn, ciclo=a.ciclo,
-               prepara=a.prepara)
+               prepara=a.prepara, objetivo=a.objetivo)
     return 0 if res.get("PASS") else 1
 
 

@@ -369,7 +369,7 @@ class Camara:
     def __init__(self, carpeta: Path | str, sd: bool = False, nand: Path | str | None = None,
                  sensor: Path | str | None = None, extra: tuple[str, ...] = (), arranque: float | None = None,
                  dialogos: int | None = None, copia: bool = True, traza: bool = True, sonda_lente: bool = True,
-                 agente: str | None = None):
+                 agente: str | None = None, lente: str | None = None):
         self.carpeta = Path(carpeta).resolve()   # abs: QEMU arranca con cwd del árbol del emulador
         self.carpeta.mkdir(parents=True, exist_ok=True)
         self.dir_vm = self.carpeta / "vm"        # donde `Sesion` deja mon.sock, qmp.sock y qemu.log
@@ -384,6 +384,7 @@ class Camara:
         self.traza = traza
         self.sonda_lente = sonda_lente
         self.agente = agente or os.environ.get("A6000_AGENTE") or os.environ.get("USER") or "?"
+        self.lente = lente                     # "ekit": objetivo emulado (handshake en el bus de lente)
         self.paso = "creada"
         self.inicio = time.strftime("%Y-%m-%d %H:%M:%S")
         self.sesion = None
@@ -407,7 +408,7 @@ class Camara:
         """Escribe y devuelve el estado de esta sesión: quién, desde cuándo, en qué paso y los tiempos."""
         d = {"agente": self.agente, "pid": os.getpid(), "inicio": self.inicio, "paso": self.paso,
              "carpeta": str(self.carpeta), "nand": str(self.nand),
-             "sd": str(self.sd) if self.sd else None, "qemu_pid": getattr(self.sesion, "p", None) and self.sesion.p.pid,
+             "sd": str(self.sd) if self.sd else None, "lente": self.lente, "qemu_pid": getattr(self.sesion, "p", None) and self.sesion.p.pid,
              "tiempos_s": dict(self.tiempos), "dialogos_aceptados": self.dialogos_aceptados,
              "avisos_fecha": self.avisos_fecha,
              "hora": time.strftime("%Y-%m-%d %H:%M:%S")}
@@ -440,6 +441,12 @@ class Camara:
         if self.sonda_lente:
             os.environ["A6K_LENS_LOG"] = "1"       # el modelo de objetivo imprime la trama entera
         extra = list(self.extra)
+        if self.lente:
+            # `run.sh` pasa sus argumentos después de `-M sony-a6000`, así que esta -M manda y añade el
+            # objetivo emulado (medido por SA-2: sin objetivo no hay ni una trama de lente; con
+            # lens=ekit, 16-42 tramas de handshake con primer bloque 0x01/0x07).
+            os.environ["A6K_LENS"] = self.lente
+            extra += ["-M", f"sony-a6000,lens={self.lente}"]
         if self.traza:
             extra += ["-trace", "enable=a6k_lens_frame"]   # sin el parche: id y longitud de la trama
         self.sesion = K.Sesion(self.nand, self.dir_vm, tuple(extra), sd=self.sd, sensor=self.sensor)
@@ -792,6 +799,41 @@ class Camara:
     def capturas(self) -> int:
         """Contador de capturas: nº de JPEG/ARW en la SD (distingue 1 de N)."""
         return len(self.fotos())
+
+    def dispara_fiable(self, espera: float = 60, intentos: int = 2) -> dict:
+        """Dispara y espera el **JPEG de verdad**: devuelve cuántas capturas nuevas hubo y el motivo si 0.
+
+        Medido por SA-2 el 03-12-2026: con la misma NAND, `capturas_nuevas` salió 1 en dos sesiones y 0 en
+        otras dos, sin más diferencia que la sesión. Aquí no se supone nada: se mira el contador de la SD
+        (`capturas`) tras cada intento, se reintenta con margen y, si sigue en 0, se lee la pantalla para
+        distinguir «la cámara pide objetivo» (Release w/o Lens) de un disparo que no llegó.
+        """
+        antes = self.capturas()
+        motivos: list[str] = []
+        for i in range(max(1, intentos)):
+            self.marca(f"disparo {i + 1}")
+            self.dispara()
+            fin = time.monotonic() + espera
+            while time.monotonic() < fin:
+                time.sleep(5)
+                if self.capturas() > antes:
+                    return {"nuevas": self.capturas() - antes, "intentos": i + 1, "motivo": ""}
+            motivos.append(f"intento {i + 1}: 0 capturas en {espera:.0f} s")
+            txt = C.normaliza(C.texto(self.captura(f"disparo-{i + 1}")))
+            if "objetivo" in txt:
+                motivos.append(f"la pantalla habla de objetivo: {txt[:80]}")
+                self.tiempos["disparo_sin_objetivo"] = True
+        return {"nuevas": self.capturas() - antes, "intentos": max(1, intentos),
+                "motivo": "; ".join(motivos)}
+
+    def habilita_disparo_sin_objetivo(self, menu_abierto: bool = False) -> dict:
+        """Pone «Release w/o Lens» en Enable (fila de la tira de disparo) para que el disparador funcione.
+
+        Ruta medida por SA-3: página 9 del menú, 4.º renglón. Se busca por OCR, así que también vale si
+        cambia de página.
+        """
+        return self.abre_ajuste(("release w/o lens", "disparo sin objetivo", "obturador sin objetivo"),
+                                menu_abierto=menu_abierto)
 
     def foto(self, espera: float = 180, pausa: float = 10) -> list[str]:
         """Dispara y espera a que aparezca una captura nueva en la SD; devuelve las nuevas (vacío si no)."""

@@ -149,11 +149,14 @@ class Aceptacion(prueba_film.Prueba):
         self.res["fb"] = {k: self.ids()[k] for k in ("fb_n", "fb_paso")}
         self.paso("fb-fuera", "m", pausa=10)
         antes = self.c.capturas()
-        self.c.dispara()
-        for _ in range(18):                                 # tres tomas: 20–150 s cada una
-            time.sleep(10)
+        d = self.c.dispara_fiable(espera=90, intentos=2)     # una captura de verdad, o el motivo
+        self.res["fb_disparo"] = d
+        self.comprueba("fb_disparo", d["nuevas"] >= 1,
+                       f"{d['nuevas']} captura(s) con el primer pulso; {d['motivo'] or 'sin incidencias'}")
+        for _ in range(24):                                  # la serie sigue: hasta N tomas
             if self.c.capturas() - antes >= n:
                 break
+            time.sleep(10)
         time.sleep(20)
         t = self.c.tramas_lente(C.LENTE_CMD_ENFOQUE)
         self.res["fb_tramas"] = t
@@ -223,7 +226,7 @@ class Aceptacion(prueba_film.Prueba):
 
 
 def main(paquete: Path | None, carpeta: Path, con_sd: bool = True, nand: Path | None = None,
-         minutos: float = 20, prepara: bool = False) -> dict:
+         minutos: float = 20, prepara: bool = False, objetivo: str | None = None) -> dict:
     """Aceptación completa: escalera (si no se da `nand`), guion de la cámara y `aceptacion.json`.
 
     Escalera y cámara van en la **misma plaza** del emulador para no pedir dos turnos seguidos;
@@ -247,7 +250,7 @@ def main(paquete: Path | None, carpeta: Path, con_sd: bool = True, nand: Path | 
                     json.dumps(res, indent=1, ensure_ascii=False))
                 return res
             nand = Path(esc["nand"])
-        with harness.Camara(carpeta / "camara", sd=con_sd, nand=nand) as c:
+        with harness.Camara(carpeta / "camara", sd=con_sd, nand=nand, lente=objetivo) as c:
             a = Aceptacion(c, con_sd)
             try:
                 res.update(a.guion())
@@ -270,9 +273,11 @@ def main_cli(argv: list[str]) -> int:
     ap.add_argument("--minutos", type=float, default=20, help="tope de la escalera BIS")
     ap.add_argument("--prepara", action="store_true",
                     help="aplica los parches pendientes y reenlaza QEMU en la misma plaza")
+    ap.add_argument("--objetivo", choices=("ekit",), default=None,
+                    help="objetivo emulado (ekit): sin él no hay ninguna trama de lente")
     a = ap.parse_args(argv)
     res = main(a.paquete, a.carpeta, con_sd=not a.sin_sd, nand=a.nand, minutos=a.minutos,
-               prepara=a.prepara)
+               prepara=a.prepara, objetivo=a.objetivo)
     fallos = [k for k, v in res.get("comprobaciones", {}).items() if not v["ok"]]
     print(json.dumps({"PASS": res.get("PASS"), "fallos": fallos,
                       "escalera": (res.get("escalera") or {}).get("sellada"),
