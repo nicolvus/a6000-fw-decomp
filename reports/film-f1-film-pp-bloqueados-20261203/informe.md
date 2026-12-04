@@ -313,3 +313,46 @@ oscila y rompe `screendump` con espacios en la etiqueta (§7); `fila_resaltada` 
 página, así que las filas se cuentan por índice; la NAND con el volcado de la cámara no sella, hace falta
 `--sintetica`; el atajo de instalar `nflasha3`/`nflasha15` sobre una NAND ya sellada da pantalla negra
 (`build/emu/ORQ/boot425/`, del orquestador).
+
+## 11. Corrección (04-12-2026, 01:05): el paquete de §5/§6.2 no servía
+
+`build/cfw428-SA1b/firmware.tar` se construyó sobre **base-380**, no sobre el 4.25: reempaquetar cambia
+`nflasha3`/`nflasha15` *del tar nuevo*, así que su `nflasha15` es un `/usr` de 3.80 — de ahí los 107 856
+bytes distintos y que la escalera no sellara (§6.2). **No se debe instalar.**
+
+**Paquete bueno (SA-6): `build/cfw428/firmware.tar`** — sha256 `77d0a99d03489422…66d36940`, base
+`build/cfw425/firmware.tar`. Comprobado aquí, dos veces y sin gastar emulador:
+
+* `build/cfw428/verificacion.json`: `todo_ok: true`, `miembros_cambiados` = `nflasha15` +
+  `part_image.sum`, `avcam.parches` pp/film/nr/fb con `sin_solapes: true`.
+* `scripts/gui/verifica_cfw428.py build/cfw428/firmware.tar` (pasada propia): `usr.solo_lo_previsto: true`,
+  `usr.obligatorios_cambian: true`, `uxc.ok: true`, `todo_ok: true`; `usr.cambiados` =
+  `/lib/CautionConfig.so`, `/lib/libObj.so`, `/lib/viewUnified2.so`, `/lib/viewUnified4.so`,
+  `/lib/viewUnified7.so`, `/share/app/image_cmn_169.uxc` (los 6 previstos, ninguno más).
+
+**Arreglo del recorrido, medido:** en la página 10 cada «down» desde el tope baja **un** renglón (2
+«down» dejan el cursor en «Picture Profile», `build/emu/SA1-r2-antes2/recorrido2.log`), así que
+`abre_fila` pulsa `indice` veces: 3 para «Film Simulation», 2 para «Picture Profile». Con
+`indice-1` abría la carpeta de PP — corregido.
+
+**Sesiones en vuelo al cortar:**
+
+* `build/emu/SA1-428d/` — escalera BIS del paquete bueno, `escalera_f1.py build/cfw428/firmware.tar
+  build/emu/SA1-428d --minutos 25 --sintetica`. Sella si la imagen es buena: `escalera.json` con
+  `"sellada": true` y los tres pasos `OFF_BY_BIS`/`WBI0 MODE#11`.
+* `build/emu/SA1-r2-antes3/` — reproducción con `recorrido2.py` sobre la NAND sellada de SA-3 (4.28 sin
+  el arreglo). Esperado: modal al intentar Off/opción 1 con look activo y `0x1070210` sin cambiar.
+
+**Siguiente paso exacto, sin más emulador del necesario:**
+
+```bash
+P=/home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/.venv/bin/python
+# 1) sellar (si SA1-428d no lo dejó hecho) y comprobar el sello
+$P reports/film-f1-film-pp-bloqueados-20261203/escalera_f1.py build/cfw428/firmware.tar build/emu/SA1-428e --minutos 25 --sintetica
+# 2) recorrido del arreglo, sin SD y con SD
+$P reports/film-f1-film-pp-bloqueados-20261203/recorrido2.py build/emu/SA1-428e-run --nand build/emu/SA1-428e/escalera/escalera.nand
+$P reports/film-f1-film-pp-bloqueados-20261203/recorrido2.py build/emu/SA1-428e-sd  --nand build/emu/SA1-428e/escalera/escalera.nand --sd
+```
+
+Criterio: `0x1070210` 00→02→01, `0x1070218` intacto, `0x107031c` PP1→PP2→PP1, `0x1070107`=0,
+`power_on_tras_fn = 0`, sin modal. Si el modal sale en la 4.28, es fallo del arreglo y F1 no se cierra.

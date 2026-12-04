@@ -201,14 +201,16 @@ def abre_fila(rec: Rec, rotulo: str, *, indice: int, ya_en_menu: bool = False, p
         time.sleep(1.5)
     if pagina is None:
         return {"ok": False, "motivo": f"«{rotulo}» no está en {paginas} páginas"}
-    # `indice` es el renglón contado desde arriba en esa página (1 = primero): medido por SA-3 en la
-    # página 10 (1 Silent Shooting · 2 Picture Profile · 3 Film Simulation · 4 CFW). No se busca por
-    # «fila resaltada» porque `fila_resaltada` engancha la insignia del número de página
-    # («1234506», medido en build/emu/SA1-r2-antes/recorrido2.json) y la fila nunca coincide.
+    # `indice` = renglón contado desde arriba en esa página (1 = primero; medido en
+    # `build/emu/SA1-r2-antes2/recorrido2.log`: 2 «down» desde el tope dejan el cursor en «Picture
+    # Profile», así que cada «down» baja un renglón y hacen falta `indice` pulsaciones). Página 10:
+    # 1 Silent Shooting · 2 Picture Profile · 3 Film Simulation · 4 CFW. No se busca por «fila
+    # resaltada»: `fila_resaltada` engancha la insignia del número de página («1234506», medido en
+    # build/emu/SA1-r2-antes/recorrido2.json) y la fila nunca coincide.
     for _ in range(20):
         c.tecla("up")
         time.sleep(0.3)
-    for _ in range(max(indice - 1, 0)):
+    for _ in range(max(indice, 0)):
         c.tecla("down")
         time.sleep(0.8)
     fila = rec.c.resaltado(f"renglon-{rotulo}")
