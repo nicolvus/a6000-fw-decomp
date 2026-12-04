@@ -108,14 +108,24 @@ def _lanza(env: dict, *args: str) -> subprocess.CompletedProcess:
 
 
 def test_lutdcim_pasa_el_grano_y_usa_el_modo_rapido(tmp_path):
-    """El lote pasa a `lutjpg` la intensidad vigente (`-t 100,0,0,0`) y activa el modo de coste mínimo (`-r`)."""
+    """El lote pasa a `lutjpg` la intensidad vigente (`-t 100,0,0,0`), el tamaño por defecto (`-n 1`) y el modo rápido (`-r`)."""
     sd, env = _sd(tmp_path)
     r = _lanza(env)
     assert r.returncode == 0, r.stderr
     linea = (tmp_path / "argv.txt").read_text().splitlines()[-1]
-    assert linea.startswith("-r -q 98 -t 100,0,0,0 ")
+    assert linea.startswith("-r -n 1 -q 98 -t 100,0,0,0 ")
     assert (sd / "LUT_OUT/LUT1/g100/100MSDCF_DSC00001.JPG").is_file()
     assert r.stdout.startswith("1 fotos")
+
+
+def test_lutdcim_ajusta_el_tamano_del_grano_por_entorno(tmp_path):
+    """FILM-16: el tamaño del grano va por `FILM_GRANO_TAM` y se pasa en `-n`; un valor absurdo cae al de la emulsión."""
+    for tam, esperado in (("8", "-n 8 "), ("4", "-n 4 "), ("99", "-n 1 "), ("xx", "-n 1 ")):
+        _sd_dir, env = _sd(tmp_path / tam, grano="100\n")
+        r = _lanza(env | {"FILM_GRANO_TAM": tam})
+        assert r.returncode == 0, r.stderr
+        linea = (tmp_path / tam / "argv.txt").read_text().splitlines()[-1]
+        assert esperado in linea, (tam, linea)
 
 
 def test_lutdcim_sin_grano_no_pasa_textura_ni_cambia_la_ruta(tmp_path):

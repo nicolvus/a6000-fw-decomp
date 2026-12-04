@@ -2,8 +2,9 @@
 
 Cubre lo que el informe de F3 (`reports/grano-f3-avcam-20261204.md`) deja medido y lo que hay que vigilar para que no se estropee:
 
-1. **fidelidad**: el motor Thumb-2 da el mismo byte que `textura.py` (el gemelo de `textura.c`, el que se midió sobre fotos de la
-   cámara) con las tres intensidades y con las dos disposiciones de YC (plano `paso=1`, 4:2:2 entrelazado `paso=2`);
+1. **fidelidad**: el motor Thumb-2 da el mismo byte que el modelo `plano` de `textura.py` (el gemelo de `textura.c` que este
+   motor implementa; FILM-16 entrega el modelo `pelicula` por la SD, ver `reports/grano-f3-real-20261204.md`) con las tres
+   intensidades y con las dos disposiciones de YC (plano `paso=1`, 4:2:2 entrelazado `paso=2`);
 2. **no-op exacto**: con «Off» (índice 0) o un índice fuera de tabla el plano Y no cambia **ni un byte** y la cueva sale en 34
    instrucciones (no recorre la imagen);
 3. **exactitud de las divisones**: la tabla de recíprocos que sustituye al `% (2a+1)` del C es exacta para todo `n < 256` y `a ≤ 26`,

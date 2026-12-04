@@ -3,12 +3,17 @@
 # tengan copia en LUT_OUT. Los originales no se tocan.
 # Uso: sh lutdcim.sh [LUT/LUT1.cube] [calidad] [ultima]      (rutas relativas a la SD; `ultima` = solo la foto más reciente)
 # G123/F3: el grano lo elige el menú Film → Grano; el hilo de la GUI deja la intensidad (0…100) en
-# /tmp/film_grano y aquí solo se pasa a `lutjpg -t` (0 = sin textura, como antes).
-# En la cámara las cuatro rutas son fijas. Solo para la prueba del PC (`tests/lut/test_grano_cadena.py`) se
-# pueden apuntar a otro sitio con LUT_SD, LUTJPG_BIN, FILM_GRANO y MEMINFO.
+# /tmp/film_grano y aquí solo se pasa a `lutjpg -t` (0 = sin textura, como antes). El **tamaño** del grano (FILM-16:
+# 1 = grano fino de ~2 px, 4 = grueso, 8 = sólo grumos) va por `-n`; se ajusta por lote con FILM_GRANO_TAM sin
+# ficheros nuevos, y por defecto es 1 (el de la emulsión, modelo `pelicula` de `textura.c`).
+# En la cámara las cinco rutas son fijas. Solo para la prueba del PC (`tests/lut/test_grano_cadena.py`) se
+# pueden apuntar a otro sitio con LUT_SD, LUTJPG_BIN, FILM_GRANO, FILM_GRANO_TAM y MEMINFO.
 SD=${LUT_SD:-/android/mnt/sdcard}
 BIN=${LUTJPG_BIN:-/tmp/lutjpg}
 GRANO_FICH=${FILM_GRANO:-/tmp/film_grano}
+TAM=${FILM_GRANO_TAM:-1}
+case $TAM in ''|*[!0-9]*) TAM=1 ;; esac
+[ "$TAM" -ge 1 ] && [ "$TAM" -le 16 ] || TAM=1
 MEMINFO=${MEMINFO:-/proc/meminfo}
 CUBE=$SD/${1:-LUT/LUT1.cube}
 Q=${2:-98}
@@ -46,7 +51,7 @@ for f in $lista; do
     o=$OUT/$(basename "$(dirname "$f")")_$(basename "$f")   # 100MSDCF_DSC01234.JPG: sin choques entre carpetas
     [ -f "$o" ] && continue
     # -r: coste mínimo (mosaico de grano, viñeta separable, halo a 1/8): mismo byte, la mitad de tiempo
-    if $BIN -r -q $Q $T "$CUBE" "$f" "$o"; then
+    if $BIN -r -n $TAM -q $Q $T "$CUBE" "$f" "$o"; then
         n=$((n + 1))
     else
         fallos=$((fallos + 1))

@@ -19,7 +19,7 @@ DUMP = sorted((ROOT / "analysis/camera-dumps").glob("*/*.jpg"))
 
 class P(ctypes.Structure):
     _fields_ = [("grano", ctypes.c_int), ("halation", ctypes.c_int), ("bloom", ctypes.c_int), ("vineta", ctypes.c_int),
-                ("semilla", ctypes.c_uint32), ("rapido", ctypes.c_int)]
+                ("semilla", ctypes.c_uint32), ("rapido", ctypes.c_int), ("grano_tam", ctypes.c_int), ("grano_modelo", ctypes.c_int)]
 
 
 @pytest.fixture(scope="module")
@@ -37,20 +37,31 @@ def lib(tmp_path_factory):
 def _en_c(lib, img: np.ndarray, *args) -> np.ndarray:
     a = np.ascontiguousarray(img).copy()
     h, w = a.shape[:2]
-    p = P(*args) if len(args) == 6 else P(*args, 0)   # 6º campo: modo de coste mínimo
+    p = P(*(tuple(args) + (0,) * (8 - len(args))))   # campos que faltan a cero: rápido, tamaño 1 y modelo `pelicula`
     lib.textura_aplica(a.ctypes.data_as(ctypes.POINTER(ctypes.c_uint8)), w, h, 1 if a.ndim == 2 else a.shape[2], ctypes.byref(p))
     return a
 
 
+def _en_py(img: np.ndarray, *args) -> np.ndarray:
+    """Los mismos ocho campos de `textura_params`, en los nombres de `textura.aplica` (el modelo va por nombre)."""
+    g, ha, bl, vi, se, _ra, tam, mo = tuple(args) + (0,) * (8 - len(args))
+    return T.aplica(img, grano=g, halation=ha, bloom=bl, vineta=vi, semilla=se, tam=(tam or None),
+                    modelo=("plano" if mo else "pelicula"))
+
+
 @pytest.mark.parametrize("forma,params", [((37, 53, 3), (30, 60, 40, 30, 7)), ((64, 64, 3), (50, 0, 0, 0, 1)),
                                           ((40, 30, 3), (0, 0, 0, 60, 1)), ((21, 19), (30, 40, 20, 25, 3)),
-                                          ((31, 47, 3), (100, 100, 100, 100, 12345))])
+                                          ((31, 47, 3), (100, 100, 100, 100, 12345)),
+                                          ((64, 64, 3), (70, 0, 0, 0, 3, 0, 8)),        # modelo película con la escala gruesa
+                                          ((48, 40, 3), (40, 0, 0, 0, 2, 0, 3)),        # tamaño de grano intermedio
+                                          ((32, 32, 3), (60, 0, 0, 0, 1, 0, 1, 1)),     # modelo plano por el mismo camino
+                                          ((32, 32, 3), (60, 0, 0, 0, 1, 1, 1, 1))])    # plano y rápido (tile ya preparado)
 def test_la_referencia_numpy_y_el_c_dan_el_mismo_byte(lib, forma, params):
     """Una diferencia de un solo LSB entre las dos implementaciones sería un look distinto en cámara y en el PC."""
     rng = np.random.default_rng(3)
     img = rng.integers(0, 256, forma, dtype=np.uint8)
     img[: forma[0] // 4] = 250                                                    # luces para halation/bloom
-    a, b = _en_c(lib, img, *params), T.aplica(img, *params)
+    a, b = _en_c(lib, img, *params), _en_py(img, *params)
     assert a.dtype == b.dtype and a.shape == b.shape and np.array_equal(a, b)
 
 

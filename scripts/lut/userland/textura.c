@@ -62,6 +62,96 @@ static uint8_t grano_tile[LADO][LADO];  /* se llena una vez por proceso (tambié
 static uint32_t grano_semilla = 0;
 static int grano_listo = 0;
 
+/* ---------- grano de película (`grano_modelo` 0): campo de banda limitada + curva de σ(l) ---------- */
+#define GRANO_SIGMA 15          /* σ objetivo en medios tonos con grano = 100 (misma que el modelo plano: 26/√3) */
+#define GRANO_ESCALAS 2         /* estructura fina + grumos, dos campos independientes */
+#define CURVA_A 8               /* σ(l) = 0 hasta 8, rampa hasta 80, meseta 80…176, rampa hasta 248, 0 después */
+#define CURVA_B 80
+#define CURVA_C 176
+#define CURVA_D 248
+
+static int16_t grano_campo[GRANO_ESCALAS][LADO][LADO];   /* σ ≈ 256 por escala: 2 × 512 KB en BSS */
+static int grano_tabla[GRANO_ESCALAS][256];             /* (σ(l)·grano·peso) en 1/256 de LSB */
+static const int grano_escala_tam[GRANO_ESCALAS] = {1, 8};    /* tam de cada escala: 1 = grano de 2 px, 8 = grumos de ~4 px */
+static const int grano_escala_num[GRANO_ESCALAS] = {3, 3};    /* pesos en σ: 3/4 (fina) y 3/5 (gruesa) → pico 15,02 */
+static const int grano_escala_den[GRANO_ESCALAS] = {4, 5};
+static uint32_t grano_semilla_p = 0xFFFFFFFFu;
+static int grano_tam_p = -1, grano_fuerza_p = -1;
+static int grano_listo_p = 0;
+
+static int piso_div(int a, int b) { return a >= 0 ? a / b : -(((-a) + b - 1) / b); }  /* división hacia abajo, como `//` */
+static int piso4(int s) { s += 2; return s >= 0 ? s >> 2 : -(((-s) + 3) >> 2); }     /* (s+2)>>2 con suelo, como el numpy */
+
+static int isqrt_i(long long n) {                       /* raíz entera por Newton: idéntica a `isqrt` de textura.py */
+    if (n <= 0) return 0;
+    long long x = n, y;
+    while ((y = (x + n / x) / 2) < x) x = y;
+    return (int)x;
+}
+
+/* Rellena `grano_campo` (una vez por semilla y tamaño) y las tablas σ(l) de cada escala. */
+static void grano_prepara_pelicula(uint32_t semilla, int tam, int grano) {
+    if (grano_listo_p && grano_semilla_p == semilla && grano_tam_p == tam && grano_fuerza_p == grano) return;  /* ≈2 ms */
+    static int a[LADO][LADO];                            /* 1 MB de trabajo, sólo al arrancar */
+    static int col[LADO];
+    for (int k = 0; k < GRANO_ESCALAS; k++) {
+        const int dif = k == 0 ? (tam > 0 ? tam : grano_escala_tam[0]) : grano_escala_tam[k];
+        for (int y = 0; y < LADO; y++)
+            for (int x = 0; x < LADO; x++)
+                a[y][x] = (int)(hash((uint32_t)x, (uint32_t)y, semilla + (uint32_t)k) >> 24) - 128;
+        for (int p = 0; p < dif; p++) {                  /* [1,2,1] en y y luego en x, en toro: el mismo orden que el numpy */
+            for (int x = 0; x < LADO; x++) {
+                for (int y = 0; y < LADO; y++) col[y] = piso4(a[(y + LADO - 1) & (LADO - 1)][x] + 2 * a[y][x] + a[(y + 1) & (LADO - 1)][x]);
+                for (int y = 0; y < LADO; y++) a[y][x] = col[y];
+            }
+            for (int y = 0; y < LADO; y++) {
+                for (int x = 0; x < LADO; x++)
+                    col[x] = piso4(a[y][(x + LADO - 1) & (LADO - 1)] + 2 * a[y][x] + a[y][(x + 1) & (LADO - 1)]);
+                for (int x = 0; x < LADO; x++) a[y][x] = col[x];
+            }
+        }
+        long long s = 0;
+        for (int y = 0; y < LADO; y++)
+            for (int x = 0; x < LADO; x++) s += (long long)a[y][x] * a[y][x];
+        const int rms = isqrt_i(s / ((long long)LADO * LADO));
+        const int d = rms > 0 ? rms : 1;
+        for (int y = 0; y < LADO; y++)
+            for (int x = 0; x < LADO; x++) grano_campo[k][y][x] = (int16_t)piso_div(a[y][x] * 256, d);
+    }
+    for (int l = 0; l < 256; l++) {                      /* curva de σ(l), normalizada a 0…256 */
+        int v;
+        if (l <= CURVA_A) v = 0;
+        else if (l < CURVA_B) v = (l - CURVA_A) * 256 / (CURVA_B - CURVA_A);
+        else if (l <= CURVA_C) v = 256;
+        else if (l < CURVA_D) v = (CURVA_D - l) * 256 / (CURVA_D - CURVA_C);
+        else v = 0;
+        const int base = (GRANO_SIGMA * grano * v) / 100;      /* σ(l) en 1/256 de LSB, con el redondeo del numpy */
+        for (int k = 0; k < GRANO_ESCALAS; k++)
+            grano_tabla[k][l] = (base * grano_escala_num[k]) / grano_escala_den[k];
+    }
+    grano_semilla_p = semilla;
+    grano_tam_p = tam;
+    grano_fuerza_p = grano;
+    grano_listo_p = 1;
+}
+
+/* Δ del grano para un píxel de luma `l` en (x, y); la misma en R, G y B (sólo luma, sin croma inventado). */
+static int grano_px(int l, int x, int y, const textura_params *p) {
+    if (p->grano <= 0) return 0;
+    if (p->grano_modelo == 1) {                          /* modelo anterior: ruido blanco por píxel, amplitud l·(255−l) */
+        const int amp = p->grano * GRANO_MAX * l * (255 - l) / 1625600;
+        if (amp <= 0) return 0;
+        if (p->rapido) return (int)(grano_tile[y & (LADO - 1)][x & (LADO - 1)] % (unsigned)(2 * amp + 1)) - amp;
+        return (int)((hash((uint32_t)(x & (LADO - 1)), (uint32_t)(y & (LADO - 1)), p->semilla) & 0xFFu)
+                     % (uint32_t)(2 * amp + 1)) - amp;
+    }
+    int r = 0;
+    const int ty = y & (LADO - 1), tx = x & (LADO - 1);
+    for (int k = 0; k < GRANO_ESCALAS; k++)
+        r += (grano_campo[k][ty][tx] * grano_tabla[k][l]) >> 16;
+    return r;
+}
+
 static void grano_prepara(uint32_t semilla) {
     if (grano_listo && grano_semilla == semilla) return;     /* 262 144 hashes ≈ 1 ms: solo al cambiar de semilla */
     for (int y = 0; y < LADO; y++)
@@ -149,19 +239,14 @@ void textura_aplica(uint8_t *px, int w, int h, int canales, const textura_params
                 for (int y = 0; y < h; y++) { const int dy = 2 * y - (h - 1); fy[y] = p->vineta * dy * dy; }
                 for (int x = 0; x < w; x++) { const int dx = 2 * x - (w - 1); fx[x] = p->vineta * dx * dx; }
             }
-            if (p->grano > 0) grano_prepara(p->semilla);
+            if (p->grano > 0) { grano_prepara(p->semilla); grano_prepara_pelicula(p->semilla, p->grano_tam, p->grano); }
             for (int y = 0; y < h; y++) {
-                const uint8_t *fila = grano_tile[y & (LADO - 1)];
                 for (int x = 0; x < w; x++) {
                     const int i = y * w + x;
                     const int l = lum[i];
                     int f = 256;
                     if (fy) f = 256 - ((fy[y] + fx[x]) * 256 / (dmax2 > 0 ? dmax2 : 1)) / 100;
-                    int r = 0;
-                    if (p->grano > 0) {
-                        const int amp = p->grano * GRANO_MAX * l * (255 - l) / 1625600;
-                        if (amp > 0) r = (int)(fila[x & (LADO - 1)] % (unsigned)(2 * amp + 1)) - amp;
-                    }
+                    const int r = grano_px(l, x, y, p);
                     uint8_t *q = px + (size_t)i * canales;
                     for (int c = 0; c < canales; c++) q[c] = (uint8_t)limita(((q[c] * f + 128) >> 8) + r, 0, 255);
                 }
@@ -208,14 +293,12 @@ void textura_aplica(uint8_t *px, int w, int h, int canales, const textura_params
         }
     }
     if (p->grano > 0) {
+        grano_prepara_pelicula(p->semilla, p->grano_tam, p->grano);
         for (int y = 0; y < h; y++) {
             for (int x = 0; x < w; x++) {
                 const int i = y * w + x;
-                const int l = lum[i];
-                const int amp = p->grano * GRANO_MAX * l * (255 - l) / 1625600;
-                if (amp <= 0) continue;
-                const int r = (int)((hash((uint32_t)(x & (LADO - 1)), (uint32_t)(y & (LADO - 1)), p->semilla) & 0xFFu)
-                                    % (uint32_t)(2 * amp + 1)) - amp;
+                const int r = grano_px(lum[i], x, y, p);
+                if (r == 0) continue;
                 for (int c = 0; c < canales; c++) {
                     uint8_t *v = px + (size_t)i * canales + c;
                     *v = (uint8_t)limita(*v + r, 0, 255);

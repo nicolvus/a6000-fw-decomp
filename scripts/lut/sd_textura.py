@@ -4,9 +4,13 @@
 En la cámara el grano lo aplica `lutjpg -t`, que corre desde el shell (lo llama `lutdcim.sh`): no hay nada de
 esto en el firmware, así que la tarjeta tiene que llevar las tres piezas. Este script las copia y compila:
 
-    LUT/lutjpg       binario ARM estático (`lutjpg.py`, zig + libjpeg-turbo estática; 416 KB)
+    LUT/lutjpg       binario ARM estático (`lutjpg.py`, zig + libjpeg-turbo estática; ~430 KB)
     LUT/LUT1.cube    la LUT 3D que se aplica (por defecto una identidad 17³: deja el color como está y solo añade el grano)
     LUT/lutdcim.sh   el lote: `DCIM/*/*.JPG` → `LUT_OUT/<lut>/g<grano>/<carpeta>_<foto>.JPG`
+
+El grano es el modelo `pelicula` de `textura.c` (FILM-16): ruido de banda limitada en dos escalas, σ(l) con meseta en
+medios tonos y caída en sombras y luces, monocromo (sin croma inventado). La intensidad la da el menú Film → Grano y el
+tamaño, `FILM_GRANO_TAM` (1 = fino de ~2 px, 4 = grueso, 8 = sólo grumos); ni una cosa ni otra necesitan ficheros.
 
 Después, con la tarjeta en la cámara y el menú Film → Grano en Suave/Medio/Fuerte, se lanza desde telnet:
 
@@ -33,7 +37,8 @@ IDENTIDAD = 17           # nodos por eje: suficiente para una identidad exacta y
 QUE_LLEVAR = (
     ("LUT/lutjpg", "binario ARM estático; lo compila `lutjpg.py` (zig + libjpeg-turbo estática)"),
     ("LUT/LUT1.cube", "LUT 3D (cualquier `LUT_3D_SIZE` 2…129); la identidad deja el color y solo pone el grano"),
-    ("LUT/lutdcim.sh", "el lote que llama a `lutjpg -t <grano>,0,0,0`"),
+    ("LUT/lutdcim.sh", "el lote que llama a `lutjpg -r -n <tamaño> -t <grano>,0,0,0`"),
+    ("(entorno)", "`FILM_GRANO_TAM=1…16` ajusta el tamaño del grano por lote; por defecto 1, sin fichero"),
     ("DCIM/<carpeta>/*.JPG", "las fotos de la cámara (las escribe ella); los originales no se tocan"),
     ("LUT_OUT/…", "lo crea `lutdcim.sh`: `LUT_OUT/<lut>/g<grano>/<carpeta>_<foto>.JPG`"),
     ("/tmp/film_grano", "NO va en la SD: lo escribe el hilo de la GUI (`films.c`) con la intensidad del menú"),

@@ -334,10 +334,12 @@ otro:
 
 
 def referencia(plano: bytes, w: int, grano: int) -> bytes:
-    """El gemelo de la SD: `textura.aplica` sobre la misma imagen en gris (R = G = B = Y), que suma la misma Δ a los tres canales."""
+    """El gemelo de la SD en su modelo `plano`, que es el que implementa este motor: `textura.aplica` sobre la misma imagen
+    en gris (R = G = B = Y), que suma la misma Δ a los tres canales. FILM-16 entrega el modelo `pelicula` por la SD; este
+    motor se queda como referencia (sin enganche: el plano Y no cruza a `av-cam`, ver `reports/grano-f3-yc-handle-20261205.md`)."""
     import numpy as np
     a = np.frombuffer(plano, dtype=np.uint8).reshape(-1, w)
-    return T.aplica(np.repeat(a[:, :, None], 3, axis=2), grano=grano)[:, :, 0].tobytes()
+    return T.aplica(np.repeat(a[:, :, None], 3, axis=2), grano=grano, modelo="plano")[:, :, 0].tobytes()
 
 
 def coste(instrucciones: int, w: int, h: int, hz: float = 1e9) -> dict:
