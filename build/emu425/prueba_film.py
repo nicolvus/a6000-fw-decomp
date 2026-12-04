@@ -121,27 +121,55 @@ class Prueba:
         self.comprueba(f"film_look{look}_ack", v["film_ack"] == esperado,
                        f"0x1070216 ACK = {v['film_ack']} (esperado {esperado})")
 
+    def _filas_pagina(self, png: Path) -> list[dict]:
+        """Renglones del área de items del menú (deja fuera la barra de pestañas y la de ayuda)."""
+        return [r for r in C.filas_ocr(png) if 55 <= r["y0"] and r["y1"] <= 415]
+
     def _entra_film(self) -> bool:
-        """Busca la carpeta «Film» desde la primera fila del menú y comprueba por OCR que está dentro."""
-        for n in range(7):
-            for _ in range(8):                     # al principio de la lista
-                self.c.tecla("up")
-                time.sleep(0.25)
-            for _ in range(n):                     # bajar n filas
-                self.c.tecla("down")
-                time.sleep(0.6)
-            e = self.paso(f"film-carpeta-{n}", "ret", pausa=6)
-            if any(k in e["ocr"] for k in ("Kodak", "Fujifilm", "Filtr", "Ektar", "Film")):
-                self.res["film_filas_abajo"] = n
-                self.comprueba("film_carpeta", "Kodak" in e["ocr"] or "Fujifilm" in e["ocr"],
-                               f"carpeta Film abierta con {n} pulsaciones de abajo: {e['ocr'][:120]}")
-                return True
-            # no era Film: cerrar lo que se haya abierto y volver a empezar
-            self.c.tecla("m")
-            time.sleep(6)
-            self.c.tecla("m")
-            time.sleep(8)
-        self.comprueba("film_carpeta", False, "no se encontró la carpeta Film en 7 posiciones")
+        """Va a la primera pestaña del menú y busca la carpeta «Film» leyendo los renglones de cada página.
+
+        El menú abre en la última pestaña usada (medido: primero «Presentación», luego «Lista de
+        aplicaciones»), así que hay que irse a la izquierda antes de buscar. No se pulsa «Intro» sobre
+        una fila que no se ha identificado: en la primera corrida, «Intro» sobre la primera fila de la
+        pestaña de aplicaciones abrió la app y cerró el menú (capturas 03…08: vista en vivo).
+        """
+        for _ in range(9):                      # a la barra de pestañas
+            self.c.tecla("up")
+            time.sleep(0.2)
+        for _ in range(8):                      # pestaña más a la izquierda (la de cámara)
+            self.c.tecla("left")
+            time.sleep(0.3)
+        for tab in range(6):
+            png = self.c.captura(f"{len(self.bitacora):02d}-tab-{tab}")
+            self.bitacora.append({"paso": f"tab-{tab}", "teclas": [], "png": png.name,
+                                  "ocr": C.texto(png)})
+            filas = self._filas_pagina(png)
+            for i, r in enumerate(filas):
+                if "film" in r["texto"].lower():
+                    self.res["film_fila"] = {"pestana": tab, "indice": i, "rotulo": r["texto"]}
+                    for _ in range(9):
+                        self.c.tecla("up")
+                        time.sleep(0.2)
+                    for _ in range(i + 1):
+                        self.c.tecla("down")
+                        time.sleep(0.6)
+                    e = self.paso(f"film-abre-{tab}-{i}", "ret", pausa=6)
+                    dentro = ("kodak" in e["ocr"].lower() or "fujifilm" in e["ocr"].lower()
+                              or "ektar" in e["ocr"].lower())
+                    self.comprueba("film_carpeta", dentro,
+                                   f"pestaña {tab}, renglón {i} («{r['texto']}») → {e['ocr'][:110]}")
+                    if dentro:
+                        return True
+                    self.c.tecla("m")       # cerrar y volver a abrir el menú
+                    time.sleep(6)
+                    self.c.tecla("m")
+                    time.sleep(8)
+                    return False
+            self.comprueba(f"film_pestana_{tab}_vacia", True,
+                           f"pestaña {tab}: {[r['texto'][:18] for r in filas][:6]}")
+            self.c.tecla("right")           # siguiente pestaña
+            time.sleep(1.5)
+        self.comprueba("film_carpeta", False, "no se encontró la carpeta Film en 6 pestañas")
         return False
 
     def sale_menu(self) -> None:
@@ -183,14 +211,11 @@ class Prueba:
 
     def lente(self) -> None:
         """Focus Bracket en 3 (id 0x107020E) y una foto: la trama 0x1D debe salir con el paso del ajuste."""
-        sitio = self.c.memoria(0x438C6F68, 4)          # gancho de fin de captura (G57 §7)
-        destino = C.bl_thumb(sitio, 0x438C6F68)
-        cueva = self.c.memoria(0x43FB8160, 16)
-        self.res["fb_gancho"] = {"en_438C6F68": sitio.hex(), "bl_a": f"{destino:#010x}" if destino else None,
-                                 "cueva_43FB8160": cueva.hex()}
-        self.comprueba("fb_parche_presente", destino == 0x43FB8220 and any(cueva),
-                       f"0x438C6F68 = {sitio.hex()} -> {destino and hex(destino)} (esperado 0x43fb8220); "
-                       f"cueva {cueva.hex()}")
+        # 0x43541000/0x438C6F68/0x43FB8160 son direcciones VIRTUALES del espacio de av-cam: `memoria`
+        # lee direcciones FÍSICAS, así que aquí solo se apunta lo que sale (medido 0, ver informe §6.1).
+        self.res["fb_ram"] = {"0x43541000": self.c.memoria(0x43541000, 8).hex(),
+                              "0x438C6F68": self.c.memoria(0x438C6F68, 4).hex(),
+                              "0x43FB8160": self.c.memoria(0x43FB8160, 8).hex()}
         self.paso("cfw", "m", pausa=10)
         self.paso("cfw-baja", "down", "down", pausa=2)
         e = self.paso("cfw-carpeta", "ret", pausa=6)
