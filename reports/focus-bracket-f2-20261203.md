@@ -113,6 +113,13 @@ armarlo al disparar y desarmarlo al llegar a N, que es lo que hace `scripts/g57/
 - **Montura**: sin objetivo la emulada no emite **ninguna** trama (`run.sh` fija `-M sony-a6000` y el modelo arranca con la montura vacía,
   `lens=none`). Con `lens=ekit` (`maquina_con_objetivo`, que repite la cadena de `run.sh` porque no hay parámetro en el arnés) salen 16–42 tramas
   de handshake/keepalive (`first block 0x01`/`0x07`) y **ninguna `0x1D`**.
+- **El aviso de área/fecha es el que tumbaba los pulsos** (medido en `build/g57-f8`): `disparo-1.png` OCR-ea «Ajustar area/fecha/hora · Cancelar <
+  Seleccionar @ Intro», es decir `listo()` dejó la cámara **dentro** del aviso (no tiene botón naranja, así que `completa.dialogo()` no lo ve) y el
+  disparador se fue en editar la fecha → 0 capturas. `cierra_aviso` ahora mira la pantalla en bucle (aviso → «abajo»+«Intro»; fin cuando ve `FINE`/`AWB`)
+  y solo entonces se dispara. Con eso `dispara_fiable()` (arnés) ya tiene delante la pantalla de disparo.
+- **La sonda de la DDR no concluye todavía**: se busca la firma de la cueva y un testigo del `libObj` original en los 1 GiB desde `0x80000000`
+  (trozos de 4 MiB, como `dmesg`). La primera pasada miraba desde `0x0`, donde no está la DDR, y la segunda (en curso) quedó parada por el turno del
+  QEMU. Es la medida que decide si la emulada corre el `/usr` del 4.28; queda pendiente de la sesión buena.
 - **Lo que no se ha podido demostrar**: `capturas_nuevas` = 1 en dos sesiones y **0** en otras dos, y `tramas_1d` = 0 siempre. El disparador de
   la emulada no es fiable todavía (misma NAND, mismo ajuste, distinto resultado) y ninguna sesión ha pasado de una toma, así que la serie de N no
   se ha visto en el emulador. Pista independiente de SA-3 (03-12): una NAND **ya sellada** no arranca si se le inyectan `nflasha3`/`nflasha15`
