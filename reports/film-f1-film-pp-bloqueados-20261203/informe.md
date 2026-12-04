@@ -379,3 +379,15 @@ sin gastar QEMU:
 `--sintetica`, lanzada 01:00; su NAND en `SA1-428d/escalera/escalera.nand`, log
 `build/emu/SA1-428d-escalera.log`) — **no se toca**. Recorrido propio `build/emu/SA1-r2-antes3/` **detenido**
 a petición del orquestador para no competir por las plazas.
+
+**Prueba estática de que el arreglo va DENTRO de `build/cfw428/firmware.tar`.** El av-cam viaja en
+`nflasha3` (FAT16 dentro del TPZL) y `verifica_cfw428.avcam_checks` reconstruye el pipeline documentado
+—`film_patch.apply_bytes` incluido, que compila `analysis/lut/g97/films.c` con `PID_PP[]`/`NPP`— y lo
+compara **byte a byte** con el av-cam del paquete: `avcam.pipeline_igual_al_comando: true`,
+`avcam.bytes_en_el_paquete: true`, `avcam.parches.film = 670` B, `avcam.solapes: []`. Como el pipeline y
+el paquete coinciden, el av-cam del paquete es exactamente el que produce hoy el código con el arreglo.
+
+**Mi escalera `build/emu/SA1-428d/` murió a las 01:22 sin `escalera.json`** (QEMU terminado por SIGTERM
+desde un bash ajeno) y su resultado es **nulo**: encaja con el `state/provision.log` compartido que
+encontró el orquestador. La NAND queda en `build/emu/SA1-428d/escalera/escalera.nand` (00:58) solo como
+resto, no como evidencia.
