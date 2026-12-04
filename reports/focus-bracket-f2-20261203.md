@@ -63,6 +63,18 @@ armarlo al disparar y desarmarlo al llegar a N, que es lo que hace `scripts/g57/
 ## 4. Paquete y emulador
 - Construido con `scripts/g57/construye_cfw428_fb.py build/cfw428-SA2 --version 4.28 --funciones film,pp,exfine,nr,fb` (llama a las piezas de
   `build_cfw_film`, **sin modificarlo**) sobre la base `build/cfw425/firmware.tar`.
+- **Hashes del paquete** (03-12, `sha256sum` sobre los miembros del `.dat`):
+
+  | Pieza | Bytes | sha256 |
+  |---|---|---|
+  | `firmware_packed.dat` | 183 455 100 | `903baba7be304534b89e60a951090fbcaea6901c3c2bcd1c3026b365ccdcd47b` |
+  | `firmware.tar` | 171 682 816 | `d892cc95dcf6e96bccd7486edf26f1edc9282368145307f09c7de364a4f97219` |
+  | `nflasha15` (`/usr`) | 85 992 448 | `ec59ec533b610f95531ffa117e6fc09f107fca16cb1cdca1032c7a266fce36df` |
+  | `nflasha3` (av-cam, TPZL) | 11 505 152 | `ead6f2ef42b7e9ae5f62126a6fc08f16af2288fa86ee7b593599944f12888bee` |
+  | `part_image.sum` | 378 | `1493c992982598207d611fd8e1cf5fa207a85d8e0298eb53a1d70938e84baf90` |
+  | `lib/libObj.so` | 18 127 472 | `712435517d02ed4899f1b6664ee5a44e8ed98cf69523dec1921b13753644d361` |
+  | `av-cam.bin` | 11 427 236 | `f30036544aa132f9092bf375c904d587b7cb910f9fb09e123fb1679811c72faa` |
+
 - `scripts/g57/revisa_paquete_fb.py`: ganchos y cueva presentes en el `libObj.so` que viaja en `nflasha15`, gancho de `av-cam` y su cueva
   presentes, y hashes de los miembros.
 - NAND emulada: `scripts/g57/prepara_nand_fb.py` (escalera BIS con el paquete + sellado, para que la WBI no reanude la `/usr` del 4.25) y
