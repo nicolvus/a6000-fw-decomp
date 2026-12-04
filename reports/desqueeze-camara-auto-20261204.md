@@ -149,7 +149,7 @@ NAND sellada que existe (`build/emu/SA3-iconos/escalera/escalera.nand`) y una SD
 
 | Medición | Resultado |
 |---|---|
-| Arranque hasta live view | **OK** (3 corridas: 75,2 s / 120,8 s, 4 y 5 diálogos de primera vez; captura `00-listo.png`) |
+| Arranque hasta live view | **OK** en dos corridas completas (75,2 s y 120,8 s; 4 y 5 diálogos de primera vez; captura `00-listo.png`); una tercera se paró a mano esperando diálogos y no cuenta |
 | La cámara usa **esta** SD | la prepara y escribe en ella: tras un arranque con la tarjeta puesta, la imagen tenía `PRIVATE/AVCHD/BDMV/{MOVIEOBJ,INDEX}.BDM` y `PRIVATE/M4ROOT/{MEDIAPRO.XML,STATUS.BIN}` (de Sony) con `LUT/` intacto |
 | Consola de invitado por `A6K_SHELL` (UART2, opción del motor) | **NO HAY SHELL**: `a6kshell: no shell on the socket`; el chardev TCP conecta y el invitado no contesta |
 | Causa, en el motor | `LD3: Load Image WBI1 MODE#11 (RMEM lost): 1110 sections, 0xa4f8000 bytes, resume vector 0x800523bc` y `power-on, HOT resume (DDR kept) -> 0x800523cc` — la cámara **reanuda** la instantánea (WBI), no arranca Linux |
