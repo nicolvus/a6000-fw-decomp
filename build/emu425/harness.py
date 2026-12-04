@@ -586,6 +586,8 @@ class Camara:
         los renglones, «right» pasa de página; con el foco en la barra, «right» pasa de pestaña; «up»
         devuelve el foco a la barra.
         """
+        self.tecla("down")                   # el foco está en la barra: entrar en los renglones
+        time.sleep(0.4)
         for tab in range(pestanas):
             for pagina in range(paginas):
                 png = self.captura(f"nav-{nombre}-t{tab}p{pagina}")
