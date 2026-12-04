@@ -109,19 +109,34 @@ class Prueba:
             time.sleep(1.5)
         return None
 
+    def _abre_pagina(self, rotulos: tuple[str, ...], nombre: str, tope: int = 10) -> dict | None:
+        """Baja por la página **que ya está en pantalla** leyendo la fila resaltada y abre la que toca.
+
+        Se guía por el texto resaltado y no por el número de renglón: así funciona igual en una página
+        del menú, dentro de una carpeta y en una lista, y no depende de si el cursor entra en la fila 0
+        con el primer «down» (que es como se comporta la cámara real, medido en la NAND 4.25).
+        """
+        for _ in range(9):
+            self.c.tecla("up")
+            time.sleep(0.2)
+        texto = ""
+        for _ in range(tope):
+            self.c.tecla("down")
+            time.sleep(0.5)
+            texto, _ = self._resaltado(f"{nombre}-fila")
+            if any(x in texto.lower() for x in rotulos):
+                return self._tras_ret(nombre, 0)
+        self.comprueba(f"fila_{nombre}", False,
+                       f"{rotulos} no está en la página; última fila resaltada: «{texto}»")
+        return None
+
     def _abre(self, rotulos: tuple[str, ...], nombre: str) -> dict | None:
-        """Pulsa «Intro» sobre la fila que contiene `rotulos` (la busca en las 6 pestañas) y lee el OCR."""
+        """Busca la pestaña que tiene la fila `rotulos` (sin abrir nada) y la abre con `_abre_pagina`."""
         sitio = self._pagina(rotulos)
         if sitio is None:
             self.comprueba(f"fila_{nombre}", False, f"{rotulos} no aparece en 6 pestañas")
             return None
-        for _ in range(9):
-            self.c.tecla("up")
-            time.sleep(0.2)
-        for _ in range(sitio["i"] + 1):
-            self.c.tecla("down")
-            time.sleep(0.6)
-        return self._tras_ret(sitio["tab"], sitio["i"])
+        return self._abre_pagina(rotulos, nombre)
 
     def _tras_ret(self, tab: int, i: int) -> dict:
         """Abre la fila y, si la página queda negra, distingue lista vacía de aviso sin texto.
@@ -314,12 +329,9 @@ class Prueba:
         if not self._carpeta(("cfw",), "cfw"):
             self.comprueba("lente_fb", False, "no se abrió la carpeta CFW")
             return
-        fila = self._pagina(("focus bracket", "horquillado"))
-        if fila is None:
+        if self._abre_pagina(("focus bracket", "horquillado"), "fb") is None:
             self.comprueba("lente_fb", False, "la carpeta CFW no tiene la fila de Focus Bracket")
             return
-        self.c.tecla("ret")             # ya estamos dentro de la carpeta: el cursor sigue en su fila
-        time.sleep(4)
         ok, texto = self._escoge("3")
         self.comprueba("lente_fb", ok, f"N=3 elegido sobre «{texto}»")
         self.res["backup_fb"] = {k: self.ids()[k] for k in ("fb_n", "fb_paso")}

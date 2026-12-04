@@ -125,7 +125,11 @@ class Aceptacion(prueba_film.Prueba):
 
     def focus_bracket(self, n: int = 3) -> None:
         """Focus Bracket N = 3 con paso: tres capturas y dos tramas de lente 0x1D con su paso."""
-        if not self._carpeta(("focus bracket", "horquillado de enfoque"), "fb"):
+        if not self._carpeta(("cfw",), "cfw"):
+            return
+        if self._abre_pagina(("focus bracket", "horquillado"), "fb") is None:
+            self.comprueba("fb_fila", False, "la carpeta CFW no tiene la fila de Focus Bracket")
+            self.paso("fb-fuera", "m", pausa=10)
             return
         ok, texto = self._escoge(str(n))
         self.comprueba("fb_n", ok, f"fila resaltada al elegir N={n}: «{texto}»")
