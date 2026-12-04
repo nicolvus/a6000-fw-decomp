@@ -1,0 +1,27 @@
+Provision: un log por NAND, no uno compartido (CFW 4.28, SA-0).
+
+`provision.sh` escribia siempre `state/provision.log` y esperaba el "a6k-provision: OK" leyendo
+ese fichero. Con dos provisiones a la vez (dos agentes, dos NAND distintas) los dos QEMU
+escriben en el mismo log: uno puede ver el OK del otro y dar por programada una NAND que no lo
+esta, y el resultado de la corrida es falso. Medido el 04-12-2026 por el orquestador: un control
+murio por esto, no por el paquete.
+
+Ahora el log va al lado de la salida (`$(dirname "$OUT")/provision.log`, una carpeta por sesion)
+y se trunca antes de arrancar, asi que no puede quedar el OK de una corrida anterior.
+`A6K_PROVISION_LOG` sigue permitiendo forzar una ruta concreta. No toca el invitado.
+--- a/provision.sh
++++ b/provision.sh
+@@ -29,7 +29,12 @@
+ IMG="${1:-$E/data/NAND.BIN}"; [ -f "$IMG" ] || IMG="$R/backup/NAND.BIN"; OUT="${2:-$E/state/a6000.nand}"
+ mkdir -p "$(dirname "$OUT")"; rm -f "$OUT.tmp"
+ python3 -I "$E/provision/mkinitramfs.py" "$E/provision/prov.cpio" init.sh
+-LOG="$E/state/provision.log"
++# Un log por NAND programada. `state/provision.log` es un fichero UNICO y compartido: si dos
++# provisiones corren a la vez (dos agentes con dos NAND), se pisan y una puede leer el
++# "a6k-provision: OK" de la otra y dar por buena una NAND que no lo esta. Por defecto el log va
++# al lado de la salida (una por sesion); A6K_PROVISION_LOG lo fuerza.
++LOG="${A6K_PROVISION_LOG:-$(dirname "$OUT")/provision.log}"
++mkdir -p "$(dirname "$LOG")"; : > "$LOG"
+ "$E/qemu/build/qemu-system-arm" -M "sony-a6000,debug-console=on,nand=$OUT.tmp,provision=$IMG,audiodev=snd0" \
+   -audiodev none,id=snd0 -m 1G -kernel "$F/vmlinux.bin" -initrd "$E/provision/prov.cpio" \
+   -display none -serial null -serial null -serial file:"$LOG" -monitor none &  # debug-console = ttyAM1 = UART2 (3rd -serial)

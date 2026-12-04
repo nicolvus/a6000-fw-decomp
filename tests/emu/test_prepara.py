@@ -90,3 +90,22 @@ def test_aplica_no_compila_si_el_binario_esta_al_dia(tmp_path, monkeypatch):
     monkeypatch.setattr(P, "compila", lambda: {"compilado": True})
     res = P.aplica()
     assert res["compilado"] is False, res
+
+
+def test_el_parche_de_provision_no_comparte_el_log(tmp_path: Path) -> None:
+    """`provision.sh` escribía un único `state/provision.log` y esperaba su «a6k-provision: OK».
+
+    Dos provisiones a la vez (dos agentes, dos NAND) escriben en el mismo fichero: una puede leer el OK
+    de la otra y dar por programada una NAND que no lo está —el control del orquestador murió así el
+    04-12-2026—. El parche 160 manda el log al lado de la salida y trunca antes de arrancar. Esta prueba
+    no aplica nada: comprueba que el parche dice eso y que está en la pila.
+    """
+    maquina = Path(__file__).resolve().parents[2] / "scripts/emu/maquina"
+    parche = maquina / "160-provision-log-por-nand.patch"
+    texto = parche.read_text()
+    assert 'LOG="${A6K_PROVISION_LOG:-$(dirname "$OUT")/provision.log}"' in texto
+    assert '-LOG="$E/state/provision.log"' in texto          # el fichero único desaparece
+    assert ": > \"$LOG\"" in texto                           # y no queda el OK de una corrida anterior
+    lineas = [ln.strip() for ln in (maquina / "orden.txt").read_text().splitlines()]
+    assert "160-provision-log-por-nand.patch" in lineas, "el parche no está en la pila"
+    assert lineas[-1] == "160-provision-log-por-nand.patch", "va al final: no cambia contextos de otros"

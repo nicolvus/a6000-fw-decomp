@@ -87,7 +87,9 @@ def test_orden_cubre_la_pila() -> None:
 
 def test_ningun_parche_sale_del_arbol_del_emulador() -> None:
     """Un parche de maquina/ solo puede tocar el árbol de a6k-emulator (patch -p1 en $A6000_COMPLETO/a6000-qemu)."""
-    del_emulador = ("qemu/", "qemu-overlay/", "provision/", "tools/", "escalera.sh", "vuelca_wbi.sh")
+    # `provision.sh` está en la raíz del árbol del emulador (programa la NAND en fábrica): cuenta como suyo
+    del_emulador = ("qemu/", "qemu-overlay/", "provision/", "tools/", "escalera.sh", "vuelca_wbi.sh",
+                    "provision.sh")
     for n in _lista():
         for linea in (MAQUINA / n).read_text(encoding="utf-8", errors="replace").splitlines():
             if not linea.startswith("+++ b/"):
