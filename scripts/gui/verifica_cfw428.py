@@ -238,16 +238,17 @@ def avcam_checks(nuevo: bytes, base425: bytes) -> dict:
     r["avcam.cuevas_en_zona_g18"] = all(not (set(v) - set(zona)) for v in cuevas.values())
     r["avcam.cuevas_escritas"] = {k: bool(set(v) & set().union(*idx)) for k, v in cuevas.items()}
     r.update(opengate_checks(nuevo))                 # G125: el OpenGate, byte a byte y sin solapes
-    r.update(grano_checks(nuevo))                    # FILM-16: el motor de grano, su sitio y la ausencia de ganchos
+    r.update(grano_checks(nuevo, d6))                # FILM-16: el motor de grano, su sitio y la ausencia de ganchos
     return r
 
 
-def grano_checks(nuevo: bytes) -> dict:
+def grano_checks(nuevo: bytes, antes: bytes) -> dict:
     """FILM-16: el motor de grano va en `ZONA_G18`, dentro de su ventana, y **no** pone ganchos.
 
-    Con `grano` en `--funciones` la ventana (tabla + cueva + celda) tiene que estar escrita y los cinco ganchos que tocan la ruta de
-    la imagen (los cuatro `SITIOS_T` de Film y el del JPEG `0x438C6F68`) de fábrica: el enganche por píxel no está resuelto
-    (`reports/grano-f3-avcam-20261205.md`). Sin `grano`, la ventana tiene que seguir a cero.
+    Con `grano` en `--funciones` la ventana (tabla + cueva + celda) tiene que estar escrita y el parche **no puede tocar** ninguno de
+    los cinco ganchos que llevan a la ruta de la imagen (los cuatro `SITIOS_T` de Film y el del JPEG `0x438C6F68`, que en las builds
+    con Focus Bracket es el envoltorio de fb): se comparan con `antes`, la cadena justo antes del grano. Sin `grano`, la ventana
+    tiene que seguir a cero. El enganche por píxel no está resuelto (`reports/grano-f3-avcam-20261204.md` §2).
     """
     GR = F.grano_avcam_patch
     base = D.BASE
@@ -255,12 +256,11 @@ def grano_checks(nuevo: bytes) -> dict:
     ventana = range(GR.TABLA_GRANO - base, GR.CELDA + 4 - base)
     dentro = not (set(ventana) - set(range(D.ZONA_G18[0] - base, D.ZONA_G18[1] - base)))
     escrito = any(nuevo[i] for i in ventana)
-    ganchos = [nuevo[h - base:h - base + 4] for h in F.film_patch.SITIOS_T] + [nuevo[0x438C6F68 - base:0x438C6F68 - base + 4]]
-    fabrica = [F.film_patch.bl(h, F.film_patch.F_PREP) for h in F.film_patch.SITIOS_T] + [bytes.fromhex("fff7e2fe")]
+    sitios = tuple(F.film_patch.SITIOS_T) + (0x438C6F68,)
     return {
         "grano.en_zona_g18": dentro,
         "grano.ventana_escrita": escrito if quiere else not escrito,
-        "grano.sin_ganchos": ganchos == fabrica,
+        "grano.sin_ganchos": all(nuevo[h - base:h - base + 4] == antes[h - base:h - base + 4] for h in sitios),
         "grano.funciones_conocidas": {"og", "grano"} <= set(F.FUNCIONES) and set(FUNC) <= set(F.FUNCIONES),
     }
 
