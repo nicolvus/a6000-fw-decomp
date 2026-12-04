@@ -47,8 +47,144 @@ def _c(r: str, v: int) -> str:
     return f"movw {r}, #{v & 0xFFFF:#x}\n    movt {r}, #{v >> 16:#x}\n"
 
 
-def codigo() -> tuple[bytes, dict[str, int]]:
-    """Código de la cueva (ensamblado en CODIGO) y sus entradas: lut0, lut1, maquina, curva."""
+# ---------------------------------------------------------------- grano interno (contrato G125)
+#: Amplitud máxima del grano en medios tonos, en LSB de cada canal (medida en `reports/grano-f3-*`).
+GRANO_MAX = 26
+#: Byte del blob «FILM» del Backup del que sale la intensidad: `films.c` reescribe `blob[10]` con el
+#: valor de la fila «Grano» (0 = Off, 20/50/100; `scripts/lut/film_userland.py` → `GRANO`).
+GRANO_BLOB = 10
+
+
+def grano_intensidad(blob: bytes) -> int:
+    """Intensidad del grano que trae el blob: `blob[10]` recortada a 0…100 (0 = Off, no-op)."""
+    return min(int(blob[GRANO_BLOB]), 100) if len(blob) > GRANO_BLOB else 0
+
+
+def grano_paso(regs: dict, px: tuple[int, int, int]) -> tuple[int, int, int]:
+    """Un paso del grano interno sobre un píxel: **la misma delta a R, G y B** (ruido sobre Y).
+
+    Este es el contrato que replica, instrucción por instrucción, la rutina `grano` que
+    `codigo(grano=True)` ensambla en la cueva de Film (entrada `ent["grano"]`, ver `apply_bytes`):
+
+    * `regs` = `{"x": int, "y": int, "intensidad": 0…100}` — coordenadas del píxel en el fotograma
+      (semilla del patrón; la rutina no guarda estado) e intensidad del grano.
+    * `px` = `(R, G, B)`, cada canal 0…255. Devuelve `(R+d, G+d, B+d)` recortado a 0…255.
+    * `d = 0` con intensidad 0 (**no-op exacto**) y en los extremos (`Y` = 0 o 255), donde el grano no
+      se ve; sumar la misma `d` a los tres canales deja el croma intacto (`R−G` y `G−B` no cambian).
+    * Aritmética entera, sin coma flotante ni tablas, para que el modelo y el Thumb sean idénticos:
+
+      `Y = (77R + 150G + 29B) >> 8` · `m = (4·Y·(255−Y)) >> 8` · `amp = (i·266 + 512) >> 10`
+      · `d = ±((amp·m) >> 8)`, signo `(x·7 + y·13 + (x>>1)) & 1` (0 → +, 1 → −).
+
+    Para el llamante en Thumb: `r0` = puntero a los 3 u8 del píxel (se modifica en su sitio), `r1` = x,
+    `r2` = y, `r3` = intensidad; no toca `r4-r11`; devuelve en `r0` el mismo puntero. La intensidad se
+    saca con `ldrb r3, [r12, #10]` donde `r12` es el puntero al blob: `ldr r12, [CELDA+4]`.
+    """
+    i = max(0, min(int(regs.get("intensidad", 0)), 100))
+    r, g, b = (max(0, min(int(v), 255)) for v in px)
+    if i == 0:
+        return (r, g, b)
+    x, y = int(regs.get("x", 0)), int(regs.get("y", 0))
+    y_lum = (77 * r + 150 * g + 29 * b) >> 8
+    mod = (4 * y_lum * (255 - y_lum)) >> 8
+    amp = (i * 266 + 512) >> 10
+    d = (amp * mod) >> 8
+    if (x * 7 + y * 13 + (x >> 1)) & 1:
+        d = -d
+    return tuple(max(0, min(v + d, 255)) for v in (r, g, b))
+
+
+_ASM_GRANO = """
+/* grano: un paso del grano interno sobre [R,G,B] en su sitio. r0 = px, r1 = x, r2 = y, r3 = 0..100.
+   Misma aritmetica que `grano_paso` (modelo en Python): sin coma flotante y sin tablas. */
+grano:
+    push {r4-r7, lr}
+    mov r4, r0
+    cmp r3, #0
+    beq g_fin
+    cmp r3, #100
+    ble g_int_ok
+    movs r3, #100
+g_int_ok:
+    ldrb r5, [r4]
+    ldrb r6, [r4, #1]
+    ldrb r7, [r4, #2]
+    movs r0, #77
+    mul r0, r5, r0
+    movs r12, #150
+    mul r12, r6, r12
+    add r0, r0, r12
+    movs r12, #29
+    mul r12, r7, r12
+    add r0, r0, r12
+    lsrs r0, r0, #8
+    movs r12, #255
+    subs r12, r12, r0
+    mul r12, r0, r12
+    lsls r12, r12, #2
+    lsrs r12, r12, #8
+    movw r0, #266
+    mul r0, r3, r0
+    movw r3, #512
+    add r0, r0, r3
+    lsrs r0, r0, #10
+    mul r0, r12, r0
+    lsrs r0, r0, #8
+    movs r3, #7
+    mul r3, r1, r3
+    movs r12, #13
+    mul r12, r2, r12
+    add r3, r3, r12
+    lsrs r12, r1, #1
+    add r3, r3, r12
+    lsls r3, r3, #31
+    beq g_signo_mas
+    rsbs r0, r0, #0
+g_signo_mas:
+    adds r5, r5, r0
+    bmi g_r_bajo
+    cmp r5, #255
+    ble g_r_ok
+    movs r5, #255
+    b g_r_ok
+g_r_bajo:
+    movs r5, #0
+g_r_ok:
+    adds r6, r6, r0
+    bmi g_g_bajo
+    cmp r6, #255
+    ble g_g_ok
+    movs r6, #255
+    b g_g_ok
+g_g_bajo:
+    movs r6, #0
+g_g_ok:
+    adds r7, r7, r0
+    bmi g_b_bajo
+    cmp r7, #255
+    ble g_b_ok
+    movs r7, #255
+    b g_b_ok
+g_b_bajo:
+    movs r7, #0
+g_b_ok:
+    strb r5, [r4]
+    strb r6, [r4, #1]
+    strb r7, [r4, #2]
+g_fin:
+    mov r0, r4
+    pop {r4-r7, pc}
+    .align 2
+"""
+
+
+def codigo(grano: bool = False) -> tuple[bytes, dict[str, int]]:
+    """Código de la cueva (ensamblado en CODIGO) y sus entradas: lut0, lut1, maquina, curva.
+
+    Con `grano=True` se **añade al final** la rutina `grano` (entrada `ent["grano"]`, contrato en
+    `grano_paso`) y el prefijo de la cueva queda intacto byte a byte, así que las otras entradas no se
+    mueven. Por defecto no se añade: el binario sale exactamente igual que antes.
+    """
     guard = [h[3] for h in L.HOOKS]
     dst = [h[2] for h in L.HOOKS]
     src = f"""
@@ -257,7 +393,7 @@ c_fin:
     pop {{r4-r7, lr}}
     b.w #{F_PREP:#x}
     .align 2
-"""
+""" + (_ASM_GRANO if grano else "")
     sim = _simbolos(src)
     c = cfw.ensamblar(src, CODIGO)
     assert CODIGO + len(c) <= D.ZONA_G18[1], hex(CODIGO + len(c))
@@ -267,16 +403,18 @@ c_fin:
 def _simbolos(src: str) -> dict[str, int]:
     """Desplazamientos de las etiquetas de entrada: se ensambla hasta cada etiqueta (el código no depende de lo que sigue)."""
     out = {}
-    for et in ("lut0", "lut1", "maquina", "curva"):
+    for et in ("lut0", "lut1", "maquina", "curva", "grano"):
+        if f"\n{et}:" not in src:
+            continue                                  # `grano` solo existe con `codigo(grano=True)`
         pre = src[:src.index(f"\n{et}:")]
         out[et] = len(cfw.ensamblar(pre + "\n" + f"{et}:\n    nop\n", CODIGO)) - 2
     return out
 
 
-def apply_bytes(data: bytes) -> bytes:
+def apply_bytes(data: bytes, *, grano: bool = False) -> bytes:
     if len(data) != SIZE:
         raise ValueError("tamaño inesperado")
-    c, ent = codigo()
+    c, ent = codigo(grano)
     orig_t = [bl(h, F_PREP) for h in SITIOS_T]
     for va, old, _, _ in L.HOOKS:
         if data[va - BASE:va - BASE + 4] != old:
