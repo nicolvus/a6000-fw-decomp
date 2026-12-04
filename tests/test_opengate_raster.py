@@ -244,7 +244,9 @@ def _perfil(data: bytes, ancho: int, alto: int, modo: int = 1) -> int:
 
 
 def test_selector_1440x960_es_el_perfil_1(img):
-    _orig, nuevo = img
+    """Antes del parche el 1440×960 es un error del selector (perfil 0); después, el perfil 1."""
+    orig, nuevo = img
+    assert _perfil(orig, 1440, 960) == 0
     assert _perfil(nuevo, 1440, 960) == 1
 
 
