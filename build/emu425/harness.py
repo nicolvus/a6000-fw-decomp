@@ -351,6 +351,12 @@ def estado(ruta: Path = BLOQUEO, plazas: int | None = None) -> dict:
     return fuera
 
 
+def _slug(texto: str) -> str:
+    """Nombre de fichero seguro para las capturas (`screendump` del monitor corta por el espacio)."""
+    limpio = "".join(c if c.isalnum() else "-" for c in texto.lower()).strip("-")
+    return "-".join(p for p in limpio.split("-") if p)[:24] or "pantalla"
+
+
 def _rotulos(etiqueta: str | tuple[str, ...]) -> tuple[str, ...]:
     """Etiquetas normalizadas (minúsculas y sin tildes) para comparar con el OCR del menú."""
     etiquetas = (etiqueta,) if isinstance(etiqueta, str) else tuple(etiqueta)
@@ -648,7 +654,7 @@ class Camara:
         `renglon` son la ruta que hay que reutilizar, `destino` el texto de la pantalla abierta y `vacia`
         avisa de que la carpeta se abrió pero no tiene ni un renglón (el síntoma del 03-12-2026).
         """
-        return self._entra(_rotulos(etiqueta), nombre=" ".join(_rotulos(etiqueta))[:12],
+        return self._entra(_rotulos(etiqueta), nombre=_slug(" ".join(_rotulos(etiqueta))),
                            menu_abierto=menu_abierto, pestanas=pestanas, renglones=renglones,
                            espera=espera)
 

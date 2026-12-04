@@ -226,56 +226,69 @@ def texto(png: Path, idioma: str = "spa+eng", psm: int = 6) -> str:
     return " ".join(r.stdout.split())
 
 
-def fila_resaltada(png: Path, banda: int = 6) -> tuple[int, int] | None:
-    """Franja (y0, y1) de la fila resaltada de un menú, por luminancia por fila.
+def fila_resaltada(png: Path, banda: int = 6, arriba: int = 55, abajo: int = 415,
+                   minimo: int = 120) -> tuple[int, int] | None:
+    """Franja (y0, y1) de la fila del cursor: la que está pintada en **naranja**.
 
-    La fila del cursor se pinta con fondo claro y el resto de la lista no, así que su media de
-    luminancia destaca sobre las vecinas. Se busca la fila con la media más alta, se exige que supere la
-    mediana + 12 y se devuelve el tramo contiguo (mínimo `banda` px) que la rodea. None si no hay
-    ninguna (p. ej. en la vista en vivo).
+    Medido en la NAND 4.25: el cursor del menú se pinta con fondo naranja (el mismo naranja del botón de
+    acción de los diálogos), igual que la pestaña activa. Antes se buscaba la franja más clara por
+    luminancia y salía la barra de ayuda del pie («MENU», «Intro»), o el rótulo blanco de una fila que no
+    era: `etiqueta_en` devolvía vacío y la navegación no veía ningún renglón
+    (`build/emu/SA0-acept/camara/nav-ajuste-t3p2.png`, medido (422, 435) y luego (120, 133)).
+
+    Se cuentan píxeles naranjas por fila (muestreando de 2 en 2), se elige la fila con más y se extiende
+    el tramo mientras siga habiendo naranja. None si ninguna fila llega a `minimo` (vista en vivo, listas
+    sin cursor, páginas en negro).
     """
-    from PIL import Image, ImageStat
-    im = Image.open(png).convert("L")
-    alto = im.height
-    medias = [ImageStat.Stat(im.crop((0, y, im.width, y + 1))).mean[0] for y in range(alto)]
-    orden = sorted(medias)
-    mediana = orden[len(orden) // 2]
-    mejor = max(range(alto), key=lambda y: medias[y])
-    if medias[mejor] < mediana + 12:
+    from PIL import Image
+
+    im = Image.open(png).convert("RGB")
+    px, ancho = im.load(), im.width
+    tope = min(abajo, im.height)
+    cuenta = dict.fromkeys(range(arriba, tope), 0)
+    for y in range(arriba, tope):
+        n = 0
+        for x in range(0, ancho, 2):
+            r, g, b = px[x, y]
+            if r > 110 and 0.25 * r < g < 0.7 * r and b < 0.4 * r:
+                n += 1
+        cuenta[y] = n
+    mejor = max(cuenta, key=lambda y: cuenta[y])
+    if cuenta[mejor] < minimo:
         return None
-    umbral = (medias[mejor] + mediana) / 2
+    umbral = cuenta[mejor] / 4
     y0 = mejor
-    while y0 > 0 and medias[y0 - 1] >= umbral:
+    while y0 > arriba and cuenta[y0 - 1] >= umbral:
         y0 -= 1
     y1 = mejor
-    while y1 + 1 < alto and medias[y1 + 1] >= umbral:
+    while y1 + 1 < tope and cuenta[y1 + 1] >= umbral:
         y1 += 1
     if y1 - y0 < banda:
-        y0, y1 = max(0, mejor - banda), min(alto, mejor + banda + 1)
+        y0, y1 = max(arriba, mejor - banda), min(tope, mejor + banda + 1)
     return y0, y1
 
 
-def pestana_resaltada(png: Path, banda: int = 55, iconos: int = 6) -> int | None:
-    """Índice del icono resaltado en la barra de pestañas del menú (0 = el de más a la izquierda).
+def pestana_resaltada(png: Path, banda: int = 60, iconos: int = 6) -> int | None:
+    """Índice del icono **activo** de la barra de pestañas del menú (0 = el de más a la izquierda).
 
-    El icono activo se pinta más alto y más claro que el resto: se mide la luminancia media por columna
-    en la franja de arriba (`banda` px) y se reparte en `iconos` tramos; gana el más claro si destaca
-    sobre la mediana, con el mismo criterio que `fila_resaltada`. Devuelve None si no hay barra (vista en
-    vivo, por ejemplo). Medido en la NAND 4.25: la barra tiene seis iconos (cámara, engranaje, wifi,
-    aplicaciones, reproducción, maletín) y el resaltado ocupa el tramo entero del icono.
+    Medido en la NAND 4.25 (`build/emu/SA0-probe/500-probe-up0.png`): la pestaña activa se pinta con una
+    caja **naranja** (el mismo naranja del botón de acción de los diálogos), así que se cuentan los píxeles
+    naranjas de cada tramo de la franja superior y gana el que más tiene. Devuelve None si no hay ninguno
+    (vista en vivo, una lista sin barra, o naranja repartido).
     """
-    from PIL import Image, ImageStat
-    im = Image.open(png).convert("L")
+    from PIL import Image
+    im = Image.open(png).convert("RGB")
     if im.height < banda + 10:
         return None
-    franja = im.crop((0, 0, im.width, banda))
     ancho = im.width // iconos
-    medias = [ImageStat.Stat(franja.crop((i * ancho, 0, (i + 1) * ancho, banda))).mean[0]
-              for i in range(iconos)]
-    orden = sorted(medias)
-    mediana = orden[len(orden) // 2]
-    mejor = max(range(iconos), key=lambda i: medias[i])
-    return mejor if medias[mejor] > mediana + 8 else None
+    d = im.crop((0, 0, im.width, banda)).tobytes()
+    cuenta = [0] * iconos
+    for i in range(0, len(d), 3):
+        r, g, b = d[i], d[i + 1], d[i + 2]
+        if r > 110 and 0.25 * r < g < 0.7 * r and b < 0.4 * r:
+            cuenta[(i // 3) % im.width // ancho] += 1
+    mejor = max(range(iconos), key=lambda i: cuenta[i])
+    return mejor if cuenta[mejor] > 500 else None
 
 
 # --------------------------------------------------------------------------- código ARM
@@ -469,4 +482,7 @@ def etiqueta_en(png: Path, franja: tuple[int, int] | None = None) -> str:
     f = franja or fila_resaltada(png)
     if f is None:
         return ""
-    return " ".join(r["texto"] for r in filas_ocr(png) if r["y0"] >= f[0] - 4 and r["y1"] <= f[1] + 4)
+    # la franja del cursor puede ser más corta que el renglón (medido (120, 133) sobre un texto de
+    # 135..165): basta con que se solapen, no con que el renglón quepa entero dentro
+    return " ".join(r["texto"] for r in filas_ocr(png)
+                    if r["y1"] >= f[0] - 6 and r["y0"] <= f[1] + 6)

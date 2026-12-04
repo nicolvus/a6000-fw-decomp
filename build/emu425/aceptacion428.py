@@ -195,19 +195,27 @@ class Aceptacion(prueba_film.Prueba):
 
     # ------------------------------------------------------------------ guion completo
 
+    def _etapa(self, nombre: str, fn, *a, **kw) -> None:
+        """Un paso del guion; si revienta, se apunta como fallo y la aceptación sigue con el resto."""
+        try:
+            fn(*a, **kw)
+        except Exception as e:                      # noqa: BLE001 - una corrida no debe caerse a medias
+            self.comprueba(f"excepcion_{nombre}", False, f"{type(e).__name__}: {e}")
+            self.paso(f"{nombre}-error", pausa=0.2)
+
     def guion(self, n_fb: int = 3) -> dict:
         """Los diez pasos en orden; devuelve el resultado con `PASS` global."""
-        self.arranque()                     # 2. arranque y live view
-        self.fn_tres()                      # 3. Fn ×3
-        self.film()                         # 4. Film Off → 2 → 1
-        self.sale_menu()
-        self.pp()                           # 5. PP
-        self.nr()                           # 6. NR
+        self._etapa("arranque", self.arranque)              # 2. arranque y live view
+        self._etapa("fn", self.fn_tres)                     # 3. Fn ×3
+        self._etapa("film", self.film)                      # 4. Film Off → 2 → 1
+        self._etapa("sale-menu", self.sale_menu)
+        self._etapa("pp", self.pp)                          # 5. PP
+        self._etapa("nr", self.nr)                          # 6. NR
         if self.con_sd:
-            self.focus_bracket(n_fb)        # 7. Focus Bracket
-            self.grano()                    # 8. grano
-            self.foto("foto-normal")        # 9. foto normal
-            self.ciclo()                    # 10. apagado y arranque
+            self._etapa("focus_bracket", self.focus_bracket, n_fb)   # 7. Focus Bracket
+            self._etapa("grano", self.grano)                # 8. grano
+            self._etapa("foto", self.foto, "foto-normal")   # 9. foto normal
+            self._etapa("ciclo", self.ciclo)                # 10. apagado y arranque
         return self.cierre()
 
 
