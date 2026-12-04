@@ -72,10 +72,12 @@ class Aceptacion(prueba_film.Prueba):
         antes = self.c.qemu_log().count("power-on")
         for i in range(3):
             vista = self.paso(f"fn-{i}-antes", pausa=0.2)
-            e = self.paso(f"fn-{i}", "f", pausa=12)
+            e = self.paso(f"fn-{i}", "f", pausa=16)          # margen: pulsar antes reiniciaba la cámara
             cambia = C.cambia(self.c.carpeta / vista["png"], self.c.carpeta / e["png"]) > 0.02
             self.comprueba(f"fn_{i}_abre", cambia, "la pantalla cambia al pulsar Fn")
-            self.paso(f"fn-{i}-cierra", "f", pausa=8)
+            self.paso(f"fn-{i}-cierra", "f", pausa=16)
+            if not self.c.resaltado("fn").strip() and not C.texto(self.c.captura("fn-ver")).strip():
+                self.c.espera_pantalla()                       # se reinició: esperar a que vuelva
         time.sleep(10)
         dm = self.c.dmesg()
         kl = "\n".join(self.c.klog())
@@ -207,6 +209,7 @@ class Aceptacion(prueba_film.Prueba):
         """Los diez pasos en orden; devuelve el resultado con `PASS` global."""
         self._etapa("arranque", self.arranque)              # 2. arranque y live view
         self._etapa("fn", self.fn_tres)                     # 3. Fn ×3
+        self.c.espera_pantalla()                            # si Fn reinició la cámara, que vuelva antes
         self._etapa("film", self.film)                      # 4. Film Off → 2 → 1
         self._etapa("sale-menu", self.sale_menu)
         self._etapa("pp", self.pp)                          # 5. PP

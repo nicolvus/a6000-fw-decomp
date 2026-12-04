@@ -549,6 +549,24 @@ class Camara:
         """Texto de la fila resaltada (la del cursor). Cadena vacía si no hay ninguna."""
         return C.etiqueta_en(self.captura(nombre))
 
+    def espera_pantalla(self, maximo: float = 240, cada: float = 10) -> str:
+        """Espera a que la pantalla deje de estar en negro (o vuelva de un reinicio) y devuelve su OCR.
+
+        Medido el 03-12-2026: una pulsación de Fn mientras el menú Fn aún se está pintando reinició la
+        cámara (2 `power-on` en el log, sin `assert`); los pasos siguientes leían negro y fallaban todos
+        por arrastre. Aquí se espera a que haya imagen y texto, y se anota cuánto tardó.
+        """
+        t0 = time.monotonic()
+        txt = ""
+        while time.monotonic() - t0 < maximo:
+            _png, txt = self.pantalla("espera")
+            if txt.strip():
+                self.tiempos["espera_pantalla_s"] = round(time.monotonic() - t0, 1)
+                return txt
+            time.sleep(cada)
+        self.tiempos["espera_pantalla_s"] = round(time.monotonic() - t0, 1)
+        return txt
+
     def abre_menu(self, espera: float = 10, nombre: str = "menu") -> tuple[Path, str]:
         """Pulsa «m» (el menú tiene que estar cerrado) y devuelve la captura y el OCR del menú abierto."""
         self.tecla("m")
