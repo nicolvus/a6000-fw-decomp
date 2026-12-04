@@ -134,6 +134,11 @@ y con el módulo actual la misma prueba pasa (es la que exige tamaño idéntico,
   function is currently disabled» (fallo F1 de SA-1, arreglado en su rama después de construir este paquete). Lo que sí queda probado en el emulador es
   que el `.uxc` con iconos **no cuelga**: escalera sellada, interfaz pintada, menú, carpeta «Film Simulation», Fn ×3 y foto, con 0 asserts y 0
   `osd_pin`. El dibujo del icono en una casilla ya estaba medido en el arnés de G111 §15.2 (`docs/gui/img/g111-fn-icono-centrado.png`).
+* `verifica_cfw424.py` con la 4.25 como base da `todo_ok: false` **solo** porque su `miembros_cambiados` exige que aparezca también `nflasha3`, y aquí es idéntico al de la base
+  (mismas funciones): todas las comprobaciones `avcam.*` pasan. Es de SA-6 ajustarlo a subconjunto.
+* `docs/CORRECTIONS.md`/`docs/OPEN-QUESTIONS.md` no se regeneraron en este commit: en el worktree compartido el grafo incluye documentación sin commitear de otros agentes y la
+  regeneración produce 456 líneas de reordenación ajena (y `tests/knowledge` ya falla por evidencias de `docs/capture/*` de otros). Regenerar al integrar, con la revisión del
+  registro de triaje.
 * Falta la prueba de **cambio de icono al girar la rueda** (Off → look → otro look → Off) y de `PP1 → PP2` en la cámara y en el emulador con capturas por paso.
 
 ## 8. Evidencia
@@ -147,3 +152,9 @@ y con el módulo actual la misma prueba pasa (es la que exige tamaño idéntico,
 | `analysis/gui/f4-iconos/verifica_uxc.py` | verificación por bytes de una build (§4) |
 | `analysis/gui/f4-iconos/empaqueta_prueba.py` | paquete de prueba para el emulador (sin el veto, ver §7) |
 | `analysis/gui/f4-iconos/prueba_escalera.py` | escalera BIS dentro del bloqueo del arnés |
+| `analysis/gui/f4-iconos/prueba_iconos.py`, `prueba_foto.py` | sesiones de menú/Fn/foto (la segunda con la ruta medida y «Release w/o Lens») |
+| `analysis/gui/f4-iconos/aprueba_emulador.py`, `emulador-aprobado.json` | criterio de aprobación y sello con el que `reempaqueta_cfw.py` acepta el `.uxc` |
+| `analysis/gui/f4-iconos/busca_icono.py` | NCC de la máscara de cada icono contra una captura (para localizar el dibujo) |
+| `analysis/gui/f4-iconos/regresion_antes.py`, `regresion_antes.log` | la regresión con el `uxc_imagenes.py` de `HEAD` (falla) |
+| `build/emu/SA3-iconos/escalera/` | escalera sellada: `escalera.json`, `nflasha5.bin`, `pantalla.png` |
+| `build/emu/SA3-foto/`, `build/emu/SA3-fn/` | capturas, `ocr.txt`, `dmesg.txt` y `resultado.json` de las sesiones |
