@@ -182,6 +182,22 @@ SS libre) quedan **especificadas y sin implementar**, con lo que hace falta para
 2. con eso, el recorte es una comparación de una u16 contra L en el punto donde se decide bajar SS, con la
    fila «Vel. mín. A» en la carpeta `CFW` (`cfw_ajustes.AJUSTES` necesita **id libre**: hoy agotados, G56 §2).
 
+### 5-ter. Vuelta corta sobre `0x437b061c` (lo que sí se cerró)
+
+Barrido de llamantes (`bl`/`blx` con ese destino en los 11 MB, `shutter_limit_scan._insns`): **tres**, y
+ninguno es un `blx` indirecto:
+
+| llamante | qué es |
+|---|---|
+| `0x4383ff8e` | **dentro del control de exposición** (`EC`), justo después de `0x4383ff72: bl 0x4382fefc` — o sea, el presupuesto `r1 = r7 − conv(Tv)` **nace de la velocidad ya convertida**, y esa es la puerta del cálculo SS↔ISO |
+| `0x437b2702` | otro camino del bloque de exposición (a revisar) |
+| `0x437b473e` | ídem |
+
+Lo que **no** se cerró, y es lo que hace falta para el gancho: **cuáles son las dos u16 `[r2+0x1a]`/`[r2+0x1c]`**
+(ISO elegido / velocidad o rango) y **dónde está el tope del rango de ISO** que dispara el aviso. Eso pide la
+sesión de REA sobre `0x437b061c` con sus tres llamantes, que no cabe en esta vuelta. Sin ese dato no hay
+comparación que insertar: **no se parchea**.
+
 Diferencia con el mod de referencia (documentada): él usa el gesto de **mantener ISO 0,5 s** en A y cambia
 qué mueve el d-pad (SS) y la rueda (apertura) respetando «Dial/Wheel Setup»; nuestro plan pone una **fila en
 el menú CFW** (más simple y verificable por bytes) y deja el cambio de diales fuera.
