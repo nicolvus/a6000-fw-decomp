@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
-"""Comprueba el paquete 4.28 de Focus Bracket: los ganchos y la cueva del motor de serie en el `libObj.so` que viaja en `nflasha15`, el gancho de
-`av-cam` intacto y los hashes de los miembros. Uso: $P scripts/g57/revisa_paquete_fb.py build/cfw428-SA2/pkg-4.28"""
+"""Comprueba el paquete 4.28 de Focus Bracket: los ganchos y las cuevas del motor de serie **byte a byte** contra lo que genera
+`focus_bracket_serie.piezas()` sobre el `libObj.so` original, el gancho de `av-cam`, el id del Backup que lee la cueva y los hashes de los miembros.
+
+Uso: $P scripts/g57/revisa_paquete_fb.py build/cfw428-SA2/pkg-4.28"""
 from __future__ import annotations
 
 import hashlib
@@ -34,12 +36,30 @@ def main(pkg: Path) -> dict:
         "nflasha3_sha256": hashlib.sha256(m[N3]).hexdigest(),
         B.PART_SUM: hashlib.sha256(m.get(B.PART_SUM, b"")).hexdigest(),
     }
+    orig = F.SRC.read_bytes()
+    piezas = F.piezas()                                      # {VA: código} tal y como las coloca el constructor
     r["ganchos_serie"] = {hex(a): lib[a:a + 4].hex() == F.bl(a, F.CAVE).hex() for a, _ in F.DISPARO}
     r["gancho_toma"] = lib[F.TOMA[0]:F.TOMA[0] + 4] == F.bl(F.TOMA[0], F.TOMA_VA())
-    r["cueva_serie_escrita"] = lib[F.CAVE:F.CAVE + 4] != F.SRC.read_bytes()[F.CAVE:F.CAVE + 4]
+    r["cuevas_byte_a_byte"] = {hex(va): lib[va:va + len(code)] == code for va, code in piezas.items()}
+    r["cuevas_hashes"] = {hex(va): {"sha256": hashlib.sha256(code).hexdigest(), "bytes": len(code)}
+                          for va, code in piezas.items()}
+    r["cueva_ajena_al_original"] = all(orig[va:va + len(code)] != code for va, code in piezas.items())
+    r["bytes_distintos_del_321"] = sum(1 for a, b in zip(orig, lib) if a != b)   # informativo: incluye PP/eco de la base
+    # Desensamblado de los tres sitios: la rama tiene que ir a la cueva, no a la función de fábrica.
+    from capstone import CS_ARCH_ARM, CS_MODE_THUMB, Cs
+
+    md = Cs(CS_ARCH_ARM, CS_MODE_THUMB)
+    r["desensamblado"] = {}
+    for sitio in [a for a, _ in F.DISPARO] + [F.TOMA[0]] + sorted(piezas):
+        txt = next((f"{i.mnemonic} {i.op_str}" for i in md.disasm(lib[sitio:sitio + 4], sitio)), "?")
+        r["desensamblado"][hex(sitio)] = txt
+    # El `libObj.so` que viaja en `nflasha15` tiene que ser exactamente el que dejó el constructor en `files/lib/`.
+    staged = ROOT / "build/cfw428-SA2/files/lib/libObj.so"
+    r["packet_igual_al_staged"] = staged.exists() and staged.read_bytes() == lib
     r["gancho_avcam"] = avcam[A.GANCHO - A.BASE:A.GANCHO - A.BASE + 4].hex() == A.bl(A.GANCHO, A.ENVOLTORIO).hex()
     r["movimiento_avcam"] = any(avcam[A.CAVE - A.BASE:A.CAVE_END - A.BASE])
-    r["todo_ok"] = (all(r["ganchos_serie"].values()) and r["gancho_toma"] and r["cueva_serie_escrita"]
+    r["todo_ok"] = (all(r["ganchos_serie"].values()) and r["gancho_toma"] and all(r["cuevas_byte_a_byte"].values())
+                    and r["cueva_ajena_al_original"] and r["packet_igual_al_staged"]
                     and r["gancho_avcam"] and r["movimiento_avcam"])
     return r
 

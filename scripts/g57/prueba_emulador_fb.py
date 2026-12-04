@@ -87,6 +87,42 @@ def cierra_aviso(c: Camara, carpeta: Path) -> dict:
 CELDA = 0x10E2C20          # celda de la serie en el .bss de `libObj` (`+0` tomas, `+4` N; `focus_bracket_serie.CELDA`)
 
 
+def busca_en_la_ram(c: Camara, patron: bytes, *, mib: int = 16, tope: int = 1024) -> list[int]:
+    """Direcciones físicas donde aparece `patron` en la RAM de la cámara (lectura por trozos de `mib` MiB)."""
+    paso = mib << 20
+    fuera: list[int] = []
+    for pa in range(0, tope << 20, paso):
+        try:
+            datos = c.memoria(pa, paso)
+        except OSError:
+            break
+        i = datos.find(patron)
+        while i >= 0:
+            fuera.append(pa + i)
+            i = datos.find(patron, i + 1)
+    return fuera
+
+
+def celda_de_la_serie(c: Camara, *, mib: int = 16) -> dict:
+    """Busca el código de la cueva en la RAM y, si está, lee la celda de la serie por su dirección física.
+
+    Es la prueba más fuerte cuando el disparador de la emulada no es fiable: si la cueva está en RAM y la celda se arma con el pulso, el parche se
+    está ejecutando. La celda vive en el `.bss` de `libObj`, así que su dirección física es `base + CELDA` con `base = PA_cueva − CAVE`
+    (el `.so` se mapea con sus VA = desplazamientos).
+    """
+    import focus_bracket_serie as F
+
+    firma = F.piezas()[F.CAVE][:16]
+    sitios = busca_en_la_ram(c, firma, mib=mib)
+    out: dict = {"firma": firma.hex(), "posiciones": [hex(x) for x in sitios][:4]}
+    if sitios:
+        base = sitios[0] - F.CAVE
+        out["base_mapeo"] = hex(base)
+        out["celda_pa"] = hex(base + F.CELDA)
+        out["celda"] = c.memoria(base + F.CELDA, 8).hex()
+    return out
+
+
 def shell_camara(puerto: int, orden: str, espera: float = 6) -> str:
     """Ejecuta `orden` en la consola de la cámara (el modelo la abre con `shell-socket`) y devuelve lo que conteste."""
     import socket
@@ -169,6 +205,7 @@ def main(carpeta: Path, nand: Path, n: int, menu: bool = True) -> dict:
     carpeta.mkdir(parents=True, exist_ok=True)
     res: dict = {"nand": str(nand), "n": n, "paso": PASO_GRUESO, "esperado": {"fb_n": f"{IDX_N[n]:02x}", "fb_paso": f"{IDX_GRUESO:02x}"}}
     puerto = int(os.environ.get("A6000_FB_SHELL") or 0)
+    mira_ram = os.environ.get("A6000_FB_RAM", "no") != "no"
     extra = maquina_con_objetivo(carpeta, puerto) if os.environ.get("A6000_FB_OBJETIVO", "ekit") != "no" else ()
     with bloqueo(), Camara(carpeta, sd=True, nand=nand, arranque=170, extra=extra) as c:
         res["listo"] = c.listo()
@@ -180,6 +217,8 @@ def main(carpeta: Path, nand: Path, n: int, menu: bool = True) -> dict:
         if menu:
             res["menu"] = comprueba_menu(c, carpeta)
         res["celda_antes"] = c.memoria(CELDA, 8).hex()
+        if mira_ram:
+            res["ram_antes"] = celda_de_la_serie(c)
         antes_n, antes_t = c.capturas(), len(c.tramas_lente(0x1D))
         c.marca("un pulso")
         c.dispara(ms=1200)                                          # un solo pulso
@@ -196,6 +235,8 @@ def main(carpeta: Path, nand: Path, n: int, menu: bool = True) -> dict:
         res["pasos_1d"] = [t.get("paso") for t in tramas]
         res["tramas_1d_datos"] = [t.get("datos") for t in tramas]
         res["celda_despues"] = c.memoria(CELDA, 8).hex()
+        if mira_ram:
+            res["ram_despues"] = celda_de_la_serie(c)
         res["tramas_todas"] = len(c.tramas_lente())
         res["fotos"] = c.fotos()
         res["asserts"] = [ln for ln in c.dmesg() if re.search(r"assert|panic|Oops|BUG", ln)][:10]

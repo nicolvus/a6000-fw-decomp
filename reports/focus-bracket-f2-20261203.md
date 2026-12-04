@@ -75,6 +75,12 @@ armarlo al disparar y desarmarlo al llegar a N, que es lo que hace `scripts/g57/
   | `lib/libObj.so` | 18 127 472 | `712435517d02ed4899f1b6664ee5a44e8ed98cf69523dec1921b13753644d361` |
   | `av-cam.bin` | 11 427 236 | `f30036544aa132f9092bf375c904d587b7cb910f9fb09e123fb1679811c72faa` |
 
+- **Comprobado byte a byte en el `libObj` del PAQUETE** (`scripts/g57/revisa_paquete_fb.py` → `todo_ok: true`, `revisa-fb.json`): los dos sitios
+  del disparo son `bl #0x264ed8` (`0x67dd50`, `0x67dd58`) y el del rearme `bl #0x264f5c` (`0x66df4e`); la cueva `0x264ed8` son 132 B con sha256
+  `e99ccb3c815fce11a24faf73235a8da2ebb94516aad44e46292172a55d3083f6` y la `0x264f5c` 72 B con
+  `e67a650fecd03ce5b2ba719098be19534c33e5895c10a6dd3b9f3a2b38168995`, **idénticas a lo que genera `focus_bracket_serie.piezas()`** y ajenas al
+  `libObj` original (717 B distintos del 3.21 en total: estos 216 más los parches de PP/eco de la base). El `libObj.so` que viaja en `nflasha15`
+  es exactamente el que dejó el constructor (`packet_igual_al_staged: true`).
 - `scripts/g57/revisa_paquete_fb.py`: ganchos y cueva presentes en el `libObj.so` que viaja en `nflasha15`, gancho de `av-cam` y su cueva
   presentes, y hashes de los miembros.
 - NAND emulada: `scripts/g57/prepara_nand_fb.py` (escalera BIS con el paquete + sellado, para que la WBI no reanude la `/usr` del 4.25) y
