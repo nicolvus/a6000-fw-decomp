@@ -154,7 +154,7 @@ mismo `aceptacion.json`).
 | Foto | contador de la SD +1 y JPEG válido | foto nueva |
 | Apagado/arranque | `apaga()`/`enciende()` y live view otra vez | arranca |
 
-### 5.2 Resultado: **no concluyente — la escalera BIS no sella**
+### 5.2 Resultado: **no concluyente — la escalera BIS no sella, y la causa es del emulador**
 
 Cuatro intentos (dos míos, dos de SA-1) con la misma receta dan `"sellada": false, "pasos": []`:
 
@@ -171,16 +171,26 @@ Cuatro intentos (dos míos, dos de SA-1) con la misma receta dan `"sellada": fal
 * **no es el tamaño**: el `nflasha15` del 4.28 (86 000 128 B en el de SA-3, 85 999 616 B en este) cabe
   holgado en la partición de 104 857 600 B.
 
-Lo único que cambió entre los sellados y estas corridas es el emulador: **el binario de QEMU se reenlazó a
-las 22:45**, después de las dos últimas NAND que sellaron (22:21 y 22:39), y en esa recompilación entró
-`scripts/emu/maquina/152-lente-trama-log.patch` (`orden.txt` de otro agente). La corrida de control —el
-`firmware.tar` del 4.25 tal cual, que selló a las 22:21— la está haciendo el orquestador en paralelo;
-**desde aquí no se ha tocado nada del emulador** ni se lanzan más escaleras hasta tenerla.
+**Causa medida (orquestador, 04-12 ~01:40) y confirmada en el código del emulador:** `provision.sh` es de
+**un solo inquilino** y no lo dice:
 
-Corrida propia ya lanzada al escribir esto (no se mata, la tiene en cuenta el orquestador):
-`build/emu/SA6/escalera/` — QEMU del peldaño 0 en marcha, tope 40 min; al acabar escribe
-`build/emu/SA6/escalera/escalera.json` y `build/emu/SA6/aceptacion.json` con el veredicto (`sellada: false`
-si sigue igual).
+```sh
+LOG="$E/state/provision.log"                     # provision.sh:32 — UN log para todas las provisiones
+- serial file:"$LOG"                             # y QEMU lo trunca al abrirlo
+for i in $(seq 1 240); do … grep -q "a6k-provision: OK" "$LOG" && break; done
+grep -qE "a6k-provision: .*(missing|FAIL)" "$LOG" && { kill $QP; exit 1; }
+…
+mv "$OUT.tmp" "$OUT"                             # se mueve aunque el OK sea de OTRA sesión
+```
+
+Con dos sesiones a la vez (dos plazas del arnés), la provisión de una **lee el `OK` de la otra** (y da su
+NAND por buena a medias) o la **mata el `FAIL` de la otra**; la NAND que sale arranca y se cuelga en
+`init`. Encaja con lo medido: mi escalera corrió mientras vivían las sesiones de SA-1
+(`build/emu/SA1-r2-antes2`), SA-2 (`build/g57-f8`) y SA-0 (`build/emu/SA0-acept4`), y el orquestador vio
+morir uno de sus controles por esto mismo. **Arreglo, de SA-0** (no del paquete): log/estado por sesión en
+`provision.sh` o un cerrojo propio para la provisión, aparte del de las plazas. El binario de QEMU se
+reenlazó a las 22:45 (después de las dos últimas NAND que sellaron, 22:21 y 22:39), pero el reenlace no
+explica sola la parada: la concurrencia sí.
 
 ### 5.3 NAND sellada para SA-1b y SA-2
 

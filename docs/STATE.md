@@ -18,7 +18,7 @@
 > `libObj` porque el espejo de la AE de `av-cam` (`0x43edf684`) no tiene ningún lector.
 > **Límite hoy:** la escalera BIS **no sella** con este paquete en el emulador (dos intentos propios y dos
 > de SA-1 dan `"sellada": false`; el huésped se queda tras `init (1)` con el anillo klog parado en 1,7 s y
-> QEMU al 10 %), aunque selló con el paquete de SA-3 a las 22:19 con la misma receta. Sin NAND sellada no
+> QEMU al 10 %), aunque selló con el paquete de SA-3 a las 22:19 con la misma receta. **Causa medida:** `provision.sh` del emulador es de un solo inquilino (todas las provisiones escriben y truncan `$E/state/provision.log` y el bucle acepta el `OK` de otra sesión), así que con dos plazas del arnés la NAND sale a medias y el huésped se cuelga en `init`; el arreglo es de SA-0 (log/estado por sesión o cerrojo propio). Sin NAND sellada no
 > hay aceptación, así que el 4.28 **no está probado** ni en emulador ni en cámara. Informe y comandos
 > exactos: [cfw-428-integracion-20261203](../reports/cfw-428-integracion-20261203.md).
 
