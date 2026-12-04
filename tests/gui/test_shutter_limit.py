@@ -25,6 +25,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts/gui"))
 AVCAM = ROOT / "analysis/rea-independent/input/av-cam.bin"
+LIBOBJ = ROOT / "build/cmp/t425/lib/libObj.so"
 
 SALTAR = pytest.mark.skipif(not AVCAM.exists(), reason="requiere av-cam.bin (no versionado)")
 
@@ -125,6 +126,137 @@ def test_la_ae_esta_lejos_de_la_zona_de_cuevas():
     ini, fin = D.ZONA_G18
     for dir_ in (0x43EDF684, 0x4383FE10, 0x4382FEFC, 0x43BC5FA0, 0x43BC6068):
         assert not (ini <= dir_ < fin), f"{dir_:#x} cae dentro de ZONA_G18"
+
+
+@SALTAR
+def test_tabla_de_comandos_del_espejo():
+    """Los ids `0x40xx` que emite `libObj` son una tabla de `av-cam` (id, manejador, 0) de 12 B.
+
+    Cada manejador escribe **un** campo del espejo `G` desde el byte `payload[8]`. La tabla de este
+    traspaso tenía un error: el denominador de la velocidad (`+0x29c`) **no** lo escribe `0x4072`
+    (`+0x1fc`) sino `0x407c`.
+    """
+    datos = _datos()
+    tabla, n = 0x43FFF3D8, 203
+    entradas = {}
+    for i in range(n):
+        ident, maneja, marca = struct.unpack_from("<III", datos, tabla - 0x43541000 + 12 * i)
+        assert marca in (0, 1), f"entrada {i} de la tabla con marca {marca}"
+
+        entradas[ident] = maneja & ~1
+    esperado = {                      # id → (manejador, campo del espejo que escribe)
+        0x4060: (0x4380299C, 0x3E8, True),   # el del envoltorio 0x6fc210 (float): NO es la velocidad
+        0x4063: (0x438029B0, 0x1F8, True),   # numerador de la velocidad
+        0x4061: (0x438029C4, 0x514, True),   # numerador del máximo
+        0x4062: (0x438029D8, 0x51C, True),   # denominador del máximo
+        0x4065: (0x4380253C, 0x2E4, False),  # denominador del mínimo: constante 3, sin payload
+        0x407C: (0x43802BF4, 0x29C, True),   # denominador de la velocidad
+        0x4089: (0x43802CD4, 0x2A0, True),   # numerador del mínimo
+    }
+    for ident, (maneja, campo, lee) in esperado.items():
+        assert entradas.get(ident) == maneja, f"{ident:#x} → {entradas.get(ident) and hex(entradas[ident])}"
+        cuerpo = " ".join(f"{i.mnemonic} {i.op_str}" for i in _des(maneja, 0x20))
+        assert f"str.w r2, [r3, #{campo:#x}]" in cuerpo, f"{maneja:#x}: {cuerpo}"
+        if lee:
+            assert "ldrb r2, [r0, #8]" in cuerpo, f"{maneja:#x} no lee payload[8]: {cuerpo}"
+
+
+@SALTAR
+def test_el_espejo_de_la_velocidad_es_de_solo_escritura():
+    """Ningún sitio que construye `G` **lee** sus campos de la velocidad: el espejo no pinta ni expone.
+
+    Es lo que refuta la hipótesis de F5 «limitar en el emisor de `libObj` (`0x6fc210`/`0x6fc730`)
+    hace que OSD y foto coincidan»: lo único que esos mensajes tocan es este espejo, y aquí no hay
+    lector. El único campo de `G` que se lee es `+0x544`, en el manejador `0x43802fe0`.
+    """
+    import shutter_limit_scan as S
+
+    campos_vel = {0x1F8, 0x29C, 0x2A0, 0x2E4, 0x514, 0x51C}
+    usos = S.campos(_datos(), 0x43EDF684, campos_vel | {0x544})
+    lecturas = {c for _, _, c, tipo in usos if tipo == "lee"}
+    assert lecturas == {0x544}, f"aparecieron lectores nuevos del espejo: {sorted(map(hex, lecturas))}"
+    assert [a for a, _, c, t in usos if t == "lee"] == [0x43802FE6]
+    escrituras = {c for _, _, c, tipo in usos if tipo == "escribe"}
+    assert campos_vel <= escrituras, f"faltan escritores: {sorted(map(hex, campos_vel - escrituras))}"
+    # el manejador que sí lee +0x544 lo compara con un campo del solicitante y responde, no expone
+    des = " ".join(f"{i.mnemonic} {i.op_str}" for i in _des(0x43802FE0, 0x18))
+    assert "ldr.w r2, [r3, #0x544]" in des and "cmp r2, r3" in des, des
+
+
+@SALTAR
+def test_el_emisor_de_libobj_lleva_la_via_de_ajuste_no_la_del_osd():
+    """`0x6fc210` (id `0x4060`) y su gemelo `0x6fc730` (id `0x4072`) están en `libObj` y no tienen
+    llamante directo: son un familia de *setters* por mensaje. La cadena del OSD es la contraria
+    (`av-cam` → `0x2014` → `pvt_ActionObjectShutSpeedEvt`), así que limitar aquí no cambia el OSD.
+    """
+    lib = LIBOBJ
+    if not lib.exists():
+        pytest.skip("requiere libObj.so del 4.25 (no versionado)")
+    d = lib.read_bytes()
+    assert d[0x6FC210:0x6FC218] == bytes.fromhex("90b5" "2ded" "028b" "08ee")  # push {r4,r7,lr}; vpush {d8}; vmov s16,r0
+    assert d[0x6FC226:0x6FC22A] == bytes.fromhex("44f26000")                 # movw r0,#0x4060
+    assert d[0x6FC73C:0x6FC740] == bytes.fromhex("44f27200")                 # movw r0,#0x4072
+    # la familia: 16 envoltorios consecutivos, uno por id del espejo
+    familia = {0x6FC0A0: 0x405A, 0x6FC1D0: 0x405F, 0x6FC210: 0x4060, 0x6FC260: 0x4061, 0x6FC2A0: 0x4062,
+               0x6FC370: 0x4065, 0x6FC6A0: 0x4070, 0x6FC730: 0x4072, 0x6FC9F0: 0x407C, 0x6FCD70: 0x4089}
+    for inicio, ident in familia.items():
+        cuerpo = d[inicio:inicio + 0x60]
+        esperado = struct.pack("<HH", 0xF240 | ((ident >> 11) & 1) << 10 | (ident >> 12),
+                               ((ident >> 8) & 7) << 12 | (ident & 0xFF))
+        assert esperado in cuerpo, f"{inicio:#x} no emite {ident:#x}"
+    # y ninguno tiene un `bl` que los llame (se invocan por tabla): barrido de todo el .text
+    llamadas = _llamadas_a(d, set(familia), 0xE2B70, 0xE2B70 + 0xAE6A1C)
+    assert llamadas == {}, f"aparecieron llamadas directas: {llamadas}"
+
+
+def _llamadas_a(d: bytes, objetivos: set[int], ini: int, fin: int) -> dict[int, list[int]]:
+    """Direcciones de `bl`/`b.w` cuyo destino está en `objetivos` (decodificación Thumb-2 a mano)."""
+    fuera: dict[int, list[int]] = {}
+    for a in range(ini, fin - 4, 2):
+        hw1, hw2 = struct.unpack_from("<HH", d, a)
+        if (hw1 & 0xF800) != 0xF000 or not hw2 & 0x8000:
+            continue
+        s, j1, j2 = (hw1 >> 10) & 1, (hw2 >> 13) & 1, (hw2 >> 11) & 1
+        off = (s << 24) | ((1 - (j1 ^ s)) << 23) | ((1 - (j2 ^ s)) << 22) | ((hw1 & 0x3FF) << 12) | ((hw2 & 0x7FF) << 1)
+        if s:
+            off -= 1 << 25
+        destino = a + 4 + off
+        if destino in objetivos:
+            fuera.setdefault(destino, []).append(a)
+    return fuera
+
+
+@SALTAR
+def test_el_osd_copia_el_0x2014_en_libobj():
+    """El OSD se alimenta del mensaje `0x2014` de `av-cam`: `pvt_ActionObjectShutSpeedEvt` (`0x4d1984`)
+    vuelca sus claves en el objeto del modelo y el info `0x35` las sirve. Claves y destinos, en bytes."""
+    lib = LIBOBJ
+    if not lib.exists():
+        pytest.skip("requiere libObj.so del 4.25 (no versionado)")
+    d = lib.read_bytes()
+    esperado = {                       # clave del 0x2014 → (offset en el objeto, instrucción que guarda)
+        0x951C: (0x200, 0x4D19D2), 0x951D: (0x204, 0x4D19F0),
+        0x95BA: (0x208, 0x4D1A0E), 0x95BB: (0x20C, 0x4D1A2C),
+        0x95B8: (0x210, 0x4D1A4A), 0x95B9: (0x214, 0x4D1A68),
+        0x9871: (0x218, 0x4D1A86), 0x95BC: (0x1FC, 0x4D1AA2, "strb.w r2"),
+    }
+    for clave, destino in esperado.items():
+        sitio = destino[1]
+        codificacion = struct.pack("<HH", 0xF240 | ((clave >> 11) & 1) << 10 | (clave >> 12),
+                                   ((clave >> 8) & 7) << 12 | 1 << 8 | (clave & 0xFF))
+        assert codificacion in d[0x4D1984:0x4D1AC0], f"falta la clave {clave:#x}"
+        guarda = [f"{i.mnemonic} {i.op_str}" for i in _des_lib(d, sitio, 4)]
+        mnemonico = destino[2] if len(destino) > 2 else "str.w r3"
+        assert guarda == [f"{mnemonico}, [r4, #{destino[0]:#x}]"], f"{sitio:#x}: {guarda}"
+    # el info 0x35 se arma en la misma función
+    txt = " ".join(f"{i.mnemonic} {i.op_str}" for i in _des_lib(d, 0x4D19A0, 8))
+    assert txt.startswith("mov r0, r4 movs r1, #0x35"), txt
+
+
+def _des_lib(d: bytes, desde: int, n: int):
+    from capstone import CS_ARCH_ARM, CS_MODE_THUMB, Cs
+
+    return list(Cs(CS_ARCH_ARM, CS_MODE_THUMB).disasm(d[desde:desde + n], desde))
 
 
 @SALTAR

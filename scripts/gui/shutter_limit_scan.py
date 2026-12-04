@@ -94,6 +94,57 @@ def referencias(datos: bytes, objetivo: int, tol: int = 0) -> list[tuple[int, in
     return fuera
 
 
+_ACCEDEN = re.compile(r"^(ldr|ldrb|ldrh|ldrsb|ldrsh|ldrd|str|strb|strh|strd|ldm|stm)")
+
+
+def campos(datos: bytes, base: int, desplazamientos: set[int], tol: int = 2) -> list[tuple[int, str, int, str]]:
+    """Quién toca `base + desplazamiento`: recorre el código siguiendo el registro que lleva `base`.
+
+    Devuelve (dirección, instrucción, desplazamiento, tipo) con `tipo` = `lee`/`escribe`. Se admite
+    `± tol` en la base porque el `add rX, pc` del constructor alinea el literal y resuelve a `base-2`.
+    """
+    pendiente: dict[str, int] = {}
+    fuera: list[tuple[int, str, int, str]] = []
+    for ins in _insns(datos):
+        m, ops, a = ins.mnemonic, ins.op_str, ins.address
+        if m in ("ldr", "ldr.w") and "[pc," in ops:
+            reg = ops.split(",")[0].strip()
+            inm = _inmediato(ops.split("[")[1])
+            if inm is not None:
+                pool = ((a + 4) & ~3) + inm
+                o = pool - BASE
+                if 0 <= o <= len(datos) - 4:
+                    pendiente[reg] = struct.unpack("<I", datos[o:o + 4])[0]
+            continue
+        if m == "add" and ops.replace(" ", "").endswith(",pc"):
+            reg = ops.split(",")[0].strip()
+            if reg in pendiente:
+                valor = (pendiente.pop(reg) + ((a + 4) & ~3)) & 0xFFFFFFFF
+                if abs(valor - base) <= tol:
+                    pendiente[reg] = base            # ya es la base: se recuerda como tal
+            continue
+        if _ACCEDEN.match(m) and "[" in ops:
+            dentro = ops.split("[", 1)[1].split("]")[0]
+            partes = [p.strip() for p in dentro.split(",")]
+            if len(partes) == 2 and partes[1].startswith("#") and not partes[1].startswith("#-"):
+                reg = partes[0]
+                inm = _inmediato("#" + partes[1][1:])
+                if inm is not None and inm in desplazamientos and pendiente.get(reg) == base:
+                    tipo = "lee" if m.startswith("ld") else "escribe"
+                    fuera.append((a, f"{m} {ops}", inm, tipo))
+            if m.startswith("ld"):                  # el destino deja de llevar la base
+                pendiente.pop(ops.split(",")[0].strip(), None)
+            continue
+        if m.startswith("bl") or m in ("b", "bx"):
+            for r in _CLOBBER_POR_LLAMADA if m.startswith("bl") else list(pendiente):
+                pendiente.pop(r, None)
+            continue
+        if _ESCRIBEN.match(m):
+            reg = ops.split(",")[0].strip()
+            pendiente.pop(reg, None)
+    return fuera
+
+
 def inmediatos(datos: bytes, valor: int) -> list[tuple[int, str]]:
     fuera = []
     for ins in _insns(datos):
@@ -122,6 +173,12 @@ def main(argv: list[str]) -> int:
         tol = int(argv[argv.index("--tol") + 1], 0) if "--tol" in argv else 0
         for a, v in referencias(datos, valor, tol):
             print(f"{a:#010x} -> {v:#010x}")
+        return 0
+    if modo == "campos":
+        base = int(argv[2], 16)
+        desplazamientos = {int(x, 16) for x in argv[3:] if not x.startswith("--")}
+        for a, t, d, tipo in campos(datos, base, desplazamientos):
+            print(f"{a:#010x} {tipo:8s} +{d:#x}  {t}")
         return 0
     if modo == "imm":
         for a, t in inmediatos(datos, valor):
