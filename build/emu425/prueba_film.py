@@ -89,21 +89,35 @@ class Prueba:
         self.res["backup_inicial"] = self.ids()
         self.paso("live")
 
-    def film(self, look: int = 2) -> None:
-        """Menú → carpeta Film → fila Kodak → opción `look` (1…15); parte de Off."""
+    def film(self, looks: tuple[int, ...] = (2, 1)) -> None:
+        """Menú → carpeta Film → fila «Kodak» → look 2 y luego look 1, comprobando el Backup en cada paso.
+
+        Cada elección vuelve a abrir la lista de la fila «Kodak» y sube hasta «Off» antes de bajar, así
+        no depende de dónde dejó el cursor la vez anterior.
+        """
         self.paso("menu", "m", pausa=10)
         if not self._entra_film():
             return
-        # fila «Kodak» (primera de la carpeta): la lista de opciones se abre con Intro
-        self.paso("film-kodak-lista", "ret", pausa=4)
+        for look in looks:
+            self._elige_look(look)
+
+    def _elige_look(self, look: int) -> None:
+        """Elige la opción `look` (0 = Off) de la fila «Kodak» y comprueba el valor en el Backup."""
+        for _ in range(6):                     # la fila «Kodak» es la primera de la carpeta
+            self.c.tecla("up")
+            time.sleep(0.25)
+        self.paso("film-kodak", "ret", pausa=5)
+        for _ in range(16):                    # al principio de la lista: «Off»
+            self.c.tecla("up")
+            time.sleep(0.2)
         for _ in range(look):
             self.c.tecla("down")
-            time.sleep(0.8)
-        self.paso(f"film-look{look}", "ret", pausa=4)
+            time.sleep(0.6)
+        e = self.paso(f"film-look{look}", "ret", pausa=4)
         esperado = f"{look:02x}"
         v = self.ids()
         self.comprueba(f"film_look{look}_backup", v["film_kodak"] == esperado,
-                       f"0x1070210 = {v['film_kodak']} (esperado {esperado})")
+                       f"0x1070210 = {v['film_kodak']} (esperado {esperado}); pantalla: {e['ocr'][:90]}")
         self.comprueba(f"film_look{look}_ack", v["film_ack"] == esperado,
                        f"0x1070216 ACK = {v['film_ack']} (esperado {esperado})")
 
@@ -198,6 +212,17 @@ class Prueba:
         self.comprueba("lente_paso", paso_ok,
                        "paso s16 leído de la trama: " + ", ".join(str(e.get("paso")) for e in t))
 
+    def ciclo(self) -> None:
+        """Apagado normal con la palanca y arranque nuevo: el look elegido tiene que seguir en el Backup."""
+        antes = self.ids()
+        apagada = self.c.apaga()
+        self.c.enciende()
+        despues = self.ids()
+        self.res["ciclo"] = {"apagada": apagada, "antes": antes, "despues": despues}
+        self.comprueba("ciclo_apaga", apagada, "apagado normal con la palanca (sub-micro power off en el log)")
+        self.comprueba("ciclo_persiste", antes["film_kodak"] == despues["film_kodak"] != "00",
+                       f"0x1070210 antes {antes['film_kodak']} / después {despues['film_kodak']}")
+
     def cierre(self) -> dict:
         self.res["backup_final"] = self.ids()
         self.res["resumen"] = self.c.resumen()
@@ -207,25 +232,36 @@ class Prueba:
         return self.res
 
 
-def main(carpeta: Path, con_sd: bool = True, lente: bool = False, fn: bool = True) -> dict:
+def main(carpeta: Path, con_sd: bool = True, lente: bool = False, fn: bool = True,
+         ciclo: bool = False, prepara: bool = False) -> dict:
+    """Una sesión: (opcional) parches y compilación del emulador, y después la prueba con la cámara.
+
+    `prepara=True` aplica los parches pendientes y recompila **dentro de la misma plaza**: así la sonda
+    de la trama de lente entra en esta corrida sin pedir dos turnos seguidos.
+    """
     carpeta.mkdir(parents=True, exist_ok=True)
-    with harness.bloqueo(), harness.Camara(carpeta, sd=con_sd) as c:
-        p = Prueba(c, con_sd)
-        try:
-            p.arranque()
-            p.film(look=2)
-            p.film(look=1)
-            p.sale_menu()
-            p.foto("foto")
-            if fn:
-                p.fn()
-            if lente and con_sd:
-                p.lente()
-            p.res = p.cierre()
-        finally:
-            (carpeta / "resultado.json").write_text(json.dumps(p.res, indent=1, ensure_ascii=False))
-    print(json.dumps({k: v for k, v in p.res.items() if k != "bitacora"}, indent=1, ensure_ascii=False))
-    return p.res
+    with harness.bloqueo():
+        if prepara:
+            import prepara_emu
+            print(f"prueba: emulador preparado {prepara_emu.aplica()}", flush=True)
+        with harness.Camara(carpeta, sd=con_sd) as c:
+            p = Prueba(c, con_sd)
+            try:
+                p.arranque()
+                p.film()
+                p.sale_menu()
+                p.foto("foto")
+                if fn:
+                    p.fn()
+                if lente and con_sd:
+                    p.lente()
+                if ciclo:
+                    p.ciclo()
+                p.res = p.cierre()
+            finally:
+                (carpeta / "resultado.json").write_text(json.dumps(p.res, indent=1, ensure_ascii=False))
+        print(json.dumps({k: v for k, v in p.res.items() if k != "bitacora"}, indent=1, ensure_ascii=False))
+        return p.res
 
 
 def main_cli(argv: list[str]) -> int:
@@ -236,8 +272,12 @@ def main_cli(argv: list[str]) -> int:
     ap.add_argument("--sin-sd", action="store_true", help="sin tarjeta: menú, Film y Fn; sin JPEG")
     ap.add_argument("--lente", action="store_true", help="Focus Bracket 3 + foto para ver la trama 0x1D")
     ap.add_argument("--sin-fn", action="store_true", help="no pulsar Fn")
+    ap.add_argument("--ciclo", action="store_true", help="apagar y encender al final para ver que persiste")
+    ap.add_argument("--prepara", action="store_true",
+                    help="aplica los parches pendientes y recompila el emulador en la misma plaza")
     a = ap.parse_args(argv)
-    res = main(a.carpeta, con_sd=not a.sin_sd, lente=a.lente, fn=not a.sin_fn)
+    res = main(a.carpeta, con_sd=not a.sin_sd, lente=a.lente, fn=not a.sin_fn, ciclo=a.ciclo,
+               prepara=a.prepara)
     return 0 if res.get("PASS") else 1
 
 
