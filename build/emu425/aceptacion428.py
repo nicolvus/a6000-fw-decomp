@@ -242,7 +242,12 @@ def main(paquete: Path | None, carpeta: Path, con_sd: bool = True, nand: Path | 
         if nand is None:
             if paquete is None:
                 raise SystemExit("aceptacion428: hace falta el paquete o --nand")
-            esc = K.escalera(Path(paquete), carpeta / "escalera", minutos=minutos)
+            # el volcado de la NAND no se versiona (916 MB): se busca en el repo, en el repo principal
+            # o en A6000_DUMP; sin ninguno, la NAND sale sintética en vez de reventar a mitad
+            dump = K.busca_dump()
+            res["dump"] = str(dump) if dump else None
+            print(f"aceptacion: volcado {dump or 'ninguno (NAND sintética)'}", flush=True)
+            esc = K.escalera(Path(paquete), carpeta / "escalera", minutos=minutos, dump=dump)
             res["escalera"] = esc
             if not esc.get("sellada"):
                 res["PASS"] = False

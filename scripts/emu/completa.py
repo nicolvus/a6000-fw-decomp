@@ -34,8 +34,26 @@ MAQ = Path(os.environ.get("A6000_COMPLETO") or
            Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "a6000-emu/completo")
 E = MAQ / "a6000-qemu"
 DUMP = ROOT / "analysis/camera-dumps/nand-20261020/dev_nflasha.bin"
+# Los `.bin` del volcado no se versionan (916 MB de binarios Sony): en un worktree nuevo `DUMP` no
+# existe y la escalera moría con FileNotFoundError. El volcado puede estar en el repo principal.
+DUMP_VECINO = (Path.home() / "Documents/a6000/sony-a6000-electronic-shutter"
+               / "analysis/camera-dumps/nand-20261020/dev_nflasha.bin")
 PMCA = MAQ / "pmca"         # Sony-PMCA-RE del proyecto + backend socket (montar.sh)
 SELLADO = b"SSBI Create Completed!"
+
+
+def busca_dump(candidatos: list[Path | None] | None = None) -> Path | None:
+    """Volcado de la NAND de la cámara (`dev_nflasha.bin`): primer candidato que exista, o None.
+
+    Orden por defecto: `A6000_DUMP` (entorno), el del repo (`DUMP`) y el del repo principal
+    (`DUMP_VECINO`). Devuelve None si no hay ninguno, y entonces la NAND sale **sintética** (`dump=None`)
+    en vez de reventar con un `FileNotFoundError` a mitad de la escalera.
+    """
+    lista = candidatos if candidatos is not None else [os.environ.get("A6000_DUMP"), DUMP, DUMP_VECINO]
+    for c in lista:
+        if c and Path(c).is_file():
+            return Path(c)
+    return None
 
 
 def montar() -> None:
@@ -57,6 +75,11 @@ def nand(paquete: Path | None, salida: Path, *, dump: Path | None = DUMP, settin
     with tempfile.TemporaryDirectory(dir=MAQ) as t:
         tmp = Path(t)
         img = tmp / "nflasha.bin"
+        if dump is not None and not Path(dump).is_file():      # volcado fuera del worktree
+            dump = busca_dump()
+            if dump is None:
+                raise FileNotFoundError(
+                    "falta el volcado de la NAND (dev_nflasha.bin): exporta A6000_DUMP o pasa dump=None")
         if dump is None:
             subprocess.run([sys.executable, "-I", str(E / "tools/mknand_synth.py"), str(img),
                             "--fw", str(E / "firmware"), "--wbi", str(E / "data/wbi")], check=True, cwd=E)

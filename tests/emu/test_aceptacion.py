@@ -25,6 +25,28 @@ import pytest
 # --------------------------------------------------------------------------- cámara de mentira
 
 
+
+def test_busca_dump_prefiere_el_primero_que_existe(tmp_path: Path, monkeypatch) -> None:
+    """Los `.bin` del volcado no se versionan: al arrancar la escalera hay que encontrar el bueno.
+
+    Pasó de verdad (04-12-2026): `aceptacion428.py build/cfw428/paquete-escalera.tar …` murió con
+    `FileNotFoundError: analysis/camera-dumps/nand-20261020/dev_nflasha.bin` porque el volcado está en
+    el repo principal, no en el worktree. `busca_dump()` mira `A6000_DUMP`, el del repo y el vecino, y
+    si no hay ninguno devuelve None (NAND sintética) en vez de romper.
+    """
+    import completa as K
+
+    bueno = tmp_path / "dev_nflasha.bin"
+    bueno.write_bytes(b"")
+    assert K.busca_dump([tmp_path / "no-existe.bin", None, bueno]) == bueno
+    assert K.busca_dump([tmp_path / "no-existe.bin", None]) is None
+    monkeypatch.setenv("A6000_DUMP", str(bueno))
+    assert K.busca_dump() is not None                      # el entorno manda sobre los caminos fijos
+    monkeypatch.setenv("A6000_DUMP", str(tmp_path / "tampoco.bin"))
+    monkeypatch.setattr(K, "DUMP", tmp_path / "no-existe.bin")
+    monkeypatch.setattr(K, "DUMP_VECINO", bueno)
+    assert K.busca_dump() == bueno                         # y si el del repo no está, el vecino
+
 class CamaraGuionada:
     """Cámara de mentira: pestañas y listas escritas a mano, teclas apuntadas, sin QEMU."""
 
