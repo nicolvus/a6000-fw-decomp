@@ -60,6 +60,7 @@ import fcntl
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -122,17 +123,35 @@ def _pid_vivo(pid: int) -> bool:
     return True
 
 
-def _ticket() -> Path:
-    """Ticket propio en la cola (nombre ordenable por tiempo: es el turno)."""
+VIDA_AVISO = float(os.environ.get("A6000_PLAZA_AVISO") or 2700)   # s: se avisa de una plaza tan larga
+VIDA_TICKET = float(os.environ.get("A6000_TICKET_VIDA") or 3900)   # s: por encima de A6000_EMU_ESPERA
+
+
+def _poda() -> None:
+    """Borra los tickets que ya no representan a nadie.
+
+    El pid no basta: el sistema lo recicla y un ticket viejo de un proceso muerto cuyo pid se reutilizó
+    quedaba vivo para siempre y **bloqueaba la cola entera** (`_por_delante` nunca bajaba de las plazas;
+    medido el 03-12-2026: cuatro agentes esperando 12 min con las dos plazas libres). Por eso manda la
+    edad: un ticket no vive más que el tope de espera.
+    """
     COLA.mkdir(parents=True, exist_ok=True)
-    for v in COLA.glob("*.ticket"):           # limpiar los de procesos muertos
+    ahora = time.time()
+    for v in COLA.glob("*.ticket"):
         try:
-            pid = int(v.stem.split("-")[1])   # "<ns>-<pid>.ticket": el sufijo no es del pid
+            creado, pid = v.stem.split("-")[:2]        # "<ns>-<pid>.ticket": el sufijo no es del pid
+            edad = ahora - int(creado) / 1e9
+            pid = int(pid)
         except (IndexError, ValueError):
             v.unlink(missing_ok=True)
             continue
-        if not _pid_vivo(pid):
+        if edad > VIDA_TICKET or not _pid_vivo(pid):
             v.unlink(missing_ok=True)
+
+
+def _ticket() -> Path:
+    """Ticket propio en la cola (nombre ordenable por tiempo: es el turno)."""
+    _poda()
     t = COLA / f"{time.time_ns():020d}-{os.getpid()}.ticket"
     t.touch()
     return t
@@ -202,6 +221,7 @@ def bloqueo(espera: float | None = None, ruta: Path = BLOQUEO, plazas: int | Non
     tomada = None
     try:
         while True:
+            _poda()                                  # un ticket huérfano no puede bloquear la cola
             for i in range(n):
                 p = plaza(i, ruta)
                 if i and memoria_disponible_mib() < MB_MINIMOS:
@@ -247,6 +267,18 @@ def bloqueo(espera: float | None = None, ruta: Path = BLOQUEO, plazas: int | Non
                 _suelta(f)
 
 
+def _edad_duenyo(quien: str) -> float:
+    """Segundos que lleva tomada una plaza según su fichero (`pid N desde <fecha> <hora> agente X`)."""
+    m = re.search(r"desde (\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})", quien or "")
+    if not m:
+        return 0.0
+    try:
+        cuando = time.mktime(time.strptime(f"{m.group(1)} {m.group(2)}", "%Y-%m-%d %H:%M:%S"))
+    except ValueError:
+        return 0.0
+    return max(0.0, time.time() - cuando)
+
+
 def _agente(pid: int) -> str:
     """Agente dueño de un pid, leído de `A6000_AGENTE` en su entorno ('' si no se puede)."""
     try:
@@ -278,7 +310,14 @@ def _cola() -> list[dict]:
 
 
 def estado(ruta: Path = BLOQUEO, plazas: int | None = None) -> dict:
-    """Quién ocupa cada plaza y qué sesiones hay en marcha (para no adivinar mirando `ps`)."""
+    """Quién ocupa cada plaza y qué sesiones hay en marcha (para no adivinar mirando `ps`).
+
+    Poda los tickets huérfanos antes de contarlos (`_poda`), así que lo que se ve es la cola real: el
+    03-12-2026 hubo que borrar dos a mano para desbloquear a cuatro agentes. También avisa
+    (`plazas_largas`) de una plaza tomada desde hace más de `VIDA_AVISO` segundos, que es la otra forma
+    de quedarse sin turno: un proceso que se cuelga con el flock en la mano.
+    """
+    _poda()
     n = PLAZAS if plazas is None else int(plazas)
     fuera = {"plazas": {}, "memoria_mib": round(memoria_disponible_mib(), 1), "en_cola": 0, "sesiones": []}
     for i in range(n):
@@ -295,6 +334,8 @@ def estado(ruta: Path = BLOQUEO, plazas: int | None = None) -> dict:
         fuera["plazas"][p.name] = {"ocupada": ocupada, "quien": duenyo(p) if ocupada else ""}
     fuera["en_cola"] = len(list(COLA.glob("*.ticket"))) if COLA.exists() else 0
     fuera["cola"] = _cola()
+    fuera["plazas_largas"] = [n for n, v in fuera["plazas"].items()
+                              if v["ocupada"] and _edad_duenyo(v["quien"]) > VIDA_AVISO]
     vistos = set()
     for e in sorted(REGISTRO.glob("*.json")) if REGISTRO.exists() else []:
         try:

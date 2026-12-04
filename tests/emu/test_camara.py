@@ -21,6 +21,7 @@ from __future__ import annotations
 import json
 import os
 import struct
+import time
 from pathlib import Path
 
 import camara as C
@@ -507,13 +508,58 @@ def test_bloqueo_limpia_tickets_de_procesos_muertos(tmp_path: Path, monkeypatch)
     assert list(cola.glob("*.ticket")) == []
 
 
+def test_poda_borra_un_ticket_viejo_aunque_su_pid_viva(tmp_path: Path, monkeypatch) -> None:
+    """El pid se recicla: dos tickets de procesos muertos con pid ya vivo bloquearon la cola 12 min.
+
+    Medido el 03-12-2026 (`01796349039662236443-222323` y `…-222419`): `_ticket()` solo miraba el pid, así
+    que sobrevivieron y `_por_delante` no bajaba nunca de las plazas. Ahora manda la edad.
+    """
+    _, cola = _rutas(tmp_path)
+    cola.mkdir(parents=True)
+    monkeypatch.setattr(harness, "COLA", cola)
+    viejo = cola / f"{time.time_ns() - 10_000 * 10**9:020d}-{os.getpid()}.ticket"
+    fresco = cola / f"{time.time_ns():020d}-{os.getpid()}.ticket"
+    viejo.touch()
+    fresco.touch()
+    harness._poda()
+    assert not viejo.exists(), "el ticket viejo con pid vivo tenía que podarse"
+    assert fresco.exists(), "el ticket fresco no se toca"
+
+
+def test_un_ticket_huerfano_no_impide_entrar(tmp_path: Path, monkeypatch) -> None:
+    """Con un ticket huérfano por delante, la plaza tiene que poder tomarse (antes: TimeoutError)."""
+    ruta, cola = _rutas(tmp_path)
+    cola.mkdir(parents=True)
+    monkeypatch.setattr(harness, "COLA", cola)
+    huerfano = cola / f"{time.time_ns() - 20_000 * 10**9:020d}-{os.getpid()}.ticket"
+    huerfano.touch()
+    with harness.bloqueo(espera=2, ruta=ruta, plazas=1):
+        assert not huerfano.exists(), "el huérfano se tenía que podar al esperar"
+    assert not list(cola.glob("*.ticket"))               # y al salir no queda nada
+
+
+def test_estado_poda_la_cola_antes_de_contarla(tmp_path: Path, monkeypatch) -> None:
+    ruta, cola = _rutas(tmp_path)
+    cola.mkdir(parents=True)
+    monkeypatch.setattr(harness, "COLA", cola)
+    (cola / f"{time.time_ns() - 20_000 * 10**9:020d}-{os.getpid()}.ticket").touch()
+    e = harness.estado(ruta=ruta, plazas=1)
+    assert e["en_cola"] == 0 and e["cola"] == []
+
+
+def test_edad_duenyo_lee_la_fecha_del_fichero_de_plaza() -> None:
+    assert harness._edad_duenyo(f"pid 1 desde {time.strftime('%Y-%m-%d %H:%M:%S')} agente X") < 5
+    assert harness._edad_duenyo("") == 0.0 and harness._edad_duenyo("basura") == 0.0
+
+
 def test_estado_lista_la_cola_con_su_turno(tmp_path: Path, monkeypatch) -> None:
     """`estado()` dice quién espera y en qué orden, para no adivinar con `ps` (queja de SA-4)."""
     ruta, cola = _rutas(tmp_path)
     cola.mkdir(parents=True)
     monkeypatch.setattr(harness, "COLA", cola)
-    (cola / f"00000000000000000001-{os.getpid()}.ticket").touch()
-    (cola / f"00000000000000000002-{os.getpid()}.ticket").touch()
+    ahora = time.time_ns()
+    (cola / f"{ahora:020d}-{os.getpid()}.ticket").touch()
+    (cola / f"{ahora + 10**6:020d}-{os.getpid()}.ticket").touch()
     e = harness.estado(ruta=ruta, plazas=1)
     assert e["en_cola"] == 2
     assert [c["turno"] for c in e["cola"]] == [1, 2]
@@ -559,8 +605,8 @@ def test_ticket_no_borra_los_de_procesos_vivos(tmp_path: Path, monkeypatch) -> N
     """El ticket se llama `<ns>-<pid>.ticket`: al limpiar no se puede confundir el pid con el sufijo."""
     cola = tmp_path / "cola"
     cola.mkdir(parents=True)
-    vivo = cola / f"{1:020d}-1.ticket"                  # pid 1: siempre vivo
-    muerto = cola / f"{2:020d}-999999.ticket"
+    vivo = cola / f"{time.time_ns():020d}-{os.getpid()}.ticket"   # reciente y de un pid vivo
+    muerto = cola / f"{time.time_ns():020d}-999999.ticket"
     vivo.touch()
     muerto.touch()
     monkeypatch.setattr(harness, "COLA", cola)
