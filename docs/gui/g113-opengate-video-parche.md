@@ -1,5 +1,12 @@
 # G113 — Opengate en vídeo: parche estático (3:2 real + raster 1440×960) y velocidad de lectura (25-11-2026)
 
+> **Corregido el 04-12-2026 — esta vía no se entrega ([informe](../../reports/opengate-menu-c2a1-20261204.md)).** El alto de
+> camcore (OG-A/OG-D) es la vía «B» del proyecto `nathan-real/sony-a6000-open-gate`, que **congela el live view en la cámara**
+> con sólo +8 líneas (`FINDINGS.md` §5). Lo que se construye con `--funciones og` es ahora otra cosa: la vía **medida** C2 + A1
+> (modo de sensor `0x03` + rama 3:2), **seleccionable desde la carpeta «CFW»** con el id de Backup `0x107021B`. Los bytes de
+> este informe se conservan reproducibles en `og_avcam_patch.apply_fijo()` y en `tests/test_g113_opengate.py`, pero **no van en
+> ningún paquete**. Lo que sigue vale como análisis estático del codificador y del readout, no como lo entregado.
+
 Implementación estática tras [G112](g112-opengate-video-3-2.md). Cuatro cambios en `av-cam.bin`, un módulo de
 parche (`scripts/gui/og_avcam_patch.py`), siete pruebas Unicorn/datos (`tests/test_g113_opengate.py`) y una build
 `--funciones og`. **Nada instalado ni ejecutado en la cámara.**

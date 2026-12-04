@@ -25,6 +25,13 @@ ID_LIBRES = (0x1070210, 0x1070211, 0x107020C, 0x107020D, 0x107020E, 0x107020F, 0
 ID_LIBRES_2 = (0x1070208, 0x1070209)
 # G81: ids de Sony que un ajuste CFW escribe a propósito (no libres): 0x3c03d9 = interruptor de fábrica de Timecode/User Bit (0 en todos los volcados; atributo 0, escribible)
 ID_SONY = (0x3C03D9,)
+# G125 OpenGate: el hueco de g56 se agotó (los 10 de ID_LIBRES, los 2 de ID_LIBRES_2 y 0x107021A de Grano están tomados).
+# Barrido G56 §2 con `scripts/gui/og_backup_id.py`: **0x107021B es el único libre** — 1 B y valor 0 en el volcado del
+# `Backup.bin` de la cámara (`build/g57-f2/ajuste/Backup.bin`, 16102 propiedades), sin literal de 32 bits en el `/usr` del
+# 3.21 ni en el del 4.25 ni en `av-cam.bin`, y fuera de los 341 ids de PP. 0x107021C…0x107021F **sí son ids de PP**
+# (el espacio de PP pasa de 0x107021B, cosa que no se sabía) y 0x1070220 y siguientes tienen literales en `av-cam` y en
+# los `.uxc`. Va como constante y no en `AJUSTES` porque la fila sólo entra en las builds con `--funciones og`.
+ID_OPEN_GATE = 0x107021B
 
 
 @dataclass(frozen=True)

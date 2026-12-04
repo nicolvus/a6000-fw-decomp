@@ -1,4 +1,9 @@
-"""G113 — parche av-cam del opengate (Unicorn): alto 3:2 del modo 0x19 y raster 1440×960 del codificador."""
+"""G113 — parche av-cam del opengate (Unicorn): alto 3:2 del modo 0x19 y raster 1440×960 del codificador.
+
+**Vía no entregada** desde G125: el alto de camcore es la vía «B» que congela el live view en la cámara (FINDINGS.md §5 de
+`nathan-real/sony-a6000-open-gate`). Estos bytes se quedan para que el informe G113 siga siendo reproducible; la función que
+construye `--funciones og` es `og_avcam_patch.apply_bytes` (C2 + A1 condicionados al Backup).
+"""
 import struct
 import sys
 from pathlib import Path
@@ -27,7 +32,7 @@ SALIDA = 0x10000000
 @pytest.fixture(scope="module")
 def img():
     d = AVCAM.read_bytes()
-    return d, P.apply_bytes(d)
+    return d, P.apply_fijo(d)
 
 
 def _perfil(data: bytes, ancho: int, alto: int, modo: int, codec: int = 0) -> int:
@@ -57,7 +62,7 @@ def _perfil(data: bytes, ancho: int, alto: int, modo: int, codec: int = 0) -> in
 
 def test_patch_idempotente_y_bytes(img):
     orig, nuevo = img
-    assert P.apply_bytes(nuevo) == nuevo
+    assert P.apply_fijo(nuevo) == nuevo
     assert P.apply_24p(P.apply_24p(orig)) == P.apply_24p(orig)
     assert P.alto_camcore(orig) == 1124 and P.alto_camcore(nuevo) == 1333
     # el resto de la fila 72 B del modo 0x19 no cambia
@@ -123,8 +128,8 @@ def test_pedido_1080p_pasa_a_1440x960(img):
 def test_60p_3_2_cabe_en_el_cuadro(img):
     """OG-D: 676×1333 ciclos = 59,986 Hz; 1333 líneas activas caben en el cuadro de 1333."""
     orig, _nuevo = img
-    n60 = P.apply_bytes(orig)
-    assert P.apply_bytes(n60) == n60
+    n60 = P.apply_fijo(orig)
+    assert P.apply_fijo(n60) == n60
     for i in P.MODOS_60P:
         assert struct.unpack_from("<H", n60, P.CAMCORE + 72 * i + 0x3C - P.BASE)[0] == P.ALTO_OG
         for tabla in (0x43BC1AE8, 0x43BC1B84):

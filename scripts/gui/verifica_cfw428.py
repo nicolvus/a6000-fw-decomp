@@ -8,7 +8,8 @@ Comprueba, y **falla** si algo se sale de ahí:
   (`build_cfw_film.py --version 4.28 --funciones film,pp,exfine,nr,fb --iconos --serie-fb`);
 * cada parche de `av-cam` (PP del núcleo, Film, NR, Focus Bracket) está byte a byte, **no se solapa** con
   los otros y sus cuevas caen en `ZONA_G18` sin pisarse;
-* **no** va el núcleo ISO ni el *opengate* (bucle de reinicios de G105-B / lo que no lleva el 4.28);
+* **no** va el núcleo ISO ni el *opengate* (bucle de reinicios de G105-B / lo que no lleva el 4.28), y con `og`
+  fuera de `FUNC` los dos ganchos de OpenGate tienen que ser los de fábrica y sus cuevas estar a cero;
 * el `libObj.so` lleva los tres arreglos de `libObj` (eco, PP y el motor de serie de Focus Bracket) con
   los ganchos puestos, la cueva de la serie escrita y **sin solapes** con la del eco, la del PP y la de g61;
 * el `image_cmn_169.uxc` que viaja es el **aprobado por el emulador** (SHA-256 de
@@ -155,6 +156,36 @@ def cambian(base: dict[str, bytes], final: dict[str, bytes]) -> dict:
 
 # --------------------------------------------------------------------- comprobaciones
 
+def opengate_checks(nuevo: bytes) -> dict:
+    """G125 — estado del OpenGate **por bytes** en el `av-cam` del paquete, y que sea el que toca.
+
+    El ajuste son dos ganchos (A1 `tbb` del aspecto `0x4354ab06`, C2 `ldrb` del modo de sensor `0x437937c2`) a dos cuevas de
+    `ZONA_G18`. Si la build no lo lleva (`"og"` fuera de `FUNC`) los ganchos tienen que ser los de fábrica y las cuevas estar a
+    cero; si lo lleva, al revés. Las cuevas no pueden pisar Film, NR ni las dos de Focus Bracket.
+    """
+    base = F.og_avcam_patch.BASE
+    quiere = "og" in FUNC
+    sitios = {f"{va:#x}": ("parcheado" if bytes(nuevo[va - base:va - base + 4]) == nueva else
+                           "fábrica" if bytes(nuevo[va - base:va - base + 4]) == orig else "otra cosa")
+              for va, orig, nueva in F.og_avcam_patch.sitios()}
+    cuevas = {f"{va:#x}": ("escrita" if bytes(nuevo[va - base:va - base + len(c)]) == c else
+                           "ceros" if not any(nuevo[va - base:va - base + len(c)]) else "otra cosa")
+              for va, c in F.og_avcam_patch.cuevas()}
+    puesto = set(sitios.values()) == {"parcheado"} and set(cuevas.values()) == {"escrita"}
+    limpio = set(sitios.values()) == {"fábrica"} and set(cuevas.values()) == {"ceros"}
+    propia = [range(va - base, va - base + len(c)) for va, c in F.og_avcam_patch.cuevas()]
+    otras = [range(F.film_patch.CELDA - base, F.film_patch.CELDA - base + 0x2D0),
+             range(F.nr_avcam_patch.CUEVA - base, F.nr_avcam_patch.CUEVA - base + 0x100),
+             range(FBK.CAVE - base, FBK.CAVE_END - base),
+             range(FBK.ENVOLTORIO - base, FBK.ENVOLTORIO_FIN - base)]
+    zona = range(D.ZONA_G18[0] - base, D.ZONA_G18[1] - base)
+    return {"avcam.opengate_esperado": "sí" if quiere else "no", "avcam.opengate_sitios": sitios,
+            "avcam.opengate_cuevas": cuevas,
+            "avcam.opengate_coherente": (puesto if quiere else limpio),
+            "avcam.opengate_cuevas_en_zona_g18": all(not (set(c) - set(zona)) for c in propia),
+            "avcam.opengate_sin_solape": not any(solape(a, b) for a in propia for b in otras)}
+
+
 def avcam_checks(nuevo: bytes, base425: bytes) -> dict:
     """`av-cam`: pipeline exacto del comando, cada parche byte a byte y cero solapes."""
     orig = avcam(miembros(C.BASE_TAR)[N3])          # 3.80 CFW (3.38 + tres estados): el origen de los parches
@@ -163,15 +194,16 @@ def avcam_checks(nuevo: bytes, base425: bytes) -> dict:
     d1 = F.build_base_pp.bionz_cfw(d0)              # PP del núcleo (+ Silent calibrado, S-Log3, B/N, Hi-Light)
     d2 = F.film_patch.apply_bytes(d1)               # Film (LUT + curva)
     d3 = F.iso_avcam_patch.apply_bytes(d2)          # ISO: NO va (rama aparte, solo para sus bytes)
-    d4 = F.og_avcam_patch.apply_bytes(d2)           # opengate: NO va (rama aparte)
-    d5 = F.nr_avcam_patch.apply_bytes(d2)[0]        # NR «OFF (total)»
+    d4 = F.og_avcam_patch.apply_bytes(d2)           # opengate (C2+A1): sólo si la build lo lleva
+    con_og = d4 if "og" in FUNC else d2             # el resto de parches se aplican sobre lo que lleva la build
+    d5 = F.nr_avcam_patch.apply_bytes(con_og)[0]    # NR «OFF (total)»
     d6 = F.focus_bracket_patch.apply_bytes(d5)      # Focus Bracket (paso de enfoque)
     esperado = F.bionz_de(FUNC)(orig)
-    nombres = ("pp", "film", "nr", "fb")
+    nombres = ("pp", "film", "og", "nr", "fb")
     t_pp, t_film = trozos(d0, d1), trozos(d1, d2)
     t_iso, t_og = trozos(d2, d3), trozos(d2, d4)
-    t_nr, t_fb = trozos(d2, d5), trozos(d5, d6)
-    idx = (t_pp, t_film, t_nr, t_fb)
+    t_nr, t_fb = trozos(con_og, d5), trozos(d5, d6)
+    idx = (t_pp, t_film, t_og, t_nr, t_fb)
     r = {
         "avcam.mismo_tamano": len(nuevo) == len(orig),
         "avcam.pipeline_igual_al_comando": d6 == esperado,
@@ -184,7 +216,8 @@ def avcam_checks(nuevo: bytes, base425: bytes) -> dict:
     }
     r["avcam.sin_solapes"] = not r["avcam.solapes"]
     r["avcam.sin_nucleo_iso"] = not all(nuevo[i] == d3[i] for i in t_iso)
-    r["avcam.sin_opengate"] = not all(nuevo[i] == d4[i] for i in t_og)
+    og_dentro = all(nuevo[i] == d4[i] for i in t_og)
+    r["avcam.sin_opengate"] = (og_dentro if "og" in FUNC else not og_dentro)   # según lo que declare la build
     base = FBK.BASE
     assert F.film_patch.BASE == F.nr_avcam_patch.BASE == FBK.BASE == base, "bases de los parches de av-cam distintas"
     cuevas = {
@@ -198,6 +231,7 @@ def avcam_checks(nuevo: bytes, base425: bytes) -> dict:
     zona = range(D.ZONA_G18[0] - base, D.ZONA_G18[1] - base)
     r["avcam.cuevas_en_zona_g18"] = all(not (set(v) - set(zona)) for v in cuevas.values())
     r["avcam.cuevas_escritas"] = {k: bool(set(v) & set().union(*idx)) for k, v in cuevas.items()}
+    r.update(opengate_checks(nuevo))                 # G125: el OpenGate, byte a byte y sin solapes
     return r
 
 
@@ -323,8 +357,15 @@ def reconstruye(part15: bytes) -> dict:
 # --------------------------------------------------------------------- principal
 
 def verifica(final: Path, base: Path = BASE_POR_DEFECTO, completo: bool = True,
-             reconstruye_usr: bool = False) -> dict:
-    """Todas las comprobaciones del 4.28 sobre el par (paquete, base 4.27). Devuelve el informe."""
+             reconstruye_usr: bool = False, funciones: frozenset | None = None) -> dict:
+    """Todas las comprobaciones del 4.28 sobre el par (paquete, base 4.27). Devuelve el informe.
+
+    `funciones` (G125): el conjunto de `--funciones` con el que se construyó el paquete, para verificar también las builds
+    que llevan OpenGate (`{"film","pp","exfine","nr","fb","og"}`). Por defecto, el 4.28 entregado.
+    """
+    global FUNC
+    if funciones is not None:
+        FUNC = frozenset(funciones)
     mf, mb = miembros(final), miembros(base)
     r: dict = {"paquete": str(final), "base": str(base),
                "sha256_paquete": hashlib.sha256(Path(final).read_bytes()).hexdigest(),
@@ -356,8 +397,11 @@ def main_cli(argv: list[str]) -> int:
                     help="reconstruye /usr con el comando documentado y compara byte a byte")
     ap.add_argument("--dat", type=Path, help="firmware_packed.dat que se entrega (se compara con el tar)")
     ap.add_argument("--json", type=Path, help="escribe el informe JSON aquí")
+    ap.add_argument("--funciones", help="G125: funciones con las que se construyó (por defecto, las del 4.28); p. ej. "
+                                        "film,pp,exfine,nr,fb,og para una build con OpenGate")
     a = ap.parse_args(argv)
-    res = verifica(a.final, a.base, completo=not a.rapido, reconstruye_usr=a.reconstruye)
+    fun = None if not a.funciones else frozenset(x for x in a.funciones.split(",") if x)
+    res = verifica(a.final, a.base, completo=not a.rapido, reconstruye_usr=a.reconstruye, funciones=fun)
     if a.dat:
         res.update(dat_checks(a.dat, a.final))
         res["todo_ok"] = res["todo_ok"] and res["dat.igual_al_tar"]

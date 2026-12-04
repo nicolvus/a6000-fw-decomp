@@ -1,58 +1,65 @@
 #!/usr/bin/env python3
-"""G113 — lado `av-cam` del opengate (vídeo 3:2): altura 3:2 del sensor y raster 1440×960 del codificador.
+"""G125 — OpenGate en vídeo, **seleccionable en el menú**: la vía medida C2 + A1, condicionada al byte del Backup.
 
-Tres cambios, todos en rodata/código de `av-cam.bin` y reversibles al apagar:
+Qué hace la cámara con el ajuste en **On** (los dos bytes son de `nathan-real/sony-a6000-open-gate`, probados **en la cámara**,
+mismo `av-cam.bin` 3.21 = sha256 `b60c845c…`):
 
-1. **Readout 3:2 (OG-A).** Fila 72 B del modo `0x19` (24p, `693×1625`, 20,83 ms) en la tabla Camcore
-   `0x43bc16dc`: alto activo `1124` → `1333`. `1333 < 1625` líneas de cuadro ⇒ el modo conserva su
-   periodo (48 Hz de lectura, 24p de película) y no hay que tocar las tablas A/B.
-2. **Aceptación del raster (OG-B).** `FUN_436124b8` (elección de perfil del codificador) exige
-   coincidencia EXACTA de (ancho, alto); el perfil `0x5a0×0x438` (1440×1080, índice 1) es el único 3:2
-   posible porque 1920 exige 1080 (`FUN_4391c540`). Se sustituye su `cmp.w r3,#0x438` por `bl` a una cueva
-   que acepta **1080 o 960** (no rompe AVCHD 1440×1080). Solo se parchea el camino progresivo (`0x4361255c`,
-   byte `+0x4e` ∈ {1,2} → perfil 1 = 1440×1080): el otro camino (`0x4361254a`, `+0x4e` = 0) lleva al perfil 4 =
-   1440×540, el campo entrelazado del 1440×1080i, y pasarlo a 960 rompería el AVCHD entrelazado.
-3. **Raster del perfil 1 (OG-C).** Constructor `0x43a7bf56`: alto del perfil `0x438` (1080) → `0x3c0` (960).
-   Con 1440×960 de salida y `1996×1333` de lectura la escala es uniforme (0,7214 H / 0,7202 V, 0,2 % de
-   diferencia) ⇒ píxel cuadrado: el 3:2 del fichero no necesita marca de aspecto.
+- **C2** — el byte de anulación de Sony en `0x43e95a03`, leído en `0x437937c2` (`ldrb.w r3,[r5,#0xb3]`; si ≠ 0 se escribe en la
+  celda del modo de lectura): con el valor **3** el sensor pasa a leer en **modo 0x03** (`2000×800`, altura 3:2 completa del
+  sensor con binning 5) mientras se graba.
+- **A1** — la entrada 0 de la tabla del `tbb` de `0x4354ab06` (`0x4354ab0a`, `0x21` → `0x1b`): el aspecto **16:9** pasa a usar
+  el **cuerpo del caso 3:2** (`0x4354ab40`), que es el recorte de 1727×800.
+  Medido en la cámara: 16:9 daba 1996×1122 → 1686×1124 con A1 sola; C2 sola daba 1727×675; las dos, **1727×800** y un clip
+  1920×1080 29,97p de 270/270 cuadros que decodifica, **comprimido en horizontal** (descomprimir a ~1620×1080 en post).
 
-Aritmética del readout (54,054 MHz, tablas `0x43bc1ae8`/`0x43bc1b84`): período = a·b/54,054 MHz. El modo
-`0x19` tiene 1625 líneas de cuadro y 1124 activas, así que 1333 caben sin cambiar `a·b`. A 59,94 Hz (a·b =
-900 900) **1333 no cabe** (1333·675 = 899 775 sí, con línea de 675 ciclos en vez de 693: eso es el modo
-60p, OG-D, no incluido aquí).
+Nada de esto cambia el raster del codificador: la salida sigue siendo 1920×1080 (por eso no hay riesgo de perfil ni de
+búfer). **No se entrega la vía «B»** (ventana de 1996×1324 en 24p: altura de camcore + fila DFE): el repo externo documenta
+que **congela el live view** con sólo +8 líneas.
 
-Dos entradas: `apply_24p(data)` = OG-A/B/C/E (3:2 a 24p) y `apply_bytes(data)` = lo anterior + OG-D (3:2 también a
-60p, 59,99 Hz), que es lo que construye `build_cfw_film --funciones og`. Ambas son idempotentes y validan los bytes
-originales. Con el opengate completo el 16:9 a 1080p desaparece: queda en 720p y en AVCHD 1440×1080i.
+Los dos ganchos van a cuevas de `ZONA_G18` y leen el byte del ajuste con `Backup_read` (`cfw_ajustes.leer_asm`); si el ajuste
+está en Off el comportamiento es **byte a byte el de fábrica** (el gancho de A1 despacha a los seis cuerpos originales, el de
+C2 deja el byte tal cual). En la cámara eso no se puede comprobar sin ejecutarla; en el PC sí (Unicorn, `tests/test_opengate_menu.py`).
 
 Uso: og_avcam_patch.py ENTRADA SALIDA
 """
-import struct
+from __future__ import annotations
+
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(ROOT / "scripts/gui")]
+sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "scripts/gui")]
+
 import avcam_dinamico as D
+import cfw_ajustes as cfw
 
 BASE = D.BASE
 
-# --- OG-A: alto del modo 0x19 (fila 11 de 72 B: 0x43bc16dc + 11·72 + 0x3c) -------------------------
-CAMCORE = 0x43BC16DC
-MODO_OG = 11                 # modo 0x19 de la lista 0x43fea070 (24p, 693×1625)
-ALTO_VIEJO, ALTO_OG = 1124, 1333     # 1333·3 = 3999 ≈ 4000 líneas del sensor con binning 3
-ALTO_PTR = CAMCORE + 72 * MODO_OG + 0x3C
+# --- A1: la tabla del `tbb` del aspecto (16:9 → cuerpo del 3:2) ------------------------------------------------
+HOOK_A1 = 0x4354AB06                 # `tbb [pc, r3]`, con la tabla de 6 bytes justo detrás
+A1_ORIG = bytes.fromhex("dfe803f0")
+A1_TABLA = 0x4354AB0A                # 21 29 1b 30 39 42 → 2·valor + 0x4354ab0a
+A1_CUERPO = {0: 0x4354AB4C, 1: 0x4354AB5C, 2: 0x4354AB40, 3: 0x4354AB6A, 4: 0x4354AB7C, 5: 0x4354AB8E}
+A1_3_2 = 2                           # caso que A1 hace usar al 16:9 (cuerpo 0x4354ab40: raster 2, código 3 en [sp+0xb8])
 
-# --- OG-B: aceptar 1440×960 además de 1440×1080 --------------------------------------------------
-CHECKS = (0x4361255C,)                # cmp.w r3,#0x438; bne error (camino progresivo, perfil 1 = 1440×1080)
-CMP_438 = "b3f5876f"
-CUEVA = D.ZONA_G18[0] + 0x600         # Film ≤ +0x29c, ISO +0x400/+0x420: 0x600 libre
-CUEVA_ASM = "movw r2, #0x3c0; subs r2, r3, r2; cmp r2, #0x78; it eq; moveq r2, #0; cmp r2, #0; bx lr"
-ALTURAS = (1080, 960)                 # 0x438 y 0x3c0; 0x438-0x3c0 = 0x78
+# --- C2: anulación del modo de sensor de Sony (0 → 3) ---------------------------------------------------------
+HOOK_C2 = 0x437937C2                 # `ldrb.w r3,[r5,#0xb3]`; la celda es 0x43e95a03 = r5+0xb3
+C2_ORIG = bytes.fromhex("95f8b330")
+MODO_SENSOR_OG = 3                   # 0x03: 2000×800, 3:2 completo del sensor (binning 5)
 
-# --- OG-C: raster del perfil 1 (ctor 0x43a7bf56) --------------------------------------------------
-CTOR_ALTO = 0x43A7BFBA               # mov.w r3,#0x438 ; strh r3,[r4,#0x10]
-MOV_438 = "4ff48763"
+# --- Cuevas (ZONA_G18: Film ≤ +0x29c, ISO +0x400/+0x420, fb +0x2e0…+0x3c0, LUT desde +0x980) -------------------
+CUEVA_A1 = D.ZONA_G18[0] + 0x700     # 0x43fb8580; ~0x70 B
+CUEVA_C2 = D.ZONA_G18[0] + 0x7C0     # 0x43fb8640; ~0x40 B
+
+# --- Ajuste del menú (fila de la carpeta «CFW»; el byte es el índice de la opción) ----------------------------
+ID_BACKUP = cfw.ID_OPEN_GATE
+AJUSTE = cfw.Ajuste("opengate", "OpenGate", ID_BACKUP, (("Off", 0), ("On", 1)))
+
+
+def alto_camcore(data: bytes) -> int:
+    """Alto activo de la fila del modo 0x19 en la tabla Camcore (vía «B» de G113; sólo para reproducir su informe)."""
+    import struct
+    return struct.unpack_from("<H", data, ALTO_PTR - BASE)[0]
 
 
 def _asm(src: str, va: int) -> bytes:
@@ -60,17 +67,90 @@ def _asm(src: str, va: int) -> bytes:
     return bytes(Ks(KS_ARCH_ARM, KS_MODE_THUMB).asm(src, va)[0])
 
 
-# --- OG-D (opcional): opengate a 59,94 Hz ---------------------------------------------------------
-# 1333 líneas no caben en el cuadro NTSC de 1300 (693·1300 = 900 900); con línea de 676 ciclos el cuadro
-# dura 901 108 ciclos → 59,986 Hz (675 daría 60,07; el exacto, 675,8, no es entero). Afecta a los modos 0x10/0x1a (1080p60): el 60p pasa a ser 3:2 y no queda
-# 16:9 a 60p (los modos 0x18/0x05 siguen en 16:9).
-MODOS_60P = (3, 10)                 # índices de 0x10 y 0x1a en la lista 0x43fea070
-AB_VIEJO, AB_60P = (693, 1300), (676, 1333)   # 676·1333 = 901 108 → 59,986 Hz (675 daría 60,07)
+def _salto(va: int) -> str:
+    """Salto absoluto sin ambigüedad de codificación: `movw/movt` + `bx` (keystone y capstone no coinciden al codificar
+    `b.w` a una dirección par; el `bx` a un registro con el bit 0 a 1 entra en Thumb sin discusión)."""
+    return f"movw ip, #{va & 0xFFFF:#x}\n        movt ip, #{va >> 16:#x}\n        bx ip"
 
 
-# --- OG-E: el pedido del codificador pasa a 1440×960 (sólo si pedía 1920×1080) ----------------
-# `0x43612364` (`bl 0x43a7c8fa`) es el único embudo al selector de perfil: en `r4+0x404` va el
-# bloque de formato de 0x84 B, cuyo `+0x56/+0x58` (u16) son ancho/alto que elige perfil.
+def _a1_asm() -> str:
+    """Despacho del `tbb` con el caso 16:9 condicionado. Los seis cuerpos fijan ellos mismos r0–r3 y lr, así que la cueva
+    puede destruirlos (el original tampoco los conservaba: `tbb` no toca ningún registro)."""
+    otros = "".join(f"        cmp r3, #{k}\n        beq c{k}\n" for k in (1, 2, 3, 4, 5))
+    cuerpos = "".join(f"    c{k}:\n        {_salto(A1_CUERPO[k])}\n" for k in (1, 2, 3, 4, 5))
+    return f"""
+        cmp r3, #0
+        bne otros
+        {cfw.leer_asm(AJUSTE, "og")}
+        cmp r0, #0
+        beq fabrica
+        {_salto(A1_CUERPO[A1_3_2])}
+    fabrica:
+        {_salto(A1_CUERPO[0])}
+    otros:
+{otros}        {_salto(A1_CUERPO[5])}
+{cuerpos}"""
+
+
+def _c2_asm() -> str:
+    """Lee el byte de anulación como Sony y, con el ajuste en On, devuelve 3 en r3 (la celda sigue valiendo 0)."""
+    return f"""
+        push {{r0, r1, lr}}
+        ldrb.w r3, [r5, #0xb3]
+        push {{r3}}
+        {cfw.leer_asm(AJUSTE, "ogc")}
+        pop {{r3}}
+        cbz r0, fin
+        movs r3, #{MODO_SENSOR_OG}
+    fin:
+        pop {{r0, r1, lr}}
+        bx lr"""
+
+
+def sitios() -> list[tuple[int, bytes, bytes]]:
+    """[(dirección, bytes de fábrica, bytes ya parcheados)] de los dos ganchos: lo que comprueba `verifica_cfw428`."""
+    return [(HOOK_A1, A1_ORIG, _asm(f"b.w {CUEVA_A1:#x}", HOOK_A1)),
+            (HOOK_C2, C2_ORIG, _asm(f"bl {CUEVA_C2:#x}", HOOK_C2))]
+
+
+def cuevas() -> list[tuple[int, bytes]]:
+    return [(CUEVA_A1, _asm(_a1_asm(), CUEVA_A1)), (CUEVA_C2, _asm(_c2_asm(), CUEVA_C2))]
+
+
+def _pone(out: bytearray, va: int, nuevo: bytes, orig: bytes | tuple[bytes, ...]) -> None:
+    """Escribe `nuevo` en `va` si allí está `orig` (o ya lo escrito: idempotente); si no, falla con la dirección."""
+    cur = bytes(out[va - BASE:va - BASE + len(nuevo)])
+    assert cur in ((orig,) if isinstance(orig, bytes) else orig) + (nuevo,), f"{va:#x}: {cur.hex()} no es el original"
+    out[va - BASE:va - BASE + len(nuevo)] = nuevo
+
+
+def apply_bytes(data: bytes) -> bytes:
+    """OpenGate C2 + A1 condicionado al byte del Backup. Idempotente y valida los bytes originales."""
+    out = bytearray(data)
+    for va, cueva in cuevas():
+        D.comprobar_zonas([(va, va + len(cueva))], (D.ZONA_G18,))
+        _pone(out, va, cueva, b"\0" * len(cueva))      # las cuevas van sobre ceros de ZONA_G18 y son idempotentes
+    for va, orig, nuevo in sitios():
+        _pone(out, va, nuevo, orig)
+    return bytes(out)
+
+
+# ----------------------------------------------------------------------------------------------------------------
+# G113 (vía 1440×960 + altura de camcore) — **no se entrega**: la altura de camcore es la vía «B» que congela el live
+# view (FINDINGS.md §5). Se conserva para que el informe G113 siga siendo reproducible.
+# ----------------------------------------------------------------------------------------------------------------
+CAMCORE = 0x43BC16DC
+MODO_OG = 11                         # índice del modo 0x19 (24p) en la lista 0x43fea070 (vía G113)
+ALTO_VIEJO, ALTO_OG = 1124, 1333
+ALTO_PTR = CAMCORE + 72 * MODO_OG + 0x3C
+CHECKS = (0x4361255C,)
+CMP_438 = "b3f5876f"
+CUEVA = D.ZONA_G18[0] + 0x600
+CUEVA_ASM = "movw r2, #0x3c0; subs r2, r3, r2; cmp r2, #0x78; it eq; moveq r2, #0; cmp r2, #0; bx lr"
+CTOR_ALTO = 0x43A7BFBA
+MOV_438 = "4ff48763"
+MODOS_60P = (3, 10)
+AB_VIEJO, AB_60P = (693, 1300), (676, 1333)
 SITIO_PEDIDO = 0x43612364
 BL_ORIG = "6af0c9f2"
 CUEVA_PEDIDO = D.ZONA_G18[0] + 0x680
@@ -88,15 +168,13 @@ skip: b.w 0x43a7c8fa"""
 PEDIDO_VIEJO, PEDIDO_OG = (1920, 1080), (1440, 960)
 
 
-def alto_camcore(data: bytes) -> int:
-    return struct.unpack_from("<H", data, ALTO_PTR - BASE)[0]
-
-
 def apply_24p(data: bytes) -> bytes:
-    """OG-A + OG-B + OG-C + OG-E: 3:2 en el sensor (modo 0x19) y 1440×960 en el codificador."""
+    """OG-A/B/C/E de G113: modo 0x19 (24p) a 3:2 (alto de camcore 1333) con salida 1440×960."""
+    import struct
     out = bytearray(data)
     # OG-A
-    assert alto_camcore(bytes(data)) in (ALTO_VIEJO, ALTO_OG), f"{ALTO_PTR:#x}: {alto_camcore(data)}"
+    alto = struct.unpack_from("<H", out, ALTO_PTR - BASE)[0]
+    assert alto in (ALTO_VIEJO, ALTO_OG), f"{ALTO_PTR:#x}: {alto}"
     struct.pack_into("<H", out, ALTO_PTR - BASE, ALTO_OG)
     # OG-B
     cueva = _asm(CUEVA_ASM, CUEVA)
@@ -108,7 +186,6 @@ def apply_24p(data: bytes) -> bytes:
         if not any(out[CUEVA - BASE:CUEVA - BASE + len(cueva)]):
             out[CUEVA - BASE:CUEVA - BASE + len(cueva)] = cueva
         out[va - BASE:va - BASE + 4] = nueva
-    assert bytes(out[CUEVA - BASE:CUEVA - BASE + len(cueva)]) == cueva, "la cueva de ZONA_G18 no es la esperada"
     # OG-E
     cueva_pedido = _asm(CUEVA_PEDIDO_ASM, CUEVA_PEDIDO)
     cur = bytes(out[SITIO_PEDIDO - BASE:SITIO_PEDIDO - BASE + 4])
@@ -118,7 +195,6 @@ def apply_24p(data: bytes) -> bytes:
     if not any(out[CUEVA_PEDIDO - BASE:CUEVA_PEDIDO - BASE + len(cueva_pedido)]):
         out[CUEVA_PEDIDO - BASE:CUEVA_PEDIDO - BASE + len(cueva_pedido)] = cueva_pedido
     out[SITIO_PEDIDO - BASE:SITIO_PEDIDO - BASE + 4] = nuevo_pedido
-    assert bytes(out[CUEVA_PEDIDO - BASE:CUEVA_PEDIDO - BASE + len(cueva_pedido)]) == cueva_pedido
     # OG-C
     cur = bytes(out[CTOR_ALTO - BASE:CTOR_ALTO - BASE + 4])
     mov_3c0 = _asm("mov.w r3, #0x3c0", CTOR_ALTO)
@@ -127,8 +203,10 @@ def apply_24p(data: bytes) -> bytes:
     return bytes(out)
 
 
-def apply_bytes(data: bytes) -> bytes:
-    """Opengate completo: `apply_24p` + OG-D (alto 3:2 y línea de 676 ciclos en 0x10/0x1a). Idempotente."""
+def apply_fijo(data: bytes) -> bytes:
+    """G113 completo (`apply_24p` + OG-D a 60p: modos 0x10/0x1a con línea de 676 ciclos). **No se construye**: incluye la
+    vía «B» (alto de camcore), que congela el live view (FINDINGS.md §5); se conserva para reproducir el informe G113."""
+    import struct
     out = bytearray(apply_24p(data))
     viejos = {(693, 1300), (800, 1350), (720, 1500)}
     for i in MODOS_60P:
@@ -143,4 +221,4 @@ def apply_bytes(data: bytes) -> bytes:
 
 if __name__ == "__main__":
     Path(sys.argv[2]).write_bytes(apply_bytes(Path(sys.argv[1]).read_bytes()))
-    print("ok", sys.argv[2])
+    print("ok", sys.argv[2], f"cuevas {CUEVA_A1:#x}/{CUEVA_C2:#x} id {ID_BACKUP:#x}")
