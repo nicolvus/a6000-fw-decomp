@@ -156,6 +156,36 @@ Consecuencias para la siguiente sesión, en orden:
    Setup». El recorte no es del espejo: es de la **decisión SS↔ISO**, que hay que localizar donde se elige el
    ISO efectivo.
 
+## 5-bis. Decisión de cierre: **F5 no es entregable hoy** (sin parche)
+
+Con el emulador descartado para la AE (§5), el plan autorizado era localizar **estáticamente** la decisión
+SS↔ISO y poner el límite con una fila del menú CFW. En el tiempo que quedaba se ha llegado a identificar a
+los dos candidatos, **no a un punto único con evidencia**:
+
+* **`0x4383fe10`** (control de exposición, `EC`): recibe el contexto en `r5` y dos identificadores en
+  `[r5+0x1b8]`/`[r5+0x1c0]`; de su bloque lee `[r8+0x154]` (par 0 del Tv), `[r8+0x15e]` (Tv, que pasa por
+  `0x4382fefc`), `[r8+0x164]` (Sv) y `[r8+0x58]` (ISO mínimo). El **ISO efectivo** aún no está localizado:
+  los campos vecinos `[r8+0x16a]`/`[r8+0x16c]` los *escribe* el EC (`0x4383ffe0`, `0x4383ffee`), no los lee,
+  así que no son el ISO elegido.
+* **`0x437b061c`**: recibe `r1 = r7 − conv(Tv)` (el presupuesto de tiempo menos la velocidad) y lee
+  `[r2+0x1a]`/`[r2+0x1c]` (dos u16, con `0x1000` como «sin valor») y llama a `0x4383c7a8`/`0x4383c7c4`;
+  es el mejor candidato a «elegir el par (SS, ISO) con un presupuesto», pero **faltan los dos puntos
+  medidos** que digan cuál de esas dos u16 es el ISO y dónde está el tope del rango.
+
+Sin ese punto único, **no se parchea** (regla del equipo: nada de parches sobre premisas no verificadas). La
+fila del menú, la cueva en `ZONA_G18+0x2d0…+0x400` y la semántica (límite L; al tocar el máximo del rango,
+SS libre) quedan **especificadas y sin implementar**, con lo que hace falta para la próxima sesión:
+
+1. dos puntos medidos (o un volcado con la cámara en A con ISO AUTO a dos escenas) que fijen **qué u16 es el
+   ISO efectivo** en `0x437b061c` (`+0x1a`/`+0x1c`) y **dónde está el máximo del rango** (que es lo que hace
+   parpadear el aviso);
+2. con eso, el recorte es una comparación de una u16 contra L en el punto donde se decide bajar SS, con la
+   fila «Vel. mín. A» en la carpeta `CFW` (`cfw_ajustes.AJUSTES` necesita **id libre**: hoy agotados, G56 §2).
+
+Diferencia con el mod de referencia (documentada): él usa el gesto de **mantener ISO 0,5 s** en A y cambia
+qué mueve el d-pad (SS) y la rueda (apertura) respetando «Dial/Wheel Setup»; nuestro plan pone una **fila en
+el menú CFW** (más simple y verificable por bytes) y deja el cambio de diales fuera.
+
 ## 6. Reproducción
 
 ```bash
