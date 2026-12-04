@@ -156,6 +156,11 @@ El par viaja además como puntero: el llamador (`0x437f8872`) pasa `[r4+0x4ad0]+
 | `imm 0x448` / `0x44a` (135 / 13) | 0 sobre objeto | todos son `[sp, …]` |
 | `strh`/`str` en el grupo rastreado por registro (0x300 B alrededor de cada `add #0x1440`) | 0 escritores | el par no se escribe con esos idiomas |
 
+**Sobre el barrido del `/usr` que pedía el plan**: no se ha hecho y no hace falta, porque la premisa
+«el Tv entra por un mensaje» es falsa (§4-bis): no hay id de mensaje que buscar. Los barridos que sí
+se han hecho son los de la tabla de arriba, todos sobre `av-cam.bin` 3.21 (5 439 744 B) y con recuento
+de aciertos; el de `libObj.so` (`movw` de los 16 ids del espejo, 16 envoltorios, 0 llamantes) está en §5.
+
 ⇒ El par lo escribe un **copista de bloque** o un escritor que recibe el puntero (`&objeto+0x1448`) ya
 calculado en otro sitio; por eso no aparece con barridos de inmediato. Ese es el eslabón que falta, y
 es **más estrecho** que el que dejó el traspaso: no hay que buscar «el calculista de la AE» en general,
