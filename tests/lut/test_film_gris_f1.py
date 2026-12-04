@@ -34,10 +34,38 @@ def build_pp_film_fb():
     """La spec de la build 4.28 (`menu_film` con PP, Film y Focus Bracket) y sus dos salidas de pids."""
     import build_cfw_film as F
     import build_pp_menu as B
+    import cfw_ajustes as cfw
     import pp_menu_spec as M
-    B.EXTRA_TREES.clear(), B.FN_TREES.clear(), B.RUEDA.clear(), B.FN_AYUDA.clear()
-    F.menu_film(True, 99, True, True)
-    return F, M, dict(zip(M.SETTINGS, M.PIDS))
+
+    # `menu_film` escribe en el estado GLOBAL de la spec (SETTINGS/PIDS/TREE y las listas de `build_pp_menu`, además de
+    # reubicar los ids de Focus Bracket en `cfw_ajustes.POR_ID`): se guarda y se devuelve al acabar la sesión, o las
+    # pruebas que corren después en el mismo pytest ven la carpeta «Film» (p. ej. `test_cfw_ajustes` → KeyError: 'film1').
+    antes = {
+        "settings": dict(M.SETTINGS),
+        "pids": list(M.PIDS),
+        "tree": M.TREE,
+        "extra": list(B.EXTRA_TREES),
+        "fn": list(B.FN_TREES),
+        "rueda": list(B.RUEDA),
+        "ayuda": dict(B.FN_AYUDA),
+        "por_id": dict(cfw.POR_ID),
+    }
+    try:
+        B.EXTRA_TREES.clear(), B.FN_TREES.clear(), B.RUEDA.clear(), B.FN_AYUDA.clear()
+        F.menu_film(True, 99, True, True)
+        yield F, M, dict(zip(M.SETTINGS, M.PIDS))
+    finally:
+        M.SETTINGS.clear()
+        M.SETTINGS.update(antes["settings"])
+        M.PIDS[:] = antes["pids"]
+        M.TREE = antes["tree"]
+        B.EXTRA_TREES[:] = antes["extra"]
+        B.FN_TREES[:] = antes["fn"]
+        B.RUEDA[:] = antes["rueda"]
+        B.FN_AYUDA.clear()
+        B.FN_AYUDA.update(antes["ayuda"])
+        cfw.POR_ID.clear()
+        cfw.POR_ID.update(antes["por_id"])
 
 
 def test_pids_pp_no_incluye_las_filas_de_film_ni_la_carpeta_cfw(build_pp_film_fb):

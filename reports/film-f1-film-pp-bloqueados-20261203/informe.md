@@ -185,21 +185,48 @@ y en la reproducción en el emulador de §6. Sin probar en la cámara física.
 
 ## 9. Traspaso (para quien continúe)
 
-* **Estado:** causa demostrada y corregida; regresión 6/6 (5/6 fallan en HEAD). Emulador **parcial**
-  (§6). Build 4.28 construida y verificada por bytes (§5). Nada instalado en la cámara.
-* **Siguiente paso único, en este orden:**
-  1. `completa.escalera(Path("build/cfw428-SA1/pkg-4.28/firmware.tar"), Path("build/emu/SA1-fix/escalera"),
-     minutos=40)` para que la NAND de la 4.28 selle la WBI (la 4.25 pasó por ahí; §6).
-  2. Repetir con esa NAND `reports/film-f1-film-pp-bloqueados-20261203/prueba_f1.py --nand-antes …4.25
-     --nand-despues …4.28` **pero entrando por el menú**, no por el Fn: `m` → `up` hasta las pestañas →
-     «Ajustes personalizados» → página que contiene «e-Prim. cortin. obtur.» → la fila justo encima es la
-     carpeta «Film Simulation» (la inserta `add_menu_entry` antes de ese ancla) → `ret` → fila «Kodak» →
-     Off / opción 2.
-  3. En la 4.25: elegir antes un look (si no, `n = 0` y no hay gris) y después intentar Off ⇒ debe salir el
-     modal. En la 4.28: Off → 2 → 1 sin modal y `0x1070218` (ACK) siguiendo el valor.
-* **Trampa del arnés:** `A6000_ARRANQUE` (150 s por defecto) no basta con la máquina cargada; y
-  `completa.listo` no reconoce el diálogo «Ajustar area/fecha/hora» (solo el botón naranja). Hay que
-  esperar a que exista la cabecera BK4 (`Camara.lector_backup`) **y** a que el OCR deje de estar vacío.
-* **Ficheros de la prueba:** `prueba_f1.py` (dos fases en una sesión), `humo_428.py` (arranque de una NAND),
-  `menu_film.py` (paseo del menú). Evidencia: `build/emu/SA1/antes/`, `build/emu/SA1/despues/`,
-  `build/emu/SA1/f1.log`, `build/emu/SA1-fix/humo.log`.
+**/goal sin cambios:** reproducir el bloqueo en el emulador, demostrar y corregir la causa, y que Film y PP
+cambien libremente en el emulador (con regresión, sin romper NR ni Fn). Hecho ya: causa, arreglo, regresión
+(6/6; 5 fallan en HEAD) y build. **Falta solo la prueba de recorrido en el emulador.**
+
+### Estado al cortar
+
+* **Regresión aislada:** `tests/lut/test_film_gris_f1.py` guarda y restaura el estado global de la spec
+  (`pp_menu_spec.SETTINGS/PIDS/TREE`, listas de `build_pp_menu`, `cfw_ajustes.POR_ID`); con
+  `pytest tests/test_cfw_ajustes.py tests/lut/test_film_gris_f1.py` en los dos órdenes: 15 passed, 1 skipped.
+* **Build sobre la base correcta:** `scripts/gui/reempaqueta_cfw.py build/cfw425/firmware.tar
+  build/cfw428-SA1/pkg-4.28/firmware.tar build/cfw428-SA1b/firmware.tar 4.28` →
+  `build/cfw428-SA1b/firmware.tar/firmware.tar` y `.dat` `e17fd132490166586e431ac4ac35cd20c305005d0ab8e033020eb229f84aa6a7`
+  (base 4.25; solo cambian `nflasha3`, `nflasha15` y `part_image.sum`).
+* **NAND de la 4.28 lista para arrancar:** `build/emu/SA1-fix3/nand-428b.nand` (de
+  `completa.nand(..., dump=analysis/camera-dumps/nand-20261020/dev_nflasha.bin)` del repo principal; el
+  `DUMP` por defecto apunta al worktree y **no existe** ahí).
+* **Arnés:** `Camara.listo()` (SA-0, 03-12) ya cierra el aviso de área/fecha por OCR — **usadlo**; el
+  diálogo no tiene botón naranja y dejaba la cámara DENTRO de «Ajuste fecha/hora». `abre_ajuste`/
+  `abre_carpeta` **todavía no existen** en `build/emu425/harness.py`.
+* **Ruta del menú (dato del orquestador, sin confirmar aún en captura):** la carpeta del CFW se inserta
+  justo **antes** del ancla «AEL con obturador» (`add_menu_entry.PAGES`): en la pestaña de cámara 1 es el
+  **2.º renglón**, y «Film Simulation» está en la **pestaña 2**. Dentro: Kodak / Fujifilm / Fujifilm Sim /
+  B/N / Grano (6 filas por página). «Kodak» = Off + 15 looks (opción 2 = Ektar 100).
+* **Scripts:** `recorrido.py` (recorrido completo con `listo()`, `--solo-film`, `--sd`, `A6000_ARRANQUE`),
+  `escalera_428.py` (escalera BIS dentro del bloqueo; `--dump` obligatorio aquí), `prueba_f1.py`,
+  `humo_428.py`, `menu_film.py`.
+* **Sesiones lanzadas al cortar (logs vivos):** `build/emu/SA1-bug2/recorrido.log` (4.25 sellada,
+  `--solo-film`, la que debe enseñar el modal) y `build/emu/SA1-fix3/recorrido.log` (4.28 sobre la 4.25).
+  Con `A6000_ARRANQUE=200` y `420` respectivamente; la máquina iba muy cargada y `listo()` tardaba >13 min.
+
+### Qué falta exactamente
+
+1. Dejar que terminen (o relanzar con la máquina descargada) esas dos sesiones y leer su
+   `recorrido.json`: `off` / `op2` / `op1` con `backup` y `modal`, `pp2`/`pp1`, `power_on_tras_fn`,
+   `asserts`.
+   - **4.25 (bug):** tras fijar un look, el intento de Off/1 debe dar `modal: true` y el Backup sin cambiar.
+   - **4.28 (arreglo):** `0x1070210` 00 → 02 → 01 y `0x1070218` (ACK) igual, sin modal; PP:
+     `0x107031c` cambia PP1↔PP2; NR: `0x1070107` intacto; Fn ×4 con `power_on_tras_fn = 0`.
+2. Repetir con `--sd` (y sin SD) para el criterio «con SD y sin SD».
+3. Con eso, subir `F1-FILM-PP` de PARCIAL a **HECHO** en `docs/PENDIENTES.md` y cerrar el commit.
+
+### Límites
+
+La causa está demostrada sobre los artefactos (pids + código compilado en Unicorn), no con una traza de la
+UI en la cámara física. Nada instalado ni flasheado.
