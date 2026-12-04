@@ -14,7 +14,8 @@ llega a 204800 (`iso_ui_patch.N_CFW`; 256000…409600 hechas pero `libObj` las d
 Desde el 3.92 (G103) `CautionConfig.so` lleva además «Extra fine» en Calidad (`quality_exfine_patch`, G39: 8 B).
 Con `--pp` (G102, 3.92+): además el Picture Profile del CFW completo (menú PP con cada ajuste en una sola fila y todas sus opciones, las mismas listas completas de PP/Gamma/Color Mode/valores en el menú Fn y PP en la
 rueda, `libObj` con S-Log/S-Gamut y eco PP, núcleo con `build_base_pp.bionz_cfw` debajo de las películas).
-Uso: build_cfw_film.py SALIDA [--version 3.87] [--looks analysis/lut/g97/looks.npz] [--pp]
+Con `--serie-fb` (4.28): además el motor de serie de Focus Bracket de F2 en `libObj` (`focus_bracket_serie`).
+Uso: build_cfw_film.py SALIDA [--version 3.87] [--looks analysis/lut/g97/looks.npz] [--pp] [--iconos] [--serie-fb]
 """
 import argparse
 import json
@@ -37,6 +38,7 @@ import cfw_ajustes
 import film_patch
 import focus_bracket_patch
 import film_userland as FU
+import focus_bracket_serie
 import iconos_film
 import iso_avcam_patch
 import nr_avcam_patch
@@ -170,6 +172,7 @@ def menu_film(pp: bool = False, maximo: int = 99, film: bool = True, fb: bool = 
 
 
 ICONOS_UXC = "share/app/image_cmn_169.uxc"
+CON_SERIE_FB = False  # SA-6/F2: motor de serie de Focus Bracket (`focus_bracket_serie`) en libObj, solo con --serie-fb
 CON_ICONOS = False  # CAM-394 (G111 §7/§9): iconos en image_cmn_169.uxc solo con --iconos (3.94 los añadía fuera del orden de Sony y la cámara se colgaba)
 
 
@@ -212,7 +215,8 @@ def iconos_fn(orig: Path, pp: bool, film: bool, nativos: bool = False) -> bytes 
     return nuevo
 
 
-def build_files(work: Path, looks: Path, pp: bool = False, maximo: int = 99, funciones=None) -> Path:
+def build_files(work: Path, looks: Path, pp: bool = False, maximo: int = 99, funciones=None,
+                serie_fb: bool | None = None) -> Path:
     """`funciones` (G105) ⊆ FUNCIONES sobre la base Silent; None = el CFW Film (POR_DEFECTO, más «pp» si `pp`)."""
     funciones = frozenset(funciones if funciones is not None else POR_DEFECTO | ({"pp"} if pp else set()))
     assert funciones <= FUNCIONES | BISECCION, funciones - FUNCIONES - BISECCION
@@ -241,6 +245,8 @@ def build_files(work: Path, looks: Path, pp: bool = False, maximo: int = 99, fun
     else:
         menu_silent(stage, pp_dir)
     lib_obj = patch_libobj_ppeco.patch(C.eco((pp_dir / "lib/libObj.so").read_bytes())) if pp else C.eco((orig / "lib/libObj.so").read_bytes())
+    if (CON_SERIE_FB if serie_fb is None else serie_fb) and "fb" in funciones:   # F2 (SA-2): N tomas con un pulso (autodisparador de fábrica)
+        lib_obj = focus_bracket_serie.apply_bytes(lib_obj)
     ppd = pp_dir                                                       # el directorio del menú; `pp` sigue siendo el booleano de la build
     files = work / "files"
     parcheados = sorted(json.loads((ppd / "MANIFEST.json").read_text())["parcheados"]) + ["lib/libObj.so"]
@@ -292,10 +298,11 @@ def build_files(work: Path, looks: Path, pp: bool = False, maximo: int = 99, fun
     return files
 
 
-def main(out: Path, version: str, looks: Path = LOOKS, pp: bool = False, maximo: int = 99, funciones=None) -> dict:
+def main(out: Path, version: str, looks: Path = LOOKS, pp: bool = False, maximo: int = 99, funciones=None,
+         serie_fb: bool = False) -> dict:
     funciones = frozenset(funciones if funciones is not None else POR_DEFECTO | ({"pp"} if pp else set()))
     out.mkdir(parents=True, exist_ok=True)
-    files = build_files(out, looks, pp, maximo, funciones)
+    files = build_files(out, looks, pp, maximo, funciones, serie_fb)
     nf15 = out / f"nflasha15-{version.replace('.', '')}.bin"
     rep15 = build_nflasha15.main(C.DEV_A / "nflasha15", files, nf15)
     base = out / "base-film.tar"
@@ -313,10 +320,11 @@ if __name__ == "__main__":
     ap.add_argument("--looks", type=Path, default=LOOKS)
     ap.add_argument("--pp", action="store_true", help="G102: con Picture Profile (menú, Fn, rueda, libObj y núcleo)")
     ap.add_argument("--max-opciones", type=int, default=M.OPCIONES_POR_LISTA, help="opciones por fila del menú PP antes de partirla (por defecto filas enteras: la lista no tiene tope, G106)")
+    ap.add_argument("--serie-fb", action="store_true", help="F2: N tomas con un pulso (motor de serie de Focus Bracket en libObj)")
     ap.add_argument("--iconos", action="store_true", help="G111: iconos propios de Film y del selector PP en image_cmn_169.uxc (CAM-394)")
     ap.add_argument("--iconos-nativos", action="store_true", help="CAM-394 bisección: los nodos llevan icono pero apuntan a imágenes de Sony; .uxc intacto")
     ap.add_argument("--funciones", help="G105: lista separada por comas de " + ",".join(sorted(FUNCIONES | BISECCION)) + " sobre la base Silent ('' = solo Silent); sin ella, el CFW Film")
     a = ap.parse_args()
     fun = None if a.funciones is None else {x for x in a.funciones.split(",") if x}
     CON_ICONOS = "nativos" if a.iconos_nativos else a.iconos
-    print(json.dumps(main(a.salida, a.version, a.looks, a.pp, a.max_opciones, fun), indent=1))
+    print(json.dumps(main(a.salida, a.version, a.looks, a.pp, a.max_opciones, fun, a.serie_fb), indent=1))
