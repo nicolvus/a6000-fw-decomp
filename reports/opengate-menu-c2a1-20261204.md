@@ -154,8 +154,10 @@ $P scripts/gui/verifica_cfw428.py build/cfw428-og-final/firmware.tar --funciones
 - `miembros_previstos` = `nflasha3`, `nflasha15` y `part_image.sum`; `sumas_ok`; `libObj.serie`; `uxc.ok`;
   `usr.solo_lo_previsto`; `reconstruye.iguales`; `dat.igual_al_tar`.
 
-La fila del menú sólo entra con `--funciones og` (sin `og`, `menu_film` no la escribe y una prueba lo fija): el 4.28
-entregado sigue sin opengate (`avcam.sin_opengate: true`) y sus bytes no cambian.
+La fila del menú sólo entra con `--funciones og` (sin `og`, `menu_film` no la escribe y una prueba lo fija). La **entrega
+integrada del 4.28** ya la lleva: `build/cfw428-final/firmware.tar` (`6a51f43c…`, `.dat` `b49045a6…`, 04-12 10:19) verifica
+con `--funciones film,pp,exfine,nr,fb,og` en **`todo_ok`** y `avcam.opengate_esperado: sí`, ganchos `parcheado` y cuevas
+`escrita` (`build/cfw428-final/verifica.json`); es el paquete que se instala con OpenGate dentro.
 
 ### 4.1 ¿Se puede evitar el desqueeze dentro de la cámara?
 
