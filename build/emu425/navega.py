@@ -91,7 +91,34 @@ def navega(c: harness.Camara) -> dict:
     return res
 
 
-def main(carpeta: Path, nand: Path | None = None, sd: bool = True, prepara: bool = False) -> dict:
+def prueba_pestanas(c: harness.Camara) -> dict:
+    """¿Con qué tecla se enfoca la barra de pestañas? Prueba «up» y «right» y apunta el resaltado.
+
+    Medido el 03-12-2026: con el menú abierto en la pestaña de aplicaciones, `up` × 9 dejaba el cursor en
+    el primer renglón (no en la barra) y `left` no hacía nada. Aquí se pulsa «up» hasta 14 veces y se
+    mide, en cada paso, qué icono de la barra queda resaltado (`camara.pestana_resaltada`).
+    """
+    res: dict = {"up": [], "right": [], "iconos": 0}
+    c.abre_menu()
+    for i in range(14):
+        c.tecla("up")
+        time.sleep(0.6)
+        png = c.captura(f"5{i:02d}-probe-up{i}")
+        res["up"].append({"paso": i + 1, "pestana": C.pestana_resaltada(png),
+                          "renglon": c.resaltado(f"5{i:02d}-probe-up{i}-fila")[:40]})
+    for i in range(8):
+        c.tecla("right")
+        time.sleep(1.0)
+        png = c.captura(f"6{i:02d}-probe-right{i}")
+        res["right"].append({"paso": i + 1, "pestana": C.pestana_resaltada(png),
+                             "filas": c.renglones(png)[:3]})
+    res["iconos"] = len({e["pestana"] for e in res["up"] + res["right"] if e["pestana"] is not None})
+    res["enfoca_con_up"] = next((e["paso"] for e in res["up"] if e["pestana"] is not None), None)
+    return res
+
+
+def main(carpeta: Path, nand: Path | None = None, sd: bool = True, prepara: bool = False,
+         probar_pestanas: bool = False) -> dict:
     """Arranca una cámara, navega y deja `navegacion.json` en `carpeta`."""
     carpeta = Path(carpeta).resolve()
     carpeta.mkdir(parents=True, exist_ok=True)
@@ -101,7 +128,7 @@ def main(carpeta: Path, nand: Path | None = None, sd: bool = True, prepara: bool
             print(f"navega: emulador preparado {prepara_emu.aplica()}", flush=True)
         with harness.Camara(carpeta, sd=sd, nand=nand) as c:
             c.listo()
-            res = navega(c)
+            res = ({"probe_pestanas": prueba_pestanas(c)} if probar_pestanas else navega(c))
             res["resumen"] = c.resumen()
             (carpeta / "navegacion.json").write_text(json.dumps(res, indent=1, ensure_ascii=False))
     print(json.dumps({k: v for k, v in res.items() if k != "mapa"}, indent=1, ensure_ascii=False))
@@ -115,9 +142,12 @@ def main_cli(argv: list[str]) -> int:
     ap.add_argument("--nand", type=Path, help="NAND sellada (por defecto la 4.25 del equipo)")
     ap.add_argument("--sin-sd", action="store_true")
     ap.add_argument("--prepara", action="store_true", help="parches y reenlace dentro de la plaza")
+    ap.add_argument("--probar-pestanas", action="store_true",
+                    help="solo mide con qué tecla se enfoca la barra de pestañas")
     a = ap.parse_args(argv)
-    res = main(a.carpeta, nand=a.nand, sd=not a.sin_sd, prepara=a.prepara)
-    return 0 if res.get("PASS") else 1
+    res = main(a.carpeta, nand=a.nand, sd=not a.sin_sd, prepara=a.prepara,
+               probar_pestanas=a.probar_pestanas)
+    return 0 if res.get("PASS") or "probe_pestanas" in res else 1
 
 
 if __name__ == "__main__":

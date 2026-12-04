@@ -255,6 +255,29 @@ def fila_resaltada(png: Path, banda: int = 6) -> tuple[int, int] | None:
     return y0, y1
 
 
+def pestana_resaltada(png: Path, banda: int = 55, iconos: int = 6) -> int | None:
+    """Índice del icono resaltado en la barra de pestañas del menú (0 = el de más a la izquierda).
+
+    El icono activo se pinta más alto y más claro que el resto: se mide la luminancia media por columna
+    en la franja de arriba (`banda` px) y se reparte en `iconos` tramos; gana el más claro si destaca
+    sobre la mediana, con el mismo criterio que `fila_resaltada`. Devuelve None si no hay barra (vista en
+    vivo, por ejemplo). Medido en la NAND 4.25: la barra tiene seis iconos (cámara, engranaje, wifi,
+    aplicaciones, reproducción, maletín) y el resaltado ocupa el tramo entero del icono.
+    """
+    from PIL import Image, ImageStat
+    im = Image.open(png).convert("L")
+    if im.height < banda + 10:
+        return None
+    franja = im.crop((0, 0, im.width, banda))
+    ancho = im.width // iconos
+    medias = [ImageStat.Stat(franja.crop((i * ancho, 0, (i + 1) * ancho, banda))).mean[0]
+              for i in range(iconos)]
+    orden = sorted(medias)
+    mediana = orden[len(orden) // 2]
+    mejor = max(range(iconos), key=lambda i: medias[i])
+    return mejor if medias[mejor] > mediana + 8 else None
+
+
 # --------------------------------------------------------------------------- código ARM
 
 def bl_thumb(datos: bytes, pa: int) -> int | None:
