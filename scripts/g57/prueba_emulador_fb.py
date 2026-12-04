@@ -1,136 +1,181 @@
 #!/usr/bin/env python3
 """G57 / F2 — prueba de emulador de Focus Bracket: un pulso del disparador debe dar N tomas y N−1 órdenes de paso de enfoque `0x1D`.
 
-Contrato del arnés de SA-0 (`build/emu425/harness.py`): `bloqueo()` + `Camara(nand=…)` sobre la NAND 4.28 sellada por `prepara_nand_fb.py`.
-Se pone «Focus Bracket = 3» y «Focus Br. paso = Grueso» con el menú de la propia cámara (teclas + OCR, sin tocar RAM), se dispara una vez y se
-cuentan las capturas de la SD emulada y las tramas `0x1D` del bus de la montura.
+Contrato de SA-0 (`build/emu425/harness.py`): `bloqueo()` + `Camara(nand=…)` sobre la NAND 4.28 sellada con `prepara_nand_fb.py`.
 
-Uso: $P scripts/g57/prueba_emulador_fb.py build/g57-f2 [--nand build/g57-f2/escalera428/escalera.nand] [--n 3]
+El ajuste lo deja puesto `prepara_nand_fb.py` en el `/setting/Backup.bin` del volcado (índice de la opción en la propiedad del Backup,
+`0x107020E` = «Focus Bracket» y `0x107020F` = «Focus Br. paso», con el checksum `0x20` rehecho), así que aquí solo se arranca **una vez**,
+se comprueba en la RAM de la cámara que los dos ids valen lo que el menú habría escrito, se da **un pulso** del disparador y se cuentan las
+capturas de la SD emulada y las tramas `0x1D` de la montura.
+
+Uso: $P scripts/g57/prueba_emulador_fb.py [build/g57-f2] [--nand build/g57-f2/escalera.nand] [--n 3]
 """
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
+import struct
 import sys
 import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "scripts/emu"), str(ROOT / "build/emu425")]
+import camara as C
 from harness import Camara, bloqueo
 
-FB_N, FB_PASO = 0x107020E, 0x107020F           # ids de esta build (build_cfw_film.FB_IDS)
-IDX_N = {3: 1, 5: 2, 10: 3, 15: 4, 20: 5, 30: 6}
-IDX_PASO = {"Fino": 0, "Medio": 1, "Grueso": 2}
+FB_N, FB_PASO = C.ID_FB_N, C.ID_FB_PASO               # ids de esta build (build_cfw_film.FB_IDS)
+IDX_N = {3: 1, 5: 2, 10: 3, 15: 4, 20: 5, 30: 6}      # índice de la opción en la tabla de cfw_ajustes
+IDX_GRUESO = 2                                        # «Focus Br. paso»: Fino 0, Medio 1, Grueso 2
+PASO_GRUESO = 64                                      # valor que la tabla de cfw_ajustes da a «Grueso»
 
 
-def _pantalla(c: Camara, nombre: str) -> str:
-    """Captura + OCR: el agente no abre imágenes, comprueba rótulos como texto."""
-    png = c.captura(nombre)
-    return c.ocr(png)
+def fija_backup(img: bytes, valores: dict[int, int], *, estricto: bool = True) -> tuple[bytes, dict]:
+    """Devuelve la imagen Backup con las propiedades de 1 B puestas a `valores` y el checksum rehecho, y su diagnóstico.
 
-
-def abre_carpeta_cfw(c: Camara, out: list[str]) -> str:
-    """Abre el menú y navega hasta la carpeta «CFW» (Ajustes personalizados): devuelve el OCR de la página donde está.
-
-    Sin realimentación fiable de la posición del cursor, se busca por OCR: se prueban las pestañas (`right`) y, en cada una, se baja hasta
-    encontrar la fila «CFW»/«Focus Bracket». Todo lo que se ve queda en `out` (una traza por tecla).
+    Solo toca ids de 1 B que valen 0 (el hueco libre de g56) y comprueba que el checksum guardado es la suma de `Backup.suma`
+    (`estricto`; el Backup leído de la RAM puede tener cambios sin guardar, porque el checksum se rehace al cerrar el menú).
     """
-    c.tecla("m")
-    time.sleep(12)
-    txt = _pantalla(c, "10-menu.png")
-    out.append(f"menu: {txt[:160]}")
-    for pestaña in range(7):
-        if "CFW" in txt or "Focus" in txt:
+    b = C.Backup(img)
+    guardado = struct.unpack_from("<I", img, 0x20)[0]
+    diag = {"checksum_guardado": f"0x{guardado:08x}", "suma": f"0x{b.suma():08x}", "total": f"0x{b.total:x}"}
+    if guardado != b.suma():
+        if estricto:
+            raise ValueError(f"el checksum del Backup no es la suma simple: guardado {diag['checksum_guardado']}, suma {diag['suma']}")
+        diag["desfase"] = f"{guardado - b.suma():+#x}"
+    d = bytearray(img)
+    for pid, v in valores.items():
+        e = b.entrada(pid)
+        if e is None:
+            raise KeyError(f"el Backup no tiene 0x{pid:X}")
+        _attr, ptr = struct.unpack_from("<HI", d, e)
+        sz, off = ptr >> 24, ptr & 0xFFFFFF
+        if sz != 1 or d[off] != 0:
+            raise ValueError(f"0x{pid:X}: no es una propiedad de 1 B a cero (sz={sz}, valor={d[off]})")
+        d[off] = v
+        diag[f"0x{pid:X}"] = {"entrada": f"0x{e:x}", "offset": f"0x{off:x}", "valor": v}
+    d[0x20:0x24] = b"\0\0\0\0"
+    suma = sum(x for i, x in enumerate(d[:b.total]) if not 0x20 <= i < 0x24) & 0xFFFFFFFF
+    struct.pack_into("<I", d, 0x20, suma)
+    C.Backup(bytes(d))                                # valida la imagen resultante
+    diag["checksum_nuevo"] = f"0x{suma:08x}"
+    diag["bytes_cambiados"] = sum(1 for a, x in zip(img, d) if a != x)
+    return bytes(d), diag
+
+
+def cierra_aviso(c: Camara, carpeta: Path) -> dict:
+    """Cierra a mano el aviso de «Ajuste fecha/hora» y comprueba por OCR que la pantalla ya no es ese aviso.
+
+    `completa.dialogo()` reconoce los diálogos por el botón naranja grande, y el aviso de área/fecha no lo tiene: `listo()` lo da por bueno y
+    la cámara se queda dentro, donde las teclas editan la fecha y el disparador no dispara (SA-5 y SA-1, 03-12-2026). Se cierra con «abajo» +
+    «Intro», como en la cámara.
+    """
+    pasos = []
+    for intento in range(3):
+        c.teclas("down", "ret", pausa=3)
+        png = c.captura(f"0{intento + 1}-tras-aviso.png")
+        texto = c.ocr(png)
+        pasos.append({"intento": intento + 1, "captura": str(png), "ocr": texto[:300],
+                      "sigue_el_aviso": "fecha" in texto.lower() and "hora" in texto.lower()})
+        if not pasos[-1]["sigue_el_aviso"]:
             break
-        c.tecla("right")
-        time.sleep(6)
-        txt = _pantalla(c, f"11-pestana-{pestaña}.png")
-        out.append(f"pestaña {pestaña}: {txt[:160]}")
-    c.tecla("down")                               # del encabezado a la primera fila
-    time.sleep(2)
-    for fila in range(30):
-        txt = _pantalla(c, f"12-fila-{fila:02d}.png")
-        out.append(f"fila {fila}: {txt[:160]}")
-        if "Focus Bracket" in txt:
-            return txt
-        if "CFW" in txt and fila < 27:            # la carpeta «CFW» está en la lista: se abre
-            c.tecla("ret")
-            time.sleep(6)
-            txt = _pantalla(c, f"13-cfw-{fila}.png")
-            out.append(f"cfw abierta: {txt[:200]}")
-            if "Focus Bracket" in txt:
-                return txt
-        c.tecla("down")
-        time.sleep(2)
-    return txt
+    return {"pasos": pasos, "cerrado": not pasos[-1]["sigue_el_aviso"]}
 
 
-def elige(c: Camara, etiqueta: str, indice: int, out: list[str]) -> None:
-    """Con el cursor en la fila del ajuste: abre la lista, baja `indice` veces y confirma."""
-    c.tecla("ret")
-    time.sleep(6)
-    out.append(f"{etiqueta} lista: {_pantalla(c, f'14-{etiqueta}-lista.png')[:200]}")
-    for _ in range(indice):
-        c.tecla("down")
-        time.sleep(2)
-    c.tecla("ret")
-    time.sleep(4)
-    out.append(f"{etiqueta} elegido {indice}: {_pantalla(c, f'15-{etiqueta}-{indice}.png')[:200]}")
+CELDA = 0x10E2C20          # celda de la serie en el .bss de `libObj` (`+0` tomas, `+4` N; `focus_bracket_serie.CELDA`)
 
 
-def main(carpeta: Path, nand: Path, n: int) -> dict:
+def maquina_con_objetivo(carpeta: Path) -> tuple[str, ...]:
+    """`-M` completa con un objetivo E montado (`lens=ekit`), que es lo que hace falta para que salgan tramas de montura.
+
+    `run.sh` fija `-M sony-a6000` sin propiedades de objetivo y su valor por defecto es la montura vacía (`lens=none`): sin objetivo,
+    `av-cam` no abre el puerto de la montura y el modelo no registra **ninguna** trama (`tramas_lente()` = 0 aunque el código emita la orden).
+    Se repite aquí la cadena de `run.sh` + `lens=ekit`; si SA-0 expone `Camara(lente=…)`, esto se sustituye por ese parámetro.
+    """
+    from completa import E
+
+    nand = (carpeta / "camara.nand").resolve()
+    maquina = (f"sony-a6000,audiodev=snd0,submicro=on,submicro-frames={E}/data/submicro_frames.bin,"
+               f"nand={nand},loader={E}/provision/loader.cpio,preload={E}/data/handoff_80021000.bin@0x80021000,"
+               f"lens=ekit")
+    return ("-M", maquina)
+
+
+def comprueba_menu(c: Camara, carpeta: Path) -> dict:
+    """Abre el menú por OCR: ¿está la carpeta «CFW» (⇒ la `/usr` que corre es la del 4.28) y qué enseña la fila?.
+
+    Es la prueba de que la NAND sellada arranca el código del paquete, no la foto del 4.25: la carpeta «CFW» y sus filas solo existen en el
+    `lib/viewUnified*.so` del paquete. La fila «Focus Bracket» se lee de la pantalla para ver si el ajuste del Backup llegó a la cámara.
+    """
+    out: dict = {}
+    png, texto = c.abre_menu(espera=15)
+    out["pantalla"] = png.name
+    out["ocr"] = texto[:600]
+    out["tiene_cfw"] = "cfw" in C.normaliza(texto)
+    if out["tiene_cfw"]:
+        carpeta_cfw = c.abre_carpeta("CFW")
+        out["carpeta"] = {k: carpeta_cfw.get(k) for k in ("ok", "pestana", "renglon", "destino", "vacia")}
+        if carpeta_cfw.get("ok") and not carpeta_cfw.get("vacia"):
+            aj = c.abre_ajuste("Focus Bracket", menu_abierto=True)
+            out["ajuste"] = {k: aj.get(k) for k in ("ok", "renglon", "origen", "destino", "vacia")}
+            out["valor"] = aj.get("destino", "")
+    c.tecla("m")
+    time.sleep(8)
+    png = c.captura("02-tras-menu.png")
+    out["tras_cerrar"] = c.ocr(png)[:200]
+    return out
+
+
+def main(carpeta: Path, nand: Path, n: int, menu: bool = True) -> dict:
+    carpeta, nand = carpeta.resolve(), Path(nand).resolve()   # QEMU abre el monitor con esta ruta
     carpeta.mkdir(parents=True, exist_ok=True)
-    traza: list[str] = []
-    res: dict = {"nand": str(nand), "n": n}
-    with bloqueo(), Camara(carpeta, sd=True, nand=nand, arranque=170) as c:
+    res: dict = {"nand": str(nand), "n": n, "paso": PASO_GRUESO, "esperado": {"fb_n": f"{IDX_N[n]:02x}", "fb_paso": f"{IDX_GRUESO:02x}"}}
+    extra = maquina_con_objetivo(carpeta) if os.environ.get("A6000_FB_OBJETIVO", "ekit") != "no" else ()
+    with bloqueo(), Camara(carpeta, sd=True, nand=nand, arranque=170, extra=extra) as c:
         res["listo"] = c.listo()
-        res["backup_inicial"] = {"fb_n": (c.backup(FB_N) or b"").hex(), "fb_paso": (c.backup(FB_PASO) or b"").hex()}
-        txt = abre_carpeta_cfw(c, traza)
-        if "Focus Bracket" not in txt:
-            res["error"] = "no se llegó a «Focus Bracket» por el menú"
-            res["traza"] = traza
-            c.captura("99-final.png")
-            (carpeta / "prueba.json").write_text(json.dumps(res, indent=1, ensure_ascii=False))
-            return res
-        elige(c, "fb_n", IDX_N[n], traza)
-        # volver a la lista y elegir el paso
-        c.tecla("down")
-        time.sleep(2)
-        elige(c, "fb_paso", IDX_PASO["Grueso"], traza)
-        c.tecla("m")                                  # cerrar el menú
-        time.sleep(8)
-        res["backup_configurado"] = {"fb_n": (c.backup(FB_N) or b"").hex(), "fb_paso": (c.backup(FB_PASO) or b"").hex()}
-        antes, t_antes = c.capturas(), len(c.tramas_lente(0x1D))
-        c.dispara(ms=1200)
-        fin = time.monotonic() + 150
+        res["aviso"] = cierra_aviso(c, carpeta)
+        lector = c.lector_backup()
+        res["backup_en_camara"] = {hex(k): (c.backup(k, lector) or b"").hex() for k in (FB_N, FB_PASO)}
+        if menu:
+            res["menu"] = comprueba_menu(c, carpeta)
+        res["celda_antes"] = c.memoria(CELDA, 8).hex()
+        antes_n, antes_t = c.capturas(), len(c.tramas_lente(0x1D))
+        c.marca("un pulso")
+        c.dispara(ms=1200)                                          # un solo pulso
+        fin = time.monotonic() + 180
         while time.monotonic() < fin:
             time.sleep(10)
-            if c.capturas() > antes:
-                time.sleep(20)                        # que termine la serie
+            if c.capturas() > antes_n:
+                time.sleep(25)                                      # que la serie termine
                 break
         res["capturas"] = c.capturas()
-        res["capturas_nuevas"] = res["capturas"] - antes
-        tramas = c.tramas_lente(0x1D)
-        res["tramas_1d"] = len(tramas) - t_antes
-        res["tramas_1d_datos"] = [t.get("datos") or t for t in tramas[-8:]]
-        res["pasos"] = [t.get("paso") for t in tramas]
+        res["capturas_nuevas"] = res["capturas"] - antes_n
+        tramas = c.tramas_lente(0x1D)[antes_t:]
+        res["tramas_1d"] = len(tramas)
+        res["pasos_1d"] = [t.get("paso") for t in tramas]
+        res["tramas_1d_datos"] = [t.get("datos") for t in tramas]
+        res["celda_despues"] = c.memoria(CELDA, 8).hex()
+        res["tramas_todas"] = len(c.tramas_lente())
         res["fotos"] = c.fotos()
         res["asserts"] = [ln for ln in c.dmesg() if re.search(r"assert|panic|Oops|BUG", ln)][:10]
         c.captura("99-final.png")
         res["resumen"] = c.resumen()
-    res["traza"] = traza
-    res["PASS"] = (res.get("capturas_nuevas") == n and res.get("tramas_1d") == n - 1 and not res["asserts"])
+    res["PASS"] = (res["backup_en_camara"][hex(FB_N)] == "01" and res["backup_en_camara"][hex(FB_PASO)] == "02"
+                   and res["capturas_nuevas"] == n and res["tramas_1d"] == n - 1
+                   and set(res["pasos_1d"]) == {PASO_GRUESO} and not res["asserts"])
     (carpeta / "prueba.json").write_text(json.dumps(res, indent=1, ensure_ascii=False))
     return res
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("carpeta", type=Path)
-    ap.add_argument("--nand", type=Path, default=ROOT / "build/g57-f2/escalera428/escalera.nand")
+    ap.add_argument("carpeta", type=Path, default=ROOT / "build/g57-f2")
+    ap.add_argument("--nand", type=Path, default=ROOT / "build/g57-f2/escalera.nand")
     ap.add_argument("--n", type=int, default=3)
+    ap.add_argument("--sin-menu", action="store_true", help="no abre el menú (la prueba tarda menos)")
     a = ap.parse_args()
-    print(json.dumps(main(a.carpeta, a.nand, a.n), indent=1, ensure_ascii=False))
-    raise SystemExit(0 if json.loads((a.carpeta / "prueba.json").read_text()).get("PASS") else 1)
+    r = main(a.carpeta, a.nand, a.n, menu=not a.sin_menu)
+    print(json.dumps(r, indent=1, ensure_ascii=False))
+    raise SystemExit(0 if r.get("PASS") else 1)
