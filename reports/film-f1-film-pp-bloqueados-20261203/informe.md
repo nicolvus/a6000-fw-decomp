@@ -356,3 +356,26 @@ $P reports/film-f1-film-pp-bloqueados-20261203/recorrido2.py build/emu/SA1-428e-
 
 Criterio: `0x1070210` 00→02→01, `0x1070218` intacto, `0x107031c` PP1→PP2→PP1, `0x1070107`=0,
 `power_on_tras_fn = 0`, sin modal. Si el modal sale en la 4.28, es fallo del arreglo y F1 no se cierra.
+
+## 12. Comprobación estática del paquete bueno (04-12-2026, 01:12)
+
+Con el emulador congelado por el control del orquestador (escalera con el tar del 4.25 para decidir si la
+escalera rota es del binario QEMU reenlazado a las 22:45 o del paquete), esto es lo que se puede afirmar
+sin gastar QEMU:
+
+* **El arreglo de F1 no vive en `viewUnified2.so`, sino en el av-cam.** `build/cfw428/files/lib/viewUnified2.so`
+  es **byte a byte** el mismo que el de `build/cfw428-SA3` (`2b8bf9f1aae9fc77…`): en el `.so` solo está el
+  gancho de `isGrayedOut`, idéntico en todas las builds de esta tanda. Por tanto **no se puede** juzgar la
+  presencia del arreglo mirando ese `.so` (ni la ausencia del array `PID_PP[]` en él significa nada: se
+  buscó y no está en ninguna de las dos, como corresponde). El registro bueno es
+  `build/cfw428/verificacion.json` → `avcam.parches.film = 670` B, `avcam.bytes_en_el_paquete: true`,
+  `avcam.sin_solapes: true`, `avcam.solapes: []`.
+* `scripts/gui/verifica_cfw428.py build/cfw428/firmware.tar` (pasada propia, 01:00): `todo_ok: true`,
+  `usr.solo_lo_previsto: true`, `usr.obligatorios_cambian: true`, `uxc.ok: true`, y `usr.cambiados` = los
+  seis previstos (`CautionConfig.so`, `libObj.so`, `viewUnified2/4/7.so`, `image_cmn_169.uxc`).
+* Ficheros del build con sus sumas: `build/cfw428/files/MANIFEST.json` y `SHA256SUMS`.
+
+**Sesiones del emulador al congelar:** escalera propia en curso `build/emu/SA1-428d/` (paquete bueno,
+`--sintetica`, lanzada 01:00; su NAND en `SA1-428d/escalera/escalera.nand`, log
+`build/emu/SA1-428d-escalera.log`) — **no se toca**. Recorrido propio `build/emu/SA1-r2-antes3/` **detenido**
+a petición del orquestador para no competir por las plazas.
