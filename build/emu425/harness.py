@@ -127,7 +127,7 @@ def _ticket() -> Path:
     COLA.mkdir(parents=True, exist_ok=True)
     for v in COLA.glob("*.ticket"):           # limpiar los de procesos muertos
         try:
-            pid = int(v.name.split("-")[1])
+            pid = int(v.stem.split("-")[1])   # "<ns>-<pid>.ticket": el sufijo no es del pid
         except (IndexError, ValueError):
             v.unlink(missing_ok=True)
             continue

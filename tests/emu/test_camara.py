@@ -403,3 +403,19 @@ def test_estado_ve_las_sesiones_y_olvida_las_muertas(tmp_path: Path, monkeypatch
     e = harness.estado(ruta=ruta, plazas=1)
     assert [s["agente"] for s in e["sesiones"]] == ["SA0"]
     assert not (registro / "muerta.json").exists(), "una sesión de un pid muerto se borra del registro"
+
+
+def test_ticket_no_borra_los_de_procesos_vivos(tmp_path: Path, monkeypatch) -> None:
+    """El ticket se llama `<ns>-<pid>.ticket`: al limpiar no se puede confundir el pid con el sufijo."""
+    cola = tmp_path / "cola"
+    cola.mkdir(parents=True)
+    vivo = cola / f"{1:020d}-1.ticket"                  # pid 1: siempre vivo
+    muerto = cola / f"{2:020d}-999999.ticket"
+    vivo.touch()
+    muerto.touch()
+    monkeypatch.setattr(harness, "COLA", cola)
+    mio = harness._ticket()
+    assert vivo.exists(), "el ticket de un proceso vivo no se toca"
+    assert not muerto.exists(), "el de un pid muerto sí se limpia"
+    assert mio.exists()
+    mio.unlink()
