@@ -66,32 +66,37 @@ def fija_backup(img: bytes, valores: dict[int, int], *, estricto: bool = True) -
 
 
 def cierra_aviso(c: Camara, carpeta: Path) -> dict:
-    """Cierra a mano el aviso de «Ajuste fecha/hora» y comprueba por OCR que la pantalla ya no es ese aviso.
+    """Deja la cámara en la pantalla de disparo: cierra el aviso de área/fecha y lo comprueba por OCR.
 
-    `completa.dialogo()` reconoce los diálogos por el botón naranja grande, y el aviso de área/fecha no lo tiene: `listo()` lo da por bueno y
-    la cámara se queda dentro, donde las teclas editan la fecha y el disparador no dispara (SA-5 y SA-1, 03-12-2026). Se cierra con «abajo» +
-    «Intro», como en la cámara.
+    `completa.dialogo()` reconoce los diálogos por el botón naranja grande y este aviso no lo tiene, así que `listo()` lo da por bueno y la cámara
+    se queda dentro («Ajustar area/fecha/hora · Cancelar < Seleccionar @ Intro»): las teclas editan la fecha y el disparador no dispara (medido:
+    `build/g57-f8/disparo-1.png`). Se cierra con «abajo» + «Intro» y no se da por cerrado hasta que el OCR ve la pantalla de disparo.
     """
     pasos = []
-    for intento in range(3):
-        c.teclas("down", "ret", pausa=3)
-        png = c.captura(f"0{intento + 1}-tras-aviso.png")
-        texto = c.ocr(png)
-        pasos.append({"intento": intento + 1, "captura": str(png), "ocr": texto[:300],
-                      "sigue_el_aviso": "fecha" in texto.lower() and "hora" in texto.lower()})
-        if not pasos[-1]["sigue_el_aviso"]:
+    for intento in range(6):
+        png = c.captura(f"0{intento + 1}-pantalla.png")
+        texto = C.normaliza(c.ocr(png))
+        aviso = any(x in texto for x in ("ajustar area", "fecha/hora", "area/fecha"))
+        disparo = "fine" in texto or "awb" in texto
+        pasos.append({"captura": str(png), "ocr": texto[:160], "aviso": aviso, "pantalla_de_disparo": disparo})
+        if disparo and not aviso:
             break
-    return {"pasos": pasos, "cerrado": not pasos[-1]["sigue_el_aviso"]}
+        c.teclas("down", "ret", pausa=4)
+        time.sleep(4)
+    return {"pasos": pasos, "cerrado": bool(pasos[-1]["pantalla_de_disparo"] and not pasos[-1]["aviso"])}
 
 
 CELDA = 0x10E2C20          # celda de la serie en el .bss de `libObj` (`+0` tomas, `+4` N; `focus_bracket_serie.CELDA`)
 
 
-def busca_en_la_ram(c: Camara, patron: bytes, *, mib: int = 16, tope: int = 1024) -> list[int]:
-    """Direcciones físicas donde aparece `patron` en la RAM de la cámara (lectura por trozos de `mib` MiB)."""
+BASE_DDR = 0x80000000     # la DDR está mapeada aquí (`BASE_BACKUP` = 0x82EC0000, `dmesg` = 0x80000000+)
+
+
+def busca_en_la_ram(c: Camara, patron: bytes, *, mib: int = 4, tope: int = 1024) -> list[int]:
+    """Direcciones físicas donde aparece `patron` en la DDR (trozos de `mib` MiB desde `BASE_DDR`, como `dmesg`)."""
     paso = mib << 20
     fuera: list[int] = []
-    for pa in range(0, tope << 20, paso):
+    for pa in range(BASE_DDR, BASE_DDR + (tope << 20), paso):
         try:
             datos = c.memoria(pa, paso)
         except OSError:
@@ -113,13 +118,19 @@ def celda_de_la_serie(c: Camara, *, mib: int = 16) -> dict:
     import focus_bracket_serie as F
 
     firma = F.piezas()[F.CAVE][:16]
+    control = F.SRC.read_bytes()[F.CAVE:F.CAVE + 16]     # bytes del 3.21/4.25 en la misma VA: testigo de que hay libObj en la DDR
     sitios = busca_en_la_ram(c, firma, mib=mib)
-    out: dict = {"firma": firma.hex(), "posiciones": [hex(x) for x in sitios][:4]}
+    testigos = busca_en_la_ram(c, control, mib=mib)
+    out: dict = {"firma": firma.hex(), "posiciones": [hex(x) for x in sitios][:4],
+                 "testigo_original": control.hex(), "testigos": [hex(x) for x in testigos][:4]}
     if sitios:
         base = sitios[0] - F.CAVE
         out["base_mapeo"] = hex(base)
         out["celda_pa"] = hex(base + F.CELDA)
         out["celda"] = c.memoria(base + F.CELDA, 8).hex()
+    out["veredicto"] = ("la cueva esta en la DDR: corre el libObj del paquete" if sitios else
+                        "libObj sin parchear en la DDR: corre el del 4.25" if testigos else
+                        "no aparece ninguno de los dos: la sonda no ve el libObj")
     return out
 
 
@@ -207,7 +218,8 @@ def main(carpeta: Path, nand: Path, n: int, menu: bool = True) -> dict:
     puerto = int(os.environ.get("A6000_FB_SHELL") or 0)
     mira_ram = os.environ.get("A6000_FB_RAM", "no") != "no"
     extra = maquina_con_objetivo(carpeta, puerto) if os.environ.get("A6000_FB_OBJETIVO", "ekit") != "no" else ()
-    with bloqueo(), Camara(carpeta, sd=True, nand=nand, arranque=170, extra=extra) as c:
+    with bloqueo(), Camara(carpeta, sd=True, nand=nand, arranque=170, extra=extra,
+                           lente=None if (os.environ.get("A6000_FB_OBJETIVO", "ekit") == "no" or puerto) else "ekit") as c:
         res["listo"] = c.listo()
         res["aviso"] = cierra_aviso(c, carpeta)
         if puerto:
@@ -221,13 +233,11 @@ def main(carpeta: Path, nand: Path, n: int, menu: bool = True) -> dict:
             res["ram_antes"] = celda_de_la_serie(c)
         antes_n, antes_t = c.capturas(), len(c.tramas_lente(0x1D))
         c.marca("un pulso")
-        c.dispara(ms=1200)                                          # un solo pulso
-        fin = time.monotonic() + 180
-        while time.monotonic() < fin:
-            time.sleep(10)
-            if c.capturas() > antes_n:
-                time.sleep(25)                                      # que la serie termine
-                break
+        res["disparo"] = c.dispara_fiable(espera=60, intentos=2)     # un solo pulso, esperando el JPEG de verdad
+        fin = time.monotonic() + 150                                 # si la serie va, quedan N−1 tomas por salir
+        while time.monotonic() < fin and c.capturas() < antes_n + n:
+            time.sleep(5)
+        time.sleep(15)                                              # margen para la última codificación JPEG
         res["capturas"] = c.capturas()
         res["capturas_nuevas"] = res["capturas"] - antes_n
         tramas = c.tramas_lente(0x1D)[antes_t:]
