@@ -46,8 +46,11 @@ FILAS = (
 CARPETA = "Film Simulation"
 
 # G123 — fila de grano: no es un look, es un ajuste de la textura (FILM-3) que se guarda en su propio id del Backup para que `lutjpg -t` lo lea.
-# El valor es la intensidad 0…100 que espera `textura_aplica` (0 = Off).
-GRANO = (("Off", 0), ("Suave", 3), ("Medio", 7), ("Fuerte", 12))
+# El valor es la intensidad 0…100 que espera `textura_aplica` (0 = Off; amplitud máxima ±26 LSB en medios tonos, `GRANO_MAX` de textura.c).
+# F3 (03-12-2026, noche): la tabla original (0/3/7/12) quedaba por debajo del ruido de la recompresión JPEG —«Fuerte» medía +2,6 % de alta frecuencia y
+# +0,94 LSB de diferencia media sobre `DSC03085.JPG`, frente a +1,7 % del propio recodificado—, así que el grano existía en el fichero pero no se
+# veía. Valores medidos (`reports/grano-f3-*.md`): 20 → +5…23 %, 50 → +26…97 %, 100 → +80…248 % de alta frecuencia y ±26 LSB de amplitud.
+GRANO = (("Off", 0), ("Suave", 20), ("Medio", 50), ("Fuerte", 100))
 # Id del grano: siguiente del hueco de g56 (0x1070210…0x1070219, todos ocupados). **No verificado en cámara**: 1 B, valor 0 de fábrica.
 ID_GRANO = 0x107021A
 
@@ -130,9 +133,26 @@ def bases() -> list[int]:
     return out
 
 
-def datos_h(npz: Path, pids: dict | None = None, pp_pids: tuple[int, int, int] = (0, 1, 0)) -> str:
+def pids_pp(pp: tuple) -> tuple[int, list[int]]:
+    """Normaliza la descripción del bloque PP: `(pid del selector, [pids de los ajustes PP])`.
+
+    F1 (04-12-2026): la forma antigua `(sel, primero, último)` era un **rango contiguo** y la build 4.24+ metió dentro los
+    pids de Focus Bracket y, con ellos, las filas de Film (que van en medio) ⇒ `films_gris` las daba por «PP» y las ponía
+    en gris con cualquier look activo, con lo que Film no podía volver a Off («Función desactivada actualmente»). El rango
+    se sigue admitiendo para llamadas antiguas, pero **sin los pids de las filas de Film** (nunca son PP).
+    """
+    if len(pp) == 2 and not isinstance(pp[1], int):
+        sel, lista = pp
+        return int(sel), sorted(int(p) for p in lista)
+    sel, primero, ultimo = pp
+    film = {a.pid for a in ajustes()} | {ajuste_todas().pid}
+    return int(sel), [p for p in range(int(primero), int(ultimo) + 1) if p not in film]
+
+
+def datos_h(npz: Path, pids: dict | None = None, pp_pids: tuple = (0, 1, 0)) -> str:
     """Cabecera C con las tablas (21 bits, orden lógico como el blob de G89) y las curvas en el orden de `orden()`.
-    `pids` = {id de ajuste: ProcessId real de la build} (por defecto el de `ajustes()`); `pp_pids` = (pid del selector PP, primer pid PP, último pid PP), 0 sin PP."""
+    `pids` = {id de ajuste: ProcessId real de la build} (por defecto el de `ajustes()`); `pp_pids` = (pid del selector PP,
+    pids de los ajustes PP) — la forma antigua `(sel, primero, último)` se normaliza en `pids_pp`."""
     import avcam_dinamico as D
     import cube_a6000 as C
     z = np.load(npz)
@@ -148,6 +168,7 @@ def datos_h(npz: Path, pids: dict | None = None, pp_pids: tuple[int, int, int] =
     hx = lambda b: ",".join(f"0x{x:02x}" for x in b)
     a = [*ajustes(), ajuste_todas()]                # la lista única va la última: base 0, Off + 38
     pids = pids or {x.id: x.pid for x in a}
+    sel_pp, pp = pids_pp(pp_pids)                   # F1: lista explícita de pids PP (el rango incluía las filas de Film)
     return "\n".join([
         f"#define NLOOKS {len(ids)}", f"#define NFILAS {len(a)}", f"#define ACK_ID {ACK_ID:#x}u",
         "static const u32 FILA_ID[NFILAS] = {" + ",".join(f"{x.backup:#x}u" for x in a) + "};",
@@ -158,7 +179,8 @@ def datos_h(npz: Path, pids: dict | None = None, pp_pids: tuple[int, int, int] =
         f"#define OFF_REC {OFF_REC:#x}",
         f"#define FILA_GRANO {len(a) - 2}", f"#define FILA_GRANO_ID {ID_GRANO:#x}u", f"#define GRANO_N {len(GRANO)}",
         "static const u8 GRANO_VAL[GRANO_N] = {" + ",".join(str(v) for _, v in GRANO) + "};",
-        f"#define PID_PP_SEL {pp_pids[0]}", f"#define PID_PP_PRIMERO {pp_pids[1]}", f"#define PID_PP_ULTIMO {pp_pids[2]}",
+        f"#define PID_PP_SEL {sel_pp}", f"#define NPP {len(pp)}",
+        "static const i32 PID_PP[NPP > 0 ? NPP : 1] = {" + ",".join(map(str, pp or [0])) + "};",
         "static const i16 RECETA_GUI[NLOOKS][9] = {" + ",".join("{" + ",".join(map(str, receta_gui(RECETA_DE.get(i, i)))) + "}" for i in ids) + "};",
         "static const u8 LOOK_LUT[NLOOKS][1064] = {" + ",".join("{" + hx(t) + "}" for t in luts) + "};",
         "static const u16 LOOK_T[NLOOKS][1024] = {" + ",".join("{" + ",".join(map(str, c.tolist())) + "}" for c in curvas) + "};", ""])
@@ -175,7 +197,7 @@ SITIO_WBINH = (0x1BFA90, bytes.fromhex("b0b50546"))   # WrapperWhiteBalance::isI
 
 
 def compila(npz: Path, base: int = BASE_COMPILADO, gris_sigue: int | None = None, pids: dict | None = None,
-            pp_pids: tuple[int, int, int] = (0, 1, 0)) -> tuple[bytes, dict[str, int]]:
+            pp_pids: tuple = (0, 1, 0)) -> tuple[bytes, dict[str, int]]:
     """C + datos → (binario plano Thumb, {símbolo: desplazamiento}). Enlazado en `base` (la VA real del segmento en vu2: las llamadas a `VU2` son relativas al PC).
     `gris_sigue`: destino de `films_tramo_gris` si no decide (por defecto el prólogo original replicado en `films_orig_gris`)."""
     with tempfile.TemporaryDirectory() as d:
@@ -204,7 +226,7 @@ def _destino_bw(d: bytes, va: int) -> int | None:
     return int(i.op_str.lstrip("#"), 16) if i and i.mnemonic in ("b.w", "b") and i.size == 4 else None
 
 
-def patch_vu2(vu2: bytes, npz: Path, pids: dict | None = None, pp_pids: tuple[int, int, int] = (0, 1, 0)) -> bytes:
+def patch_vu2(vu2: bytes, npz: Path, pids: dict | None = None, pp_pids: tuple = (0, 1, 0)) -> bytes:
     """Hilo por DT_INIT (G97) + G110: ganchos de setValue (receta) e isGrayedOut (grises) en el gestor de procesos de vu2."""
     import lut_sd_vu2
     va = lut_sd_vu2.va_blob(vu2)

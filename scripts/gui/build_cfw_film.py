@@ -173,12 +173,18 @@ ICONOS_UXC = "share/app/image_cmn_169.uxc"
 CON_ICONOS = False  # CAM-394 (G111 §7/§9): iconos en image_cmn_169.uxc solo con --iconos (3.94 los añadía fuera del orden de Sony y la cámara se colgaba)
 
 
-def pids_film(pp: bool) -> tuple[dict, tuple[int, int, int]]:
-    """G110: ProcessIds reales de esta build ({ajuste de Film: pid}, (selector PP, primer pid PP, último pid PP)) tras `menu_film`."""
+def pids_film(pp: bool) -> tuple[dict, tuple[int, list[int]]]:
+    """G110: ProcessIds reales de esta build ({ajuste de Film: pid}, (selector PP, [pids de los ajustes PP])) tras `menu_film`.
+
+    F1 (04-12-2026): los pids PP van como **lista**, no como rango. `pps` es «todo lo que no es Film», y desde la 4.24 eso
+    incluye la carpeta «CFW» (Focus Bracket), que se asigna **después** de Film: con `min`/`max` el rango abarcaba las filas
+    de Film y `films_gris` las ponía en gris con cualquier look activo (Film no podía volver a Off).
+    """
     pid = dict(zip(M.SETTINGS, M.PIDS))
     film = {a.id for a in (*FU.ajustes(), FU.ajuste_todas())}
-    pps = [v for k, v in pid.items() if k not in film]
-    return {k: pid[k] for k in film}, ((pid["sel"], min(pps), max(pps)) if pp else (0, 1, 0))
+    cfw_ids = {a.id for a in ajustes_fb() if a.id in M.SETTINGS}      # carpeta «CFW»: no es Picture Profile
+    pps = [v for k, v in pid.items() if k not in film and k not in cfw_ids]
+    return {k: pid[k] for k in film}, ((pid["sel"], sorted(pps)) if pp else (0, []))
 
 
 NATIVOS = range(0xC7A6, 0xC7B3)   # «Std.»…«Sepia» del Estilo creativo, 70×35, ya en image_cmn_169 (bisección de CAM-394)

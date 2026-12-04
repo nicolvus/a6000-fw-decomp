@@ -9,8 +9,8 @@
  * guarda y `libObj` no se entera. La aplica `films_antes`, que corre en el hilo de la GUI (gancho de `CmnViewProcessDataMgr::setValue`) con los mismos
  * setters que el menú; la copia de los ajustes del usuario va en el blob (`OFF_REC`, `struct copia`), que este hilo conserva al reescribirlo.
  * `films_gris` (gancho de `isGrayedOut`) pone en gris lo que el look fija o anula, y Film mientras haya un PP.
- * G123: la fila «Grano» no es un look. El hilo la lee y deja su intensidad (0/3/7/12) en el fichero `GRANO_FICH` para que `lutjpg -t` la use; el
- * JPEG se procesa después, desde el shell, y no puede leer el Backup.
+ * G123: la fila «Grano» no es un look. El hilo la lee y deja su intensidad (0…100, `GRANO_VAL` de `films_datos.h`) en el fichero `GRANO_FICH`
+ * para que `lutjpg -t` la use; el JPEG se procesa después, desde el shell, y no puede leer el Backup.
  * Contratos (g89 §2): Backup_read(id, buf) · Backup_write(id>>16, id, buf). */
 typedef unsigned int u32;
 typedef int i32;
@@ -18,7 +18,7 @@ typedef unsigned short u16;
 typedef short i16;
 typedef unsigned char u8;
 
-#include "films_datos.h" /* NLOOKS, NFILAS, FILA_ID[], FILA_PID[], FILA_BASE[], FILA_N[], ACK_ID, LOOK_LUT, LOOK_T, LOOK_USA_T, RECETA_GUI, PID_PP_*, OFF_REC */
+#include "films_datos.h" /* NLOOKS, NFILAS, FILA_ID[], FILA_PID[], FILA_BASE[], FILA_N[], ACK_ID, LOOK_LUT, LOOK_T, LOOK_USA_T, RECETA_GUI, PID_PP_SEL, PID_PP[], NPP, OFF_REC */
 
 #define BK_TAM 16384
 #define BK_ID 0x150005u
@@ -194,12 +194,15 @@ static void grano_paso(struct ctx *c) {
     if (idx == c->grano) return;
     c->grano = idx;
     if (!c->a.abrir || !c->a.escribir || !c->a.cerrar) return;
-    char s[3] = {(char)('0' + GRANO_VAL[idx] / 10), (char)('0' + GRANO_VAL[idx] % 10), '\n'};
-    char *q = GRANO_VAL[idx] < 10 ? s + 1 : s;          /* 0…9 → un dígito; 10…12 → dos */
-    i32 n = GRANO_VAL[idx] < 10 ? 2 : 3;
+    i32 v = GRANO_VAL[idx], n = 0;                      /* texto decimal sin ceros a la izquierda: «0»…«100» */
+    char s[4];
+    if (v >= 100) s[n++] = (char)('0' + v / 100);
+    if (v >= 10) s[n++] = (char)('0' + v / 10 % 10);
+    s[n++] = (char)('0' + v % 10);
+    s[n++] = '\n';
     i32 fd = c->a.abrir(GRANO_FICH, O_WRONLY_CREAT_TRUNC, 0644);
     if (fd < 0) return;
-    c->a.escribir(fd, q, (u32)n);
+    c->a.escribir(fd, s, (u32)n);
     c->a.cerrar(fd);
 }
 
@@ -345,14 +348,24 @@ void films_antes(void *mgr, i32 pid, i32 val) {
     F(void (*)(void *), P_FREE)(buf);
 }
 
+/* ¿El pid es de un ajuste de Picture Profile? Lista explícita (`PID_PP[]`, la genera `datos_h`). Antes era el rango contiguo
+ * PID_PP_PRIMERO..PID_PP_ULTIMO y, al entrar Focus Bracket en la build 4.24, el rango pasó a incluir las filas de Film (van
+ * entre PP y la carpeta «CFW»): con un look activo se ponían en gris y Film ya no podía volver a Off (F1, 04-12-2026). */
+static i32 es_pp(i32 pid) {
+    for (i32 k = 0; k < NPP; k++)
+        if (PID_PP[k] == pid) return 1;
+    return 0;
+}
+
 /* isGrayedOut(pid): 1/0 decide; -1 = sigue la cadena original (gris de EFCS con Silent). */
 i32 films_gris(void *mgr, i32 pid) {
-    i32 film = PID_DRO <= pid && pid <= PID_EFECTO, pp = PID_PP_PRIMERO <= pid && pid <= PID_PP_ULTIMO;
-    i32 wb = pid == PID_WB, fila = look_de(pid, 0) >= 0;
+    i32 fila = look_de(pid, 0) >= 0;                                 /* una fila de Film nunca es «PP» */
+    i32 film = PID_DRO <= pid && pid <= PID_EFECTO, pp = !fila && es_pp(pid);
+    i32 wb = pid == PID_WB;
     if (!film && !pp && !wb && !fila) return -1;
     i32 n = lee(mgr, FILA_PID[NFILAS - 1]);
     if (n > 0 && n <= NLOOKS && (film || pp || wb)) return 1;   /* balance en gris con cualquier look; libre con Film en Off */
-    if (fila && PID_PP_SEL != 0 && lee(mgr, PID_PP_SEL) > 0) return 1;
+    if (fila && PID_PP_SEL != 0 && lee(mgr, PID_PP_SEL) > 0) return 1;   /* la fila de Film, en gris mientras haya un PP */
     return -1;
 }
 
