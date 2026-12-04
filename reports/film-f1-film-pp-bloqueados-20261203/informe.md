@@ -283,3 +283,33 @@ cambien libremente en el emulador (con regresión, sin romper NR ni Fn). Hecho y
 
 La causa está demostrada sobre los artefactos (pids + código compilado en Unicorn), no con una traza de la
 UI en la cámara física. Nada instalado ni flasheado.
+
+## 10. Traspaso (04-12-2026, 00:50)
+
+**/goal sin cambios:** reproducir el bloqueo en el emulador, demostrar y corregir la causa, y que Film y
+PP cambien libremente en el emulador (con regresión, sin romper NR ni Fn).
+
+**Hecho:** causa demostrada (§1), arreglo en `films.c` (§2), regresión 6/6 con 5 fallos en HEAD (§3),
+build sobre la base 4.25 (§5), recorrido del emulador instrumentado (§6) y la ruta del menú medida.
+Commits: `c81857d1` (regresión aislada) y `72adb132` (recorrido + informe + fila).
+
+**Lo que falta, en orden:**
+
+1. **Validar el `nflasha15` de la build** (§6.2, §7): es el único bloqueo real que queda. Con `cmp` se ve
+   que no es base+parche mínimo. Si el reempaquetado (`scripts/gui/reempaqueta_cfw.py`, de SA-3) deja la
+   imagen como debe, la escalera sella y el resto es rutina.
+2. **Escalera y recorrido del arreglo:** `escalera_f1.py build/cfw428-SA1b/firmware.tar/firmware.tar
+   build/emu/SA1-428c --sintetica` (sella en ~10-25 min cuando la imagen es buena; `escalera.json` debe
+   traer `"sellada": true` y los tres pasos `OFF_BY_BIS`), después
+   `recorrido2.py build/emu/SA1-428c-run --nand build/emu/SA1-428c/escalera/escalera.nand` y lo mismo con
+   `--sd`. Esperado: `0x1070210` 00→02→01, `0x1070218` intacto, `0x107031c` PP1↔PP2, `0x1070107`=0,
+   `power_on_tras_fn = 0`, sin modal.
+3. **Reproducción con mi recorrido:** sesión lanzada al cortar en `build/emu/SA1-r2-antes2/` (cola del
+   emulador, NAND sellada de SA-3 = 4.28 **sin** el arreglo). Si terminó, su `recorrido2.json` debe traer
+   `s2_off.modal = true` y `film_kodak` sin cambiar.
+
+**Trampas ya pagadas (no repetir):** el aviso de primera vez se cancela con «m» (§6.1); `abre_carpeta`
+oscila y rompe `screendump` con espacios en la etiqueta (§7); `fila_resaltada` engancha la insignia de
+página, así que las filas se cuentan por índice; la NAND con el volcado de la cámara no sella, hace falta
+`--sintetica`; el atajo de instalar `nflasha3`/`nflasha15` sobre una NAND ya sellada da pantalla negra
+(`build/emu/ORQ/boot425/`, del orquestador).
