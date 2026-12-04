@@ -136,11 +136,15 @@ gancho `0x43b074f2`, la cueva del ISO (`ZONA_G18+0x400`), su tabla EXIF (`+0x420
 
 ## 7. Estado final de la evidencia dinámica
 
-`shutter_limit_probe.py` quedó **encolada** esperando el `flock` del emulador: durante esta sesión
-`build/emu/SA4/f5/p0/vm` se creó, el QEMU arrancó y la sonda llegó a resolver los diálogos de primera
-vez (`dlg-00.png … dlg-05.png`), pero las tomas P/A/S/M no se completaron antes de cerrar. **No se
-declara ninguna medida del emulador**: lo único dinámico de este informe es el OCR del OSD de la NAND
-sellada (que ya existía) y el hallazgo del fallo de `listo()`. La próxima sesión debe lanzar:
+`shutter_limit_probe.py` se ejecutó **una vez entera hasta las tomas y falló por un `AttributeError`
+propio** (`K.cambia` no existe: la utilidad vive en `scripts/emu/camara.py`, ya corregido en el fichero
+entregado). Aquel intento sí sirvió: arrancó el QEMU sobre la NAND sellada, resolvió los seis diálogos
+de primera vez (`build/emu/SA4/f5/dlg-00.png … dlg-05.png`) y llegó a la pantalla de disparo estable
+(`dlg-estable.png`), o sea que **el despeje de diálogos funciona**. La segunda ejecución —ya corregida—
+quedó **encolada** en el `flock` del emulador (ocupado por otras sesiones en serie) y no llegó a
+correr las tomas P/A/S/M. **No se declara ninguna medida del emulador**: lo único dinámico de este
+informe es el OCR del OSD de la NAND sellada (que ya existía), el hallazgo del fallo de `listo()` y el
+despeje de diálogos. La próxima sesión debe lanzar:
 
 ```bash
 P=/home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/.venv/bin/python
