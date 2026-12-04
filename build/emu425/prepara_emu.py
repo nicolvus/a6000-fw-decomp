@@ -70,25 +70,48 @@ def aplica(seco: bool = False) -> dict:
     if fallos or seco:
         return res
     if aplicados:
-        t = time.monotonic()
-        r = subprocess.run(["ninja", "qemu-system-arm"], cwd=E / "qemu/build",
-                           capture_output=True, text=True, check=False)
-        res.update(compilado=True, compilacion_s=round(time.monotonic() - t, 1),
-                   compilacion_ok=r.returncode == 0,
-                   salida=(r.stdout + r.stderr).strip().splitlines()[-6:])
+        res.update(compila())
+        return res
+    atrasado = binario_viejo()
+    if atrasado:                       # parche aplicado y marcado, pero QEMU sin reenlazar
+        res["atrasado"] = atrasado
+        res.update(compila())
     return res
+
+
+def compila() -> dict:
+    """Relanza `ninja qemu-system-arm` en el árbol del emulador y devuelve cuánto tardó y cómo fue."""
+    t = time.monotonic()
+    r = subprocess.run(["ninja", "qemu-system-arm"], cwd=harness.K.E / "qemu/build",
+                       capture_output=True, text=True, check=False)
+    return {"compilado": True, "compilacion_s": round(time.monotonic() - t, 1),
+            "compilacion_ok": r.returncode == 0,
+            "salida": (r.stdout + r.stderr).strip().splitlines()[-6:]}
+
+
+def binario_viejo(raiz: Path | None = None, parches: Path | None = None) -> str | None:
+    """Parche más nuevo que el binario de QEMU, o None si el binario está al día.
+
+    Un parche puede quedar aplicado en el árbol y con su marca puesta y, aun así, QEMU seguir siendo el
+    de antes porque `ninja` no llegó a reenlazar: pasó con `152-lente-trama-log.patch` (el objeto compilaba
+    y el binario no llevaba la sonda, así que no había trama en hexa en el log). Se compara la fecha del
+    binario con la de los parches de `maquina/`.
+    """
+    raiz = raiz or harness.K.E
+    parches = parches or MAQUINA
+    binario = raiz / "qemu/build/qemu-system-arm"
+    if not binario.exists():
+        return "sin binario"
+    cuando = binario.stat().st_mtime
+    nuevos = sorted(p.name for p in parches.glob("*.patch") if p.stat().st_mtime > cuando)
+    return nuevos[-1] if nuevos else None
 
 
 def main(argv: list[str]) -> int:
     with harness.bloqueo():
         res = aplica(seco="--seco" in argv)
         if "--compilar" in argv and not res["compilado"]:
-            t = time.monotonic()
-            r = subprocess.run(["ninja", "qemu-system-arm"], cwd=harness.K.E / "qemu/build",
-                               capture_output=True, text=True, check=False)
-            res.update(compilado=True, compilacion_s=round(time.monotonic() - t, 1),
-                       compilacion_ok=r.returncode == 0,
-                       salida=(r.stdout + r.stderr).strip().splitlines()[-6:])
+            res.update(compila())
     print(res)
     return 0 if not res["fallos"] else 1
 
