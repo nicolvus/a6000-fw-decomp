@@ -14,6 +14,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts/gui"))
+import min_ss_patch  # F5 Min.SS: tabla de opciones y id de Backup en un solo sitio
+
 BACKUP_READ = 0x435613B0          # av-cam 3.21: Backup_read(r0 = id, r1 = búfer) vía tabla de servicios (+0x298)
 CARPETA = "CFW"
 PID_PRIMERO = 0xE9                # primer ProcessId nuevo (pid_space)
@@ -32,6 +34,11 @@ ID_SONY = (0x3C03D9,)
 # (el espacio de PP pasa de 0x107021B, cosa que no se sabía) y 0x1070220 y siguientes tienen literales en `av-cam` y en
 # los `.uxc`. Va como constante y no en `AJUSTES` porque la fila sólo entra en las builds con `--funciones og`.
 ID_OPEN_GATE = 0x107021B
+# G126/F5 Min.SS: id del límite inferior de velocidad en A. Barrido G56 §2 con una pasada de literales sobre el volcado
+# `build/g57-f2/ajuste/Backup.bin` (16 102 propiedades) + `/usr` 3.21/4.25 + av-cam: **1 B = 0**, sin literal de 32 bits y
+# fuera de los 341 ids de PP (0x10701d6…0x107063b, `analysis/gui/isp/pp_ids.json`). En 0x1070200…0x10702ff quedan 47 libres;
+# los de este hueco son 0x1070203/204/205/207 (0x1070206 y 0x1070208/09 están tomados por S&Q y Zebra). Se toma 0x1070205.
+ID_MIN_SS = 0x1070205
 
 
 @dataclass(frozen=True)
@@ -71,6 +78,9 @@ AJUSTES = (
     Ajuste("timecode", "Timecode", ID_SONY[0], (("Off", 0), ("On", 1)), PID_PRIMERO + 11),
     # G84 Zebra Nivel (libObj): centro de la banda en % (U = c+5, L = c−5) en lugar del de la opción Cebra; Off = el de fábrica (70–104, que ya llega a 109 %)
     Ajuste("zebra_nivel", "Zebra Nivel", ID_LIBRES_2[1], (("Off", 0), ("10", 10), ("20", 20), ("30", 30), ("40", 40), ("50", 50), ("60", 60)), PID_PRIMERO + 12),
+    # G126/F5 Min.SS: límite inferior de velocidad en modo A con ISO AUTO. El valor es el código de Tv de la precisión
+    # (`0x1000 + 256·log2(n)`, `min_ss_patch.tv`) y lo consume el gancho de av-cam `0x437b0754` (cueva 0x43fb8400). Off = de fábrica.
+    Ajuste("vel_min_a", min_ss_patch.ETIQUETA, ID_MIN_SS, min_ss_patch.OPCIONES, PID_PRIMERO + 13),
 )
 POR_ID = {a.id: a for a in AJUSTES}
 

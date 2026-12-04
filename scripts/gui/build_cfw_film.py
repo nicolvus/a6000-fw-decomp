@@ -38,6 +38,7 @@ import cfw_ajustes
 import film_patch
 import focus_bracket_patch
 import film_userland as FU
+import grano_avcam_patch
 import focus_bracket_serie
 import iconos_film
 import iso_avcam_patch
@@ -46,6 +47,7 @@ import uxc_strings
 import iso_libobj_patch
 import iso_ui_patch
 import iso_ui_recursos
+import min_ss_patch
 import og_avcam_patch
 import patch_libobj_ppeco
 import patch_silent_r5
@@ -59,7 +61,7 @@ LOOKS = ROOT / "analysis/lut/g97/looks.npz"
 AYUDA_PP = "Picture Profile: choose from the full list of values."
 
 
-FUNCIONES = frozenset({"film", "pp", "exfine", "iso", "og", "nr", "fb"})   # G105: base = Silent (tres estados + Silent calibrado + Darwin v3); cada función se suma aparte
+FUNCIONES = frozenset({"film", "pp", "exfine", "iso", "og", "nr", "fb", "minss", "grano"})   # FILM-16: «grano» instala el motor de textura (sin gancho todavía)   # G105: base = Silent (tres estados + Silent calibrado + Darwin v3); cada función se suma aparte
 BISECCION = frozenset({"film_ui", "film_nucleo", "iso_ui", "iso_nucleo"})   # G106: solo la parte userland o solo la capa del núcleo de film/iso (aislar fallos en cámara)
 NUCLEO_FILM, NUCLEO_ISO, UI_FILM, UI_ISO = {"film", "film_nucleo"}, {"iso", "iso_nucleo"}, {"film", "film_ui"}, {"iso", "iso_ui"}
 POR_DEFECTO = frozenset({"film", "exfine", "iso"})     # el CFW Film 3.92 (con `--pp` además «pp»)
@@ -97,6 +99,11 @@ def bionz_de(funciones=POR_DEFECTO):
         if "fb" in funciones:
             _reubica_fb()
             d = focus_bracket_patch.apply_bytes(d)
+        d = min_ss_patch.apply_bytes(d) if "minss" in funciones else d   # G126/F5 Min.SS (cueva 0x43fb8400, hueco medido)
+        if "grano" in funciones:                     # FILM-16: motor de grano en ZONA_G18, con la fila «Grano» como intensidad
+            if not NUCLEO_FILM & set(funciones):
+                raise ValueError("«grano» va con Film: la fila «Grano» y su id de Backup los pone el userland de Film")
+            d = grano_avcam_patch.apply_bytes(d)
         return d
     return f
 

@@ -8,6 +8,8 @@ Comprueba, y **falla** si algo se sale de ahí:
   (`build_cfw_film.py --version 4.28 --funciones film,pp,exfine,nr,fb --iconos --serie-fb`);
 * cada parche de `av-cam` (PP del núcleo, Film, NR, Focus Bracket) está byte a byte, **no se solapa** con
   los otros y sus cuevas caen en `ZONA_G18` sin pisarse;
+* el motor de grano de FILM-16 (con `grano` en `--funciones`) está donde toca y **no** lleva ganchos: los cuatro sitios de la
+  curva de Film y el `0x438C6F68` siguen de fábrica (la resolución del plano Y seguía sin verificar al entregar);
 * **no** va el núcleo ISO ni el *opengate* (bucle de reinicios de G105-B / lo que no lleva el 4.28), y con `og`
   fuera de `FUNC` los dos ganchos de OpenGate tienen que ser los de fábrica y sus cuevas estar a cero;
 * el `libObj.so` lleva los tres arreglos de `libObj` (eco, PP y el motor de serie de Focus Bracket) con
@@ -198,15 +200,18 @@ def avcam_checks(nuevo: bytes, base425: bytes) -> dict:
     con_og = d4 if "og" in FUNC else d2             # el resto de parches se aplican sobre lo que lleva la build
     d5 = F.nr_avcam_patch.apply_bytes(con_og)[0]    # NR «OFF (total)»
     d6 = F.focus_bracket_patch.apply_bytes(d5)      # Focus Bracket (paso de enfoque)
+    d6 = F.min_ss_patch.apply_bytes(d6) if "minss" in FUNC else d6   # F5: Min.SS (velocidad mínima en A)
+    d7 = F.grano_avcam_patch.apply_bytes(d6) if "grano" in FUNC else d6   # FILM-16: motor de grano (sin gancho)
     esperado = F.bionz_de(FUNC)(orig)
-    nombres = ("pp", "film", "og", "nr", "fb")
+    nombres = ("pp", "film", "og", "nr", "fb", "grano")
     t_pp, t_film = trozos(d0, d1), trozos(d1, d2)
     t_iso, t_og = trozos(d2, d3), trozos(d2, d4)
     t_nr, t_fb = trozos(con_og, d5), trozos(d5, d6)
-    idx = (t_pp, t_film, t_og, t_nr, t_fb)
+    t_grano = trozos(d6, d7)
+    idx = (t_pp, t_film, t_og, t_nr, t_fb, t_grano)
     r = {
         "avcam.mismo_tamano": len(nuevo) == len(orig),
-        "avcam.pipeline_igual_al_comando": d6 == esperado,
+        "avcam.pipeline_igual_al_comando": d7 == esperado,
         "avcam.bytes_en_el_paquete": nuevo == esperado,
         "avcam.bytes_cambiados_vs_4_27": sum(1 for a, b in zip(base425, nuevo) if a != b),
         "avcam.parches": {n: len(t) for n, t in zip(nombres, idx)},
@@ -225,6 +230,7 @@ def avcam_checks(nuevo: bytes, base425: bytes) -> dict:
         "nr": range(F.nr_avcam_patch.CUEVA - base, F.nr_avcam_patch.CUEVA - base + 0x100),
         "fb_paso": range(FBK.CAVE - base, FBK.CAVE_END - base),
         "fb_envoltorio": range(FBK.ENVOLTORIO - base, FBK.ENVOLTORIO_FIN - base),
+        "grano": range(F.grano_avcam_patch.TABLA_GRANO - base, F.grano_avcam_patch.CELDA + 4 - base),
     }
     r["avcam.cuevas"] = {k: [hex(base + v.start), hex(base + v.stop)] for k, v in cuevas.items()}
     r["avcam.cuevas_sin_solape"] = not any(solape(a, b) for a, b in itertools.combinations(cuevas.values(), 2))
@@ -232,7 +238,31 @@ def avcam_checks(nuevo: bytes, base425: bytes) -> dict:
     r["avcam.cuevas_en_zona_g18"] = all(not (set(v) - set(zona)) for v in cuevas.values())
     r["avcam.cuevas_escritas"] = {k: bool(set(v) & set().union(*idx)) for k, v in cuevas.items()}
     r.update(opengate_checks(nuevo))                 # G125: el OpenGate, byte a byte y sin solapes
+    r.update(grano_checks(nuevo))                    # FILM-16: el motor de grano, su sitio y la ausencia de ganchos
     return r
+
+
+def grano_checks(nuevo: bytes) -> dict:
+    """FILM-16: el motor de grano va en `ZONA_G18`, dentro de su ventana, y **no** pone ganchos.
+
+    Con `grano` en `--funciones` la ventana (tabla + cueva + celda) tiene que estar escrita y los cinco ganchos que tocan la ruta de
+    la imagen (los cuatro `SITIOS_T` de Film y el del JPEG `0x438C6F68`) de fábrica: el enganche por píxel no está resuelto
+    (`reports/grano-f3-avcam-20261205.md`). Sin `grano`, la ventana tiene que seguir a cero.
+    """
+    GR = F.grano_avcam_patch
+    base = D.BASE
+    quiere = "grano" in FUNC
+    ventana = range(GR.TABLA_GRANO - base, GR.CELDA + 4 - base)
+    dentro = not (set(ventana) - set(range(D.ZONA_G18[0] - base, D.ZONA_G18[1] - base)))
+    escrito = any(nuevo[i] for i in ventana)
+    ganchos = [nuevo[h - base:h - base + 4] for h in F.film_patch.SITIOS_T] + [nuevo[0x438C6F68 - base:0x438C6F68 - base + 4]]
+    fabrica = [F.film_patch.bl(h, F.film_patch.F_PREP) for h in F.film_patch.SITIOS_T] + [bytes.fromhex("fff7e2fe")]
+    return {
+        "grano.en_zona_g18": dentro,
+        "grano.ventana_escrita": escrito if quiere else not escrito,
+        "grano.sin_ganchos": ganchos == fabrica,
+        "grano.funciones_conocidas": {"og", "grano"} <= set(F.FUNCIONES) and set(FUNC) <= set(F.FUNCIONES),
+    }
 
 
 def libobj_checks(part_base: bytes, part_final: bytes) -> dict:
