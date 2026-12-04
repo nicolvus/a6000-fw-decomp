@@ -109,8 +109,9 @@ tiene dirección en el espacio de `av-cam`**. Las dos salidas posibles, ninguna 
 
 ## 5. Emulador: lo que se midió y por qué no resuelve esto
 
-Sesión de `build/grano-avcam/sesion.py` del 04-12 (11 min de arranque, sin `sesion.json`: no llegó a escribir evidencia).
-Con el QEMU de esa sesión **todavía vivo** se hicieron lecturas **pasivas** (`pmemsave` del monitor HMP, ni una escritura):
+El §5 del informe de F3 ya había llegado a la conclusión correcta (`pmemsave` lee **físico** y `0x43FB8800`/`0x438C6F68` son
+**virtuales** de `av-cam`: devuelven ceros y no distinguen builds). Esta sesión añade la prueba dura de **por qué**, con lecturas
+**pasivas** (`pmemsave` del monitor HMP, ni una escritura) sobre un QEMU que estaba vivo:
 
 | Lectura | Resultado |
 |---|---|
@@ -118,14 +119,13 @@ Con el QEMU de esa sesión **todavía vivo** se hicieron lecturas **pasivas** (`
 | `pmemsave 0x43541000 0x40` | 64 B **a cero** (la cabecera `0a0000ea4f52494c` no está ahí) |
 | `pmemsave 0x43561604 0x1c` | 28 B a cero (el thunk del YC tampoco) |
 | `pmemsave 0x438c6f68 0x20` | 32 B a cero (el `fff7e2fe` del `bl` tampoco) |
-| `pmemsave 0x435410b4 0x400` | 0x400 B **a cero**, incluidos los 8 pares que el fichero sí tiene |
+| `pmemsave 0x435410b4 0x400` | 0x400 B **a cero**, incluidos los 8 pares que el fichero sí tiene en esa dirección |
 | barrido de los 1 024 MB de DDR buscando `0a0000ea4f52494c` (magic `ORIL`) | **0 apariciones** |
 
-Es decir: **`0x43541000` es una dirección lógica de `av-cam`, no física**; el mapeo lo pone una MMU que el monitor (`pmemsave`,
-físico) no atraviesa, y la imagen no aparece en la DDR del modelo. Con eso el emulador **no puede** resolver la tabla de
-servicios, y la lectura de la «ventana del grano» en `0x43FB8800` que hacía esa sesión (a cero) **no prueba nada**: se estaba
-leyendo memoria inexistente. Queda anotado como corrección del §5 de `reports/grano-f3-avcam-20261204.md`, que dejó ese apartado
-como marcador. Artefactos: `build/grano-avcam/yc/` (`vivo-435410b0.bin`, `klog.txt`).
+Es decir: `0x43541000` es una dirección **lógica** de `av-cam`, el mapeo lo pone una MMU que el monitor (`pmemsave`, físico) no
+atraviesa, y la imagen no aparece en la DDR del modelo. Con eso el emulador **no puede** resolver la tabla de servicios ni decir
+qué gancho hay en `0x438C6F68`: para eso haría falta leer la RAM virtual (traducir con las tablas de páginas) o inyectar código en
+la cámara emulada, que es justo lo que este hito no hace. Artefactos: `build/grano-avcam/yc/` (`vivo-435410b0.bin`, `klog.txt`).
 
 La prueba de disparo sigue sin hacerse: la NAND sellada no lleva este parche (la BIS no sella desde el 03-12 22:45,
 `reports/cfw-428-entrega-20261204.md` §6) y el grano **no debe** engancharse hasta que el plano esté resuelto.
