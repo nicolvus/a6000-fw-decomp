@@ -17,6 +17,10 @@ $P build/emu425/aceptacion428.py --nand build/emu425/escalera/escalera.nand buil
 $P build/emu425/aceptacion428.py build/cfw428/firmware.tar build/emu/acept-428 --prepara
 ```
 
+El volcado de la cámara (`dev_nflasha.bin`, 473 MiB) no se versiona: se busca en `A6000_DUMP`, en
+`analysis/camera-dumps/nand-20261020/` y en el repo principal; sin ninguno, la NAND sale sintética y la
+escalera tarda lo mismo pero no es la de la cámara. La ruta usada queda en `aceptacion.json` (`dump`).
+
 Pasos (cada uno con su veredicto booleano y su evidencia en `CARPETA/aceptacion.json`):
 
 1. **Escalera BIS** sobre el paquete hasta `SSBI Create Completed!`; con `--nand` se salta y se usa esa
