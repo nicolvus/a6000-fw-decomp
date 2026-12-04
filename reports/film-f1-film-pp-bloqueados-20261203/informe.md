@@ -126,46 +126,88 @@ Medida: sobre `HEAD` 5 de 6 fallan; con el arreglo 6 de 6 pasan (ver §8, salida
 
 ## 6. Emulador
 
-Estado: **parcial**. Lo medido y lo que falta, con las rutas.
+Estado: **recorrido hecho con el arnés** (03/04-12-2026). Los dos scripts son de esta tarea:
+`recorrido2.py` (arranque + menú + Film/PP + Fn, con capturas, OCR y Backup en cada paso) y
+`escalera_f1.py` (escalera BIS del paquete, dentro del bloqueo). Un QEMU por sesión, siempre en
+`with bloqueo()`.
 
-**Medido (sesión del arnés, NAND sellada 4.25 = `build/emu425/escalera/escalera.nand`; evidencia en
-`build/emu/SA1/antes/` y `build/emu/SA1/f1.log`):**
+### 6.1 Trampas del arnés, medidas
 
-* Arranca y llega a live view; los diálogos de primera vez se aceptan (`antes/dialogos` = 2).
-* El menú Fn abre y sus elementos nativos responden (se abrieron «Línea de cuadrícula» y «Cebra» con
-  `ret`), sin reinicios: `power_on_tras_fn = 0`, `asserts = []`.
-* Las filas de Film del Backup están a **00** en esta NAND (`0x1070210`, `0x1070218` = 00) ⇒ Film en Off,
-  que es el estado sin look: con él **no** hay gris (la regla necesita `n > 0`), así que esta NAND no
-  reproduce el síntoma sin elegir antes un look.
+* **El aviso de primera vez no se cierra con «abajo»+«Intro».** El aviso («Set Area/Date/Time»,
+  «Configuración área») lleva en su barra inferior «4 Seleccionar $H. @ Intro **E@Cancelar**»
+  (`build/emu/dlg-aviso-fecha-2244.png`, fila y0=437): **MENU = Cancelar**, y con «abajo»+«Intro» la
+  cámara **entra** en «Ajuste fecha/hora», una página que no tiene «Cancelar», donde «abajo» mueve la
+  hora y la región (se ve en `build/emu/SA1-r2-425/recorrido2.log`: 00:00→01:00, «Nueva York»→
+  «Chicago/Cd. de México»). Sin salir de ahí no se navega: es lo que dejó a las sesiones anteriores
+  11 minutos mirando esa pantalla. **Se sale con «m»**, y el aviso se cancela igual con «m»
+  (`arranque()` de `recorrido2.py`; live view a los 49 s en `build/emu/SA1-r2-425/`, 208 s en
+  `build/emu/SA1-r2-antes/`).
+* **`Camara.abre_carpeta` no sirve para llegar a la carpeta del CFW.** Su barrido «right»+«up»
+  (`_busca_pestana`) oscila entre dos páginas (`build/emu/SA1-r2-antes/nav-simulation-t*p0.png`: las
+  pares son la pág. 0 «Drive Mode/Flash Mode…» y las impares otra) y, además, compone el nombre de la
+  captura con la etiqueta, así que con «Film Simulation» el espacio parte el argumento de `screendump`
+  y la sesión muere con `FileNotFoundError: …/nav-film simulat-t0p0.ppm` (23:33). La ruta que sí vale
+  es la que midió SA-3: el menú abre en la página 0 y **`right` recorre las páginas**; la **10** trae
+  «Picture Profile | Film Simulation | CFW», y un renglón se abre con `up`×20 + `down`×n + «Intro».
+* **La lista de valores no siempre es vertical.** Por eso `elige()` no adivina el eje: cuenta los pasos
+  con el **valor actual del Backup** (`0x1070210` para la fila «Kodak», `0x107031c` para el selector de
+  PP), acepta con «Intro» y comprueba el resultado; si no llegó, prueba el otro eje.
 
-**No logrado:** llegar a la carpeta «Film Simulation» por el menú (Ajustes personalizados → página con
-«e-Prim. cortin. obtur.» → carpeta). El camino del menú Fn **no sirve**: sus 12 ranuras son las de fábrica
-(`Fn Menu Set`), no las del CFW; las listas nuevas del CFW aparecen como *opciones asignables*.
+### 6.2 Recorrido
 
-**La 4.28 corregida no arranca todavía en el emulador con lo que hay:** la NAND de
-`completa.nand(pkg-4.28/firmware.tar)` (`build/emu/SA1-fix/nand-428.nand`) programa y aprovisiona, pero al
-arrancar se queda sin imagen 8 min (`LD3: Load Image WBI1 MODE#11 … 1164 sections`, `build/emu/SA1-fix/vm/qemu.log`).
-La 4.25 llegó a arrancar porque pasó además por la **escalera BIS** en QEMU (secuencia
-`power-on after OFF_BY_BIS` de `build/emu425/escalera/escalera.json`), que es la que sella la WBI de esta
-NAND. Siguiente paso: `completa.escalera(pkg-4.28/firmware.tar, …)` (~20-40 min de QEMU) y repetir la
-prueba con el camino del menú.
+### 6.2 Qué se probó y qué se midió
 
-**Lo que sí está verificado a nivel de decisión** (sin QEMU, pero con el código REAL de la build): la
-regresión `tests/lut/test_film_gris_f1.py` compila `films.c` con la cabecera que genera la build
-(`PID_PP[]` real, pids reales) y ejecuta `films_gris` en Unicorn con `getValue` simulado; con el look 1
-activo, las seis filas de Film devuelven **1** en HEAD (bloqueo) y **−1** con el arreglo, y las filas de PP
-siguen devolviendo 1 con look y −1 con Film en Off.
+**Paquete bajo prueba:** `build/cfw428-SA1b/firmware.tar/firmware.tar`, sha256 `b19b0e79b500b141…749422`
+(base `build/cfw425/firmware.tar`; cambian `nflasha3`, `nflasha15` y `part_image.sum`).
+`nflasha5` (`a692f8a6…`) y `nflasha7` (`58d34dd1…`) son **byte a byte los mismos** que los del paquete con
+el que SA-3 selló su NAND.
+
+**Reproducción del bloqueo.** El 4.28 **sin** el arreglo (NAND sellada de SA-3,
+`build/emu/SA3-iconos/escalera/escalera.nand`) ya la tiene capturada SA-3: al abrir una fila de Film sale
+el modal «This function is currently disabled» (`build/emu/SA3-fn/15-film-abre-fila.png`, su informe
+§5.2). En mi sesión sobre esa misma NAND (`build/emu/SA1-r2-antes/`) quedan medidos el arranque y la
+ruta: live view a los **59,1 s** tras 3 avisos, `backup_inicial` `0x1070210`=00, `0x1070218`=00,
+`0x107031c`=00, `0x1070107`=02; el menú se recorre con **`right`** y la **página 10** es
+«Silent Shooting off | Picture Profile | Film Simulation | CFW | e-Front Curtain Shut. On»
+(`recorrido2.json` → `film_abre.pagina = 10`); **Fn ×4 sin reinicio** (`power_on_tras_fn = 0`) y
+`asserts = []`.
+
+**La prueba del arreglo en QEMU está bloqueada por el sellado de la WBI.** La NAND hay que sellarla con
+la escalera BIS, y la escalera **no arranca con mi `nflasha15`**: dos intentos, `escalera_f1.py`,
+`"sellada": false, "pasos": []` —
+
+* `build/emu/SA1-428/` (volcado de la cámara como base, 1516 s): el volcado trae la WBI ya sellada, así
+  que el ciclo `power-on after OFF_BY_BIS` no llega a correr. Es el mismo camino que probó el
+  orquestador inyectando `nflasha3`/`nflasha15` sobre la NAND sellada del 4.25
+  (`build/emu/ORQ/boot425/`: 2 power-on y pantalla negra).
+* `build/emu/SA1-428b/` (NAND sintética, `dump=None` → `mknand_synth`, 2068 s): igual, `pasos: []`. El
+  invitado se queda tras `stage 2 — package wbi_memclr, hand-off page as found`
+  (`escalera/vm/qemu.log`, 14 líneas) y nunca imprime la secuencia de sellado que sí tiene SA-3
+  (`power-on after OFF_BY_BIS` + `LD3: Load Image prof MODE#12` ×2 + `WBI0 MODE#11`, su
+  `escalera.json`). Con el **mismo** `nflasha5`/`nflasha7` y el **mismo** `--sintetica`, la única
+  diferencia es mi `nflasha15` (86 000 128 B el de SA-3 con los iconos, 85 992 960 B el mío).
+
+**Consecuencia medida, y aviso para la cámara real:** mi `nflasha15` **no** es la base con un parche
+mínimo. `cmp` contra el `nflasha15` del 4.25 da **107 856 bytes distintos** repartidos entre los
+offsets **21 638 349 y 79 623 301** (58 MB de intervalo), no los ~482 B del `av-cam` que cuenta
+`verifica_cfw424.py`. Puede ser legítimo (el reempaquetado rehace bloques comprimidos), pero **no está
+verificado** y es la causa más probable de que el invitado no llegue a la BIS. Antes de instalar nada
+en una cámara hay que comprobar que ese `nflasha15` arranca: es lo primero que queda abierto (§7).
 
 
 ## 7. Queda abierto
 
-* **Colisión de ids de Backup FB ↔ Film:** `FB_IDS = (0x107020E, 0x107020F)` son también `film5`/`film6`
-  (`cfw.ID_LIBRES[4]`/`[5]`). Cambiar Focus Bracket reescribe dos filas de Film y viceversa. Requiere
-  reasignar ids (fuera de F1: no causa el bloqueo, no lo arregla).
-* `camara.py` (SA-0) documenta `ID_FILM = 0x1070107`, pero `0x1070107` es **High ISO NR** (medido en
-  `scripts/gui/isp/modelo.py` con `/isp/estado` + `nvram.json`; el patch de NR lo lee como tal). El look
-  activo del CFW está en `0x1070218` (ACK, 1 B) y el blob en `0x150005`. Conviene corregir la constante
-  del arnés para no medir el ajuste equivocado.
+* **El `nflasha15` de la build no está validado como imagen que arranque.** Es lo que bloquea la prueba
+  en QEMU (§6.2): 107 856 bytes distintos del base, repartidos por 58 MB. Antes de instalar nada en una
+  cámara hay que ver que ese `nflasha15` selle y arranque; si el reempaquetado está mal, el 4.28 no
+  arrancaría en cámara tampoco. Medido con `cmp` (§8).
+* **La prueba del arreglo en el emulador** (Film/PP cambiando libremente, con SD y sin SD) queda
+  pendiente de esa imagen: el recorrido (`recorrido2.py`) ya está hecho y la ruta del menú medida.
+* **Dos fallos del arnés de SA-0**, medidos aquí: `Camara.abre_carpeta` compone el nombre de la captura
+  con la etiqueta y un espacio en ella rompe `screendump` (`FileNotFoundError: …/nav-film simulat-t0p0.ppm`),
+  y su barrido `_busca_pestana` («right»+«up») oscila entre dos páginas en vez de recorrerlas
+  (`build/emu/SA1-r2-antes/nav-simulation-t*p0.png`). `fila_resaltada` engancha además la insignia del
+  número de página («1234506») y no la fila del cursor.
 
 ## 8. Evidencia reproducible
 
@@ -174,6 +216,17 @@ siguen devolviendo 1 con look y −1 con Film en Off.
   y atribución de cada byte a su parche (sin solapes).
 * `reports/film-f1-film-pp-bloqueados-20261203/descs.py` — tabla de descriptores `D` de `viewUnified2.so`.
 * `tests/lut/test_film_gris_f1.py` — la regresión.
+* `recorrido2.py` — recorrido del emulador (arranque que sale del ajuste de fecha con «m», páginas del
+  menú con «right», filas por índice, listas comprobadas contra el Backup). Evidencia:
+  `build/emu/SA1-r2-425/`, `build/emu/SA1-r2-antes/` (4.28 sin el arreglo).
+* `escalera_f1.py` — escalera BIS del paquete dentro del bloqueo (`--sintetica` es la vía que sella;
+  con el volcado de la cámara no corre). Evidencia: `build/emu/SA1-428/`, `build/emu/SA1-428b/`.
+* `cmp` del `nflasha15` del paquete contra el del 4.25 (107 856 B distintos, offsets 21 638 349…79 623 301):
+
+```bash
+cd /tmp && tar xOf build/cfw428-SA1b/firmware.tar/firmware.tar 0700_part_image/dev/nflasha15 > m.bin
+tar xOf build/cfw425/firmware.tar 0700_part_image/dev/nflasha15 > b.bin && cmp -l m.bin b.bin | wc -l
+```
 
 ## Límites
 
