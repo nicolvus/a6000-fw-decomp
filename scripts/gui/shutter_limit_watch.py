@@ -51,7 +51,7 @@ PHP = 0x40000000            # VA del userland → PA en el modelo `sony-a6000` (
 PUNTO_LECTURA = 0x437AA45A  # `add.w r2, r5, #0x1440`: r5 = objeto de ajustes, r4 = objeto de la AE
 OFF_PAR = 0x1448            # primer tercio del par que consume el EC (`cmd+0x15c`/`+0x15e`)
 OFF_TV_DEST = 0x15C         # destino del numerador en el bloque de exposición
-MODOS = (("P", 3), ("A", 5))  # posiciones del dial del modelo (P=3, A=5)
+MODOS = (("P", 3), ("A", 5), ("S", 4), ("M", 6))   # posiciones del dial del modelo `sony-a6000`
 DIAL_A = 5
 
 
@@ -67,6 +67,7 @@ class Rsp:
         self.sock = sock
         self.avisos: list[str] = []
         self.paquetes = 0
+        self.parada = True          # QEMU para la máquina al aceptar la conexión (`CHR_EVENT_OPENED`)
 
     # ------------------------------------------------------------------ transporte
 
@@ -137,9 +138,18 @@ class Rsp:
         return bytes(buf).decode("latin-1")
 
     def interrumpir(self) -> dict:
-        """`Ctrl-C` del protocolo: para la máquina y devuelve la parada."""
+        """Para la máquina si está corriendo y devuelve la parada.
+
+        Medido: si ya está parada, QEMU **no contesta** al `Ctrl-C` del protocolo (no hay parada nueva
+        que anunciar) y esperar la respuesta costaba un `timeout`. Por eso se lleva el estado: cuando
+        se sabe parada solo se confirma con `?`.
+        """
+        if self.parada:
+            return desglosa_parada(self.orden("?"))
         self.sock.sendall(b"\x03")
-        return desglosa_parada(self._recibe())
+        p = desglosa_parada(self._recibe())
+        self.parada = True
+        return p
 
     # ------------------------------------------------------------------ memoria y registros
 
@@ -188,20 +198,36 @@ class Rsp:
     def vigila_quita(self, va: int, n: int = 4) -> str:
         return self.orden(f"z2,{va:x},{n:x}")
 
-    def continuar(self) -> dict:
-        self.sock.sendall(b"$c#63")
-        self.paquetes += 1
-        return desglosa_parada(self._recibe())
+    def continuar(self, espera: float | None = None) -> dict:
+        """Sigue hasta la próxima parada. `espera` acota la espera de esta parada (socket)."""
+        if espera is not None:
+            self.sock.settimeout(espera)
+        try:
+            self.parada = False
+            self.sock.sendall(b"$c#63")
+            self.paquetes += 1
+            p = desglosa_parada(self._recibe())
+            self.parada = True
+            return p
+        except TimeoutError:
+            self.parada = False                # no ha parado: sigue corriendo
+            raise
+        finally:
+            if espera is not None:
+                self.sock.settimeout(self.espera)
 
     def corre(self) -> None:
         """Deja la máquina corriendo sin esperar parada (y sin bloquear)."""
         self.sock.sendall(b"$c#63")
         self.paquetes += 1
+        self.parada = False
 
     def paso(self) -> dict:
         self.sock.sendall(b"$s#73")
         self.paquetes += 1
-        return desglosa_parada(self._recibe())
+        p = desglosa_parada(self._recibe())
+        self.parada = True
+        return p
 
 
 def desglosa_parada(crudo: str) -> dict:
@@ -250,6 +276,22 @@ def par_de(datos: bytes, off: int = OFF_PAR) -> tuple[int, int]:
     return struct.unpack_from("<HH", datos, off)
 
 
+def lee_tolerante(rsp: Rsp, pa: int, n: int, trozo: int = 1024) -> bytes:
+    """Como `Rsp.memoria`, pero se queda con lo que ha podido leer si el trozo siguiente falla.
+
+    Los objetos son de montón y su tamaño no se conoce a priori: pedir de más puede caer en una página
+    sin mapear. Lo importante es no perder el volcado entero por el último trozo.
+    """
+    out = bytearray()
+    while len(out) < n:
+        k = min(trozo, n - len(out))
+        try:
+            out += rsp.memoria(pa + len(out), k)
+        except OSError:
+            break
+    return bytes(out)
+
+
 def campos_ajustes(rsp: Rsp, objeto: int, completo: bool = False) -> dict:
     """Los tres pares de `objeto+0x1440` (y el objeto entero si `completo`).
 
@@ -260,7 +302,7 @@ def campos_ajustes(rsp: Rsp, objeto: int, completo: bool = False) -> dict:
     out: dict = {"pares_1440": list(struct.unpack_from("<HHHHHH", bloque, 0)),
                  "par": list(struct.unpack_from("<HH", bloque, 8))}
     if completo:
-        out["objeto"] = rsp.memoria(va_a_pa(objeto), 0x1800)
+        out["objeto"] = lee_tolerante(rsp, va_a_pa(objeto), 0x1800)
     return out
 
 
@@ -281,11 +323,11 @@ def resumen_toma(rsp: Rsp, regs: dict, completo: bool = False) -> tuple[dict, di
         out.update({k: v for k, v in campos.items() if k != "objeto"})
         if completo:
             volcados["objeto"] = campos["objeto"]
-            volcados["ae"] = rsp.memoria(va_a_pa(ae), 0x300)
-            puntero = struct.unpack_from("<I", volcados["ae"], 0x4AD0)[0] if len(volcados["ae"]) >= 0x4AD4 else 0
-            out["4ad0"] = f"{puntero:#x}"           # el puntero que el traspaso citaba ([r4+0x4ad0])
+            volcados["ae"] = lee_tolerante(rsp, va_a_pa(ae), 0x5000)   # objeto de la AE (lleva +0x4ad0)
+            if len(volcados["ae"]) >= 0x4AD4:
+                out["4ad0"] = f"{struct.unpack_from('<I', volcados['ae'], 0x4AD0)[0]:#x}"
         if destino:
-            expo = rsp.memoria(va_a_pa(destino), 0x180)
+            expo = lee_tolerante(rsp, va_a_pa(destino), 0x180)
             volcados["expo"] = expo
             if len(expo) >= OFF_TV_DEST + 4:
                 out["expo_tv"] = list(struct.unpack_from("<HH", expo, OFF_TV_DEST))
@@ -313,10 +355,17 @@ def _muestras_modo(rsp: Rsp, c: Camara, carpeta: Path, modo: str, muestras: int,
     tomas: list[dict] = []
     for i in range(muestras):
         try:
-            parada = rsp.continuar()
+            parada = rsp.continuar(espera=45 if i == 0 else None)
         except TimeoutError:
-            res["error"] = "el breakpoint del lector no se alcanzó a tiempo"
-            break
+            if i == 0:                          # un reintento: la AE puede estar en otra fase
+                try:
+                    parada = rsp.continuar(espera=45)
+                except TimeoutError:
+                    res["error"] = "el breakpoint del lector no se alcanzó a tiempo"
+                    break
+            else:
+                res["error"] = "el breakpoint del lector no se alcanzó a tiempo"
+                break
         if "senal" not in parada:
             res["error"] = f"parada inesperada: {parada.get('crudo')!r}"
             break
@@ -339,11 +388,15 @@ def _trampa(rsp: Rsp, carpeta: Path, espera: float, tope: int = 4) -> dict:
     if rsp.break_pon(PUNTO_LECTURA) != "OK":
         res["error"] = "el gdbstub no aceptó el breakpoint"
         return res
-    try:
-        parada = rsp.continuar()
-    except TimeoutError:
-        res["error"] = "el breakpoint del lector no se alcanzó a tiempo"
-        return res
+    parada: dict = {}
+    for intento in range(2):
+        try:
+            parada = rsp.continuar(espera=45)
+            break
+        except TimeoutError:
+            if intento:
+                res["error"] = "el breakpoint del lector no se alcanzó a tiempo"
+                return res
     if "senal" not in parada:
         res["error"] = f"sin impacto en el lector: {parada.get('crudo')!r}"
         return res
@@ -378,11 +431,11 @@ def _trampa(rsp: Rsp, carpeta: Path, espera: float, tope: int = 4) -> dict:
         pc = regs.get("pc", 0)
         impacto: dict = {"pc": f"{pc:#x}", "va_par": f"{objeto + OFF_PAR:#x}"}
         try:
-            impacto["codigo"] = rsp.memoria(va_a_pa(pc - 0x800), 0x840).hex()
+            impacto["codigo"] = lee_tolerante(rsp, va_a_pa(pc - 0x800), 0x840).hex()
         except OSError as e:
             impacto["codigo_error"] = repr(e)
         try:
-            impacto["pila"] = rsp.memoria(va_a_pa(regs["sp"]), 0x200).hex()
+            impacto["pila"] = lee_tolerante(rsp, va_a_pa(regs["sp"]), 0x200).hex()
             impacto["pila_va"] = f"{regs['sp']:#x}"
         except OSError as e:
             impacto["pila_error"] = repr(e)
@@ -404,7 +457,7 @@ def _trampa(rsp: Rsp, carpeta: Path, espera: float, tope: int = 4) -> dict:
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("carpeta", nargs="?", default=str(ROOT / "build/emu/SA4/f5-trampa"), type=Path)
-    ap.add_argument("--muestras", type=int, default=8, help="impactos en el lector por modo")
+    ap.add_argument("--muestras", type=int, default=6, help="impactos en el lector por modo")
     ap.add_argument("--espera-vigilancia", type=float, default=90.0, help="s de espera del watchpoint")
     ap.add_argument("--espera-modo", type=float, default=8.0, help="s tras girar el dial")
     ap.add_argument("--puerto", type=int, default=0, help="puerto del gdbstub (0 = uno libre)")
@@ -423,7 +476,7 @@ def main(argv: list[str]) -> int:
             time.sleep(falta)                       # 150 s medidos hasta live view: no se acorta
         res["pantalla"] = despeja(c, carpeta)
         rsp = Rsp(puerto=puerto, espera=120).conectar()
-        try:
+        try:   # los fallos se anotan y se guardan igualmente las tomas ya hechas
             for modo, dial in MODOS:
                 c.sesion.hmp(f"qom-set /machine mode-dial {dial}")
                 time.sleep(a.espera_modo)
@@ -438,6 +491,8 @@ def main(argv: list[str]) -> int:
                 except (OSError, ValueError, KeyError) as e:
                     res["trampa"]["ocr_error"] = repr(e)
             res["trampa"].update(_trampa(rsp, carpeta, a.espera_vigilancia))
+        except (OSError, TimeoutError, RuntimeError, KeyError) as e:
+            res["error"] = f"{type(e).__name__}: {e}"
         finally:
             res["avisos_rsp"] = rsp.avisos
             res["paquetes"] = rsp.paquetes

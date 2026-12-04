@@ -202,6 +202,25 @@ def test_soltar_manda_D_para_que_qemu_reanude():
     assert stub.destacado and stub.cerrado
 
 
+def test_interrumpir_con_la_maquina_parada_no_espera_un_ctrl_c():
+    """Medido: si ya está parada, QEMU no contesta al `Ctrl-C` del protocolo (costaba un `timeout`)."""
+    stub = GdbstubFalso()
+    rsp = _rsp(stub)
+    antes = len(stub.ordenes)
+    rsp.interrumpir()
+    assert stub.ordenes[antes] == "?"          # se confirma con `?`, no se manda `\x03`
+    assert rsp.parada
+
+
+def test_interrumpir_con_la_maquina_corriendo_manda_ctrl_c():
+    stub = GdbstubFalso()
+    rsp = _rsp(stub)
+    rsp.corre()
+    assert not rsp.parada
+    rsp.interrumpir()
+    assert rsp.parada
+
+
 def test_la_memoria_se_trocea_por_el_tope_del_paquete():
     """El stub rechaza lecturas por encima de su tope: el cliente trocea (1024 B por paquete)."""
     stub = GdbstubFalso()
