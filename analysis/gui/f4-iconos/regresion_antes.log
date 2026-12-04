@@ -1,0 +1,9 @@
+Traceback (most recent call last):
+  File "/home/nicolas/Documents/a6000/work/camara-integrado/analysis/gui/f4-iconos/regresion_antes.py", line 17, in <module>
+    spec.loader.exec_module(mod)
+    ~~~~~~~~~~~~~~~~~~~~~~~^^^^^
+  File "<frozen importlib._bootstrap_external>", line 763, in exec_module
+  File "<frozen importlib._bootstrap>", line 491, in _call_with_frames_removed
+  File "/tmp/f4/uxc_imagenes_viejo.py", line 22, in <module>
+    from e25_27 import tpzl
+ModuleNotFoundError: No module named 'e25_27'

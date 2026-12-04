@@ -337,3 +337,16 @@ El formato se contrastó con `dmm_unit_tbl_Init` (`.text+0xC2A8`): cabeceras de 
 - **Siguiente paso para la build futura:** 4.01 + `--iconos` (nada más) y, sin la 3.99 aislada, con la recuperación por SWD a mano (R48). Si arranca y el
   Fn abre: iconos propios centrados resueltos. Si no: probar `--iconos-nativos` sobre la 4.01 para separar los datos de imagen del enlace.
 - Arnés: sin cuelgues con iconos propios en 3.94, 3.96 ni en esta prueba, porque no emula el LDEC/GPU reales (§10).
+
+### 15.5 Método vigente desde el 4.28 (F4, 03-12-2026): sustituir imágenes de Sony **en su sitio**
+
+El método de §15.3 (añadir ranuras y reconstruir el fichero) queda **descartado**: es la firma de CAM-394. Medido con los mismos 53 iconos, el método
+viejo deja el `.uxc` en 25 251 144 B (Sony: 25 204 848) y solo 1 023 709 de los bytes de Sony siguen en su sitio; el paquete 4.24, que se colgó en cámara
+al pulsar Fn, lleva un `image_cmn_169.uxc` de 25 333 056 B. El método vigente copia el de `omicron-emulator` (`cfw/a7rv-menu/replace/tools/uxd.py`):
+**no se añade ningún registro**; se sobrescribe el flujo de imágenes de Sony que **ninguna biblioteca referencia**, del mismo tamaño (70×60) y con flujo
+igual o mayor, y solo cambia el campo de longitud. Mismo tamaño de fichero, misma tabla, mismos descriptores y los 90 C8 intactos; los nodos siguen
+llevando la propiedad `1` pero apuntan a ids de Sony que ya existían.
+
+En código: `uxc_imagenes.reemplaza` / `reemplaza_iconos` (y `anade`, que ahora es eso; `crece` conserva el método viejo solo para reproducir el fallo),
+`uxc_imagenes.esqueleto` (la comprobación que habilita el paquete) y `reempaqueta_cfw.py`, que solo admite el `.uxc` con esa forma **y** con su SHA-256 en
+`analysis/gui/f4-iconos/emulador-aprobado.json`. Emulador y bytes: [informe](../../reports/iconos-f4-sustitucion-en-sitio-20261203.md).
