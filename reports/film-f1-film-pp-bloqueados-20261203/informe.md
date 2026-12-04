@@ -108,13 +108,54 @@ Medida: sobre `HEAD` 5 de 6 fallan; con el arreglo 6 de 6 pasan (ver §8, salida
 
 ## 5. Build 4.28 con el arreglo
 
-(pendiente de ejecutar en el cierre de este informe: `build_cfw_film.py build/cfw428-SA1 --version 4.28
---funciones film,pp,exfine,nr,fb` + `verifica_cfw424.py`.)
+`build_cfw_film.py build/cfw428-SA1 --version 4.28 --funciones film,pp,exfine,nr,fb` → **CONSTRUIDO**
+(`build/cfw428-SA1/pkg-4.28/firmware.tar`, sha256 `2bbbf5f0f47edd34…`; `.dat` `509541937c158ffa…`;
+`nflasha15` `6efae14e`, 0x5202600 B). Instalación **no** autorizada: solo ficheros.
+
+`scripts/gui/verifica_cfw424.py` contra la 4.22 (`cfw-422-w-fuera-de-film`) sobre el `av-cam` del paquete:
+
+```
+"avcam.film.bytes_en_el_paquete": true      "avcam.nr.bytes_en_el_paquete": true
+"avcam.fb.bytes_en_el_paquete": true        "avcam.sin_nucleo_iso": true
+"avcam.sin_solapes": true                   "avcam.bytes_cambiados_vs_4_22": 482
+"avcam.mismo_tamano": true
+```
+
+`todo_ok: false` por el conteo de miembros (esta build sale de `base-380`, no del tar 4.22: añade
+`nflasha5`, `DmmConfig.bin`, `kemco.txt`…), que es asunto de la integración de SA-6, no del `av-cam`.
 
 ## 6. Emulador
 
-(pendiente: reproducción del modal con el 4.25 sellado y comprobación de Off → 2 → 1 y de PP con el
-4.28 corregido; capturas y trazas en `build/emu/SA1/`.)
+Estado: **parcial**. Lo medido y lo que falta, con las rutas.
+
+**Medido (sesión del arnés, NAND sellada 4.25 = `build/emu425/escalera/escalera.nand`; evidencia en
+`build/emu/SA1/antes/` y `build/emu/SA1/f1.log`):**
+
+* Arranca y llega a live view; los diálogos de primera vez se aceptan (`antes/dialogos` = 2).
+* El menú Fn abre y sus elementos nativos responden (se abrieron «Línea de cuadrícula» y «Cebra» con
+  `ret`), sin reinicios: `power_on_tras_fn = 0`, `asserts = []`.
+* Las filas de Film del Backup están a **00** en esta NAND (`0x1070210`, `0x1070218` = 00) ⇒ Film en Off,
+  que es el estado sin look: con él **no** hay gris (la regla necesita `n > 0`), así que esta NAND no
+  reproduce el síntoma sin elegir antes un look.
+
+**No logrado:** llegar a la carpeta «Film Simulation» por el menú (Ajustes personalizados → página con
+«e-Prim. cortin. obtur.» → carpeta). El camino del menú Fn **no sirve**: sus 12 ranuras son las de fábrica
+(`Fn Menu Set`), no las del CFW; las listas nuevas del CFW aparecen como *opciones asignables*.
+
+**La 4.28 corregida no arranca todavía en el emulador con lo que hay:** la NAND de
+`completa.nand(pkg-4.28/firmware.tar)` (`build/emu/SA1-fix/nand-428.nand`) programa y aprovisiona, pero al
+arrancar se queda sin imagen 8 min (`LD3: Load Image WBI1 MODE#11 … 1164 sections`, `build/emu/SA1-fix/vm/qemu.log`).
+La 4.25 llegó a arrancar porque pasó además por la **escalera BIS** en QEMU (secuencia
+`power-on after OFF_BY_BIS` de `build/emu425/escalera/escalera.json`), que es la que sella la WBI de esta
+NAND. Siguiente paso: `completa.escalera(pkg-4.28/firmware.tar, …)` (~20-40 min de QEMU) y repetir la
+prueba con el camino del menú.
+
+**Lo que sí está verificado a nivel de decisión** (sin QEMU, pero con el código REAL de la build): la
+regresión `tests/lut/test_film_gris_f1.py` compila `films.c` con la cabecera que genera la build
+(`PID_PP[]` real, pids reales) y ejecuta `films_gris` en Unicorn con `getValue` simulado; con el look 1
+activo, las seis filas de Film devuelven **1** en HEAD (bloqueo) y **−1** con el arreglo, y las filas de PP
+siguen devolviendo 1 con look y −1 con Film en Off.
+
 
 ## 7. Queda abierto
 
@@ -141,3 +182,24 @@ en Unicorn), no con una traza de la UI en la cámara. El modal concreto que ve e
 de cauciones del *firmware* cuando el elemento está inhibido; que `isGrayedOut == 1` sea la única causa
 del modal en el cuerpo real se apoya en el comportamiento medido en cámara (4.22 funciona / 4.24-4.27 no)
 y en la reproducción en el emulador de §6. Sin probar en la cámara física.
+
+## 9. Traspaso (para quien continúe)
+
+* **Estado:** causa demostrada y corregida; regresión 6/6 (5/6 fallan en HEAD). Emulador **parcial**
+  (§6). Build 4.28 construida y verificada por bytes (§5). Nada instalado en la cámara.
+* **Siguiente paso único, en este orden:**
+  1. `completa.escalera(Path("build/cfw428-SA1/pkg-4.28/firmware.tar"), Path("build/emu/SA1-fix/escalera"),
+     minutos=40)` para que la NAND de la 4.28 selle la WBI (la 4.25 pasó por ahí; §6).
+  2. Repetir con esa NAND `reports/film-f1-film-pp-bloqueados-20261203/prueba_f1.py --nand-antes …4.25
+     --nand-despues …4.28` **pero entrando por el menú**, no por el Fn: `m` → `up` hasta las pestañas →
+     «Ajustes personalizados» → página que contiene «e-Prim. cortin. obtur.» → la fila justo encima es la
+     carpeta «Film Simulation» (la inserta `add_menu_entry` antes de ese ancla) → `ret` → fila «Kodak» →
+     Off / opción 2.
+  3. En la 4.25: elegir antes un look (si no, `n = 0` y no hay gris) y después intentar Off ⇒ debe salir el
+     modal. En la 4.28: Off → 2 → 1 sin modal y `0x1070218` (ACK) siguiendo el valor.
+* **Trampa del arnés:** `A6000_ARRANQUE` (150 s por defecto) no basta con la máquina cargada; y
+  `completa.listo` no reconoce el diálogo «Ajustar area/fecha/hora» (solo el botón naranja). Hay que
+  esperar a que exista la cabecera BK4 (`Camara.lector_backup`) **y** a que el OCR deje de estar vacío.
+* **Ficheros de la prueba:** `prueba_f1.py` (dos fases en una sesión), `humo_428.py` (arranque de una NAND),
+  `menu_film.py` (paseo del menú). Evidencia: `build/emu/SA1/antes/`, `build/emu/SA1/despues/`,
+  `build/emu/SA1/f1.log`, `build/emu/SA1-fix/humo.log`.
