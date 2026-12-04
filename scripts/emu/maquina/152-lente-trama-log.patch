@@ -1,0 +1,48 @@
+Log de las tramas que el cuerpo manda al objetivo, opcional (CFW 4.28, SA-0).
+El modelo de objetivo del arnes (hw/misc/cxd90014_lens.c) ya valida cabecera, longitud,
+pie, checksum y commtype de cada trama F0 que llega por el UART de la montura, pero solo
+publicaba el evento de traza a6k_lens_frame (longitud, tipo, b4 y id del primer bloque).
+Con A6K_LENS_LOG=1 sale ademas la trama entera en hexa, que es lo que necesita una prueba
+para mirar el argumento: la orden de paso de enfoque es el comando 0x1D, bloque de 5 B
+{1D, paso_lo, paso_hi, 00, b4}, con el paso s16 en los bytes 6..7 de la trama (G57 ss1,
+av-cam 43ADB17A). Sin la variable no imprime nada: el invitado no cambia en ningun caso.
+Lo lee build/emu425/harness.py (Camara.tramas_lente) con scripts/emu/camara.py.
+No toca ningun fichero mas; aplica sobre el arbol con la pila anterior puesta.
+
+--- a/qemu/hw/misc/cxd90014_lens.c
++++ b/qemu/hw/misc/cxd90014_lens.c
+@@ -82,6 +82,7 @@
+  * later work.
+  */
+ #include "qemu/osdep.h"
++#include "qemu/error-report.h"
+ #include "hw/sysbus.h"
+ #include "hw/irq.h"
+ #include "hw/qdev-properties.h"
+@@ -319,6 +320,26 @@
+         return;
+     }
+     s->frames++;
++    /*
++     * Body -> lens frame log, opt-in with A6K_LENS_LOG=1 so it never changes
++     * the default output (the guest sees no difference either way).
++     *
++     * It prints the whole frame in hexa because the trace event below only
++     * carries the header and the first block id, and the payload is what a
++     * test needs to assert: e.g. the focus-step command 0x1D is the five-byte
++     * block {1D, step_lo, step_hi, 00, b4} (G57, av-cam 43ADB17A), so the s16
++     * step is frame bytes 6..7. Read by build/emu425/harness.py
++     * (Camara.tramas_lente) through scripts/emu/camara.py.
++     */
++    if (getenv("A6K_LENS_LOG")) {
++        g_autofree char *hexa = g_malloc(2 * n + 1);
++
++        for (size_t i = 0; i < n; i++) {
++            snprintf(hexa + 2 * i, 3, "%02x", b[i]);
++        }
++        info_report("sony-a6000: lens frame %zu B t=%" PRId64 "us %s",
++                    n, qemu_clock_get_us(QEMU_CLOCK_VIRTUAL), hexa);
++    }
+     trace_a6k_lens_frame(n, b[3], b[4], b[5],
+                          qemu_clock_get_us(QEMU_CLOCK_VIRTUAL));
+     if ((b[3] & 7) != 2) {
