@@ -27,9 +27,11 @@ Decisiones que fija este arnés:
   se pide (`sd=True`, imagen dispersa de 4 GiB, `completa.sd_crea`), arranca `Sesion` y para el QEMU
   al salir del `with`. Los `qemu.log` de cada ciclo de alimentación se conservan (`qemu-1.log`, …) y
   `qemu_log()` los devuelve todos juntos, que es de donde leen `dmesg`/`tramas_lente`.
-* **`listo()`** espera `A6000_ARRANQUE` segundos (150 medidos hasta live view), pulsa «abajo» (el
-  «Cancelar» del reloj de una NAND sin pila) y deja que `completa.listo` acepte los diálogos de
-  primera vez; devuelve cuántos aceptó.
+* **`listo()`** espera `A6000_ARRANQUE` segundos (piso: 150 medidos hasta live view) y deja que
+  `camara.listo` acepte los diálogos de primera vez **cuando el diálogo ya está en pantalla** (el de
+  área/fecha/hora de una NAND sin reloj se cierra con «abajo»+«Intro», que es cuando el foco puede ir a
+  «Cancelar»; pulsar «abajo» antes de que exista abre el ajuste de fecha y deja la sesión dando vueltas).
+  Devuelve cuántos aceptó y deja su OCR en `dialogos_ocr`.
 * **Contador de capturas** (`capturas()`): nº de `.JPG/.JPEG/.ARW` de `DCIM/` en la SD emulada; sin
   SD no hay tarjeta donde escribir y devuelve 0 (la cámara real tampoco guarda sin tarjeta).
 * **`backup(id)`**: bytes de la propiedad del Backup que el userland tiene en RAM. La tabla se
@@ -149,6 +151,7 @@ class Camara:
         self.t0 = 0.0
         self.tiempos: dict[str, float] = {}
         self.dialogos_aceptados: int | None = None
+        self.dialogos_ocr: list[str] = []
         self._logs: list[Path] = []
 
     # ---------------------------------------------------------------- arranque y parada
@@ -183,11 +186,10 @@ class Camara:
         if falta > 0:
             time.sleep(falta)
         self.tiempos["arranque_s"] = round(time.monotonic() - self.t0, 1)
-        self.sesion.tecla("down")        # «Cancelar» del reloj de una NAND sin pila
-        time.sleep(2)
         t = time.monotonic()
-        self.dialogos_aceptados = K.listo(self.sesion, self.carpeta,
-                                          self.dialogos if dialogos is None else dialogos)
+        self.dialogos_ocr = C.listo(self.sesion, self.carpeta,
+                                    self.dialogos if dialogos is None else dialogos)
+        self.dialogos_aceptados = len(self.dialogos_ocr)
         self.tiempos["listo_s"] = round(time.monotonic() - t, 1)
         self.captura("00-listo.png")
         return self.dialogos_aceptados
@@ -370,7 +372,7 @@ def humo(carpeta: Path | str, sd: bool = False) -> dict:
         res["fn_asserts"] = [ln for ln in c.dmesg() if "assert" in ln or "panic" in ln][:5]
         res["fotos"] = c.foto(espera=120) if sd else []
         res["capturas"] = c.capturas()
-        res["backup_film"] = (c.backup(C.ID_FILM) or b"").hex()
+        res["backup_nr"] = (c.backup(C.ID_NR) or b"").hex()
         c.captura("99-final.png")
         res["resumen"] = c.resumen()
     ok = res["menu_abre"] and res["menu_cierra"] and res["fn_cambia"] and not res["fn_power_on"]

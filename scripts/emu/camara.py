@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """SA-0 — piezas nuevas del arnés de máquina completa (CFW 4.28), encima de `completa.py`.
 
-`completa.py` ya arranca la cámara emulada (`Sesion`), acepta los diálogos de primera vez (`listo`),
-saca capturas (`captura`), pulsa teclas (`tecla`), crea y lista la SD (`sd_crea` / `sd_lista`) y apaga
-(`apaga`). Este módulo añade lo que necesitan las pruebas del equipo y allí no estaba:
+`completa.py` ya arranca la cámara emulada (`Sesion`), saca capturas (`captura`), pulsa teclas
+(`tecla`), crea y lista la SD (`sd_crea` / `sd_lista`) y apaga (`apaga`). Este módulo añade lo que
+necesitan las pruebas del equipo y allí no estaba:
 
-* **`Backup` / `backup(sesion, pid)`** — lectura de una propiedad del Backup por su id, tal cual la
+* **`Backup` / `lector_backup` / `backup`** — lectura de una propiedad del Backup por su id, tal cual la
   tiene el userland en RAM.
   *Dónde está la tabla*: `backup.ko` (`backupfile_init`) lee **la primera palabra del fichero
   `/setting/Backup.bin` como dirección física de destino** y copia allí la imagen. En los 31 volcados
@@ -17,10 +17,9 @@ saca capturas (`captura`), pulsa teclas (`tecla`), crea y lista la SD (`sd_crea`
   El formato está descrito en `tests/test_emu_wbi_06_backup.py` (`Backup`, espejo de `provision/
   a6kcopy.c`): cabecera de 0x100 B, 6 B por subsistema, 6 B por propiedad `{u16 attr, u32 puntero}`
   con `puntero = tamaño<<24 | offset` (tamaño `0` y `0xFF` = variable, longitud u16 en el offset).
-* **`cuenta_fotos` / `fotos`** — el contador de capturas: nº de JPEG que deja la cámara en la SD
-  emulada (`sd_lista`, y `sd_extrae` para copiarlos). Cuenta como captura cada `.JPG`/`.JPEG` de
-  `DCIM/`; distingue 1 de N porque la lista crece de uno en uno (está probado en
-  `tests/emu/test_camara.py` con listas reales de `mdir` y sintéticas).
+* **`fotos` / `cuenta_fotos`** — el contador de capturas: nº de JPEG que deja la cámara en la SD
+  emulada (`sd_lista`, y `sd_extrae` para copiarlos). Cuenta `.JPG/.JPEG/.ARW` de `DCIM/`, así que
+  distingue 1 de N.
 * **`tramas_lente`** — las tramas que el cuerpo manda al objetivo por el bus de la montura
   (cabecera `0xF0`, `[F0][len_lo][len_hi][commtype][b4][bloques…][sum_lo][sum_hi][55]`; formato y
   analizador en `analysis/s66/lens_fwupdate_dsp.md` §2). Se leen del log de QEMU:
@@ -29,27 +28,49 @@ saca capturas (`captura`), pulsa teclas (`tecla`), crea y lista la SD (`sd_crea`
     sale el argumento de la orden (p. ej. el paso s16 del comando `0x1D` de enfoque, G57 §1);
   * sin ese parche queda el evento de traza `a6k_lens_frame` (`-trace enable=a6k_lens_frame`), que
     da longitud, tipo, `b4` y el id del primer bloque, pero **no** los datos.
-* **`cambia`, `texto`** — utilidades de pantalla: fracción de píxeles que cambian entre dos capturas
-  (la misma medida que usa la autoprueba de `completa.py`) y OCR con `tesseract` para comprobar
-  rótulos sin abrir las imágenes (el repo prohíbe adjuntarlas a la sesión del agente).
+* **`listo`** — dejar la cámara en la pantalla de disparo. Es la versión corregida de
+  `completa.listo`: **espera a que el diálogo esté en pantalla y solo entonces pulsa** (el «abajo» de
+  `completa.instala_usb` para cancelar el aviso de área/fecha/hora), y si la misma pantalla se repite
+  prueba otras teclas en vez de insistir.
+* **`cambia`, `texto`, `fila_resaltada`, `etiqueta_cursor`** — utilidades de pantalla: fracción de
+  píxeles que cambian entre dos capturas (la misma medida que usa la autoprueba de `completa.py`), OCR
+  con `tesseract` (el repo prohíbe adjuntar imágenes a la sesión del agente) y localización/lectura de
+  la fila resaltada de un menú.
+* **`bl_thumb`** — destino de un `bl` Thumb-2: comprueba en RAM que el gancho de Focus Bracket de la
+  build está donde debe (`0x438C6F68` → envoltorio de `ZONA_G18`).
 """
 from __future__ import annotations
 
+import hashlib
 import re
 import struct
 import subprocess
+import time
 from pathlib import Path
 
 BASE_BACKUP = 0x82EC0000      # PA de destino del Backup (palabra 0 del fichero; medido, tema 06 §1)
 BACKUP_TOTAL = 852_647        # doff + dsz de los 31 volcados de cámara y del emulador
-ID_FILM = 0x1070107           # «Film Simulation»: 0 = Off, 1… = look (G97/G123)
-ID_GRANO = 0x107021A          # «Grano»: 0/3/7/12 (G123)
-ID_FB_N = 0x1070212           # «Focus Bracket»: índice de N (G57 §2)
-ID_FB_PASO = 0x1070213        # «Focus Br. paso» (G57 §2)
 LENTE_CMD_ENFOQUE = 0x1D      # orden de paso de enfoque relativo (G57 §1)
+
+# Ids del Backup que usan las pruebas del CFW 4.28 (1 B cada uno; `scripts/cfw_ajustes.py` y
+# `scripts/lut/film_userland.py`). Las filas de Film cogen `ID_LIBRES[0..3]` y el ACK `ID_LIBRES[8]`;
+# Focus Bracket usa `build_cfw_film.FB_IDS` para no chocar con ellas (G107); High ISO NR es de Sony.
+ID_NR = 0x1070107             # High ISO NR de Sony: 0 = «OFF (total)», 1/2/3 niveles (G117)
+ID_FILM_KODAK = 0x1070210     # fila «Kodak» de la carpeta Film: 0 = Off, 1…15 = sus looks
+ID_FILM_FUJI = 0x1070211      # fila «Fujifilm»: 0 = Off, 1…14
+ID_FILM_SIM = 0x107020C       # fila «Fujifilm Sim»: 0 = Off, 1…9
+ID_FILM_BN = 0x107020D        # fila «B/N»: 0 = Off, 1…3
+ID_FILM_TODAS = 0x1070219     # lista única del menú Fn (G100): 0 = Off, 1…N = look global
+ID_FILM_ACK = 0x1070216       # ACK que vigila av-cam: nº de look activo (0 = Off)
+ID_GRANO = 0x107021A          # «Grano»: 0/3/7/12 (G123)
+ID_FB_N = 0x107020E           # «Focus Bracket» en las builds con Film (build_cfw_film.FB_IDS)
+ID_FB_PASO = 0x107020F        # «Focus Br. paso» (G57 §2)
+IDS_FILM = (ID_FILM_KODAK, ID_FILM_FUJI, ID_FILM_SIM, ID_FILM_BN, ID_FILM_TODAS, ID_FILM_ACK)
 
 FOTO_SUFIJOS = (".JPG", ".JPEG", ".ARW")
 
+
+# --------------------------------------------------------------------------- Backup
 
 class Backup:
     """Lector de una imagen Backup BK4 (espejo de `Data_GetAttr/Size/DataPt` de `backup.ko`)."""
@@ -133,6 +154,8 @@ def backup(sesion, pid: int, *, base: int = BASE_BACKUP, lector: Backup | None =
     return None if r is None else r[1]
 
 
+# --------------------------------------------------------------------------- contador de capturas
+
 def fotos(ficheros: list[str]) -> list[str]:
     """De una lista de rutas de la SD (`sd_lista`), las capturas: `DCIM/**/*.JPG|*.JPEG|*.ARW`."""
     return [f for f in ficheros
@@ -144,12 +167,14 @@ def cuenta_fotos(ficheros: list[str]) -> int:
     return len(fotos(ficheros))
 
 
+# --------------------------------------------------------------------------- tramas de lente
+
 _RE_TRAMA_DATOS = re.compile(r"lens frame (\d+) B t=(-?\d+)us ([0-9a-fA-F]+)")
 _RE_TRAMA_TRAZA = re.compile(r"a6k_lens_frame body frame len (\d+) type (\d+) b4 0x([0-9a-fA-F]+) "
                              r"first block 0x([0-9a-fA-F]+) t=(-?\d+)")
 
 
-def tramas_lente(texto: str, cmd: int | None = None) -> list[dict]:
+def tramas_lente(texto_log: str, cmd: int | None = None) -> list[dict]:
     """Tramas del bus cuerpo→objetivo que aparecen en un log de QEMU, en orden.
 
     Cada entrada: `{t, n, tipo, b4, id, datos, paso, completo}`. `t` en µs de reloj virtual de QEMU;
@@ -159,7 +184,7 @@ def tramas_lente(texto: str, cmd: int | None = None) -> list[dict]:
     Con `cmd` se filtra a ese id.
     """
     fuera: list[dict] = []
-    for linea in texto.splitlines():
+    for linea in texto_log.splitlines():
         if (m := _RE_TRAMA_DATOS.search(linea)):
             n, t, hexa = int(m.group(1)), int(m.group(2)), m.group(3)
             d = bytes.fromhex(hexa) if len(hexa) % 2 == 0 else b""
@@ -181,6 +206,8 @@ def tramas_lente(texto: str, cmd: int | None = None) -> list[dict]:
     return fuera
 
 
+# --------------------------------------------------------------------------- pantalla
+
 def cambia(a: Path, b: Path, umbral: int = 24) -> float:
     """Fracción de píxeles que cambian entre dos capturas (igual que `prueba()` de `completa.py`)."""
     from PIL import Image, ImageChops
@@ -188,11 +215,147 @@ def cambia(a: Path, b: Path, umbral: int = 24) -> float:
     return d.point(lambda v: 255 if v > umbral else 0).histogram()[255] / (d.width * d.height)
 
 
-def texto(png: Path, idioma: str = "spa+eng") -> str:
+def texto(png: Path, idioma: str = "spa+eng", psm: int = 6) -> str:
     """OCR de una captura (el agente no abre imágenes: se comprueban los rótulos como texto)."""
     try:
-        r = subprocess.run(["tesseract", str(png), "stdout", "-l", idioma, "--psm", "6"],
+        r = subprocess.run(["tesseract", str(png), "stdout", "-l", idioma, "--psm", str(psm)],
                            capture_output=True, text=True, check=False)
     except FileNotFoundError:
         return ""
     return " ".join(r.stdout.split())
+
+
+def fila_resaltada(png: Path, banda: int = 6) -> tuple[int, int] | None:
+    """Franja (y0, y1) de la fila resaltada de un menú, por luminancia por fila.
+
+    La fila del cursor se pinta con fondo claro y el resto de la lista no, así que su media de
+    luminancia destaca sobre las vecinas. Se busca la fila con la media más alta, se exige que supere la
+    mediana + 12 y se devuelve el tramo contiguo (mínimo `banda` px) que la rodea. None si no hay
+    ninguna (p. ej. en la vista en vivo).
+    """
+    from PIL import Image, ImageStat
+    im = Image.open(png).convert("L")
+    alto = im.height
+    medias = [ImageStat.Stat(im.crop((0, y, im.width, y + 1))).mean[0] for y in range(alto)]
+    orden = sorted(medias)
+    mediana = orden[len(orden) // 2]
+    mejor = max(range(alto), key=lambda y: medias[y])
+    if medias[mejor] < mediana + 12:
+        return None
+    umbral = (medias[mejor] + mediana) / 2
+    y0 = mejor
+    while y0 > 0 and medias[y0 - 1] >= umbral:
+        y0 -= 1
+    y1 = mejor
+    while y1 + 1 < alto and medias[y1 + 1] >= umbral:
+        y1 += 1
+    if y1 - y0 < banda:
+        y0, y1 = max(0, mejor - banda), min(alto, mejor + banda + 1)
+    return y0, y1
+
+
+def etiqueta_cursor(png: Path) -> str:
+    """OCR de la fila resaltada: sirve para saber qué opción está seleccionada antes de pulsar Intro."""
+    franja = fila_resaltada(png)
+    if franja is None:
+        return ""
+    from PIL import Image
+    with Image.open(png) as im:
+        recorte = png.with_name(png.stem + "-fila.png")
+        tira = im.crop((0, franja[0], im.width, franja[1]))
+        tira.resize((tira.width * 2, tira.height * 2)).save(recorte)   # el rótulo es pequeño
+    return texto(recorte, psm=7)
+
+
+# --------------------------------------------------------------------------- código ARM
+
+def bl_thumb(datos: bytes, pa: int) -> int | None:
+    """Destino de un `bl` Thumb-2 de 4 B situado en `pa` (None si los bytes no son un `bl`).
+
+    Se usa para comprobar en la RAM de la cámara que el parche de Focus Bracket está puesto: en
+    `0x438C6F68` (`Stage_EncodeJpeg_MainYC`, G57 §7) el original es `bl 0x438C6D30` y el parcheado
+    salta al envoltorio de `ZONA_G18` (`0x43FB8220` en las builds con Film).
+    """
+    if len(datos) < 4:
+        return None
+    h1 = int.from_bytes(datos[0:2], "little")
+    h2 = int.from_bytes(datos[2:4], "little")
+    if (h1 & 0xF800) != 0xF000 or (h2 & 0xD000) != 0xD000:
+        return None
+    s = (h1 >> 10) & 1
+    j1, j2 = (h2 >> 13) & 1, (h2 >> 11) & 1
+    i1, i2 = (~(j1 ^ s)) & 1, (~(j2 ^ s)) & 1
+    off = (s << 24) | (i1 << 23) | (i2 << 22) | ((h1 & 0x3FF) << 12) | ((h2 & 0x7FF) << 1)
+    if off & (1 << 24):
+        off -= 1 << 25
+    return (pa + 4 + off) & 0xFFFFFFFF
+
+
+# --------------------------------------------------------------------------- primera vez
+
+# Estrategias por orden para un diálogo de primera vez. La primera es «Intro» a secas; el «abajo» que
+# lleva el foco del aviso de área/fecha/hora a «Cancelar» se pulsa ANTES, cuando el diálogo ya está en
+# pantalla (ver `listo`). Si la MISMA pantalla vuelve a salir, se prueba otra variante en vez de insistir
+# con la misma tecla.
+ORDEN_DIALOGO = (("ret",), ("down", "ret"), ("up", "ret"), ("left", "ret"))
+
+
+def teclas_dialogo(txt: str = "", repeticiones: int = 0) -> tuple[str, ...]:
+    """Teclas para aceptar un diálogo de primera vez según cuántas veces se ha repetido esa pantalla.
+
+    `txt` es su OCR (solo informativo, queda en la evidencia) y `repeticiones` cuenta las veces
+    seguidas que ha salido el mismo texto: 0 → «Intro»; 1 → «abajo»+«Intro»; 2 → «arriba»+«Intro»;
+    3 → «izquierda»+«Intro»; y vuelta a empezar.
+    """
+    return ORDEN_DIALOGO[repeticiones % len(ORDEN_DIALOGO)]
+
+
+def listo(sesion, carpeta: Path, dialogos: int = 4, *, tope: int = 90, espera: float = 8,
+          espera_dialogo: float = 12, espera_tecla: float = 1.5) -> list[str]:
+    """Deja la cámara en la pantalla de disparo aceptando los diálogos de primera vez.
+
+    Orden de las cosas (importante): **primero se espera a que el diálogo esté en pantalla y solo
+    entonces se pulsa**. El aviso de «Configuración área/Fecha/Hora» de una NAND sin reloj nace con el
+    foco en el campo de fecha: «abajo» lo lleva a «Cancelar» e «Intro» lo cierra (así lo hace
+    `completa.instala_usb`). Pulsar «abajo» antes de que el diálogo exista (cuando el arranque tarda más
+    de lo previsto: la NAND sellada hace su ciclo OFF_BY_BIS y `Kernel Jump MODE#2`) deja el foco donde
+    estaba y el «Intro» siguiente **abre el ajuste de fecha**, con lo que la sesión se queda alternando
+    dos pantallas hasta agotar la espera (fallo reportado por SA-4 el 03-12-2026).
+
+    Si la misma pantalla se repite (misma firma SHA-1 de la captura, que no depende del OCR), se prueban
+    variantes de teclas (`teclas_dialogo`). Devuelve el OCR de los diálogos aceptados.
+    """
+    import completa as K
+
+    vistos: list[str] = []
+    pulsadas = libres = 0
+    anterior, repes = None, 0
+    primero = True
+    for _ in range(tope):
+        png = sesion.captura(carpeta / "dlg.png")
+        if K.dialogo(png):
+            libres = 0
+            pulsadas += 1
+            txt = texto(png)
+            vistos.append(txt)
+            firma = hashlib.sha1(png.read_bytes()).hexdigest()   # la misma pantalla, mismo PNG
+            repes = repes + 1 if firma == anterior else 0
+            anterior = firma
+            if primero:                     # el diálogo ya está delante: ahora sí, «abajo» = Cancelar
+                sesion.tecla("down")
+                time.sleep(espera_tecla)
+                primero = False
+            for k in teclas_dialogo(txt, repes):
+                sesion.tecla(k)
+                time.sleep(espera_tecla)
+            time.sleep(espera_dialogo)
+            continue
+        if K.negra(png):
+            libres = 0
+            sesion.hmp("system_wakeup")
+        else:
+            libres += 1
+        if libres >= 4 and pulsadas >= dialogos:
+            return vistos
+        time.sleep(espera)
+    return vistos

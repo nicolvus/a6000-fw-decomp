@@ -1,0 +1,245 @@
+#!/usr/bin/env python3
+"""SA-0 — prueba automática del CFW 4.28 en la máquina completa: **Film, Fn, disparador, contador y lente**.
+
+Lo que hace, en una sola sesión (dos con `--sin-sd`), y todo comprobado contra el Backup y la SD:
+
+1. arranca la NAND sellada 4.25, espera live view y acepta los diálogos de primera vez;
+2. abre el menú y entra en la carpeta **Film** (la busca por OCR para no depender de una posición
+   fija), elige **look 2** y luego **look 1** partiendo de **Off**, y en cada paso comprueba que el
+   valor del Backup cambia como debe (`0x1070210` fila Kodak y `0x1070216` ACK que vigila av-cam);
+3. sale del menú, **hace una foto** y espera el **JPEG en la SD** (contador de capturas: 1, no 0);
+4. pulsa **Fn**, comprueba que la pantalla cambia y que la cámara **no se reinicia** (`power-on` del
+   log de QEMU y `dmesg` sin asserts) — el fallo del 4.24 era justo ése;
+5. con `--lente`, pone **Focus Bracket** en 3 y repite la foto: `av-cam` emite la trama de lente
+   `0x1D` (paso de enfoque) en la codificación JPEG y aquí se comprueba que aparece, con su paso s16;
+6. deja capturas numeradas, `ocr.txt`, `resultado.json` y `PASS/FAIL` con el motivo.
+
+Uso:
+
+```bash
+P=/home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/.venv/bin/python
+$P build/emu425/prueba_film.py build/emu/SA0-film --sd
+$P build/emu425/prueba_film.py build/emu/SA0-film-sin-sd --sin-sd
+```
+
+Sin SD no hay dónde guardar el JPEG (la cámara real tampoco guarda): se comprueba menú, Film en el
+Backup y Fn, y el contador debe dar 0. Las líneas de `--lente` necesitan la SD (la trama sale al
+codificar la foto).
+"""
+from __future__ import annotations
+
+import json
+import sys
+import time
+from pathlib import Path
+
+RAIZ = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(RAIZ / "build/emu425"), str(RAIZ / "scripts"), str(RAIZ / "scripts/emu")]
+
+import camara as C
+import harness
+
+# Ids del Backup que se vigilan: los de las filas de Film, el ACK, el grano y los de la build 4.25.
+IDS = {
+    "film_kodak": C.ID_FILM_KODAK, "film_fuji": C.ID_FILM_FUJI, "film_sim": C.ID_FILM_SIM,
+    "film_bn": C.ID_FILM_BN, "film_todas": C.ID_FILM_TODAS, "film_ack": C.ID_FILM_ACK,
+    "grano": C.ID_GRANO, "fb_n": C.ID_FB_N, "fb_paso": C.ID_FB_PASO, "nr": C.ID_NR,
+}
+
+
+class Prueba:
+    """Una sesión de prueba: bitácora, capturas numeradas y comprobaciones con su motivo."""
+
+    def __init__(self, c: harness.Camara, con_sd: bool) -> None:
+        self.c = c
+        self.con_sd = con_sd
+        self.bitacora: list[dict] = []
+        self.res: dict = {"sd": con_sd, "capturas_dir": str(c.carpeta), "comprobaciones": {}}
+
+    # ------------------------------------------------------------------ utilidades
+
+    def paso(self, nombre: str, *teclas: str, pausa: float = 1.6, ocr: bool = True) -> dict:
+        """Pulsa las teclas, deja captura `<nn>-<nombre>.png` y (si se pide) su OCR."""
+        for t in teclas:
+            self.c.tecla(t)
+            time.sleep(pausa)
+        png = self.c.captura(f"{len(self.bitacora):02d}-{nombre}")
+        txt = self.c.ocr(png) if ocr else ""
+        e = {"paso": nombre, "teclas": list(teclas), "png": png.name, "ocr": txt}
+        self.bitacora.append(e)
+        with (self.c.carpeta / "ocr.txt").open("a") as f:
+            f.write(f"== {png.name} {' '.join(teclas)}\n{txt}\n")
+        print(f"prueba: {png.name} {' '.join(teclas)} -> {txt[:110]}", flush=True)
+        return e
+
+    def ids(self) -> dict[str, str]:
+        """Valor de todos los ids vigilados (hexa, '' si el id no existe en el Backup)."""
+        lect = self.c.lector_backup()
+        return {k: (self.c.backup(v, lector=lect) or b"").hex() for k, v in IDS.items()}
+
+    def comprueba(self, nombre: str, ok: bool, detalle: str) -> bool:
+        self.res["comprobaciones"][nombre] = {"ok": bool(ok), "detalle": detalle}
+        print(f"prueba: [{'OK' if ok else 'FALLO'}] {nombre}: {detalle}", flush=True)
+        return bool(ok)
+
+    # ------------------------------------------------------------------ etapas
+
+    def arranque(self) -> None:
+        self.res["dialogos"] = self.c.listo()
+        self.res["backup_inicial"] = self.ids()
+        self.paso("live")
+
+    def film(self, look: int = 2) -> None:
+        """Menú → carpeta Film → fila Kodak → opción `look` (1…15); parte de Off."""
+        self.paso("menu", "m", pausa=10)
+        if not self._entra_film():
+            return
+        # fila «Kodak» (primera de la carpeta): la lista de opciones se abre con Intro
+        self.paso("film-kodak-lista", "ret", pausa=4)
+        for _ in range(look):
+            self.c.tecla("down")
+            time.sleep(0.8)
+        self.paso(f"film-look{look}", "ret", pausa=4)
+        esperado = f"{look:02x}"
+        v = self.ids()
+        self.comprueba(f"film_look{look}_backup", v["film_kodak"] == esperado,
+                       f"0x1070210 = {v['film_kodak']} (esperado {esperado})")
+        self.comprueba(f"film_look{look}_ack", v["film_ack"] == esperado,
+                       f"0x1070216 ACK = {v['film_ack']} (esperado {esperado})")
+
+    def _entra_film(self) -> bool:
+        """Busca la carpeta «Film» desde la primera fila del menú y comprueba por OCR que está dentro."""
+        for n in range(7):
+            for _ in range(8):                     # al principio de la lista
+                self.c.tecla("up")
+                time.sleep(0.25)
+            for _ in range(n):                     # bajar n filas
+                self.c.tecla("down")
+                time.sleep(0.6)
+            e = self.paso(f"film-carpeta-{n}", "ret", pausa=6)
+            if any(k in e["ocr"] for k in ("Kodak", "Fujifilm", "Filtr", "Ektar", "Film")):
+                self.res["film_filas_abajo"] = n
+                self.comprueba("film_carpeta", "Kodak" in e["ocr"] or "Fujifilm" in e["ocr"],
+                               f"carpeta Film abierta con {n} pulsaciones de abajo: {e['ocr'][:120]}")
+                return True
+            # no era Film: cerrar lo que se haya abierto y volver a empezar
+            self.c.tecla("m")
+            time.sleep(6)
+            self.c.tecla("m")
+            time.sleep(8)
+        self.comprueba("film_carpeta", False, "no se encontró la carpeta Film en 7 posiciones")
+        return False
+
+    def sale_menu(self) -> None:
+        self.paso("menu-fuera", "m", pausa=10)
+
+    def foto(self, nombre: str = "foto") -> list[str]:
+        """Dispara y comprueba el contador: con SD sube en 1 (JPEG nuevo), sin SD se queda en 0."""
+        antes = self.c.capturas()
+        if self.con_sd:
+            nuevas = self.c.foto(espera=180)
+        else:
+            self.c.dispara()
+            time.sleep(20)
+            nuevas = []
+        self.paso(nombre, pausa=0.2)
+        self.res.setdefault("fotos", []).extend(nuevas)
+        if self.con_sd:
+            self.comprueba(f"jpeg_{nombre}", len(nuevas) >= 1 and self.c.capturas() == antes + 1,
+                           f"{len(nuevas)} JPEG nuevo(s), contador {antes} -> {self.c.capturas()}: {nuevas}")
+        else:
+            self.comprueba(f"sin_sd_{nombre}", self.c.capturas() == antes,
+                           f"sin tarjeta no se guarda nada: contador sigue en {self.c.capturas()}")
+        return nuevas
+
+    def fn(self) -> None:
+        antes = self.c.qemu_log().count("power-on")
+        vista = self.paso("fn-antes")
+        e = self.paso("fn", "f", pausa=15)
+        cambia = C.cambia(self.c.carpeta / vista["png"], self.c.carpeta / e["png"]) > 0.02
+        time.sleep(15)
+        reinicios = self.c.qemu_log().count("power-on") - antes
+        dm = self.c.dmesg()
+        asserts = [ln for ln in dm if "assert" in ln.lower() or "panic" in ln.lower()]
+        self.res["fn_asserts"] = asserts[:10]
+        self.comprueba("fn_abre", cambia, "la pantalla cambia al pulsar Fn")
+        self.comprueba("fn_sin_reinicio", reinicios == 0, f"{reinicios} power-on nuevos en el log")
+        self.comprueba("fn_sin_asserts", not asserts, f"{len(asserts)} líneas de assert/panic en dmesg")
+        self.paso("fn-cierra", "f", pausa=10)
+
+    def lente(self) -> None:
+        """Focus Bracket en 3 (id 0x107020E) y una foto: la trama 0x1D debe salir con el paso del ajuste."""
+        sitio = self.c.memoria(0x438C6F68, 4)          # gancho de fin de captura (G57 §7)
+        destino = C.bl_thumb(sitio, 0x438C6F68)
+        cueva = self.c.memoria(0x43FB8160, 16)
+        self.res["fb_gancho"] = {"en_438C6F68": sitio.hex(), "bl_a": f"{destino:#010x}" if destino else None,
+                                 "cueva_43FB8160": cueva.hex()}
+        self.comprueba("fb_parche_presente", destino == 0x43FB8220 and any(cueva),
+                       f"0x438C6F68 = {sitio.hex()} -> {destino and hex(destino)} (esperado 0x43fb8220); "
+                       f"cueva {cueva.hex()}")
+        self.paso("cfw", "m", pausa=10)
+        self.paso("cfw-baja", "down", "down", pausa=2)
+        e = self.paso("cfw-carpeta", "ret", pausa=6)
+        if "Focus" not in e["ocr"] and "Bracket" not in e["ocr"]:
+            self.comprueba("lente_fb", False, f"no se abrió la carpeta CFW: {e['ocr'][:120]}")
+            return
+        self.paso("cfw-fb-lista", "ret", pausa=4)
+        self.c.tecla("down")
+        time.sleep(0.8)
+        self.paso("cfw-fb-3", "ret", pausa=4)
+        self.res["backup_fb"] = {k: self.ids()[k] for k in ("fb_n", "fb_paso")}
+        self.paso("cfw-fuera", "m", pausa=10)
+        self.foto("foto-fb")
+        t = self.c.tramas_lente(C.LENTE_CMD_ENFOQUE)
+        self.res["tramas_lente"] = t
+        self.res["tramas_lente_todas"] = self.c.tramas_lente()
+        paso_ok = any(e.get("paso") is not None for e in t)
+        self.comprueba("lente_0x1D", bool(t), f"{len(t)} trama(s) de lente 0x1D")
+        self.comprueba("lente_paso", paso_ok,
+                       "paso s16 leído de la trama: " + ", ".join(str(e.get("paso")) for e in t))
+
+    def cierre(self) -> dict:
+        self.res["backup_final"] = self.ids()
+        self.res["resumen"] = self.c.resumen()
+        self.res["bitacora"] = self.bitacora
+        ok = all(v["ok"] for v in self.res["comprobaciones"].values()) and bool(self.res["comprobaciones"])
+        self.res["PASS"] = ok
+        return self.res
+
+
+def main(carpeta: Path, con_sd: bool = True, lente: bool = False, fn: bool = True) -> dict:
+    carpeta.mkdir(parents=True, exist_ok=True)
+    with harness.bloqueo(), harness.Camara(carpeta, sd=con_sd) as c:
+        p = Prueba(c, con_sd)
+        try:
+            p.arranque()
+            p.film(look=2)
+            p.film(look=1)
+            p.sale_menu()
+            p.foto("foto")
+            if fn:
+                p.fn()
+            if lente and con_sd:
+                p.lente()
+            p.res = p.cierre()
+        finally:
+            (carpeta / "resultado.json").write_text(json.dumps(p.res, indent=1, ensure_ascii=False))
+    print(json.dumps({k: v for k, v in p.res.items() if k != "bitacora"}, indent=1, ensure_ascii=False))
+    return p.res
+
+
+def main_cli(argv: list[str]) -> int:
+    import argparse
+    ap = argparse.ArgumentParser(description="Prueba de máquina completa: Film, Fn, disparador y lente (CFW 4.28).")
+    ap.add_argument("carpeta", type=Path)
+    ap.add_argument("--sd", action="store_true", help="con tarjeta SD (por defecto también; explícito para el guion)")
+    ap.add_argument("--sin-sd", action="store_true", help="sin tarjeta: menú, Film y Fn; sin JPEG")
+    ap.add_argument("--lente", action="store_true", help="Focus Bracket 3 + foto para ver la trama 0x1D")
+    ap.add_argument("--sin-fn", action="store_true", help="no pulsar Fn")
+    a = ap.parse_args(argv)
+    res = main(a.carpeta, con_sd=not a.sin_sd, lente=a.lente, fn=not a.sin_fn)
+    return 0 if res.get("PASS") else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main_cli(sys.argv[1:]))

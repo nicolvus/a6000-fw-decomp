@@ -119,7 +119,7 @@ def test_backup_de_un_volcado_real_si_esta() -> None:
     assert (b.ns, b.np) == (403, 17167)
     assert b.total == 852_647
     assert b.ck == b.suma()
-    assert isinstance(b.get(C.ID_FILM), bytes)
+    assert isinstance(b.get(C.ID_NR), bytes)
 
 
 # --------------------------------------------------------------------------- contador de capturas
@@ -212,3 +212,113 @@ def test_camara_sin_arrancar_no_inventa_nada(tmp_path: Path) -> None:
 def test_camara_avisa_si_falta_la_nand(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError, match="NAND"):
         harness.Camara(tmp_path, nand=tmp_path / "no-existe.nand").arranca()
+
+
+# --------------------------------------------------------------------------- `bl` Thumb-2
+
+def _codifica_bl(pa: int, destino: int) -> bytes:
+    """`bl` Thumb-2 (ARM ARM A5.3.5) hacia `destino` desde la instrucción en `pa`."""
+    off = destino - (pa + 4)
+    assert -(1 << 24) <= off < (1 << 24)
+    u = off & 0x1FFFFFF
+    s, i1, i2 = (u >> 24) & 1, (u >> 23) & 1, (u >> 22) & 1
+    j1, j2 = (~(i1 ^ s)) & 1, (~(i2 ^ s)) & 1
+    h1 = 0xF000 | (s << 10) | ((u >> 12) & 0x3FF)
+    h2 = 0xD000 | (j1 << 13) | (j2 << 11) | ((u >> 1) & 0x7FF)
+    return h1.to_bytes(2, "little") + h2.to_bytes(2, "little")
+
+
+@pytest.mark.parametrize("destino", [0x43FB8220, 0x438C6D30, 0x43FB8160, 0x43541000])
+def test_bl_thumb_ida_y_vuelta(destino: int) -> None:
+    pa = 0x438C6F68                      # sitio del gancho de Focus Bracket (G57 §7)
+    assert C.bl_thumb(_codifica_bl(pa, destino), pa) == destino
+
+
+def test_bl_thumb_rechaza_lo_que_no_es_bl() -> None:
+    assert C.bl_thumb(b"\x00\x00\x00\x00", 0x438C6F68) is None
+    assert C.bl_thumb(b"\xff\xff", 0x438C6F68) is None
+
+
+# --------------------------------------------------------------------------- diálogos de primera vez
+
+def test_teclas_dialogo_empieza_por_intro_y_varia_si_se_repite() -> None:
+    """«Intro» primero (es lo que funciona en la NAND sin pila) y, si la misma pantalla se repite,
+    se prueban «abajo», «arriba» e «izquierda» antes de volver a empezar."""
+    area = "Configuracion area Nueva.York/Bogota 01-01-2014 00:00 GMT -5.0 Intro Cancelar"
+    assert C.teclas_dialogo(area, 0) == ("ret",)
+    assert C.teclas_dialogo(area, 1) == ("down", "ret")
+    assert C.teclas_dialogo(area, 2) == ("up", "ret")
+    assert C.teclas_dialogo(area, 3) == ("left", "ret")
+    assert C.teclas_dialogo(area, 4) == ("ret",)
+    assert C.teclas_dialogo("aviso de PlayMemories", 0) == ("ret",)
+
+
+# --------------------------------------------------------------------------- listo() y sus diálogos
+
+class SesionGuionada:
+    """`Sesion` de mentira: devuelve la lista de pantallas dada y apunta cada tecla pulsada.
+
+    Cada pantalla es ``"negra"``, ``"viva"`` (vista normal, sin botón naranja) o uno de los textos de
+    diálogo: se pinta como la pantalla de la cámara (640×480, botón naranja de miles de píxeles) para
+    que `completa.dialogo` la reconozca igual que en el emulador.
+    """
+
+    def __init__(self, pantallas: list[str]) -> None:
+        self.pantallas = pantallas
+        self.teclas: list[str] = []
+        self.despertares = 0
+        self.i = 0
+
+    def captura(self, png: Path) -> Path:
+        from PIL import Image
+        clase = self.pantallas[min(self.i, len(self.pantallas) - 1)]
+        self.i += 1
+        if clase == "negra":
+            im = Image.new("RGB", (640, 480), (0, 0, 0))
+        elif clase == "viva":
+            im = Image.new("RGB", (640, 480), (60, 60, 60))
+        else:
+            im = Image.new("RGB", (640, 480), (20, 20, 20))
+            ancho = 200 + (sum(map(ord, clase)) % 90)             # cada diálogo, una pantalla distinta
+            im.paste((200, 100, 60), (60, 380, 60 + ancho, 440))  # botón naranja (> 4 000 px)
+        im.save(png)
+        return png
+
+    def tecla(self, k: str, ms: int = 300) -> None:
+        self.teclas.append(k)
+
+    def hmp(self, *ordenes: str) -> str:
+        self.despertares += 1
+        return ""
+
+
+def test_listo_no_pulsa_nada_antes_de_que_el_dialogo_exista(tmp_path: Path) -> None:
+    """El fallo de SA-4: «abajo» pulsado con la pantalla en negro abría el ajuste de fecha."""
+    s = SesionGuionada(["negra", "negra", "viva", "Configuracion area/fecha: Cancelar", "viva", "viva",
+                        "viva", "viva"])
+    vistos = C.listo(s, tmp_path, dialogos=1, espera=0, espera_dialogo=0, espera_tecla=0)
+    assert len(vistos) == 1                    # el OCR de la pantalla pintada no da texto: lo que importa
+    # mientras la pantalla estaba en negro no se pulsó ninguna tecla; al ver el diálogo, «abajo» y «Intro»
+    assert s.despertares >= 2
+    assert s.teclas == ["down", "ret"], s.teclas
+
+
+def test_listo_acepta_los_cuatro_dialogos_de_la_nand_sellada(tmp_path: Path) -> None:
+    secuencia = ["negra", "viva",
+                 "Configuracion area/fecha/hora Cancelar", "viva",
+                 "Aviso de PlayMemories Home", "viva",
+                 "Creando la base de datos de imagenes", "viva",
+                 "Completado.", *["viva"] * 5]
+    s = SesionGuionada(secuencia)
+    vistos = C.listo(s, tmp_path, dialogos=4, espera=0, espera_dialogo=0, espera_tecla=0)
+    assert len(vistos) == 4
+    assert s.teclas == ["down", "ret", "ret", "ret", "ret"], s.teclas
+
+
+def test_listo_varia_la_tecla_si_el_mismo_dialogo_se_repite(tmp_path: Path) -> None:
+    """Un diálogo testarudo no deja la sesión dando vueltas: se prueban «abajo», «arriba» e «izquierda»."""
+    secuencia = ["Ajustar area/fecha", "Ajustar area/fecha", "Ajustar area/fecha", "Ajustar area/fecha",
+                 *["viva"] * 5]
+    s = SesionGuionada(secuencia)
+    C.listo(s, tmp_path, dialogos=1, espera=0, espera_dialogo=0, espera_tecla=0)
+    assert s.teclas[:8] == ["down", "ret", "down", "ret", "up", "ret", "left", "ret"], s.teclas
