@@ -123,6 +123,56 @@ def test_ningun_inicializador_de_fabrica_pone_desplazamiento(d):
     assert "[r0, #0x60]" in ops_b and "[r0, #0x6c]" in ops_b
 
 
+# ---------------------------------------------------------- el relleno (RcFill): existe, pero no en vídeo
+
+def test_el_relleno_de_foto_lleva_color_yuv_en_el_parametro(d):
+    """`0x437854bc`…`0x437854d4`: los tres bytes del color (Y,Cb,Cr) van al parámetro en `+0x40..+0x42`.
+
+    El parámetro empieza en `sp+0xdc`, así que `sp+0x11c/0x11d/0x11e` son `+0x40/+0x41/+0x42`; la llamada
+    al relleno es `bl 0x439418c0` con ese parámetro (`0x43785622`).
+    """
+    ops = _ops(d, 0x437854BC, 9)
+    assert "[sp, #0x11c]" in ops and "[sp, #0x11d]" in ops and "[sp, #0x11e]" in ops
+    assert _ops(d, 0x43785622, 4).startswith(
+        "ldr r0, [sp, #0x14] ; add r1, sp, #0xdc ; ldr r2, [sp, #0x24] ; bl #0x439418c0"
+    )
+
+
+def test_el_parametro_del_relleno_lleva_lienzo_valido_y_destino(d):
+    """`0x43785498`…`0x437854d0` rellena, sobre `sp+0xdc`: +0x24/26 canvas, +0x28/2a valid,
+    +0x2c/2e valid x/y, +0x30/32 target x/y y +0x34/36 target w/h."""
+    ops = _ops(d, 0x43785498, 16)
+    for off in (0x100, 0x102, 0x104, 0x106, 0x108, 0x10A, 0x10C, 0x10E, 0x110, 0x112):
+        assert f"[sp, #0x{off:x}]" in ops, (hex(off), ops)
+
+
+def test_los_otros_dos_llamantes_del_relleno_tambien_pasan_color(d):
+    """`0x4369ad96` y `0x436b6c5e`: los dos escriben los bytes del color en `+0x41/+0x42` antes de llamar."""
+    assert "[r1, #0x41]" in _ops(d, 0x4369AD96, 4) and "[r1, #0x42]" in _ops(d, 0x4369AD96, 4)
+    assert "[r1, #1]" in _ops(d, 0x436B6C58, 2) and "[r1, #2]" in _ops(d, 0x436B6C5E, 2)
+
+
+def test_el_serializador_de_video_no_tiene_campo_de_color(d):
+    """`0x43b6ef74`…`0x43b6f0cc` (config por unidad del escalador de vídeo): destino y flags, **sin color**.
+
+    Escribe +0x30…+0x36 (destino), +0x38/+0x39 (flags) y +0x3a, pero ningún `str` a +0x40/+0x41/+0x42:
+    el relleno de foto no tiene equivalente en la configuración que usa el vídeo.
+    """
+    texto = _ops(d, 0x43B6EF74, 0x5C)
+    assert "[r5, #0x30]" in texto and "[r5, #0x34]" in texto and "[r5, #0x36]" in texto
+    assert "[r5, #0x38]" in texto and "[r5, #0x39]" in texto and "[r5, #0x3a]" in texto
+    for off in ("#0x40", "#0x41", "#0x42"):
+        assert f"[r5, {off}]" not in texto, (off, texto)
+
+
+def test_el_relleno_existe_en_foto_vdf_y_jpeg(d):
+    """Las cadenas del relleno: `rcct_Fill`/`rcrt_Fill` (`src/RcFill.cpp`), `SetFillColorYUV`,
+    `ModuleFillBlackBand`, el fallo de foto `FillResizeHV_RC` y el de VDF."""
+    for s in (b"rcct_Fill", b"rcrt_Fill", b"src/RcFill.cpp", b"SetFillColorYUV",
+              b"ModuleFillBlackBand", b"FillResizeHV_RC Fill error", b"[VDF]rcct_Fill NG"):
+        assert d.find(s) > 0, s
+
+
 # ---------------------------------------------------------- lo que no existe (raster y aspecto)
 
 def test_el_validador_solo_admite_cinco_anchos(d):

@@ -19,8 +19,15 @@ Con eso, el pillarbox 1620×1080 **pasaría** la validación del módulo (1080 =
 pero **nadie de fábrica rellena la zona fuera del destino**: el único paso de relleno que existe
 (`FillResizeHV_RC`, mensaje en `0x43ca0059`, código del camino de foto en `0x43785xxx`) es del *still*, no del
 vídeo. Un parche así podría dejar el fotograma anterior en las barras laterales, que se vería como una cámara
-colgada. **No se entrega ninguna fila de menú**; quedan el punto exacto y los valores para probarlo en cámara (§6)
-y 12 pruebas que fijan los muros por bytes.
+colgada.
+
+**Y el relleno sí existe, pero no en vídeo** (§2.4): hay un módulo `RcFill` (`src/RcFill.cpp`, `rcct_Fill`/`rcrt_Fill`)
+con color YUV en el parámetro (`+0x40/+0x41/+0x42`), y la foto lo usa en la etapa `FillResizeHV_RC` (`0x43785424` →
+`0x439418c0` → `0x43945944`). Pero actúa sobre el **búfer YC registrado en la unidad RC**, no sobre un puntero que se
+le pase, y la unidad del escalador de vídeo es otra familia (`0x43a06xxx`/`0x43b76xxx`) cuya configuración
+(`0x43b6f040`) no tiene color: no hay forma de llamarlo para el lienzo del codificador. **No se entrega ninguna fila
+de menú**; quedan el punto exacto y los valores para probarlo en cámara (§6) y **17 pruebas** que fijan los muros
+por bytes.
 
 **Corrección de la entrega anterior (importante).** El informe del 04-12 citaba `0x43948338` como «validador del
 escalador (canvas ≥ target + valid)» y daba offsets de `canvas/valid/target` en `+0x24…+0x36`. Es **falso**:
@@ -106,7 +113,41 @@ por poco: el módulo rechaza el vertical por código, y los dos inicializadores 
 los offsets a cero. Por eso el parche de pillarbox sería *legal pero no ejercitado*, y el relleno de las barras
 laterales no está probado.
 
-## 3. Vía 2 — raster 3:2 nativo (1440×960)
+### 2.4 El relleno: existe (`RcFill`), pero no llega al camino de vídeo
+
+Buscado a fondo el `FillResizeHV_RC` que quedó apuntado:
+
+| Pieza | Dónde | Qué es |
+|---|---|---|
+| Módulo de relleno | `src/RcFill.cpp` (`0x43ce1d1f`), `rcct_Fill`/`rcrt_Fill` (`0x43ce178a`/`0x43ce1775`), colas `FillSeqCt`/`FillReqRt` (`0x43ce1ab1`/`0x43ce1abb`) | el comando de relleno del circuito RC, hermano de `RcResize` |
+| Color | `SetFillColorYUV` (`0x43c7dafc`), `ModuleFillBlackBand` (`0x43c7ae8c`) | color YUV y modo «banda negra» |
+| Llamada de foto | `0x43785424`, etapa `FillResizeHV_RC` (mensaje `0x43ca0059`) → `0x439418c0` → `0x43945944` → `0x43b50184` | construye el parámetro y ejecuta |
+| Otros dos llamantes | `0x4369ada6` y `0x436b6c72` | el mismo parámetro con color |
+| VDF | `[VDF]rcct_Fill NG(0x%x)` (`0x43c8a653`) | el motor de visualización también rellena |
+| JPEG | `ModuleJpegFill`, `WrapJpegFill`, `[dda_jpg_fill]` | el camino JPEG |
+
+**El parámetro** (en `sp+0xdc` de `0x43785424`; llamada en `0x43785622`) lleva:
+`+0x24/+0x26` canvas w/h, `+0x28/+0x2a` valid w/h, `+0x2c/+0x2e` valid x/y, `+0x30…+0x36` target x/y/w/h y
+**`+0x40/+0x41/+0x42` = Y, Cb, Cr** (en `0x437854bc`…`0x437854d4` se copian desde el objeto de imagen,
+`+0xb0…+0xb2`). Es exactamente la geometría del pillarbox, con color.
+
+**Sobre qué búfer actúa**: no recibe un puntero. La llamada es `rcct_Fill(unit_u8, param, flag)`; dentro,
+`0x439422b8(unit)` resuelve la **unidad RC** y `0x43b514c4`/`0x43b4fa4e` su **búfer YC registrado**. Es decir:
+el relleno pinta el búfer que la unidad tiene abierto, no un puntero que le pasemos.
+
+**Por qué no vale para el vídeo**: el escalador de vídeo es otra familia de objetos (`0x43a06xxx` de módulo y
+`0x43b76xxx` de unidad). Su configuración por unidad (`0x43b6f040`, recorrido `0x43b6ef74`…`0x43b6f0cc`) lleva
+canvas, valid, target (`+0x30…+0x36`) y flags (`+0x38/+0x39/+0x3a`), y **ningún campo de color**; y su commit es
+una **interfaz virtual** en `[obj+0xb4]` (llamada indirecta en `0x43a06b1a`), con el búfer del lienzo gestionado
+por el pipeline de vídeo (VDF/VIDENC). `rcct_Fill` no aparece ni en el serializador ni en el commit del vídeo:
+sólo en foto, VDF y JPEG.
+
+**Respuestas a las tres preguntas:** (1) el llamante de foto es `0x43785424` y el relleno es general, con color en
+el parámetro, sobre el búfer YC de la unidad (no un puntero de CPU); (2) **no** se puede invocar para el lienzo del
+codificador: la unidad de vídeo no registra búfer en esa API y su configuración no tiene color; (3) no aplica.
+⇒ (4) **negativo**, con la obra del 1440×960 contada en §3.
+
+## 3. Vía 2 — raster 3:2 nativo (1440×960): qué obra es
 
 Lo que acepta el validador `FUN_4391c540` (bytes en `0x4391c540`…`0x4391c690`):
 
@@ -116,7 +157,22 @@ Lo que acepta el validador `FUN_4391c540` (bytes en `0x4391c540`…`0x4391c690`)
 - con **cualquier otro ancho** exige **salida == entrada** en ancho (`0x4391c59c`) y en alto (`0x4391c5b8`).
 
 No existe la configuración 1440×960 en `FUN_436124b8` (compara contra cinco rasters exactos) ni el descriptor en la
-tabla de formatos (el único 3:2 es 720×480, DV). Es **código nuevo** (constructor + tabla + muxer), no un parche.
+tabla de formatos (el único 3:2 es 720×480, DV).
+
+**La obra, punto por punto** (para que no se confunda con un parche):
+
+| # | Punto | Qué hay que hacer | Tipo |
+|---|---|---|---|
+| 1 | Selector `FUN_436124b8` (`0x436124b8`), 3 llamantes: `0x43613280`, `0x43614420`, `0x436145f4` | añadir el caso 1440×960 y su id de formato (hoy 5 rasters: 1920×1080/1440×1080/1280×720/800×480/640×480) | código nuevo |
+| 2 | Validador de raster `FUN_4391c540` (llamado desde `0x4391d4fc`) | la rama «no 1920» exige hoy salida == entrada (`0x4391c59c`/`0x4391c5b8`); admitir 1440×960 desde una entrada 1727×800 | código nuevo |
+| 3 | Config del codificador `0x4391cf80` (llamado desde `0x4391d506`) | 1440 no es múltiplo de 64: forzar la rama de alineación a 16 (flag `[+0x84]` = 0, `0x4391cfa6`) | configuración |
+| 4 | Tabla de descriptores `0x43b96e30` | añadir el descriptor 1440×960 (y su código de formato) | tabla |
+| 5 | Muxer / registro de códec | la resolución y el perfil salen del descriptor; si el muxer tiene su propia tabla, añadir 1440×960. Ventaja: sin campo de aspecto, 1440×960 es 3:2 por tamaño y cualquier reproductor lo lee bien | código nuevo (riesgo alto) |
+| 6 | Búferes | 1440 = 16·90: lienzo de 1440 (o el 1472×1080 que ya existe en la tabla, pero ese no es 3:2) y valid == canvas | configuración |
+
+En corto: **dos funciones, una tabla de formatos, el camino del muxer y la validación en cámara**; los puntos 1, 2
+y 5 son código (no bytes), y el 5 es el que más riesgo tiene porque toca el contenedor. No es una tarde: es una
+función nueva de vídeo.
 
 ## 4. Vía 3 — anamórfico declarado
 
@@ -126,10 +182,12 @@ descartó `PARAMID_SQUEEZE_ASPECT_*` en `libmpr`. El SPS se emite a bits: no hay
 
 ## 5. Qué se entrega
 
-**Nada en el menú**: no se añade fila ni opción, porque el relleno de las barras no está probado en vídeo y el
-encargo prohíbe un ajuste que pueda reciclar el fotograma anterior. Se entrega la evidencia fijada en
-`tests/test_opengate_desqueeze.py` (**12**): los dos controles (RcResize y codificador), los dos inicializadores a
-cero, los cinco anchos del validador, la tabla de formatos sin 3:2, la VUI sin aspecto y la colocación del destino.
+**Nada en el menú**: no se añade fila ni opción, porque el relleno de las barras no existe en el camino de vídeo
+(§2.4) y el encargo prohíbe un ajuste que pueda reciclar el fotograma anterior. Se entrega la evidencia fijada en
+`tests/test_opengate_desqueeze.py` (**17**): los dos controles (RcResize y codificador), los dos inicializadores a
+cero, los cinco anchos del validador, la tabla de formatos sin 3:2, la VUI sin aspecto, la colocación del destino y
+las cinco del relleno (color en el parámetro, geometría del parámetro, los otros dos llamantes, el serializador de
+vídeo sin color y las cadenas de `RcFill`).
 
 ## 6. Para probarlo en cámara (cuando el usuario quiera)
 
@@ -178,4 +236,4 @@ python3 scripts/gui/verifica_cfw428.py build/cfw428-og-final/firmware.tar build/
 
 Regresión del área: `pytest -q` sobre `tests/test_opengate_desqueeze.py`, `tests/test_opengate_menu.py`,
 `tests/test_g113_opengate.py`, `tests/test_imagen_conjunta_avcam.py`, `tests/gui/test_min_ss_patch.py`,
-`tests/lut/test_grano_avcam.py`, `tests/emu/test_camara.py` → **109 pasan, 1 omitida**; `ruff check` limpio.
+`tests/lut/test_grano_avcam.py`, `tests/emu/test_camara.py` → **114 pasan, 1 omitida**; `ruff check` limpio.
