@@ -33,13 +33,10 @@ escritor en `av-cam`** → buscar el escritor y la decisión SS↔ISO en los otr
 
 ## Primero que hay que hacer (en este orden)
 
-1. **Lanzar la trampa CON OBJETIVO EMULADO y leer el escritor** (~6 min, dentro de `bloqueo()`).
-   Medido el 04-12 en `build/emu/SA4/f5-trampa3`: con `sd=False` y sin objetivo, el breakpoint del lector
-   (`0x437aa45a`) **no dispara en 90 s** —la AE no corre sin diafragma: el OSD pinta el `30"` de arranque y
-   el espejo de la AE sigue a cero—. Con objetivo hay programa de exposición y hay par que observar:
-   `Camara(..., lente="ekit")` (añade `-M sony-a6000,lens=ekit`). Si aun así no dispara, poner **varios
-   breakpoints a la vez** (`Z0` admite varios): `0x437aa45a` y `0x437f8868` (el llamante `0x437f8872`).
-
+1. **La trampa ya está hecha y no puede disparar en este emulador** (medido dos veces, `f5-trampa3` y
+   `f5-trampa4`): con `lens=ekit` hay 12 tramas de handshake pero el OSD sigue en **`F--`** y ni `0x437aa45a`
+   ni `0x437f8868` se ejecutan en 90 s → la AE no resuelve exposición sin diafragma. No gastar más plazas en
+   esto hasta que el modelo del emulador publique apertura. Prototipo en RAM (sección de abajo) para cámara.
 2. Con el `pc` del escritor:
    * si cae en `0x4354xxxx…0x44xxxxxx` es `av-cam` (el barrido no lo veía: idioma raro — vectorial, `stm`,
      base parcialmente conocida): desensamblar con `shutter_limit_scan.py funcion` y poner ahí el recorte;

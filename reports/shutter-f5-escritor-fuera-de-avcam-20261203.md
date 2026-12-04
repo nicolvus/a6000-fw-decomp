@@ -122,49 +122,39 @@ Dos cosas que la sesión de emulador enseñó y ya están en el código (y en la
 
 Total del área: **32 passed** (`tests/gui/test_shutter_limit*.py`: 10 de las sesiones anteriores + 5 + 17), `ruff` limpio.
 
-## 5. Emulador: la trampa se ejecutó y el breakpoint del lector **no se alcanza en live view**
+## 5. Emulador: con objetivo emulado **tampoco** corre la AE — y esa es la medida
 
-Sesión `build/emu/SA4/f5-trampa3` (04-12, 05:24:34 → 05:31:21, NAND sellada 4.25, `sd=False`), plaza libre
-y máquina arrancada hasta la pantalla de disparo (`P.png`, OCR: `P EF1 24u FINE … 30" F-- 150 AUTO`).
-Resultado, tal cual:
+Dos sesiones, misma NAND sellada, `sd=False`, gdbstub con **dos** puertas a la vez (`Z0` en `0x437aa45a` y
+en `0x437f8868`):
 
-```
-== modo P
-   error: el breakpoint del lector no se alcanzó a tiempo
-== trampa: objeto=None par_inicial=None
-```
+| sesión | objetivo | OSD (OCR) | tramas de lente | puertas | resultado |
+|---|---|---|---|---|---|
+| `f5-trampa3` (05:24) | ninguno | `30" F-- 150 AUTO` | — | `0x437aa45a` | breakpoint **no dispara** (90 s) |
+| `f5-trampa4` (05:34) | **`lens=ekit`** | `30" F-- 150 AUTO` (`F--`: sigue **sin diafragma**) | **12** (handshake `id 1`, `id 7`) | `0x437aa45a` + `0x437f8868` | **ninguna dispara** (90 s) |
 
-`Z0` en `0x437aa45a` (dentro de `FUN_437a9d30`, la ingesta del bloque de exposición) **no disparó en 90 s**
-(dos esperas de 45 s), con el gdbstub aceptando el breakpoint (`OK`) y la máquina corriendo. Dos lecturas
-posibles, y la segunda es la que encaja con lo ya medido:
+Es decir: el objetivo emulado **hace el handshake** (12 tramas, `tramas_lente()` las registra) pero **no
+publica diafragma** — el OSD sigue en `F--` — y con él la AE no resuelve exposición, así que **ni la ingesta
+del bloque de exposición ni el llamante que pasa `[r4+0x4ad0]+0x1448` se ejecutan**. No hay escritor que
+observar: la trampa está bien puesta y el emulador no puede resolver F5 mientras su modelo no exponga un
+objetivo con apertura (o no haya otra forma de activar la AE).
 
-1. el gdbstub no invalidara las TB de la página — **descartado en la fuente**: `cpu_breakpoint_insert`
-   invalida por vaddr (y el *watchpoint* de escritura sí usa el mismo camino de parada);
-2. **la AE no está corriendo en el emulador**: sin objetivo (`F--`) no hay diafragma ni programa de
-   exposición, el OSD pinta el `30"` de arranque y el espejo de la AE sigue a cero — que es exactamente lo
-   que midió la 2.ª sesión (`G` entero a 0 y sin un byte distinto en 4 s). Si la AE no corre, **no hay
-   escritor que observar** y la trampa no puede dispararse, por bien puesta que esté.
+Consecuencias para la siguiente sesión, en orden:
 
-⇒ Para la próxima sesión, la trampa hay que lanzarla **con objetivo emulado** —el arnés lo tiene:
-`Camara(..., lente="ekit")`, que añade `-M sony-a6000,lens=ekit`— y, si aun así el lector no se alcanza,
-poner **varios breakpoints a la vez** (`Z0` admite varios): `0x437aa45a` y `0x437f8868` (el llamante
-`0x437f8872` que pasa `[r4+0x4ad0]+0x1448`), que es la otra puerta al mismo objeto. Con el objetivo
-emulado el parpadeo del «Min.SS» también es observable, que es la prueba que pide el `/goal`.
-
-* **Diagnóstico del arnés** (para SA-0, no se toca): `Camara.listo()` pulsa «abajo» a ciegas; en esta NAND
-  el diálogo llega antes y el «Intro» siguiente abre el ajuste de fecha. `despeja()` de la sonda (esperar a
-  que el diálogo esté en pantalla) lo resuelve y es lo que usa esta herramienta, importándolo de
-  `shutter_limit_probe.py`.
-* **Lo que falta**, ya con el escritor acotado a fuera de `av-cam`:
-  1. el `pc` del escritor (trampa con objetivo emulado / varios breakpoints);
-  2. la **unidad** del par y el **byte de modo** (las tomas por modo de la misma sesión los dan);
-  3. el recorte en el punto único que salga del (1), con cueva en `ZONA_G18+0x2d0…+0x400` (304 B libres);
-  4. el **id de Backup**: `cfw_ajustes.ID_LIBRES` está **agotado** (los 10 ids y los 2 de `ID_LIBRES_2` con
-     dueño: Focus Bracket `0x107020E/F`, Grano `0x107021A`, …): sin repetir el barrido de G56 §2 sobre el
-     `backup_flash` del 4.28, los límites van como constantes de la build.
-* **Vía de prueba que no necesita instalar paquete**: escribir el parche **en la RAM del invitado** con el
-  `M` del gdbstub (`PA = VA + 0x40000000`); QEMU invalida las TB de la página
-  (`invalidate_and_set_dirty` → `tb_invalidate_phys_range`), así que la cámara ejecuta el parche de verdad.
+1. **Prototipo en RAM** listo para cuando el usuario pruebe en cámara real: el `M` del gdbstub escribe el
+   parche en la RAM del invitado (`PA = VA + 0x40000000`) y QEMU invalida las TB de la página
+   (`invalidate_and_set_dirty` → `tb_invalidate_phys_range`), pero **con la AE parada no se puede demostrar**
+   el efecto; hace falta cámara o modelo con apertura.
+2. **Dónde buscar el escritor por estático** (la AE del sensor): `im.elf`, `mcmn_drv.ko` y el resto de `.ko`
+   ya están barridos con el criterio de flujo por función y dan **0 almacenes, 0 lecturas y 0 llamadas** con
+   desplazamiento `0x1448` ±2 (`im.elf`, `mcmn_drv.ko`, `input.ko`, `liro.ko`, `dmm.ko`, `backup.ko`). En
+   `libObj.so` sí hay 12 con `&(objeto+0x1448)`, pero **todas son llamadas** con claves `0x1001/0x100f/0x1057`
+   sobre una clase de paso 8 B: no es este objeto. Quedan por barrer `viewUnified*`, `libmpr.so` y los `.so`
+   del visor.
+3. **Cambio de modelo mental** (dato del mod real): «Min.SS» es el **límite inferior de SS cuando la AE
+   resuelve el par (SS, ISO) en A con ISO AUTO**, con aviso amarillo cuando el ISO toca el máximo del rango y
+   gesto de mantener ISO (d-pad derecha) 0,5 s; en A, d-pad → SS y rueda → apertura respetando «Dial/Wheel
+   Setup». El recorte no es del espejo: es de la **decisión SS↔ISO**, que hay que localizar donde se elige el
+   ISO efectivo.
 
 ## 6. Reproducción
 

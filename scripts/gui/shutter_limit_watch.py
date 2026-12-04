@@ -49,6 +49,8 @@ from shutter_limit_probe import despeja
 
 PHP = 0x40000000            # VA del userland → PA en el modelo `sony-a6000` (medido, informe F5 1.ª sesión)
 PUNTO_LECTURA = 0x437AA45A  # `add.w r2, r5, #0x1440`: r5 = objeto de ajustes, r4 = objeto de la AE
+PUNTO_LLAMANTE = 0x437F8868  # `add.w r3, r4, #0x4a00` + `[r3,#0xd0]`: el objeto sale de `[r4+0x4ad0]`
+PUNTOS = (PUNTO_LECTURA, PUNTO_LLAMANTE)
 OFF_PAR = 0x1448            # primer tercio del par que consume el EC (`cmd+0x15c`/`+0x15e`)
 OFF_TV_DEST = 0x15C         # destino del numerador en el bloque de exposición
 MODOS = (("P", 3), ("A", 5), ("S", 4), ("M", 6))   # posiciones del dial del modelo `sony-a6000`
@@ -292,6 +294,21 @@ def lee_tolerante(rsp: Rsp, pa: int, n: int, trozo: int = 1024) -> bytes:
     return bytes(out)
 
 
+def objeto_de(rsp: Rsp, regs: dict) -> tuple[int, int]:
+    """(objeto de ajustes, objeto de la AE) desde los registros de un impacto en cualquier puerta.
+
+    En `0x437aa45a` el objeto está en `r5`; en `0x437f8868` hay que leer el puntero `[r4+0x4ad0]` (es el
+    camino que documenta el traspaso: `0x437f886c: ldr.w r2,[r3,#0xd0]` con `r3 = r4+0x4a00`).
+    """
+    ae = regs.get("r4", 0)
+    if regs.get("pc", 0) == PUNTO_LLAMANTE and ae:
+        try:
+            return struct.unpack("<I", rsp.memoria(va_a_pa(ae + 0x4AD0), 4))[0], ae
+        except OSError:
+            return 0, ae
+    return regs.get("r5", 0), ae
+
+
 def campos_ajustes(rsp: Rsp, objeto: int, completo: bool = False) -> dict:
     """Los tres pares de `objeto+0x1440` (y el objeto entero si `completo`).
 
@@ -311,10 +328,10 @@ def resumen_toma(rsp: Rsp, regs: dict, completo: bool = False) -> tuple[dict, di
 
     Devuelve `(resumen, volcados)`; los volcados solo traen datos la primera vez de cada modo.
     """
-    ae = regs.get("r4", 0)                        # objeto de la AE: `[ae+0x4ad0]` → objeto de ajustes
-    objeto = regs.get("r5", 0)                    # objeto de ajustes (lo lee `FUN_437a9d30`)
+    objeto, ae = objeto_de(rsp, regs)             # según la puerta que haya disparado
+    out_pc = regs.get("pc", 0)
     volcados: dict[str, bytes] = {}
-    out = {"r4_ae": f"{ae:#x}", "r5_objeto": f"{objeto:#x}",
+    out = {"pc": f"{out_pc:#x}", "r4_ae": f"{ae:#x}", "r5_objeto": f"{objeto:#x}",
            "lr": f"{regs.get('lr', 0):#x}", "sp": f"{regs.get('sp', 0):#x}"}
     try:
         destino = struct.unpack("<I", rsp.memoria(va_a_pa(ae), 4))[0] if ae else 0
@@ -349,9 +366,11 @@ def _muestras_modo(rsp: Rsp, c: Camara, carpeta: Path, modo: str, muestras: int,
             (carpeta / f"{modo}.txt").write_text(res["ocr"])
         except (OSError, ValueError, KeyError) as e:   # el OCR no es imprescindible para la trampa
             res["ocr_error"] = repr(e)
-    if rsp.break_pon(PUNTO_LECTURA) != "OK":
-        res["error"] = "el gdbstub no aceptó el breakpoint"
+    puestas = [pt for pt in PUNTOS if rsp.break_pon(pt) == "OK"]
+    if not puestas:
+        res["error"] = "el gdbstub no aceptó ningún breakpoint"
         return res
+    res["puertas"] = [f"{pt:#x}" for pt in puestas]
     tomas: list[dict] = []
     for i in range(muestras):
         try:
@@ -370,14 +389,15 @@ def _muestras_modo(rsp: Rsp, c: Camara, carpeta: Path, modo: str, muestras: int,
             res["error"] = f"parada inesperada: {parada.get('crudo')!r}"
             break
         regs = rsp.registros()
-        if regs.get("pc") != PUNTO_LECTURA and not res.get("aviso_pc"):
-            res["aviso_pc"] = f"pc={regs.get('pc', 0):#x} (se esperaba {PUNTO_LECTURA:#x})"
+        if regs.get("pc") not in PUNTOS and not res.get("aviso_pc"):
+            res["aviso_pc"] = f"pc={regs.get('pc', 0):#x} (se esperaba alguna de {PUNTOS})"
         toma, volcados = resumen_toma(rsp, regs, completo=(i == 0))
         tomas.append(toma)
         for k, v in volcados.items():              # solo la primera toma trae volcados
             (carpeta / f"{modo}.{k}.bin").write_bytes(v)
     res["tomas"] = tomas
-    rsp.break_quita(PUNTO_LECTURA)
+    for pt in puestas:
+        rsp.break_quita(pt)
     return res
 
 
@@ -385,9 +405,11 @@ def _trampa(rsp: Rsp, carpeta: Path, espera: float, tope: int = 4) -> dict:
     """Watchpoint de 16 bits sobre `objeto+0x1448`: quién escribe el par y con qué pila."""
     res: dict = {"objeto": None, "impactos": []}
     rsp.interrumpir()
-    if rsp.break_pon(PUNTO_LECTURA) != "OK":
-        res["error"] = "el gdbstub no aceptó el breakpoint"
+    puestas = [pt for pt in PUNTOS if rsp.break_pon(pt) == "OK"]
+    if not puestas:
+        res["error"] = "el gdbstub no aceptó ningún breakpoint"
         return res
+    res["puertas"] = [f"{pt:#x}" for pt in puestas]
     parada: dict = {}
     for intento in range(2):
         try:
@@ -401,11 +423,14 @@ def _trampa(rsp: Rsp, carpeta: Path, espera: float, tope: int = 4) -> dict:
         res["error"] = f"sin impacto en el lector: {parada.get('crudo')!r}"
         return res
     regs = rsp.registros()
-    objeto = regs.get("r5", 0)
+    objeto, ae = objeto_de(rsp, regs)
+    res["puerta"] = f"{regs.get('pc', 0):#x}"
     res["objeto"] = f"{objeto:#x}"
-    rsp.break_quita(PUNTO_LECTURA)
+    res["r4_ae"] = f"{ae:#x}"
+    for pt in puestas:
+        rsp.break_quita(pt)
     if not objeto:
-        res["error"] = "r5 = 0 en el punto de lectura"
+        res["error"] = "objeto = 0 en la puerta"
         return res
     if rsp.vigila_pon(objeto + OFF_PAR, 4) != "OK":
         res["error"] = "el gdbstub no aceptó el watchpoint"
@@ -462,6 +487,7 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--espera-modo", type=float, default=8.0, help="s tras girar el dial")
     ap.add_argument("--puerto", type=int, default=0, help="puerto del gdbstub (0 = uno libre)")
     ap.add_argument("--sin-ocr", action="store_true")
+    ap.add_argument("--lente", default="ekit", help="objetivo emulado (-M sony-a6000,lens=…); '' ninguno")
     a = ap.parse_args(argv[1:])
     carpeta = a.carpeta.resolve()
     carpeta.mkdir(parents=True, exist_ok=True)
@@ -469,12 +495,17 @@ def main(argv: list[str]) -> int:
     res: dict = {"carpeta": str(carpeta), "puerto": puerto, "punto_lectura": f"{PUNTO_LECTURA:#x}",
                  "off_par": f"{OFF_PAR:#x}", "desfase_pa": f"{PHP:#x}", "modos": {}, "trampa": {},
                  "empezado": time.strftime("%Y-%m-%d %H:%M:%S")}
-    with bloqueo(), Camara(carpeta / "p0", sd=False,
+    with bloqueo(), Camara(carpeta / "p0", sd=False, lente=(a.lente or None),
                            extra=("-gdb", f"tcp:127.0.0.1:{puerto}")) as c:
         falta = c.arranque - (time.monotonic() - c.t0)
         if falta > 0:
             time.sleep(falta)                       # 150 s medidos hasta live view: no se acorta
         res["pantalla"] = despeja(c, carpeta)
+        res["lente"] = a.lente
+        try:
+            res["tramas_lente"] = c.tramas_lente()
+        except (OSError, KeyError, ValueError) as e:
+            res["tramas_lente_error"] = repr(e)
         rsp = Rsp(puerto=puerto, espera=120).conectar()
         try:   # los fallos se anotan y se guardan igualmente las tomas ya hechas
             for modo, dial in MODOS:
