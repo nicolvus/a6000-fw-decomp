@@ -64,6 +64,7 @@ def _sd(raiz: Path, clip: Path, binario: Path, *nombres: str, edad: float = 60) 
     (raiz / "DCIM/100MSDCF").mkdir(parents=True, exist_ok=True)
     shutil.copyfile(ROOT / "scripts/video/userland/desqueeze.sh", raiz / "LUT/desqueeze.sh")
     shutil.copyfile(binario, raiz / "LUT/desqueeze")
+    (raiz / "LUT/desqueeze").chmod(0o755)      # en la tarjeta va ejecutable (copyfile no trae el modo)
     for n in nombres:
         shutil.copyfile(clip, raiz / "DCIM/100MSDCF" / n)
         os.utime(raiz / "DCIM/100MSDCF" / n, (time.time() - edad, time.time() - edad))
@@ -156,3 +157,19 @@ def test_un_clip_que_falla_no_se_reintenta_cada_ronda(tmp_path, clip, binario, e
     assert (sd / "DCIM/100MSDCF/C0001.MP4").read_bytes() == antes            # intacto
     assert len((tmp_path / "estado").read_text().splitlines()) == 1
     assert "0 clips, 1 fallos" in (sd / "LUT/desqueeze.log").read_text()
+
+
+# --------------------------------------------- 5. lo que el busybox de la cámara NO tiene
+#
+# Los tests de arriba corren el vigilante con el `/bin/sh` del host y su `grep`, que sí tiene `-x`. El busybox
+# de la cámara (1.13.4) **no** (`Usage: grep [-HhrilLnqvsoeFEABC]`): con `grep -qxF` devolvía 2 y el vigilante
+# reprocesaba todos los clips en cada vuelta — medido en el chroot con el busybox real, que es lo que corre
+# `tests/video/test_gancho_arranque.py`. Aquí queda el guardián barato, sin qemu ni chroot.
+
+def test_no_usa_opciones_de_grep_que_el_busybox_de_la_camara_no_tiene():
+    import re
+    for linea in VIGILANTE.read_text().splitlines():
+        if linea.lstrip().startswith("#") or "grep" not in linea:
+            continue
+        for opciones in re.findall(r"grep\s+-([A-Za-z]+)", linea):
+            assert "x" not in opciones, f"`grep -{opciones}` no existe en el busybox de la cámara: {linea.strip()}"

@@ -13,6 +13,16 @@ CADA=${DESQ_CADA:-20}
 QUIETO=${DESQ_QUIETO:-10}
 trap '' HUP
 echo "watch: inicio $(date) pid $$"
+# El `grep` del busybox de la cámara (1.13.4) NO tiene `-x` (`Usage: grep [-HhrilLnqvsoeFEABC]`), medido en
+# el chroot con el busybox real: `grep -qxF` devolvía 2 y el vigilante reprocesaba todos los clips en cada
+# vuelta. La comparación exacta se hace leyendo el estado (builtin `read`, sin depender de applets).
+visto() {
+    [ -f "$EST" ] || return 1
+    while read -r t2 f2; do
+        [ "$t2" = "$1" ] && [ "$f2" = "$2" ] && return 0
+    done <"$EST"
+    return 1
+}
 n=0
 while :; do
     n=$((n + 1))
@@ -21,7 +31,7 @@ while :; do
             [ -f "$f" ] || continue
             t=$(date -r "$f" +%s 2>/dev/null) || continue
             [ $(($(date +%s) - t)) -ge "$QUIETO" ] || continue
-            grep -qxF "$t $f" "$EST" 2>/dev/null && continue
+            visto "$t" "$f" && continue
             /bin/sh "$SD/LUT/desqueeze.sh" "$f" >/dev/null 2>&1 || echo "watch: fallo $f"
             # queda visto aunque falle (si no, reintentaría cada ronda y el log crecería sin freno);
             # la fecha es la de después, así que el clip puesto no se repite: el lote a mano lo reintenta

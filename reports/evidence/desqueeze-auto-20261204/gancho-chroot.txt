@@ -1,0 +1,54 @@
+raíz falsa:
+  usr/bin/s_start_android.sh  sha256 e93e916c7571c92b… (1937 B, del .dat firmware_packed.dat)
+  bin/busybox                 sha256 fd5c4cc7fe62f47c… (233448 B, del rootfs nflasha7)
+  LUT/desqueeze               sha256 8c5cd5ea8a2483b7… (29152 B)
+  libs                        ld-2.11.2.so, libc-2.11.2.so, libcrypt-2.11.2.so, libdl-2.11.2.so, libm-2.11.2.so, libpthread-2.11.2.so, libresolv-2.11.2.so, librt-2.11.2.so
+
+clip de origen (antes):
+width=1920
+height=1080
+sample_aspect_ratio=1:1
+display_aspect_ratio=16:9
+md5 fotogramas 4b0bf433423bd3e4244cb359d84a309d · 83462 B
+
+$ unshare -r -m -- sh build/desqueeze/corre.sh   (binfmt qemu-arm + chroot build/desqueeze/raiz)
+
+/tmp/desqueeze_watch.log:
+watch: inicio Fri Dec  4 17:56:53 UTC 2026 pid 575160
+
+script padre: rc=0
+salida del padre (últimas líneas):
+  mkdir: cannot create directory '/android/system/cgroup/memory': No such file or directory
+  mount: doble de la prueba (sin dispositivos en la raíz falsa)
+  mkdir: cannot create directory '/android/system/cgroup/memory/android': No such file or directory
+  /usr/bin/s_start_android.sh: line 64: can't create /android/system/cgroup/memory/android/memory.limit_in_bytes: nonexistent directory
+  /usr/bin/s_start_android.sh: line 65: can't create /android/system/cgroup/memory/android/tasks: nonexistent directory
+  chroot: cannot execute /init: No such file or directory
+vigilante pid 575160: vivo tras el padre y tras SIGHUP = True/True
+
+clip del arranque (después):
+width=1920
+height=1080
+sample_aspect_ratio=27:32
+display_aspect_ratio=3:2
+md5 fotogramas 4b0bf433423bd3e4244cb359d84a309d · 83462 B (+0 B)
+
+copiados CLIP2.MP4 (fecha de hace 2 min) y RECIEN.MP4 (fecha de ahora) con la cámara arriba
+clip diferido (después):
+width=1920
+height=1080
+sample_aspect_ratio=27:32
+display_aspect_ratio=3:2
+md5 fotogramas 4b0bf433423bd3e4244cb359d84a309d · 83462 B
+RECIEN.MP4 tiene 0.5 s de fecha: se comprueba dentro de la ventana
+clip recién escrito: intacto = True (SAR 1:1)
+
+tres vueltas más: líneas del lote 2 -> 2; clips iguales = True
+
+/tmp/desqueeze_watch.estado:
+1796407013 /android/mnt/sdcard/DCIM/100MSDCF/CLIP.MP4
+1796407015 /android/mnt/sdcard/DCIM/100MSDCF/CLIP2.MP4
+
+LUT/desqueeze.log:
+desqueeze : 1 clips, 0 fallos
+desqueeze : 1 clips, 0 fallos

@@ -74,11 +74,18 @@ Consecuencias del diseño:
 SD=${DESQ_SD:-/android/mnt/sdcard}
 EST=${DESQ_ESTADO:-/tmp/desqueeze_watch.estado}
 trap '' HUP                                        # sobrevive al shell de arranque; sin setsid/nohup en el busybox
+visto() {                                          # el grep del busybox de la cámara NO tiene -x (§5.1)
+  [ -f "$EST" ] || return 1
+  while read -r t2 f2; do
+    [ "$t2" = "$1" ] && [ "$f2" = "$2" ] && return 0
+  done <"$EST"
+  return 1
+}
 while :; do
   for f in "$SD"/DCIM/*/*.MP4; do                  # no hay `find` en la cámara: glob, como el lote
     t=$(date -r "$f" +%s) || continue
     [ $(( $(date +%s) - t )) -ge "$QUIETO" ] || continue   # el que se está grabando cambia de fecha: se salta
-    grep -qxF "$t $f" "$EST" && continue           # ya puesto con esa fecha
+    visto "$t" "$f" && continue                    # ya puesto con esa fecha
     /bin/sh "$SD/LUT/desqueeze.sh" "$f"            # el lote, con un fichero
     echo "$(date -r "$f" +%s) $f" >>"$EST"         # la fecha de después: no se repite
   done
@@ -90,6 +97,8 @@ done
   La tarjeta la monta Android (FuFsys) bastante después de este script, y así no hay carrera.
 * **No toca el clip que se está grabando**: exige ≥10 s sin cambio de fecha (una grabación en curso la mueve).
 * **No repite**: estado `fecha ruta` por clip en `/tmp` (no en la tarjeta), y el binario es idempotente por si acaso.
+  La comparación se hace con `read` (builtin) porque el `grep` del busybox de la cámara **no tiene `-x`**: con
+  `grep -qxF` devolvía 2 y el vigilante reprocesaba todo en cada vuelta, medido en la prueba del §5.1.
 * **No crece sin freno**: el estado vive en `/tmp` (~50 B por clip puesto). Un clip que **falla** queda visto igual
   (si no, reintentaría cada 20 s y el log de la SD crecería); el lote a mano lo reintenta.
 * El lote es el mismo de OG-DESQ: copia `LUT/desqueeze` a `/tmp/desqueeze` si falta, escribe `LUT/desqueeze.log` y
@@ -214,20 +223,65 @@ junto al klog y la traza crudos (`frio-klog.txt`, `frio-traza-nand.txt`); `sesio
 | 7 | `test_estado_en_tmp_y_nada_escrito_en_la_sd` | el estado va a `/tmp`; en la tarjeta solo aparece `LUT/desqueeze.log` |
 | 8 | `test_un_clip_que_falla_no_se_reintenta_cada_ronda` | un fallo no genera bucle: el clip queda intacto, una línea de estado y `0 clips, 1 fallos` |
 | 9 | `test_lanzador_con_ficheros_sueltos` | `desqueeze.sh ARCHIVO` hace solo ese fichero y `-r ARCHIVO` lo deshace |
+| 10 | `test_no_usa_opciones_de_grep_que_el_busybox_de_la_camara_no_tiene` | guardián barato del bug del §5.1 (el `grep` de la cámara no tiene `-x`) |
+| 11 | `test_el_gancho_del_paquete_arranca_el_vigilante_y_procesa_los_clips` | la prueba completa del §5.1 (chroot + busybox real + script del `.dat`) |
 
 ```
 $ pytest tests/video tests/gui/test_cfw_boot_hook.py -q
-...................                                        [100%]
-19 passed
+.....................                                                     [100%]
+21 passed
 $ ruff check scripts/video tests/video scripts/gui/build_cfw_hooks.py tests/gui/test_cfw_boot_hook.py
 All checks passed!
 ```
 
+### 5.1 El gancho **tal como viaja en el firmware**, con el busybox real (chroot sin privilegios)
+
+Lo que faltaba: que el texto del paquete haga su trabajo. Se ejecuta el `/usr/bin/s_start_android.sh` **sacado
+del `.dat`** (no de una copia del árbol), con el `/bin/busybox` **de la cámara** y el binario del lote, bajo
+`qemu-arm` dentro de un `chroot` sin root (`unshare -r -m` + `binfmt_misc` privado):
+
+```bash
+$P scripts/video/prueba_gancho_arranque.py --verboso
+# deja reports/evidence/desqueeze-auto-20261204/gancho-chroot.{txt,json}
+```
+
+| Pieza | De dónde sale | sha256 |
+|---|---|---|
+| `/usr/bin/s_start_android.sh` | `.dat` → `0700_part_image/dev/nflasha15` → TPZL → ext2 → `debugfs cat` | `e93e916c7571c92b…` (1937 B, el bloque del gancho **una** vez) |
+| `/bin/busybox` | rootfs de la cámara: `fw321/…/nflasha7` → TPZL → ext2 → `debugfs cat` (91 applets, el que no tiene `setsid` ni `nohup`) | `fd5c4cc7fe62f47c…` (233 448 B) |
+| `LUT/desqueeze` | `build/desqueeze/desqueeze` (el que va a la tarjeta) | `8c5cd5ea8a2483b7…` (29 152 B) |
+| `CLIP.MP4` | `x264` en el host, 1920×1080, SAR 1:1 | 83 462 B |
+
+Dobles inocuos en la raíz falsa, **nunca** en el script: `/bin/mount` (falla con `exit 32`: en la cámara monta
+tmpfs/ext2/vfat, aquí no hay dispositivos y un tmpfs real taparía la SD), `/usr/bin/ramdisk.img` (gzip vacío),
+`/usr/kmod/usbg_adb.ko` (16 B) y `/dev/{null,zero}` (ficheros vacíos). `/lib64`, `/usr/lib` y `/usr/bin/qemu-arm`
+se montan del host para que arranque el intérprete x86.
+
+Resultado (`gancho-chroot.json`, `"ok": true`):
+
+| Comprobación | Medida |
+|---|---|
+| el script del paquete arranca el vigilante solo | `/tmp/desqueeze_watch.log`: `watch: inicio … pid 567…` |
+| el padre termina | `s_start_android.sh` devuelve 0 y sale (última línea del invitado: `chroot: cannot execute /init`, esperado) |
+| el vigilante **sobrevive** al padre y a un `SIGHUP` | vivo con `kill -0` después de ambos |
+| clip del arranque | **SAR 27:32 / DAR 3:2**, md5 de fotogramas `4b0bf433…` idéntico (el `pasp` entra en el hueco del `moov`: mismo tamaño) |
+| clip copiado después | **27:32 / 3:2** sin que nadie lo pida |
+| clip recién escrito (fecha de ahora) | **intacto**, SAR 1:1 |
+| vueltas siguientes | el lote no crece (`2 → 2` líneas) y el estado tiene una línea por clip |
+
+**Bug encontrado y corregido por esta prueba:** el `grep` del busybox 1.13.4 de la cámara **no tiene `-x`**
+(`Usage: grep [-HhrilLnqvsoeFEABC]`). Con `grep -qxF` devolvía 2, la comparación nunca acertaba y el vigilante
+**reprocesaba todos los clips en cada vuelta** (14 líneas de lote en 7 vueltas, medido). Los tests de host no lo
+veían porque usan el `grep` de GNU. Ahora el estado se consulta con `read` (builtin, §2) y hay dos guardianes: la
+prueba de integración y `test_no_usa_opciones_de_grep_que_el_busybox_de_la_camara_no_tiene`. El arreglo es de la
+**SD**, no del firmware: el `.dat` no cambia (`7730fc23…97735`).
+
 ## 6. Qué queda sin verificar (cámara real, lista corta)
 
-Antes de la lista: **ni el `ps` ni el `ffprobe` existen hoy dentro de un invitado** en este repo — el frío se queda
-en el `ldec` (§4.3) y el caliente reanuda (§4.4). Eso se resuelve con la cámara delante (puntos 1-4) o arreglando
-el camino frío del modelo de NAND.
+Antes de la lista: el gancho ya está probado **en bytes y en ejecución** (§5.1: el script del `.dat`, con el busybox
+real de la cámara, arranca el vigilante y procesa los clips). Lo que sigue sin poder medirse es dentro de la **máquina
+completa**: el frío se queda en el `ldec` (§4.3) y el caliente reanuda (§4.4), así que no hay `ps` ni `ffprobe` de un
+invitado con Android. Eso se resuelve con la cámara delante (puntos 1-4) o arreglando el camino frío del modelo.
 
 1. **Que el vigilante siga vivo** tras el arranque: `ps` en la cámara a los 30 s y a los 5 min
    (`/bin/ps | grep desqueeze_watch`) y `cat /tmp/desqueeze_watch.log` (`watch: inicio …`). Es la pieza que G29
@@ -253,4 +307,5 @@ el camino frío del modelo de NAND.
 (mediciones), `nand_frio.py` y `backup_bis.py` (la NAND, reproducible), `vivo_frio.py`, `vivo_sd.py`,
 `traza_frio.py` (los tres guiones), `frio-klog.txt` (355 líneas crudas) y `frio-traza-nand.txt` (745 trazas del
 modelo); reanudación: `sesion.py`, `sesion_frio.py`, `sesion.json`, `sesion.log`, `sin-shell.txt`, `emulador.txt`,
-`arranque.json` · verificador y JSON en `build/cfw428-auto/` (no versionado).
+`arranque.json` · gancho con el busybox real: `gancho-chroot.txt` y `gancho-chroot.json` (§5.1, reproducible con
+`scripts/video/prueba_gancho_arranque.py`) · verificador y JSON en `build/cfw428-auto/` (no versionado).

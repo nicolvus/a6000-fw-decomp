@@ -1575,3 +1575,17 @@ verdadero userland (ni shell, ni `ps`, ni clip), igual con o sin SD; el cargador
 negra 240 s y QEMU al ~15 %. Evidencia y guiones en `reports/evidence/desqueeze-auto-20261204/`; informe en
 `reports/desqueeze-camara-auto-20261204.md` §4; fila OG-DESQ-AUTO de `docs/PENDIENTES.md` actualizada. 19 pruebas
 `tests/video` + `tests/gui/test_cfw_boot_hook.py` verdes y `ruff` limpio.
+
+## 04-12-2026 — El gancho del de-squeeze, probado con el busybox real de la cámara (G127)
+
+Se cerró lo que faltaba sin máquina completa: `scripts/video/prueba_gancho_arranque.py` ejecuta el
+`/usr/bin/s_start_android.sh` **sacado del `.dat`** (nflasha15 → TPZL → ext2 → `debugfs`) con el `/bin/busybox`
+real de la cámara (nflasha7 → TPZL, 91 applets) y el `desqueeze` del lote, bajo `qemu-arm` dentro de un `chroot`
+sin root (`unshare -r -m` + `binfmt_misc` privado, con `qemu-arm` y `/usr/lib` montados del host y dobles inocuos
+para `mount`/`ramdisk.img`/`usbg_adb.ko`/`/dev`). Resultado: el vigilante arranca solo (`watch: inicio …`),
+sobrevive a que el padre salga y a un `SIGHUP`, deja el clip del arranque y otro copiado después en SAR 27:32 /
+DAR 3:2 con los fotogramas idénticos, no toca el recién escrito y no repite. **La prueba encontró un bug real**:
+el `grep` del busybox 1.13.4 no tiene `-x`, `grep -qxF` devolvía 2 y el vigilante reprocesaba todos los clips en
+cada vuelta; ahora el estado se consulta con `read` (builtin) y queda un guardián estático en
+`tests/video/test_desqueeze_watch.py`. Es un arreglo de la SD: el `.dat` no cambia (`7730fc23…97735`). 21 pruebas
+verdes en `tests/video` + `tests/gui/test_cfw_boot_hook.py` y `ruff` limpio.

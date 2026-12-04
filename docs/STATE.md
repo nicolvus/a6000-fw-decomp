@@ -1,5 +1,17 @@
 # Estado vigente — Sony A6000 reverse engineering
 
+## El gancho del de-squeeze, probado con el busybox real de la cámara (04-12-2026, medido)
+
+> `scripts/video/prueba_gancho_arranque.py` ejecuta el `/usr/bin/s_start_android.sh` **sacado del `.dat`**
+> (nflasha15 → TPZL → `debugfs`) con el `/bin/busybox` real (nflasha7, 91 applets) bajo `qemu-arm` dentro de un
+> `chroot` sin root (`unshare -r -m` + `binfmt_misc` privado): el vigilante arranca solo, sobrevive a que el
+> padre salga y a un `SIGHUP`, deja el clip del arranque y otro copiado después en **27:32 / 3:2** con los
+> fotogramas idénticos, no toca el recién escrito y no repite. Evidencia:
+> [gancho-chroot.txt](../reports/evidence/desqueeze-auto-20261204/gancho-chroot.txt).
+> **Bug real que encontró:** el `grep` del busybox 1.13.4 no tiene `-x` (`Usage: grep [-HhrilLnqvsoeFEABC]`);
+> con `grep -qxF` el vigilante reprocesaba todos los clips en cada vuelta. Ahora el estado se consulta con
+> `read` (builtin). Es un arreglo de la **SD**: el `.dat` no cambia (`7730fc23…97735`).
+
 ## Arranque en frío de la cámara emulada: llega a `init` y muere en el `ldec` (04-12-2026, medido)
 
 > El HOT resume **no** se evita con `-M warm-resume=off`: esa propiedad solo se usa al apagar
