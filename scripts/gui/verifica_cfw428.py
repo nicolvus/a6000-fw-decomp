@@ -283,6 +283,21 @@ def usr_checks(part_base: bytes, part_final: bytes, completo: bool = True) -> di
     return r
 
 
+def dat_checks(dat: Path, final: Path) -> dict:
+    """El `.dat` que se entrega descomprime al **mismo** `firmware.tar` que se ha verificado.
+
+    Lo que se instala es el `.dat`, no el tar: si el empaquetado de Sony añadiera o quitara algo, esto lo
+    canta. (El `.fdat` es el mismo paquete con la cabecera del actualizador que lo pide así.)
+    """
+    from e25_05.build_packages import unpack
+    with tempfile.TemporaryDirectory() as t:
+        unpack(Path(dat), Path(t))
+        m = miembros(Path(t) / "firmware.tar")
+    return {"dat.sha256": hashlib.sha256(Path(dat).read_bytes()).hexdigest(),
+            "dat.miembros": len(m),
+            "dat.igual_al_tar": m == miembros(final)}
+
+
 def compara_files(part15: bytes, files: Path) -> dict:
     """Cada fichero que el comando deja en `files/` es byte a byte el que viaja dentro de `/usr`."""
     man = json.loads((Path(files) / "MANIFEST.json").read_text())
@@ -339,9 +354,13 @@ def main_cli(argv: list[str]) -> int:
     ap.add_argument("--rapido", action="store_true", help="sin el barrido de bloques de /usr")
     ap.add_argument("--reconstruye", action="store_true",
                     help="reconstruye /usr con el comando documentado y compara byte a byte")
+    ap.add_argument("--dat", type=Path, help="firmware_packed.dat que se entrega (se compara con el tar)")
     ap.add_argument("--json", type=Path, help="escribe el informe JSON aquí")
     a = ap.parse_args(argv)
     res = verifica(a.final, a.base, completo=not a.rapido, reconstruye_usr=a.reconstruye)
+    if a.dat:
+        res.update(dat_checks(a.dat, a.final))
+        res["todo_ok"] = res["todo_ok"] and res["dat.igual_al_tar"]
     if a.json:
         a.json.parent.mkdir(parents=True, exist_ok=True)
         a.json.write_text(json.dumps(res, indent=1, ensure_ascii=False))

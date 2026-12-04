@@ -42,6 +42,7 @@ $P scripts/gui/reempaqueta_cfw.py build/cfw425/firmware.tar build/cfw428/pkg-4.2
 
 # 3) verificación por bytes (falla si algo se sale de lo previsto)
 $P scripts/gui/verifica_cfw428.py build/cfw428/firmware.tar --reconstruye \
+    --dat build/cfw428/package-4.28/firmware_packed.dat \
     --json build/cfw428/verificacion.json
 ```
 
@@ -109,6 +110,7 @@ entrega (F1, F2, F3 y F4 son todos de `/usr`; lo único que cambia de F2 en el n
 | dentro de `/usr` solo cambian los 6 ficheros de §3, sin ficheros nuevos ni borrados | ✅ `usr.solo_lo_previsto` |
 | cambian los tres que traen arreglo (`libObj`, `viewUnified2`, `image_cmn_169.uxc`) | ✅ `usr.obligatorios_cambian` |
 | con `--reconstruye`: cada fichero de `/usr` byte a byte el que produce el comando | ✅ `reconstruye.iguales` (32 ficheros) |
+| con `--dat`: el `.dat` que se entrega descomprime al **mismo** `firmware.tar` verificado (106 miembros) | ✅ `dat.igual_al_tar` |
 
 El verificador **falla** (sale 1) si aparece un miembro de más, si un parche no está byte a byte, si
 hay solape, si asoma el núcleo ISO o si el `.uxc` no es el aprobado: lo cubre
@@ -169,10 +171,16 @@ Cuatro intentos (dos míos, dos de SA-1) con la misma receta dan `"sellada": fal
 * **no es el tamaño**: el `nflasha15` del 4.28 (86 000 128 B en el de SA-3, 85 999 616 B en este) cabe
   holgado en la partición de 104 857 600 B.
 
-Lo único que cambió entre el sellado de SA-3 (22:19) y estas corridas es el emulador: otro agente añadió
-`scripts/emu/maquina/152-lente-trama-log.patch` a `orden.txt` y reenlazó QEMU. Queda por confirmar con una
-corrida de control (el tar del 4.25 tal cual) cuando haya plaza; **no se ha tocado nada del emulador desde
-aquí**.
+Lo único que cambió entre los sellados y estas corridas es el emulador: **el binario de QEMU se reenlazó a
+las 22:45**, después de las dos últimas NAND que sellaron (22:21 y 22:39), y en esa recompilación entró
+`scripts/emu/maquina/152-lente-trama-log.patch` (`orden.txt` de otro agente). La corrida de control —el
+`firmware.tar` del 4.25 tal cual, que selló a las 22:21— la está haciendo el orquestador en paralelo;
+**desde aquí no se ha tocado nada del emulador** ni se lanzan más escaleras hasta tenerla.
+
+Corrida propia ya lanzada al escribir esto (no se mata, la tiene en cuenta el orquestador):
+`build/emu/SA6/escalera/` — QEMU del peldaño 0 en marcha, tope 40 min; al acabar escribe
+`build/emu/SA6/escalera/escalera.json` y `build/emu/SA6/aceptacion.json` con el veredicto (`sellada: false`
+si sigue igual).
 
 ### 5.3 NAND sellada para SA-1b y SA-2
 

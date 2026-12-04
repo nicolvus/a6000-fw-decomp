@@ -121,6 +121,16 @@ def test_avcam_byte_a_byte_sin_iso_y_sin_solapes(miembros_428, miembros_base):
     assert r["avcam.sin_nucleo_iso"] and r["avcam.sin_opengate"]
 
 
+def test_el_dat_descomprime_al_tar_verificado(miembros_428):
+    """Lo que se instala es el `.dat`: tiene que dar el mismo `firmware.tar` que se verifica."""
+    dat = ROOT / "build/cfw428/package-4.28/firmware_packed.dat"
+    if not dat.is_file() or not PAQUETE.is_file():
+        pytest.skip("hace falta el .dat del 4.28")
+    r = V.dat_checks(dat, PAQUETE)
+    assert r["dat.igual_al_tar"], r
+    assert r["dat.miembros"] == len(miembros_428)
+
+
 def test_los_files_del_arbol_son_los_que_viajan(miembros_428):
     if not FILES.is_dir() or not (FILES / "MANIFEST.json").is_file():
         pytest.skip("hace falta build/cfw428/files/ (lo deja build_cfw_film)")
