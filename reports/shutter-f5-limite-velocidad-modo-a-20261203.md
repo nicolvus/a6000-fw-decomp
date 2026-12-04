@@ -100,6 +100,38 @@ Lo que **sí** queda descartado por bytes (lo que pedía el orquestador): los cu
 parecían candidatos por su vecindad (`0x437e1396`, `0x437e15cc`, `0x437aae24`) son un contador y una
 puesta a cero.
 
+### 3.1 El emisor de esos valores: **`libObj.so`** (paso 1 cerrado del todo)
+
+Tabla de despacho de `av-cam` (`0x43fff3d8…0x43fff834`, entradas `(id, handler, 0)`), volcada con un
+barrido de 12 B: los *setters* del espejo de la AE reciben por **mensaje**, no calculan:
+
+| id | handler | campo del espejo |
+|---|---|---|
+| `0x4060` | `0x4380299d` | `G+0x1f8` (numerador de la velocidad) |
+| `0x4061` | `0x438029c5` | familia del numerador |
+| `0x4062` | `0x438029d9` | familia del numerador |
+| `0x4072` | `0x43802b89` | `G+0x29c` (denominador de la velocidad) |
+| `0x4089` | `0x43802cd4` | `G+0x2a0` (mínimo), ya conocido por G40 |
+| `0x4065` | `0x4380253c` | `G+0x2e4` (mínimo), ya conocido por G40 |
+
+Y el **emisor**: buscando el `movw rX,#id` (codificación Thumb-2 exacta, 16 registros) en todo el
+`/usr` del 4.25 (`build/cmp/t425`) esos ids aparecen así:
+
+| id | ficheros con el inmediato |
+|---|---|
+| `0x4061`, `0x406f` | **`lib/libObj.so`** (y solo ahí) |
+| `0x4060`, `0x4072`, `0x405a` | **`lib/libObj.so`** + `lib/libInfraMediaCommon.so` / `lib/libmpr.so` / `.uxc` |
+| `0x4062`, `0x406e` | **`lib/libObj.so`** + `lib/libmpr.so` |
+
+**Conclusión del paso 1 (definitiva)**: el Tv del espejo de la AE lo **emite `libObj.so`**; `av-cam` solo
+lo copia. Por tanto:
+* el punto de clamp **no está en `av-cam`**: está en el emisor de `libObj.so` (los ids `0x4060/0x4061/0x4062`
+  y `0x4072` con sus `movw` en `build/cmp/t425/lib/libObj.so`), o
+* en el **EC** (`0x4383fe10`) / su conversor (`0x4382fefc`) si se prefiere el lado de la exposición;
+* y **el OSD no lee el campo `+0x15e` del EC**: el OSD lee el modelo `@M00B` id `0x35`, que lo sirve
+  `libObj` desde los mismos valores que él mismo emite (`0x2014`). O sea: **clamp en `libObj` = OSD y foto
+  coinciden**; clamp en el EC = solo la foto; clamp en el espejo de `av-cam` = solo el OSD.
+
 ## 3-bis. El eslabón que falta (matizado tras el paso 1)
 
 1. **Quién produce el bloque de exposición.** Ya está barrido y descartado dentro de `av-cam` (§3): el
