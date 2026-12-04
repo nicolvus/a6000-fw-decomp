@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import struct
 import sys
 from pathlib import Path
 
@@ -58,9 +59,31 @@ def main(pkg: Path) -> dict:
     r["packet_igual_al_staged"] = staged.exists() and staged.read_bytes() == lib
     r["gancho_avcam"] = avcam[A.GANCHO - A.BASE:A.GANCHO - A.BASE + 4].hex() == A.bl(A.GANCHO, A.ENVOLTORIO).hex()
     r["movimiento_avcam"] = any(avcam[A.CAVE - A.BASE:A.CAVE_END - A.BASE])
+    # La otra mitad del parche (av-cam): cueva y envoltorio byte a byte contra lo que genera el constructor, y los ids que lee dentro.
+    piezas_av = {"cave": (A.CAVE, A.cave_bytes()), "envoltorio": (A.ENVOLTORIO, A.envoltorio_bytes())}
+    r["avcam_byte_a_byte"] = {k: avcam[va - A.BASE:va - A.BASE + len(c)] == c for k, (va, c) in piezas_av.items()}
+    r["avcam_hashes"] = {k: {"va": hex(va), "bytes": len(c), "sha256": hashlib.sha256(c).hexdigest()}
+                         for k, (va, c) in piezas_av.items()}
+    md_av = Cs(CS_ARCH_ARM, CS_MODE_THUMB)
+    ids = []
+    for i in md_av.disasm(avcam[A.CAVE - A.BASE:A.CAVE - A.BASE + len(piezas_av["cave"][1])], A.CAVE):
+        if i.mnemonic in ("movw", "movt") and "r0" in i.op_str:
+            ids.append(i.op_str)
+    r["avcam_ids"] = ids[:6]
+    r["avcam_lee_los_ids_del_cfw"] = ids[:4] == ["r0, #0x20e", "r0, #0x107", "r0, #0x20f", "r0, #0x107"]
+    # Las tablas de `cfw.leer_asm` van como `.short` seguidos: N = 0/3/5/10/15/20/30 y paso = 4/16/64 (Fino/Medio/Grueso).
+    tabla = lambda vs: b"".join(struct.pack("<H", v) for v in vs)
+    cave_av = piezas_av["cave"][1]
+    r["avcam_tablas"] = {"n": tabla((0, 3, 5, 10, 15, 20, 30)) in cave_av,
+                         "paso": tabla((4, 16, 64)) in cave_av}
+    r["avcam_mueve_el_enfoque"] = any(
+        i.mnemonic == "bl" and i.op_str == f"#{A.MOVER:#x}"
+        for i in md_av.disasm(avcam[A.CAVE - A.BASE:A.CAVE - A.BASE + len(piezas_av["cave"][1])], A.CAVE))
     r["todo_ok"] = (all(r["ganchos_serie"].values()) and r["gancho_toma"] and all(r["cuevas_byte_a_byte"].values())
                     and r["cueva_ajena_al_original"] and r["packet_igual_al_staged"]
-                    and r["gancho_avcam"] and r["movimiento_avcam"])
+                    and r["gancho_avcam"] and r["movimiento_avcam"] and all(r["avcam_byte_a_byte"].values())
+                    and r["avcam_lee_los_ids_del_cfw"] and r["avcam_mueve_el_enfoque"]
+                    and all(r["avcam_tablas"].values()))
     return r
 
 

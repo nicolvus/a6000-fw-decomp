@@ -80,7 +80,11 @@ armarlo al disparar y desarmarlo al llegar a N, que es lo que hace `scripts/g57/
   `e99ccb3c815fce11a24faf73235a8da2ebb94516aad44e46292172a55d3083f6` y la `0x264f5c` 72 B con
   `e67a650fecd03ce5b2ba719098be19534c33e5895c10a6dd3b9f3a2b38168995`, **idénticas a lo que genera `focus_bracket_serie.piezas()`** y ajenas al
   `libObj` original (717 B distintos del 3.21 en total: estos 216 más los parches de PP/eco de la base). El `libObj.so` que viaja en `nflasha15`
-  es exactamente el que dejó el constructor (`packet_igual_al_staged: true`).
+  es exactamente el que dejó el constructor (`packet_igual_al_staged: true`). La **otra mitad**, `av-cam`, también byte a byte: cueva `0x43fb8160`
+  (170 B, sha256 `9c606f30b73726101a6d218baa260047f8deb00f1211b3f18b8e4718ee3e469f`) y envoltorio `0x43fb8220` (16 B,
+  `ee65235d56dfac975151d5c84c8f33116cea439ca9ae3ee794fe0dc14ce599c1`); dentro de la cueva se leen los dos ids del CFW
+  (`movw r0,#0x20e` · `movt r0,#0x107` para «Focus Bracket» y `#0x20f`/`#0x107` para el paso), está la llamada que mueve el enfoque
+  (`bl 0x43adb5e6`) y las tablas de opciones (N = 0/3/5/10/15/20/30 y paso = 4/16/64).
 - `scripts/g57/revisa_paquete_fb.py`: ganchos y cueva presentes en el `libObj.so` que viaja en `nflasha15`, gancho de `av-cam` y su cueva
   presentes, y hashes de los miembros.
 - NAND emulada: `scripts/g57/prepara_nand_fb.py` (escalera BIS con el paquete + sellado, para que la WBI no reanude la `/usr` del 4.25) y
