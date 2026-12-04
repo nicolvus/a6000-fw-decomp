@@ -44,14 +44,16 @@ def navega(c: harness.Camara) -> dict:
     # 2. Menú abierto y mapa de pestañas (lo que ven los demás agentes).
     png, txt = c.abre_menu()
     mapa = []
-    for tab in range(6):
+    for tab in range(7):                 # vuelta completa a las seis pestañas
         png = c.captura(f"2{tab}-pestana{tab}")
         filas = c.renglones(png)
-        mapa.append({"pestana": tab, "renglones": filas})
+        mapa.append({"pestana": tab, "activa": C.pestana_resaltada(png), "renglones": filas})
         if not filas:
             break
         c.tecla("right")
         time.sleep(1.5)
+        c.tecla("up")                    # el «right» devuelve el foco a los renglones
+        time.sleep(0.4)
     res["mapa"] = mapa
     res["pasos"]["menu"] = {"ok": bool(mapa and mapa[0]["renglones"]),
                             "detalle": f"{len(mapa)} pestañas, "

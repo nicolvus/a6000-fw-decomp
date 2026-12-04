@@ -550,7 +550,7 @@ class Camara:
         self.marca("menú abierto")
         return self.pantalla(nombre)
 
-    def _barra(self, espera: float = 0.3) -> None:
+    def _barra(self, espera: float = 0.35) -> None:
         """Deja el cursor en la barra de pestañas, en la primera (la de la cámara).
 
         Medido en la NAND 4.25 el 03-12-2026 (`build/emu/SA0-probe/500-probe-up0.png`): con el menú
@@ -560,7 +560,11 @@ class Camara:
         «left» y después «up»: siete pares dan la vuelta completa a las seis pestañas y dejan el cursor
         en la barra de la primera.
         """
-        for _ in range(7):
+        self.tecla("up")                     # foco en la barra
+        time.sleep(espera)
+        for _ in range(7):                   # medir la activa y girar a la izquierda hasta la primera
+            if C.pestana_resaltada(self.captura("barra")) == 0:
+                return
             self.tecla("left")
             time.sleep(espera)
             self.tecla("up")
@@ -589,7 +593,7 @@ class Camara:
         return None
 
     def _entra(self, rotulos: tuple[str, ...], *, nombre: str, menu_abierto: bool = False,
-               pestanas: int = 6, renglones: int = 10, espera: float = 6) -> dict:
+               pestanas: int = 7, renglones: int = 10, espera: float = 6) -> dict:
         """Busca `rotulos` por OCR en pestañas y renglones, pulsa «Intro» y devuelve lo que sale.
 
         Camina leyendo la fila resaltada (`resaltado`) en vez de contar renglones: así vale igual en una
@@ -626,7 +630,7 @@ class Camara:
         return salida
 
     def abre_carpeta(self, etiqueta: str | tuple[str, ...], *, menu_abierto: bool = False,
-                     pestanas: int = 6, renglones: int = 10, espera: float = 6) -> dict:
+                     pestanas: int = 7, renglones: int = 10, espera: float = 6) -> dict:
         """Abre la carpeta `etiqueta` del menú buscándola por OCR (pestaña y renglón, no coordenadas).
 
         Devuelve `{ok, etiqueta, pestana, renglon, origen, destino, vacia, pantalla, ruta}`: `pestana` y
@@ -638,7 +642,7 @@ class Camara:
                            espera=espera)
 
     def abre_ajuste(self, etiqueta: str | tuple[str, ...], *, dentro_de: str | tuple[str, ...] | None = None,
-                    menu_abierto: bool = False, pestanas: int = 6, renglones: int = 10,
+                    menu_abierto: bool = False, pestanas: int = 7, renglones: int = 10,
                     espera: float = 6) -> dict:
         """Abre un ajuste del menú por OCR; con `dentro_de`, primero entra en esa carpeta.
 

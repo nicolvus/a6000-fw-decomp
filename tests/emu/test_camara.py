@@ -431,6 +431,8 @@ def _camara_navegable(tmp_path: Path, monkeypatch) -> tuple[harness.Camara, Cama
     cam = harness.Camara(tmp_path / "nav")
     f = CamaraDeMentira(tmp_path)
     monkeypatch.setattr(harness.time, "sleep", lambda s: None)   # sin esperas reales
+    # la cámara de mentira empieza en la primera pestaña; el detector real necesita un PNG de verdad
+    monkeypatch.setattr(C, "pestana_resaltada", lambda png, **kw: f.tab)
     for nombre in ("tecla", "renglones", "resaltado", "pantalla", "captura"):
         monkeypatch.setattr(cam, nombre, getattr(f, nombre), raising=False)
     monkeypatch.setattr(cam, "abre_menu", lambda *a, **kw: (tmp_path / "m.png", ""), raising=False)
