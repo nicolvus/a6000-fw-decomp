@@ -574,6 +574,21 @@ class Camara:
         self.tiempos["espera_pantalla_s"] = round(time.monotonic() - t0, 1)
         return txt
 
+    def asegura_menu(self, intentos: int = 3, espera: float = 10) -> bool:
+        """Deja el menú abierto **de verdad**: si la pantalla no tiene renglones, pulsa «m» y reintenta.
+
+        Medido el 03-12-2026: pulsar «Intro» sobre una fila puede cerrar el menú (el `nr` de la
+        aceptación terminó en la vista en vivo), y entonces el barrido siguiente buscaba en la pantalla
+        de disparo y decía «no está en las pestañas» para todo. Devuelve si hay menú.
+        """
+        for _ in range(max(1, intentos)):
+            png, _txt = self.pantalla("menu-asegura")
+            if self.renglones(png):
+                return True
+            self.tecla("m")
+            time.sleep(espera)
+        return False
+
     def abre_menu(self, espera: float = 10, nombre: str = "menu") -> tuple[Path, str]:
         """Pulsa «m» (el menú tiene que estar cerrado) y devuelve la captura y el OCR del menú abierto."""
         self.tecla("m")
@@ -643,7 +658,9 @@ class Camara:
                         "renglon": None,
                         "origen": "", "destino": "", "vacia": True, "pantalla": "", "ruta": None}
         if not menu_abierto:
-            self.abre_menu()
+            if not self.asegura_menu():
+                salida["destino"] = "no se pudo abrir el menú"
+                return salida
             self._barra()                    # barra de pestañas, en la primera
             sitio = self._busca_pestana(rotulos, pestanas, nombre)
             if sitio is None:
@@ -663,8 +680,10 @@ class Camara:
                 self.tecla("ret")
                 time.sleep(espera)
                 png, destino = self.pantalla(f"nav-{nombre}-destino")
+                renglones = self.renglones(png)   # una lista vacía o la vista en vivo no es una página
                 salida.update(destino=destino, pantalla=png.name, ruta=png,
-                              vacia=not destino.strip(), ok=bool(destino.strip()))
+                              vacia=not renglones, ok=bool(renglones),
+                              renglones=renglones[:8])
                 self.marca(f"abierto {nombre}")
                 return salida
             salida["origen"] = txt
