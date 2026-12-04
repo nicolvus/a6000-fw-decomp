@@ -13,6 +13,8 @@ $P build/emu425/aceptacion428.py build/cfw428/firmware.tar build/emu/acept-428
 $P build/emu425/aceptacion428.py --nand build/emu425/escalera/escalera.nand build/emu/acept-425
 # sin tarjeta: se saltan foto, Focus Bracket y grano
 $P build/emu425/aceptacion428.py --nand build/emu425/escalera/escalera.nand build/emu/acept-nosd --sin-sd
+# con --prepara aplica los parches del emulador y reenlaza QEMU dentro de la misma plaza
+$P build/emu425/aceptacion428.py build/cfw428/firmware.tar build/emu/acept-428 --prepara
 ```
 
 Pasos (cada uno con su veredicto booleano y su evidencia en `CARPETA/aceptacion.json`):
@@ -60,79 +62,8 @@ NR_ROTULOS = ("high iso nr", "rr iso", "ruido")   # la fila según el idioma del
 class Aceptacion(prueba_film.Prueba):
     """La prueba de Film/Fn de `prueba_film` más PP, NR, Focus Bracket, grano y ciclo de apagado."""
 
-    # ------------------------------------------------------------------ navegación por OCR
-
-    def _menu(self) -> None:
-        """Abre el menú y se pone en la barra de pestañas más a la izquierda (la de cámara)."""
-        self.paso("menu-abre", "m", pausa=10)
-        for _ in range(9):
-            self.c.tecla("up")
-            time.sleep(0.2)
-        for _ in range(8):
-            self.c.tecla("left")
-            time.sleep(0.3)
-
-    def _pagina(self, rotulos: tuple[str, ...], pestanas: int = 6) -> dict | None:
-        """Busca la página del menú con un renglón que contenga alguno de `rotulos` (sin abrir nada)."""
-        for tab in range(pestanas):
-            png = self.c.captura(f"{len(self.bitacora):02d}-pagina-{tab}")
-            filas = self._filas_pagina(png)
-            self.bitacora.append({"paso": f"pagina-{tab}", "teclas": [], "png": png.name,
-                                  "ocr": " | ".join(r["texto"] for r in filas)})
-            for i, r in enumerate(filas):
-                if any(x in r["texto"].lower() for x in rotulos):
-                    return {"tab": tab, "i": i, "texto": r["texto"], "png": png.name,
-                            "filas": [x["texto"][:22] for x in filas]}
-            self.c.tecla("right")
-            time.sleep(1.5)
-        return None
-
-    def _abre(self, rotulos: tuple[str, ...], nombre: str) -> dict | None:
-        """Pulsa «Intro» sobre la fila que contiene `rotulos` (la busca en las 6 pestañas) y lee el OCR."""
-        sitio = self._pagina(rotulos)
-        if sitio is None:
-            self.comprueba(f"fila_{nombre}", False, f"{rotulos} no aparece en 6 pestañas")
-            return None
-        for _ in range(9):
-            self.c.tecla("up")
-            time.sleep(0.2)
-        for _ in range(sitio["i"] + 1):
-            self.c.tecla("down")
-            time.sleep(0.6)
-        e = self.paso(f"{nombre}-abre", "ret", pausa=6)
-        return e
-
-    def _resaltado(self, nombre: str) -> tuple[str, Path]:
-        png = self.c.captura(f"{len(self.bitacora):02d}-{nombre}")
-        return C.etiqueta_en(png), png
-
-    def _escoge(self, opcion: str, tope: int = 14) -> tuple[bool, str]:
-        """En la lista abierta, baja hasta el renglón resaltado que contiene `opcion` y confirma.
-
-        Va a la primera fila (16 «up») y baja leyendo la fila resaltada, así no depende de dónde dejó
-        el cursor la vez anterior.
-        """
-        for _ in range(16):
-            self.c.tecla("up")
-            time.sleep(0.15)
-        for _ in range(tope):
-            texto, _ = self._resaltado("lista")
-            if opcion.lower() in texto.lower():
-                self.paso(f"elige-{opcion}", "ret", pausa=5)
-                return True, texto
-            self.c.tecla("down")
-            time.sleep(0.8)
-        return False, texto
-
-    def _carpeta(self, rotulos: tuple[str, ...], nombre: str) -> bool:
-        """Abre la carpeta del menú (`rotulos`) y comprueba que dentro está lo esperado."""
-        self._menu()
-        e = self._abre(rotulos, nombre)
-        if e is None:
-            return False
-        dentro = bool(e["ocr"].strip())
-        self.comprueba(f"carpeta_{nombre}", dentro, f"{rotulos}: {e['ocr'][:130]}")
-        return dentro
+    # La navegación por OCR (`_menu`, `_pagina`, `_abre`, `_tras_ret`, `_escoge`, `_carpeta`) la
+    # hereda de `prueba_film.Prueba`: se arregla una vez y sirve para los dos guiones.
 
     # ------------------------------------------------------------------ pasos
 
@@ -277,15 +208,19 @@ class Aceptacion(prueba_film.Prueba):
 
 
 def main(paquete: Path | None, carpeta: Path, con_sd: bool = True, nand: Path | None = None,
-         minutos: float = 20) -> dict:
+         minutos: float = 20, prepara: bool = False) -> dict:
     """Aceptación completa: escalera (si no se da `nand`), guion de la cámara y `aceptacion.json`.
 
-    Escalera y cámara van en la **misma plaza** del emulador para no pedir dos turnos seguidos.
+    Escalera y cámara van en la **misma plaza** del emulador para no pedir dos turnos seguidos;
+    `prepara=True` aplica los parches pendientes y reenlaza QEMU dentro de esa misma plaza.
     """
     carpeta = Path(carpeta).resolve()
     carpeta.mkdir(parents=True, exist_ok=True)
     res: dict = {"paquete": str(paquete) if paquete else None, "carpeta": str(carpeta), "sd": con_sd}
     with harness.bloqueo():
+        if prepara:
+            import prepara_emu
+            print(f"aceptacion: emulador preparado {prepara_emu.aplica()}", flush=True)
         if nand is None:
             if paquete is None:
                 raise SystemExit("aceptacion428: hace falta el paquete o --nand")
@@ -318,8 +253,11 @@ def main_cli(argv: list[str]) -> int:
     ap.add_argument("--nand", type=Path, help="NAND ya sellada (se salta la escalera)")
     ap.add_argument("--sin-sd", action="store_true", help="sin tarjeta: se saltan foto, FB y grano")
     ap.add_argument("--minutos", type=float, default=20, help="tope de la escalera BIS")
+    ap.add_argument("--prepara", action="store_true",
+                    help="aplica los parches pendientes y reenlaza QEMU en la misma plaza")
     a = ap.parse_args(argv)
-    res = main(a.paquete, a.carpeta, con_sd=not a.sin_sd, nand=a.nand, minutos=a.minutos)
+    res = main(a.paquete, a.carpeta, con_sd=not a.sin_sd, nand=a.nand, minutos=a.minutos,
+               prepara=a.prepara)
     fallos = [k for k, v in res.get("comprobaciones", {}).items() if not v["ok"]]
     print(json.dumps({"PASS": res.get("PASS"), "fallos": fallos,
                       "escalera": (res.get("escalera") or {}).get("sellada"),

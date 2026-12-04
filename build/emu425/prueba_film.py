@@ -82,6 +82,100 @@ class Prueba:
         print(f"prueba: [{'OK' if ok else 'FALLO'}] {nombre}: {detalle}", flush=True)
         return bool(ok)
 
+    # ------------------------------------------------------------------ navegación por OCR
+
+    def _menu(self) -> None:
+        """Abre el menú y se pone en la barra de pestañas más a la izquierda (la de cámara)."""
+        self.paso("menu-abre", "m", pausa=10)
+        for _ in range(9):
+            self.c.tecla("up")
+            time.sleep(0.2)
+        for _ in range(8):
+            self.c.tecla("left")
+            time.sleep(0.3)
+
+    def _pagina(self, rotulos: tuple[str, ...], pestanas: int = 6) -> dict | None:
+        """Busca la página del menú con un renglón que contenga alguno de `rotulos` (sin abrir nada)."""
+        for tab in range(pestanas):
+            png = self.c.captura(f"{len(self.bitacora):02d}-pagina-{tab}")
+            filas = self._filas_pagina(png)
+            self.bitacora.append({"paso": f"pagina-{tab}", "teclas": [], "png": png.name,
+                                  "ocr": " | ".join(r["texto"] for r in filas)})
+            for i, r in enumerate(filas):
+                if any(x in r["texto"].lower() for x in rotulos):
+                    return {"tab": tab, "i": i, "texto": r["texto"], "png": png.name,
+                            "filas": [x["texto"][:22] for x in filas]}
+            self.c.tecla("right")
+            time.sleep(1.5)
+        return None
+
+    def _abre(self, rotulos: tuple[str, ...], nombre: str) -> dict | None:
+        """Pulsa «Intro» sobre la fila que contiene `rotulos` (la busca en las 6 pestañas) y lee el OCR."""
+        sitio = self._pagina(rotulos)
+        if sitio is None:
+            self.comprueba(f"fila_{nombre}", False, f"{rotulos} no aparece en 6 pestañas")
+            return None
+        for _ in range(9):
+            self.c.tecla("up")
+            time.sleep(0.2)
+        for _ in range(sitio["i"] + 1):
+            self.c.tecla("down")
+            time.sleep(0.6)
+        return self._tras_ret(sitio["tab"], sitio["i"])
+
+    def _tras_ret(self, tab: int, i: int) -> dict:
+        """Abre la fila y, si la página queda negra, distingue lista vacía de aviso sin texto.
+
+        Medido en la NAND 4.25: «Intro» sobre «Film Simulation» deja el menú con el área de items en
+        negro (captura `05-film-abre-2-3.png`). Un «down» y otro «Intro» dicen cuál de los dos casos es:
+        si con «down» aparece texto, era una lista que tardaba en pintar; si con «Intro» vuelve la
+        página de antes, era un aviso modal sin texto.
+        """
+        e = self.paso(f"abre-{tab}-{i}", "ret", pausa=6)
+        if e["ocr"].strip():
+            return e
+        self.c.tecla("down")
+        time.sleep(3)
+        e2 = self.paso(f"abre-{tab}-{i}-down")
+        if e2["ocr"].strip():
+            self.res["film_pagina_tardia"] = True
+            return e2
+        e3 = self.paso(f"abre-{tab}-{i}-ret2", "ret", pausa=5)
+        if e3["ocr"].strip():
+            self.res["film_aviso_sin_texto"] = True
+            return e3
+        self.res["film_pagina_negra"] = e["png"]
+        return e
+
+    def _resaltado(self, nombre: str) -> tuple[str, Path]:
+        png = self.c.captura(f"{len(self.bitacora):02d}-{nombre}")
+        return C.etiqueta_en(png), png
+
+    def _escoge(self, opcion: str, tope: int = 14) -> tuple[bool, str]:
+        """En la lista abierta, baja hasta el renglón resaltado que contiene `opcion` y confirma."""
+        for _ in range(16):
+            self.c.tecla("up")
+            time.sleep(0.15)
+        texto = ""
+        for _ in range(tope):
+            texto, _ = self._resaltado("lista")
+            if opcion.lower() in texto.lower():
+                self.paso(f"elige-{opcion}", "ret", pausa=5)
+                return True, texto
+            self.c.tecla("down")
+            time.sleep(0.8)
+        return False, texto
+
+    def _carpeta(self, rotulos: tuple[str, ...], nombre: str) -> bool:
+        """Abre el menú, busca la fila `rotulos` y comprueba que dentro hay algo."""
+        self._menu()
+        e = self._abre(rotulos, nombre)
+        if e is None:
+            return False
+        dentro = bool(e["ocr"].strip())
+        self.comprueba(f"carpeta_{nombre}", dentro, f"{rotulos}: {e['ocr'][:130]}")
+        return dentro
+
     # ------------------------------------------------------------------ etapas
 
     def arranque(self) -> None:
@@ -126,50 +220,47 @@ class Prueba:
         return [r for r in C.filas_ocr(png) if 55 <= r["y0"] and r["y1"] <= 415]
 
     def _entra_film(self) -> bool:
-        """Va a la primera pestaña del menú y busca la carpeta «Film» leyendo los renglones de cada página.
+        """Va a la barra de pestañas, busca la fila «Film…» leyendo cada página y la abre.
 
-        El menú abre en la última pestaña usada (medido: primero «Presentación», luego «Lista de
-        aplicaciones»), así que hay que irse a la izquierda antes de buscar. No se pulsa «Intro» sobre
-        una fila que no se ha identificado: en la primera corrida, «Intro» sobre la primera fila de la
-        pestaña de aplicaciones abrió la app y cerró el menú (capturas 03…08: vista en vivo).
+        El menú abre en la última pestaña usada, así que se va a la izquierda antes de buscar. No se
+        pulsa «Intro» sobre una fila que no se ha identificado: en la primera corrida, «Intro» sobre una
+        fila desconocida abrió la app y cerró el menú (capturas 03…08 de `build/emu/SA0-film`).
         """
-        for _ in range(9):                      # a la barra de pestañas
-            self.c.tecla("up")
-            time.sleep(0.2)
-        for _ in range(8):                      # pestaña más a la izquierda (la de cámara)
-            self.c.tecla("left")
-            time.sleep(0.3)
+        self._menu()
         for tab in range(6):
             png = self.c.captura(f"{len(self.bitacora):02d}-tab-{tab}")
+            filas = self._filas_pagina(png)
             self.bitacora.append({"paso": f"tab-{tab}", "teclas": [], "png": png.name,
                                   "ocr": C.texto(png)})
-            filas = self._filas_pagina(png)
             for i, r in enumerate(filas):
-                if "film" in r["texto"].lower():
-                    self.res["film_fila"] = {"pestana": tab, "indice": i, "rotulo": r["texto"]}
-                    for _ in range(9):
-                        self.c.tecla("up")
-                        time.sleep(0.2)
-                    for _ in range(i + 1):
-                        self.c.tecla("down")
-                        time.sleep(0.6)
-                    e = self.paso(f"film-abre-{tab}-{i}", "ret", pausa=6)
-                    dentro = ("kodak" in e["ocr"].lower() or "fujifilm" in e["ocr"].lower()
-                              or "ektar" in e["ocr"].lower())
-                    self.comprueba("film_carpeta", dentro,
-                                   f"pestaña {tab}, renglón {i} («{r['texto']}») → {e['ocr'][:110]}")
-                    if dentro:
-                        return True
-                    self.c.tecla("m")       # cerrar y volver a abrir el menú
-                    time.sleep(6)
-                    self.c.tecla("m")
-                    time.sleep(8)
-                    return False
+                if "film" not in r["texto"].lower():
+                    continue
+                self.res["film_fila"] = {"pestana": tab, "indice": i, "rotulo": r["texto"]}
+                for _ in range(9):
+                    self.c.tecla("up")
+                    time.sleep(0.2)
+                for _ in range(i + 1):
+                    self.c.tecla("down")
+                    time.sleep(0.6)
+                e = self._tras_ret(tab, i)
+                dentro = any(x in e["ocr"].lower() for x in ("kodak", "fujifilm", "ektar"))
+                motivo = (f"pestaña {tab}, renglón {i} («{r['texto']}») → {e['ocr'][:110]}")
+                if not dentro and not e["ocr"].strip():
+                    motivo += (f"; el área de items quedó en negro ({e['png']}), sin renglones ni tras"
+                               f" «down» ni tras otro «Intro»")
+                self.comprueba("film_carpeta", dentro, motivo)
+                if dentro:
+                    return True
+                self.c.tecla("m")       # cerrar y volver a abrir el menú
+                time.sleep(6)
+                self.c.tecla("m")
+                time.sleep(8)
+                return False
             self.comprueba(f"film_pestana_{tab}_vacia", True,
                            f"pestaña {tab}: {[r['texto'][:18] for r in filas][:6]}")
             self.c.tecla("right")           # siguiente pestaña
             time.sleep(1.5)
-        self.comprueba("film_carpeta", False, "no se encontró la carpeta Film en 6 pestañas")
+        self.comprueba("film_carpeta", False, "no se encontró la fila Film en 6 pestañas")
         return False
 
     def sale_menu(self) -> None:
@@ -210,22 +301,27 @@ class Prueba:
         self.paso("fn-cierra", "f", pausa=10)
 
     def lente(self) -> None:
-        """Focus Bracket en 3 (id 0x107020E) y una foto: la trama 0x1D debe salir con el paso del ajuste."""
-        # 0x43541000/0x438C6F68/0x43FB8160 son direcciones VIRTUALES del espacio de av-cam: `memoria`
-        # lee direcciones FÍSICAS, así que aquí solo se apunta lo que sale (medido 0, ver informe §6.1).
+        """Focus Bracket en 3 con paso y una foto: la trama 0x1D debe salir con el paso del ajuste.
+
+        La navegación es por OCR: la carpeta «CFW» no está siempre en el mismo renglón (en la NAND 4.25
+        la pestaña de cámara trae AEL, Silent Shooting, Picture Profile, Film Simulation, CFW, e-Prim…).
+        """
+        # 0x43541000/0x438C6F68/0x43FB8160 son direcciones VIRTUALES de av-cam: `memoria` lee direcciones
+        # FÍSICAS, así que aquí solo se apunta lo que sale.
         self.res["fb_ram"] = {"0x43541000": self.c.memoria(0x43541000, 8).hex(),
                               "0x438C6F68": self.c.memoria(0x438C6F68, 4).hex(),
                               "0x43FB8160": self.c.memoria(0x43FB8160, 8).hex()}
-        self.paso("cfw", "m", pausa=10)
-        self.paso("cfw-baja", "down", "down", pausa=2)
-        e = self.paso("cfw-carpeta", "ret", pausa=6)
-        if "Focus" not in e["ocr"] and "Bracket" not in e["ocr"]:
-            self.comprueba("lente_fb", False, f"no se abrió la carpeta CFW: {e['ocr'][:120]}")
+        if not self._carpeta(("cfw",), "cfw"):
+            self.comprueba("lente_fb", False, "no se abrió la carpeta CFW")
             return
-        self.paso("cfw-fb-lista", "ret", pausa=4)
-        self.c.tecla("down")
-        time.sleep(0.8)
-        self.paso("cfw-fb-3", "ret", pausa=4)
+        fila = self._pagina(("focus bracket", "horquillado"))
+        if fila is None:
+            self.comprueba("lente_fb", False, "la carpeta CFW no tiene la fila de Focus Bracket")
+            return
+        self.c.tecla("ret")             # ya estamos dentro de la carpeta: el cursor sigue en su fila
+        time.sleep(4)
+        ok, texto = self._escoge("3")
+        self.comprueba("lente_fb", ok, f"N=3 elegido sobre «{texto}»")
         self.res["backup_fb"] = {k: self.ids()[k] for k in ("fb_n", "fb_paso")}
         self.paso("cfw-fuera", "m", pausa=10)
         self.foto("foto-fb")
