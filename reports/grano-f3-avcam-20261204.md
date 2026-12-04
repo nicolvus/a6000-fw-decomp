@@ -145,11 +145,48 @@ blob.
   nuevo: `grano.en_zona_g18`, `grano.ventana_escrita` (escrita con `grano`, a cero sin él), `grano.sin_ganchos` (los cinco ganchos
   de fábrica) y `grano.funciones_conocidas` (`og` y `grano` están en `build_cfw_film.FUNCIONES` y lo pedido está en el constructor).
 
-<!-- RESULTADO_VERIFICADOR -->
+**Verificado con** `verifica_cfw428.py build/grano-avcam/build/pkg-4.28/firmware.tar --funciones film,pp,exfine,nr,fb,og,grano --rapido`
+(paquete construido con `build_cfw_film.py … --funciones film,pp,exfine,nr,fb,og,grano`; sha256 del tar
+`0b0f8ab6…`, 171 689 472 B):
+
+| comprobación | resultado |
+|---|---|
+| `avcam.mismo_tamano` | ✅ |
+| `avcam.pipeline_igual_al_comando` | ✅ (el `av-cam` del paquete es byte a byte el de la cadena con grano) |
+| `avcam.bytes_en_el_paquete` | ✅ |
+| `avcam.parches` | pp 33 939 B · film 670 · og 243 · nr 46 · fb 158 · **grano 392** |
+| `avcam.sin_solapes` | ✅ |
+| `avcam.cuevas_en_zona_g18` | ✅ |
+| `avcam.sin_nucleo_iso` / `avcam.sin_opengate` | ✅ / ✅ (con `og` declarado: los dos ganchos de OpenGate están puestos) |
+| `avcam.opengate_*` | ✅ |
+| `grano.en_zona_g18` | ✅ |
+| `grano.ventana_escrita` | ✅ (y a cero cuando la build no pide `grano`) |
+| `grano.sin_ganchos` | ✅ (comparado con la cadena justo antes del grano) |
+| `grano.funciones_conocidas` | ✅ (`og` y `grano` están en `build_cfw_film.FUNCIONES`; lo pedido, en el constructor) |
+
+El paquete **no** es una entrega: le faltan `--iconos --serie-fb`, así que el verificador deja en rojo lo que depende de esas dos
+opciones (`libObj` sin el motor de serie, `image_cmn_169.uxc` distinto del aprobado, `nflasha5`/`setting/*` en los miembros
+cambiados) — no tiene nada que ver con el grano y es lo esperado para ese comando. La reconstrucción con el comando de entrega
+(`--iconos --serie-fb`) **falló al empaquetar** (`fwtool unpack` del `.dat` recién creado, exit 1): queda como lo primero a mirar
+cuando se retome, no se ha depurado aquí.
+
 
 ## 5. Emulador: qué se ha podido medir
 
-<!-- RESULTADO_EMULADOR -->
+Una sesión con la NAND sellada (`build/grano-avcam/emu`, `sesion_ram.py`), 623 s hasta la pantalla de disparo, 0 diálogos (la NAND
+ya los tenía aceptados), captura `pantalla-ram.png`. Lo que da y lo que no:
+
+- **Arranca y llega a disparo sin lanzar nada**: sí (el disparo se intentó en una sesión anterior y la máquina se colgó al capturar
+  pantalla con el monitor, `TimeoutError` en `screendump`; no se ha podido leer el JPEG de esta build).
+- **La ventana del grano no se puede comprobar por esta vía**: `Camara.memoria()` usa `pmemsave`, que lee **direcciones físicas**;
+  `0x43FB8800` y `0x438C6F68` son **virtuales** de `av-cam`, así que la lectura devolvió 32 y 4 ceros
+  (`ram.json`: `ventana_grano: 0000…`, `gancho_jpeg: 00000000`) y **no distingue** la build sellada de la nueva. La consecuencia es
+  la misma que ya estaba documentada y no cambia el resultado: como la escalera BIS no sella desde el 03-12 22:45 y `nflasha15`
+  inyectado no arranca, **el emulador no puede ejecutar el motor de este hito**; la comprobación del paquete se hace por bytes
+  (§4) y la del efecto en la foto queda para la cámara.
+- Corrige una premisa del arnés: la comprobación de «qué gancho hay en `0x438C6F68`» que hace `scripts/emu/camara.py` con
+  `bl_thumb` necesita leer la RAM **virtual** (o traducir), no `pmemsave` a pelo.
+
 
 ## 6. Qué no se puede verificar sin la cámara
 
