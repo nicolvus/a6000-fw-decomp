@@ -348,13 +348,44 @@ def test_aviso_fecha_se_reconoce_por_el_texto() -> None:
 
 
 def test_listo_cierra_el_aviso_de_fecha_sin_boton_naranja(tmp_path: Path, monkeypatch) -> None:
-    """El aviso que `completa.dialogo()` no ve: se cierra con «abajo» (Cancelar) + «Intro»."""
+    """El aviso que `completa.dialogo()` no ve se cierra con «m» (MENU = Cancelar, medido por SA-1b).
+
+    «abajo»+«Intro» **no** vale: entra en «Ajuste fecha/hora», una página sin Cancelar donde las teclas
+    siguientes mueven la hora y la región. Por eso aquí se exige «m» y nada más.
+    """
     s = SesionGuionada(["negra", "aviso", "viva", "viva", "viva", "viva"],
                        ["", "Configuracion area / Fecha-Hora  Cancelar", "", "", "", ""])
     monkeypatch.setattr(C, "texto", lambda png, **kw: s.textos[min(max(s.i - 1, 0), len(s.textos) - 1)])
     vistos = C.listo(s, tmp_path, dialogos=1, espera=0, espera_dialogo=0, espera_tecla=0)
     assert len(vistos) == 1, vistos
-    assert s.teclas == ["down", "ret"], s.teclas
+    assert s.teclas == ["m"], s.teclas
+
+
+def test_listo_sale_del_ajuste_de_fecha_con_menu(tmp_path: Path, monkeypatch) -> None:
+    """Si el aviso ya derivó en «Ajuste fecha/hora» (sin Cancelar), la salida también es «m»."""
+    s = SesionGuionada(["negra", "aviso", "aviso", "viva", "viva", "viva"],
+                       ["", "Configuracion area / Fecha-Hora  Cancelar",
+                        "Ajuste fecha/hora  Fecha 31-12-2037 0:00", "", "", ""])
+    monkeypatch.setattr(C, "texto", lambda png, **kw: s.textos[min(max(s.i - 1, 0), len(s.textos) - 1)])
+    C.listo(s, tmp_path, dialogos=1, espera=0, espera_dialogo=0, espera_tecla=0)
+    assert s.teclas == ["m", "m"], s.teclas
+    assert C.pagina_fecha(s.textos[-1]) is False
+
+
+def test_camara_listo_no_acaba_dentro_del_ajuste_de_fecha(tmp_path: Path, monkeypatch) -> None:
+    """`Camara.listo()` del arnés: cierra el aviso con «m» y deja constancia de que no está en fecha."""
+    s = SesionGuionada(["negra", "negra", "aviso", "viva", "viva", "viva", "viva", "viva"],
+                       ["", "", "Configuracion area / Fecha-Hora  Cancelar", "", "", "", "", ""])
+    monkeypatch.setattr(C, "texto", lambda png, **kw: s.textos[min(max(s.i - 1, 0), len(s.textos) - 1)])
+    monkeypatch.setattr(harness.time, "sleep", lambda seg: None)
+    cam = harness.Camara(tmp_path / "listo")
+    cam.sesion = s
+    cam.t0 = time.monotonic() - 10_000            # como si el arranque ya hubiera pasado
+    cam.listo(dialogos=1)
+    assert s.teclas == ["m"], s.teclas
+    assert cam.pantalla_ok is True, cam.pantalla_final
+    assert cam.avisos_fecha == 1, cam.avisos_fecha
+    assert "fecha_tras_listo" not in cam.tiempos
 
 
 def test_listo_varia_la_tecla_si_el_mismo_dialogo_se_repite(tmp_path: Path) -> None:

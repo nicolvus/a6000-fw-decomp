@@ -500,16 +500,17 @@ class Camara:
                 # con «abajo» (foco a «Cancelar») + «Intro». Si no, la cámara se queda dentro de «Ajuste
                 # fecha/hora» y las teclas del menú cambian la fecha en vez de navegar.
                 txt = C.texto(png)
-                if C.aviso_fecha(txt) or (C.pagina_fecha(txt) and "cancelar" in C.normaliza(txt)):
+                if C.aviso_fecha(txt) or C.pagina_fecha(txt):
                     libres = 0
                     pulsadas += 1
                     vistos.append(txt)
                     self.avisos_fecha += 1
                     self.tiempos.setdefault("aviso_fecha_s", round(time.monotonic() - self.t0, 1))
-                    self.sesion.tecla("down")
-                    time.sleep(1.5)
-                    self.sesion.tecla("ret")
-                    time.sleep(10)
+                    # MENU hace de «Cancelar» en el aviso (medido por SA-1b, 03-12-2026). «abajo»+«Intro»
+                    # *entra* en «Ajuste fecha/hora», una página sin Cancelar en la que «abajo» mueve la
+                    # hora y la región: de ahí las sesiones en las que el menú «no navegaba».
+                    self.sesion.tecla("m")
+                    time.sleep(6)
                     continue
             if K.negra(png):
                 libres = 0
@@ -526,13 +527,14 @@ class Camara:
         self.dialogos_aceptados = len(vistos)
         png, txt = self.pantalla("00-listo.png")
         if C.aviso_fecha(txt) or C.pagina_fecha(txt):
-            # Todavía dentro: se cierra una vez más antes de dar la sesión por lista, y queda anotado.
+            # Todavía dentro: se sale con «m» (hasta dos veces) y se comprueba por OCR, no a ciegas.
             self.tiempos["fecha_tras_listo"] = True
-            self.sesion.tecla("down")
-            time.sleep(1.5)
-            self.sesion.tecla("ret")
-            time.sleep(8)
-            png, txt = self.pantalla("00-listo-tras-fecha.png")
+            for intento in range(2):
+                self.sesion.tecla("m")
+                time.sleep(6)
+                png, txt = self.pantalla(f"00-listo-tras-fecha{intento + 1}.png")
+                if not (C.aviso_fecha(txt) or C.pagina_fecha(txt)):
+                    break
             self.tiempos["fecha_tras_listo_arreglado"] = not (
                 C.aviso_fecha(txt) or C.pagina_fecha(txt))
         self.pantalla_final = txt

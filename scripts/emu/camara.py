@@ -369,9 +369,9 @@ def listo(sesion, carpeta: Path, dialogos: int = 4, *, tope: int = 90, espera: f
     """Deja la cámara en la pantalla de disparo aceptando los diálogos de primera vez.
 
     Orden de las cosas (importante): **primero se espera a que el diálogo esté en pantalla y solo
-    entonces se pulsa**. El aviso de «Configuración área/Fecha/Hora» de una NAND sin reloj nace con el
-    foco en el campo de fecha: «abajo» lo lleva a «Cancelar» e «Intro» lo cierra (así lo hace
-    `completa.instala_usb`). Pulsar «abajo» antes de que el diálogo exista (cuando el arranque tarda más
+    entonces se pulsa**. El aviso de «Configuración área/Fecha/Hora» se cierra con **«m»** (MENU hace de
+    «Cancelar»; medido por SA-1b): «abajo»+«Intro» **entra** en el ajuste de fecha, que es una página sin
+    Cancelar donde las teclas siguientes mueven la hora y la región. Pulsar «abajo» antes de que el diálogo exista (cuando el arranque tarda más
     de lo previsto: la NAND sellada hace su ciclo OFF_BY_BIS y `Kernel Jump MODE#2`) deja el foco donde
     estaba y el «Intro» siguiente **abre el ajuste de fecha**, con lo que la sesión se queda alternando
     dos pantallas hasta agotar la espera (fallo reportado por SA-4 el 03-12-2026).
@@ -405,24 +405,17 @@ def listo(sesion, carpeta: Path, dialogos: int = 4, *, tope: int = 90, espera: f
             time.sleep(espera_dialogo)
             continue
         if not K.negra(png):
-            # El aviso de «Configuración área / Fecha/Hora» no lleva botón naranja: si no se atiende, la
-            # cámara se queda dentro de «Ajuste fecha/hora» y las teclas del menú cambian la fecha
-            # (SA-5, 03-12-2026). Se reconoce por el texto, no por los píxeles del botón.
+            # El aviso de «Configuración área / Fecha/Hora» no lleva botón naranja y trae «Intro /
+            # Cancelar»: **MENU hace de Cancelar** (medido por SA-1b el 03-12-2026). Cerrarlo con
+            # «abajo»+«Intro» *entra* en «Ajuste fecha/hora», una página sin Cancelar en la que «abajo»
+            # mueve la hora y la región y de la que solo se sale con «m»: de ahí las sesiones raras.
+            # Si ya estamos dentro de esa página, también se sale con «m».
             txt = texto(png)
-            if aviso_fecha(txt):
+            if aviso_fecha(txt) or pagina_fecha(txt):
                 libres = 0
                 pulsadas += 1
                 vistos.append(txt)
-                sesion.tecla("down")             # el foco del aviso: de la fecha a «Cancelar»
-                time.sleep(espera_tecla)
-                sesion.tecla("ret")
-                time.sleep(espera_dialogo)
-                continue
-            if pagina_fecha(txt) and "cancelar" in normaliza(txt):
-                libres = 0
-                sesion.tecla("down")             # «Cancelar» y salir de la página
-                time.sleep(espera_tecla)
-                sesion.tecla("ret")
+                sesion.tecla("m")
                 time.sleep(espera_dialogo)
                 continue
         if K.negra(png):
