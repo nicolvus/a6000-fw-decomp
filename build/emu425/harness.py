@@ -576,20 +576,27 @@ class Camara:
             self.tecla("up")
             time.sleep(espera)
 
-    def _busca_pestana(self, rotulos: tuple[str, ...], pestanas: int, nombre: str) -> int | None:
-        """Recorre las pestañas leyendo sus renglones y devuelve la que tiene algún `rotulos`.
+    def _busca_pestana(self, rotulos: tuple[str, ...], pestanas: int, nombre: str,
+                       paginas: int = 5) -> dict | None:
+        """Busca `rotulos` en todas las pestañas **y en todas sus páginas**; devuelve dónde está.
 
-        Cada «right» cambia de pestaña y deja el foco en los renglones, así que se sube otra vez antes
-        del siguiente (ver `_barra`). Empieza en la primera: se llama después de `_barra()`.
+        Medido el 03-12-2026: una pestaña tiene varias páginas (el indicador `1 2 3 4 5 6` de debajo de
+        la barra) y las filas de cámara («AEL con obturad.», «Film Simulation», «CFW»…) **no están en la
+        primera**: barrer solo la primera página de cada pestaña no las encuentra nunca. Con el foco en
+        los renglones, «right» pasa de página; con el foco en la barra, «right» pasa de pestaña; «up»
+        devuelve el foco a la barra.
         """
         for tab in range(pestanas):
-            png = self.captura(f"nav-{nombre}-pestana{tab}")
-            if any(any(x in C.normaliza(r) for x in rotulos) for r in self.renglones(png)):
-                return tab
-            self.tecla("right")
-            time.sleep(1.2)
-            self.tecla("up")
+            for pagina in range(paginas):
+                png = self.captura(f"nav-{nombre}-t{tab}p{pagina}")
+                if any(any(x in C.normaliza(r) for x in rotulos) for r in self.renglones(png)):
+                    return {"tab": tab, "pagina": pagina}
+                self.tecla("right")          # foco en los renglones: página siguiente
+                time.sleep(1.0)
+            self.tecla("up")                 # a la barra…
             time.sleep(0.3)
+            self.tecla("right")              # …y pestaña siguiente (el foco vuelve a los renglones)
+            time.sleep(1.0)
         return None
 
     def _entra(self, rotulos: tuple[str, ...], *, nombre: str, menu_abierto: bool = False,
@@ -599,16 +606,18 @@ class Camara:
         Camina leyendo la fila resaltada (`resaltado`) en vez de contar renglones: así vale igual en una
         página del menú, dentro de una carpeta y en una lista.
         """
-        salida: dict = {"ok": False, "etiqueta": "/".join(rotulos), "pestana": None, "renglon": None,
+        salida: dict = {"ok": False, "etiqueta": "/".join(rotulos), "pestana": None, "pagina": None,
+                        "renglon": None,
                         "origen": "", "destino": "", "vacia": True, "pantalla": "", "ruta": None}
         if not menu_abierto:
             self.abre_menu()
             self._barra()                    # barra de pestañas, en la primera
-            tab = self._busca_pestana(rotulos, pestanas, nombre)
-            if tab is None:
+            sitio = self._busca_pestana(rotulos, pestanas, nombre)
+            if sitio is None:
                 salida["destino"] = "no está en las pestañas"
                 return salida
-            salida["pestana"] = tab          # el cursor se queda en la barra de esa pestaña
+            salida.update(pestana=sitio["tab"], pagina=sitio["pagina"])
+            self._arriba()                   # al primer renglón de la página encontrada
         else:
             self._arriba()                   # ya estamos dentro: subir al primer renglón
         for n in range(-1, renglones):           # -1: el renglón en el que ya está el cursor

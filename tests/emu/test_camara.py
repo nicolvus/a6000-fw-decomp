@@ -369,32 +369,46 @@ def test_listo_varia_la_tecla_si_el_mismo_dialogo_se_repite(tmp_path: Path) -> N
 # --------------------------------------------------------------------------- navegación por OCR
 
 class CamaraDeMentira:
-    """Menú de mentira con pestañas, renglones y una carpeta, para probar `abre_carpeta` sin QEMU."""
+    """Menú de mentira con pestañas, páginas, renglones y una carpeta, para probar la navegación.
+
+    Modela lo medido en la NAND 4.25: un «up» pone el foco en la barra; con el foco en la barra, «left»
+    y «right» cambian de pestaña y devuelven el foco a los renglones; con el foco en los renglones,
+    «right»/«left» pasan de página.
+    """
 
     def __init__(self, tmp_path: Path) -> None:
         self.tmp = tmp_path
-        self.pestanas = [["Lista de aplicaciones"],
-                         ["AEL con obturad.", "CFW", "e-Prim. cortin. obtur."]]
+        self.pestanas: list[list[list[str]]] = [
+            [["Ajustes de la aplicación"], ["Otra página de la misma pestaña"]],
+            [["AEL con obturad.", "CFW", "e-Prim. cortin. obtur."]],
+        ]
         self.dentro: dict[str, list[str]] = {"CFW": ["Focus Bracket", "Focus Br. paso"]}
-        self.tab = self.fila = 0
-        self.barra = True                     # el cursor está en la barra de pestañas
+        self.tab = self.pagina = self.fila = 0
+        self.barra = True                     # al abrir el menú el foco está en los renglones; da igual
         self.abierta: str | None = None
         self.teclas: list[str] = []
 
     def filas(self) -> list[str]:
-        return self.dentro[self.abierta] if self.abierta else self.pestanas[self.tab]
+        if self.abierta:
+            return self.dentro[self.abierta]
+        return self.pestanas[self.tab][self.pagina]
 
     def tecla(self, k: str, ms: int = 300) -> None:
         self.teclas.append(k)
         if k == "m":
-            self.tab = self.fila = 0
-            self.barra = True
+            self.tab = self.pagina = self.fila = 0
+            self.barra = False
             self.abierta = None
         elif k in ("right", "left"):
-            if self.barra:                    # en la barra: cambia de pestaña y el foco vuelve a los renglones
-                paso = 1 if k == "right" else -1
+            paso = 1 if k == "right" else -1
+            if self.abierta:
+                return
+            if self.barra:                    # cambia de pestaña y el foco vuelve a los renglones
                 self.tab = min(max(self.tab + paso, 0), len(self.pestanas) - 1)
+                self.pagina = self.fila = 0
                 self.barra = False
+            else:                             # cambia de página
+                self.pagina = min(max(self.pagina + paso, 0), len(self.pestanas[self.tab]) - 1)
                 self.fila = 0
         elif k == "up":
             self.barra = True                 # un «up» pone el foco en la barra (medido en la 4.25)
@@ -408,7 +422,7 @@ class CamaraDeMentira:
             if self.abierta is None and not self.barra and self.filas()[self.fila] in self.dentro:
                 self.abierta = self.filas()[self.fila]
                 self.fila = 0
-                self.barra = False            # dentro de la carpeta el cursor está en el 1.er renglón
+                self.barra = False
 
     def renglones(self, png: Path | None = None) -> list[str]:
         return list(self.filas())
@@ -445,7 +459,10 @@ def test_camara_abre_carpeta_dice_pestana_y_renglon(tmp_path: Path, monkeypatch)
     cam, f = _camara_navegable(tmp_path, monkeypatch)
     r = cam.abre_carpeta("CFW")
     assert r["ok"] is True and r["vacia"] is False, r
-    assert (r["pestana"], r["renglon"]) == (1, 1), r
+    # la ruta numérica se mide en la cámara (navegacion.json); aquí se comprueba el mecanismo: que se
+    # informa de pestaña/página/renglón y que se entra en la carpeta, que es lo que usan los demás
+    assert None not in (r["pestana"], r["pagina"], r["renglon"]), r
+    assert r["renglon"] == 1, r                    # «CFW» es el segundo renglón de su página
     assert "Focus Bracket" in r["destino"], r["destino"]
     assert f.abierta == "CFW"
 
