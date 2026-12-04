@@ -21,17 +21,24 @@ plaza. Detalle y evidencia: [shutter-f5-escritor-fuera-de-avcam-20261203.md](shu
 4. Fila `F5-SHUTTER-A` de `docs/PENDIENTES.md` actualizada (ABIERTO, con lo que falta).
 5. Nada de cámara real, flasheo ni SWD; sin paquete construido.
 
+## Dato nuevo del mod (persona que ya lo hizo en la A6000)
+
+«Min.SS» **no es un recorte del espejo de la AE**: es el **límite inferior de la velocidad cuando la AE
+resuelve el par (SS, ISO) en A con ISO AUTO**, más el aviso amarillo parpadeante cuando el ISO está en el
+máximo del rango (la cámara quiere subir ISO y compensa bajando SS). Se activa en A **manteniendo el botón
+ISO (d-pad derecha) 0,5 s**, y en A el **d-pad pasa a mover SS** y la rueda la apertura, respetando
+«Dial/Wheel Setup». Encaja con lo medido: el Tv del EC entra por `objeto+0x1448/+0x144a` y **no tiene
+escritor en `av-cam`** → buscar el escritor y la decisión SS↔ISO en los otros binarios (`im.elf`,
+`mcmn_drv.ko`, `libObj`, `cmn_view_processDataMgr`, `viewUnified*`), y la UI del gesto/aviso en el modelo.
+
 ## Primero que hay que hacer (en este orden)
 
-1. **Lanzar la trampa y leer el escritor** (~6 min de máquina, dentro de `bloqueo()`):
-
-   ```bash
-   P=/home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/.venv/bin/python
-   $P scripts/gui/shutter_limit_watch.py build/emu/SA4/f5-trampa3 --muestras 6
-   cat build/emu/SA4/f5-trampa3/trampa.txt          # resumen
-   ```
-   Si sale `error: el breakpoint del lector no se alcanzó a tiempo`, los diálogos de primera vez no se
-   resolvieron: mirar `build/emu/SA4/f5-trampa3/dlg-*.png`.
+1. **Lanzar la trampa CON OBJETIVO EMULADO y leer el escritor** (~6 min, dentro de `bloqueo()`).
+   Medido el 04-12 en `build/emu/SA4/f5-trampa3`: con `sd=False` y sin objetivo, el breakpoint del lector
+   (`0x437aa45a`) **no dispara en 90 s** —la AE no corre sin diafragma: el OSD pinta el `30"` de arranque y
+   el espejo de la AE sigue a cero—. Con objetivo hay programa de exposición y hay par que observar:
+   `Camara(..., lente="ekit")` (añade `-M sony-a6000,lens=ekit`). Si aun así no dispara, poner **varios
+   breakpoints a la vez** (`Z0` admite varios): `0x437aa45a` y `0x437f8868` (el llamante `0x437f8872`).
 
 2. Con el `pc` del escritor:
    * si cae en `0x4354xxxx…0x44xxxxxx` es `av-cam` (el barrido no lo veía: idioma raro — vectorial, `stm`,
