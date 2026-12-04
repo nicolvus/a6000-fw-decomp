@@ -45,7 +45,11 @@ fábrica por look y modo (118–291 niveles) y lo que deja la tabla— están en
 
 ## 3. El grano: del menú al JPEG
 
-La fila «Grano» (Off/Suave/Medio/Fuerte = 0/3/7/12) guarda el **índice** de la opción en `0x107021A`, como el resto de ajustes del CFW. El JPEG lo
+> **Corregido en [F3](../../reports/grano-f3-cadena-20261203.md) (03-12-2026):** la tabla 0/3/7/12 movía ±3 LSB en «Fuerte», por debajo del
+> ruido del recodificado JPEG, así que el grano llegaba al fichero y no se veía. La tabla vigente es **0/20/50/100** (±6,5 / ±13 / ±26 LSB) y
+> `lutdcim.sh` rehace la foto cuando cambia el grano (`LUT_OUT/<lut>/g<grano>/`). El resto de este apartado sigue valiendo.
+
+La fila «Grano» (Off/Suave/Medio/Fuerte = 0/20/50/100) guarda el **índice** de la opción en `0x107021A`, como el resto de ajustes del CFW. El JPEG lo
 procesa después `lutjpg`, que corre desde el shell y **no puede leer el Backup**, así que el hilo de la GUI hace de puente:
 
 1. `films.c` lee la fila cada 300 ms; si cambió, escribe la intensidad (texto decimal) en `/tmp/film_grano` con `open`/`write`/`close` (por `dlsym`; si
