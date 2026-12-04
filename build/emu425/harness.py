@@ -218,6 +218,36 @@ def bloqueo(espera: float | None = None, ruta: Path = BLOQUEO, plazas: int | Non
                 _suelta(f)
 
 
+def _agente(pid: int) -> str:
+    """Agente dueño de un pid, leído de `A6000_AGENTE` en su entorno ('' si no se puede)."""
+    try:
+        datos = Path(f"/proc/{pid}/environ").read_bytes()
+    except OSError:
+        return ""
+    for trozo in datos.split(b"\0"):
+        if trozo.startswith(b"A6000_AGENTE="):
+            return trozo.split(b"=", 1)[1].decode("utf-8", "replace")
+    return ""
+
+
+def _cola() -> list[dict]:
+    """Tickets en espera, en orden de turno, con pid, agente y segundos esperando.
+
+    Sirve para contestar «¿quién está esperando y desde cuándo?» sin adivinar con `ps`: los tickets se
+    llaman `<nanosegundos>-<pid>.ticket`, así que el orden del nombre es el turno.
+    """
+    fuera = []
+    for i, v in enumerate(sorted(COLA.glob("*.ticket")), 1):
+        try:
+            ns, pid = v.stem.split("-")[:2]
+            espera = time.time() - int(ns) / 1e9
+        except (IndexError, ValueError):
+            continue
+        fuera.append({"turno": i, "pid": int(pid), "agente": _agente(int(pid)),
+                      "espera_s": round(espera)})
+    return fuera
+
+
 def estado(ruta: Path = BLOQUEO, plazas: int | None = None) -> dict:
     """Quién ocupa cada plaza y qué sesiones hay en marcha (para no adivinar mirando `ps`)."""
     n = PLAZAS if plazas is None else int(plazas)
@@ -235,6 +265,7 @@ def estado(ruta: Path = BLOQUEO, plazas: int | None = None) -> dict:
             fh.close()
         fuera["plazas"][p.name] = {"ocupada": ocupada, "quien": duenyo(p) if ocupada else ""}
     fuera["en_cola"] = len(list(COLA.glob("*.ticket"))) if COLA.exists() else 0
+    fuera["cola"] = _cola()
     vistos = set()
     for e in sorted(REGISTRO.glob("*.json")) if REGISTRO.exists() else []:
         try:

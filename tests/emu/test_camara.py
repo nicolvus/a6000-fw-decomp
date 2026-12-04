@@ -371,6 +371,20 @@ def test_bloqueo_limpia_tickets_de_procesos_muertos(tmp_path: Path, monkeypatch)
     assert list(cola.glob("*.ticket")) == []
 
 
+def test_estado_lista_la_cola_con_su_turno(tmp_path: Path, monkeypatch) -> None:
+    """`estado()` dice quién espera y en qué orden, para no adivinar con `ps` (queja de SA-4)."""
+    ruta, cola = _rutas(tmp_path)
+    cola.mkdir(parents=True)
+    monkeypatch.setattr(harness, "COLA", cola)
+    (cola / f"00000000000000000001-{os.getpid()}.ticket").touch()
+    (cola / f"00000000000000000002-{os.getpid()}.ticket").touch()
+    e = harness.estado(ruta=ruta, plazas=1)
+    assert e["en_cola"] == 2
+    assert [c["turno"] for c in e["cola"]] == [1, 2]
+    assert all(c["pid"] == os.getpid() for c in e["cola"])
+    assert all(isinstance(c["agente"], str) and c["espera_s"] >= 0 for c in e["cola"])
+
+
 def test_estado_dice_quien_ocupa_cada_plaza(tmp_path: Path, monkeypatch) -> None:
     ruta, cola = _rutas(tmp_path)
     monkeypatch.setattr(harness, "COLA", cola)
