@@ -64,7 +64,7 @@ la familia del 30p medido:
 
 Por qué importa: sin la guarda, el ajuste en **On** cambiaba también el modo de lectura del Live View de **foto**
 (`0x01` → `0x03`; medido en la sesión anterior del emulador, `build/emu/OG125/ram2/`). Con la guarda, en foto el modo se
-queda en `0x01` y la imagen no cambia (medido: `build/emu/OG125/guarda2/sesion-guarda.json`, §5.2). En 24p la guarda
+queda en `0x01` y la imagen no cambia (medido: `build/emu/OG125/guarda2/sesion-guarda.json`, §5.3). En 24p la guarda
 deja el modo de Sony: el periodo de 48 Hz de `0x07/0x19` es otro y no se ha medido con OpenGate; se prefiere no tocarlo.
 Si el usuario graba en un modo no soportado, **no pasa nada**: la cámara se comporta como de fábrica.
 
@@ -85,6 +85,10 @@ No hay ninguna dependencia externa: ni el userland que lee `.cube` de la SD (`bu
 construcción), ni una app, ni un fichero que copiar. Lo único que se hace una vez es **instalar el paquete**; después todo se
 enciende y se apaga con la cámara. En el emulador, el stub de GDB de QEMU es la herramienta de **desarrollo** que hace de
 `/dev/mem` (no hay shell en la NAND sellada); no es algo que la cámara necesite ni que vaya en el `.dat`.
+
+Comprobado además sobre el `/usr` construido (`build/cfw428-og/files`): la etiqueta **«OpenGate» aparece en los 25
+`share/app/string_*.uxc`** (p. ej. `string_english.uxc`) y «CFW» en los mismos; los `.so` la referencian por id, sin literal
+(el texto va en los `.uxc`, como todos los del menú).
 
 Tres pruebas lo fijan: `test_la_fila_es_un_descriptor_nativo_solo_respaldo`,
 `test_el_parche_solo_lee_el_backup` (un único `bl`, a `Backup_read`) y
