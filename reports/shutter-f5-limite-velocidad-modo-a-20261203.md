@@ -60,12 +60,53 @@ validador `0x43802fea`; la exposición la construye `0x4383fe10` a partir de **o
 sale de los getters `0x4383fc48`/`0x4383fbc4` sobre `[r5+0x1c0]`). Por tanto «parchear el espejo» cambia
 lo que ve la UI y no la foto, y al contrario.
 
-## 3. El eslabón que falta (y por qué sin él no hay parche honesto)
+## 3. Quién escribe `[struct+0x15e]` (paso 1, cerrado en bytes)
 
-1. **Quién escribe la decisión.** No se ha localizado la instrucción que escribe la velocidad **elegida
-   por la AE** (auto) en el objeto del EC (`struct+0x15e`): los `strh` que tocan `#0x15e`
-   (`0x437afdca`, `0x437b0dec`, `0x437b0e0a`, `0x437b0f9c`) construyen el bloque de parámetros a partir
-   de otras fuentes (dos `udiv` a `0x4355faf0`), no de una comparación de AE.
+Barrido exhaustivo de **todos** los `str`/`strh` con desplazamiento `0x15e` en `av-cam` (`shutter_limit_scan.py
+imm 0x15e`, 169 inmediatos) y clasificación por el **origen del valor**:
+
+| Sitio | Instrucción | Origen del valor | ¿Es la decisión de la AE? |
+|---|---|---|---|
+| `0x437AA4BC` | `strh.w r2,[r3,#0x15e]` | `[r2+0xa]` de un bloque que se copia entero a `dest+0x150…+0x166` (`FUN_437a9d30`) | **No**: es una **ingesta** (copia de un bloque recibido) |
+| `0x438D259A` | `strh.w r3,[r4,#0x15e]` | `sp+0xc`, relleno de `0x43a1d97c`, que lee el **bloque de exposición del driver** (`+0x1e…+0x34`) (`FUN_438d2544`) | **No**: es la **exposición vigente**, no la decidida |
+| `0x437B0DEC`, `0x437B0E0A`, `0x437B0F9C` | `strh.w rX,[r4,#0x15e]` | copia de `[r8+0x164]` / `[sl+0x210]` / `[r5+0x11e]` | No: **constructores de parámetros** desde el objeto de ajustes |
+| `0x437AFDCA` | `strh.w r0,[r8,#0x15e]` | cociente de `0x4355faf0` (`udiv`) | No: conversión |
+| `0x437E1396` / `0x437E15CC` | `strh.w r3,[rX,#0x15e]` | `−1` / `+1` sobre el propio campo | No: **contador** de reintentos |
+| `0x437AAE24` | `strh.w r6,[r1,#0x15e]` | constante `0` | No: **puesta a cero** |
+| `0x438716AC` | `strh.w r2,[r4,#0x15e]` | tabla de 0x11 entradas × 3 bytes | No: tabla de conversión |
+| `0x437BB42C` | `strh.w r1,[r4,#0x15e]` | constante `9` | No: inicialización |
+| `0x43656048`, `0x4365605E` | `strh.w rX,[r4,#0x15e]` | estructura del módulo de la montura/imagen | No |
+
+**Resultado del paso 1**: en `av-cam` **ningún** escritor de `+0x15e` calcula la exposición a partir del
+medidor; el Tv de esa estructura **entra copiado** por dos vías:
+
+1. **Ingesta de un bloque** (`FUN_437a9d30`, `0x437a9d30`): el campo sale de `[r2+0xa]` de un bloque de
+   12 B que se vuelca a `dest+0x150…+0x166`. Ese bloque lo produce **otro** emisor (mensaje): no hay
+   ninguna instrucción en `av-cam` que lo calcule.
+2. **Exposición vigente del driver** (`FUN_438d2544` ← `0x43a1d97c`, campos `+0x1e/+0x20/+0x22/+0x24/+0x26/+0x30`):
+   el bloque es la **realimentación** del imager, no una decisión.
+
+Llamantes (REA): `FUN_438d2544` tiene **uno solo**, `0x438d2dfc`; `FUN_437a9d30` lo llaman la familia de
+`0x4379ed34…0x4379f814` (un despachador por casos, ~0xd0 B entre entradas), que es la que hay que leer
+para sacar el id del mensaje y, con él, el emisor en el userland.
+
+O sea: la decisión de la AE **no escribe** `+0x15e` dentro de `av-cam`; queda o en el emisor del mensaje
+(fuera de esta imagen) o en el código que sí calcula la exposición y que no usa ese campo. Por eso el
+parche razonable deja de ser «el clamp del Tv» y pasa a ser «el clamp del **bloque de exposición** en la
+ingesta», que es un punto único y sí afecta a la vez al OSD y a la foto (§6).
+
+Lo que **sí** queda descartado por bytes (lo que pedía el orquestador): los cuatro sitios «candidatos»
+(`0x437afdca`, `0x437b0dec`, `0x437b0e0a`, `0x437b0f9c`) son copias/conversiones, y los tres que
+parecían candidatos por su vecindad (`0x437e1396`, `0x437e15cc`, `0x437aae24`) son un contador y una
+puesta a cero.
+
+## 3-bis. El eslabón que falta (matizado tras el paso 1)
+
+1. **Quién produce el bloque de exposición.** Ya está barrido y descartado dentro de `av-cam` (§3): el
+   Tv llega copiado. Falta identificar el **emisor** del bloque de 12 B que consume `FUN_437a9d30`
+   (id de mensaje de su tabla de despacho) y, si el emisor está en otra imagen, su dirección: el
+   candidato natural es `libObj.so` (el modelo), que ya es donde viven `ModelCamera` y el reparto de
+   info `0x35` que consume la UI.
 2. **La unidad de `[r8+0x15e]`.** Está fuera de las dos escalas conocidas: la de los mensajes
    (`0x14e8…0x1cf8`, `Tv = 4096 + 256·log2(N)`) y la de las escaleras de denominadores. El conversor
    acota su dominio a `0x1101…0x117F` (127 pasos) con `0x1180` como origen y un `udiv` detrás, lo que

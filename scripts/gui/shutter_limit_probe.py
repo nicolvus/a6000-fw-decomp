@@ -81,12 +81,37 @@ def campos_distintos(a: bytes, b: bytes, tope: int = 400) -> list[int]:
     return out
 
 
+def _exif(c: Camara, ficheros: list[str], carpeta: Path) -> dict:
+    """`ExposureTime`/`ShutterSpeedValue`/`ISO` de las fotos nuevas (calibración de la unidad de Tv)."""
+    from PIL import ExifTags, Image
+
+    out: dict = {}
+    if not ficheros:
+        return out
+    destino = c.extrae_sd(carpeta / "sd")
+    for f in ficheros:
+        jpg = next(destino.rglob(Path(f).name), None)
+        if jpg is None:
+            continue
+        with Image.open(jpg) as im:
+            ex = im.getexif()
+            nombres = {v: k for k, v in ExifTags.TAGS.items()}
+            d = {}
+            for etiqueta in ("ExposureTime", "ShutterSpeedValue", "FNumber", "ISOSpeedRatings", "PhotographicSensitivity"):
+                if etiqueta in nombres and nombres[etiqueta] in ex:
+                    v = ex[nombres[etiqueta]]
+                    d[etiqueta] = str(v) if not isinstance(v, tuple) else v
+            out[f] = {"ruta": str(jpg), "exif": d}
+    return out
+
+
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("carpeta", nargs="?", default=str(ROOT / "build/emu/SA4/f5"), type=Path)
     ap.add_argument("--nand", type=Path, help="NAND a emular (por defecto, la 4.25 sellada del arnés)")
     ap.add_argument("--espera-modo", type=float, default=8.0, help="segundos tras girar el dial")
     ap.add_argument("--sin-ocr", action="store_true")
+    ap.add_argument("--foto", action="store_true", help="con SD: una foto en modo A y su ExposureTime (calibración)")
     a = ap.parse_args(argv[1:])
     carpeta = a.carpeta.resolve()
     carpeta.mkdir(parents=True, exist_ok=True)
@@ -96,7 +121,7 @@ def main(argv: list[str]) -> int:
                  "modos": {}, "candidatos": {}}
     tomas: dict[str, bytes] = {}
     ruido: dict[str, list[int]] = {}
-    with bloqueo(), Camara(carpeta / "p0", sd=False, nand=a.nand) as c:
+    with bloqueo(), Camara(carpeta / "p0", sd=a.foto, nand=a.nand) as c:
             falta = c.arranque - (time.monotonic() - c.t0)      # ARRANQUE = 150 s hasta live view
             if falta > 0:
                 time.sleep(falta)
@@ -117,6 +142,13 @@ def main(argv: list[str]) -> int:
                 ruido[nombre] = campos_distintos(v1, v2)
                 res["modos"][nombre] = {"posicion_dial": pos, "ocr": texto,
                                         "ruido_bytes": len(ruido[nombre])}
+            if a.foto:
+                c.sesion.hmp("qom-set /machine mode-dial 5")     # A antes de disparar
+                time.sleep(4)
+                antes = set(c.fotos())
+                c.dispara()
+                nuevas = [f for f in c.foto(espera=120, pausa=5) if f not in antes]
+                res["foto"] = {"ficheros": nuevas, "exif": _exif(c, nuevas, carpeta)}
             ref = "P"
             for otro in ("A", "S", "M"):
                 dif = campos_distintos(tomas[ref], tomas[otro], tope=600)
