@@ -389,13 +389,14 @@ class CamaraDeMentira:
             self.tab = self.fila = 0
             self.barra = True
             self.abierta = None
-        elif k == "right":
-            self.tab = min(self.tab + 1, len(self.pestanas) - 1)
-        elif k == "left":
-            self.tab = max(self.tab - 1, 0)
+        elif k in ("right", "left"):
+            if self.barra:                    # en la barra: cambia de pestaña y el foco vuelve a los renglones
+                paso = 1 if k == "right" else -1
+                self.tab = min(max(self.tab + paso, 0), len(self.pestanas) - 1)
+                self.barra = False
+                self.fila = 0
         elif k == "up":
-            if self.fila == 0:
-                self.barra = True
+            self.barra = True                 # un «up» pone el foco en la barra (medido en la 4.25)
             self.fila = max(self.fila - 1, 0)
         elif k == "down":
             if self.barra:

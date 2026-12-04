@@ -85,13 +85,17 @@ class Prueba:
     # ------------------------------------------------------------------ navegación por OCR
 
     def _menu(self) -> None:
-        """Abre el menú y se pone en la barra de pestañas más a la izquierda (la de cámara)."""
+        """Abre el menú y deja el cursor en la barra de pestañas, en la primera (la de cámara).
+
+        Medido en la NAND 4.25: un «up» pone el foco en la barra y cada «left»/«right» cambia de pestaña
+        y devuelve el foco a los renglones, así que el par es «left» y luego «up». Siete pares dan la
+        vuelta a las seis pestañas y acaban en la primera con el foco en la barra.
+        """
         self.paso("menu-abre", "m", pausa=10)
-        for _ in range(9):
-            self.c.tecla("up")
-            time.sleep(0.2)
-        for _ in range(8):
+        for _ in range(7):
             self.c.tecla("left")
+            time.sleep(0.3)
+            self.c.tecla("up")
             time.sleep(0.3)
 
     def _pagina(self, rotulos: tuple[str, ...], pestanas: int = 6) -> dict | None:
@@ -107,6 +111,8 @@ class Prueba:
                             "filas": [x["texto"][:22] for x in filas]}
             self.c.tecla("right")
             time.sleep(1.5)
+            self.c.tecla("up")
+            time.sleep(0.3)
         return None
 
     def _abre_pagina(self, rotulos: tuple[str, ...], nombre: str, tope: int = 10) -> dict | None:

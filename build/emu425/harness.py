@@ -509,14 +509,21 @@ class Camara:
         self.marca("menú abierto")
         return self.pantalla(nombre)
 
-    def _barra(self, espera: float = 0.25) -> None:
-        """Sube el cursor a la barra de pestañas y se va a la primera (la de la izquierda)."""
-        for _ in range(9):
+    def _barra(self, espera: float = 0.3) -> None:
+        """Deja el cursor en la barra de pestañas, en la primera (la de la cámara).
+
+        Medido en la NAND 4.25 el 03-12-2026 (`build/emu/SA0-probe/500-probe-up0.png`): con el menú
+        abierto, **un** «up» pone el foco en la barra (la pestaña activa se pinta en naranja) y entonces
+        cada «left»/«right» cambia de pestaña **y devuelve el foco a los renglones**
+        (`600-probe-right0.png`: tras un «right» la fila «Borrar» está resaltada). Por eso el par es
+        «left» y después «up»: siete pares dan la vuelta completa a las seis pestañas y dejan el cursor
+        en la barra de la primera.
+        """
+        for _ in range(7):
+            self.tecla("left")
+            time.sleep(espera)
             self.tecla("up")
             time.sleep(espera)
-        for _ in range(8):
-            self.tecla("left")
-            time.sleep(espera + 0.1)
 
     def _arriba(self, espera: float = 0.25) -> None:
         """Sube al primer renglón de la página que está abierta (sin cambiar de pestaña)."""
@@ -525,13 +532,19 @@ class Camara:
             time.sleep(espera)
 
     def _busca_pestana(self, rotulos: tuple[str, ...], pestanas: int, nombre: str) -> int | None:
-        """Recorre las pestañas leyendo sus renglones y devuelve la que tiene algún `rotulos`."""
+        """Recorre las pestañas leyendo sus renglones y devuelve la que tiene algún `rotulos`.
+
+        Cada «right» cambia de pestaña y deja el foco en los renglones, así que se sube otra vez antes
+        del siguiente (ver `_barra`). Empieza en la primera: se llama después de `_barra()`.
+        """
         for tab in range(pestanas):
             png = self.captura(f"nav-{nombre}-pestana{tab}")
             if any(any(x in C.normaliza(r) for x in rotulos) for r in self.renglones(png)):
                 return tab
             self.tecla("right")
-            time.sleep(1.5)
+            time.sleep(1.2)
+            self.tecla("up")
+            time.sleep(0.3)
         return None
 
     def _entra(self, rotulos: tuple[str, ...], *, nombre: str, menu_abierto: bool = False,
