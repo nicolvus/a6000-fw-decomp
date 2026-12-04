@@ -18,6 +18,7 @@ tests/emu/test_vivo.py`) porque cada arranque son ~150 s y un QEMU de 1 GiB.
 """
 from __future__ import annotations
 
+import json
 import os
 import struct
 from pathlib import Path
@@ -181,21 +182,23 @@ def test_tramas_lente_descarta_lineas_rotas() -> None:
 
 # --------------------------------------------------------------------------- bloqueo
 
-def test_bloqueo_es_exclusivo_y_anota_el_pid(tmp_path: Path) -> None:
+def test_bloqueo_es_exclusivo_y_anota_el_pid(tmp_path: Path, monkeypatch) -> None:
     ruta = tmp_path / "emu.lock"
-    with harness.bloqueo(espera=1, ruta=ruta):
-        assert f"pid {os.getpid()}" in harness.duenyo(ruta)
-        with pytest.raises(TimeoutError, match="ocupado|sigue ocupado"), \
-                harness.bloqueo(espera=0.2, ruta=ruta):
-            raise AssertionError("no debe entrar: el flock es exclusivo")
-    with harness.bloqueo(espera=1, ruta=ruta):        # liberado al salir
-        pass
+    monkeypatch.setattr(harness, "COLA", tmp_path / "cola")
+    with harness.bloqueo(espera=1, ruta=ruta, plazas=1) as plaza:
+        assert f"pid {os.getpid()}" in harness.duenyo(plaza)
+        with pytest.raises(TimeoutError, match="sin plaza"), \
+                harness.bloqueo(espera=0.2, ruta=ruta, plazas=1):
+            raise AssertionError("no debe entrar: la plaza está tomada")
+    with harness.bloqueo(espera=1, ruta=ruta, plazas=1) as plaza:      # liberada al salir
+        assert f"pid {os.getpid()}" in harness.duenyo(plaza)
 
 
-def test_bloqueo_en_serie_no_bloquea(tmp_path: Path) -> None:
+def test_bloqueo_en_serie_no_bloquea(tmp_path: Path, monkeypatch) -> None:
     ruta = tmp_path / "emu.lock"
+    monkeypatch.setattr(harness, "COLA", tmp_path / "cola")
     for _ in range(3):
-        with harness.bloqueo(espera=0, ruta=ruta):
+        with harness.bloqueo(espera=0, ruta=ruta, plazas=1):
             pass
 
 
@@ -322,3 +325,67 @@ def test_listo_varia_la_tecla_si_el_mismo_dialogo_se_repite(tmp_path: Path) -> N
     s = SesionGuionada(secuencia)
     C.listo(s, tmp_path, dialogos=1, espera=0, espera_dialogo=0, espera_tecla=0)
     assert s.teclas[:8] == ["down", "ret", "down", "ret", "up", "ret", "left", "ret"], s.teclas
+
+
+# --------------------------------------------------------------------------- plazas del emulador
+
+def _rutas(tmp_path: Path) -> tuple[Path, Path]:
+    return tmp_path / "emu.lock", tmp_path / "cola"
+
+
+def test_bloqueo_da_dos_plazas_a_la_vez(tmp_path: Path, monkeypatch) -> None:
+    """Dos QEMU a la vez como mucho: la primera y la segunda plaza se pueden tomar, la tercera espera."""
+    ruta, cola = _rutas(tmp_path)
+    monkeypatch.setattr(harness, "COLA", cola)
+    monkeypatch.setattr(harness, "memoria_disponible_mib", lambda: 8000)
+    with harness.bloqueo(espera=1, ruta=ruta, plazas=2) as p0, \
+            harness.bloqueo(espera=1, ruta=ruta, plazas=2) as p1:
+        assert p0 != p1 and p0.name.endswith(".0") and p1.name.endswith(".1")
+        with pytest.raises(TimeoutError, match="sin plaza"), \
+                harness.bloqueo(espera=0.3, ruta=ruta, plazas=2):
+            raise AssertionError("no debe haber una tercera plaza")
+    # las dos quedan libres y se pueden volver a tomar
+    with harness.bloqueo(espera=1, ruta=ruta, plazas=2):
+        pass
+
+
+def test_bloqueo_no_abre_la_segunda_plaza_sin_ram(tmp_path: Path, monkeypatch) -> None:
+    """Con menos de 1,5 GB disponibles la segunda plaza no se toca (medido: 1,4–1,6 GB por QEMU)."""
+    ruta, cola = _rutas(tmp_path)
+    monkeypatch.setattr(harness, "COLA", cola)
+    monkeypatch.setattr(harness, "memoria_disponible_mib", lambda: 900)
+    with harness.bloqueo(espera=1, ruta=ruta, plazas=2), \
+            pytest.raises(TimeoutError, match="sin plaza"), \
+            harness.bloqueo(espera=0.3, ruta=ruta, plazas=2):
+        raise AssertionError("sin RAM no debe abrirse la segunda cámara")
+
+
+def test_bloqueo_limpia_tickets_de_procesos_muertos(tmp_path: Path, monkeypatch) -> None:
+    ruta, cola = _rutas(tmp_path)
+    cola.mkdir(parents=True)
+    muerto = cola / "00000000000000000001-999999.ticket"
+    muerto.touch()
+    monkeypatch.setattr(harness, "COLA", cola)
+    with harness.bloqueo(espera=1, ruta=ruta, plazas=1):
+        assert not muerto.exists()
+    assert list(cola.glob("*.ticket")) == []
+
+
+def test_estado_dice_quien_ocupa_cada_plaza(tmp_path: Path, monkeypatch) -> None:
+    ruta, cola = _rutas(tmp_path)
+    monkeypatch.setattr(harness, "COLA", cola)
+    monkeypatch.setattr(harness, "memoria_disponible_mib", lambda: 8000)
+    with harness.bloqueo(espera=1, ruta=ruta, plazas=2):
+        e = harness.estado(ruta=ruta, plazas=2)
+    assert e["plazas"]["emu.lock.0"]["ocupada"] is True
+    assert f"pid {os.getpid()}" in e["plazas"]["emu.lock.0"]["quien"]
+    assert e["plazas"]["emu.lock.1"]["ocupada"] is False
+    assert e["memoria_mib"] == 8000
+
+
+def test_camara_escribe_estado_json(tmp_path: Path) -> None:
+    c = harness.Camara(tmp_path, agente="SA0")
+    c.marca("live view")
+    d = json.loads((tmp_path / "ESTADO.json").read_text())
+    assert d["agente"] == "SA0" and d["paso"] == "live view" and d["pid"] == os.getpid()
+    assert d["sd"] is None and d["inicio"]

@@ -32,10 +32,11 @@ necesitan las pruebas del equipo y allí no estaba:
   `completa.listo`: **espera a que el diálogo esté en pantalla y solo entonces pulsa** (el «abajo» de
   `completa.instala_usb` para cancelar el aviso de área/fecha/hora), y si la misma pantalla se repite
   prueba otras teclas en vez de insistir.
-* **`cambia`, `texto`, `fila_resaltada`, `etiqueta_cursor`** — utilidades de pantalla: fracción de
-  píxeles que cambian entre dos capturas (la misma medida que usa la autoprueba de `completa.py`), OCR
-  con `tesseract` (el repo prohíbe adjuntar imágenes a la sesión del agente) y localización/lectura de
-  la fila resaltada de un menú.
+* **`cambia`, `texto`, `palabras_ocr`, `filas_ocr`, `fila_resaltada`, `etiqueta_en`** — utilidades de
+  pantalla: fracción de píxeles que cambian entre dos capturas (la misma medida que usa la autoprueba de
+  `completa.py`), OCR con `tesseract` (el repo prohíbe adjuntar imágenes a la sesión del agente), las
+  filas de texto de un menú con su posición y la fila resaltada. Con eso las pruebas navegan el menú
+  leyendo los rótulos en vez de dar por hecha una posición fija.
 * **`bl_thumb`** — destino de un `bl` Thumb-2: comprueba en RAM que el gancho de Focus Bracket de la
   build está donde debe (`0x438C6F68` → envoltorio de `ZONA_G18`).
 """
@@ -254,19 +255,6 @@ def fila_resaltada(png: Path, banda: int = 6) -> tuple[int, int] | None:
     return y0, y1
 
 
-def etiqueta_cursor(png: Path) -> str:
-    """OCR de la fila resaltada: sirve para saber qué opción está seleccionada antes de pulsar Intro."""
-    franja = fila_resaltada(png)
-    if franja is None:
-        return ""
-    from PIL import Image
-    with Image.open(png) as im:
-        recorte = png.with_name(png.stem + "-fila.png")
-        tira = im.crop((0, franja[0], im.width, franja[1]))
-        tira.resize((tira.width * 2, tira.height * 2)).save(recorte)   # el rótulo es pequeño
-    return texto(recorte, psm=7)
-
-
 # --------------------------------------------------------------------------- código ARM
 
 def bl_thumb(datos: bytes, pa: int) -> int | None:
@@ -359,3 +347,52 @@ def listo(sesion, carpeta: Path, dialogos: int = 4, *, tope: int = 90, espera: f
             return vistos
         time.sleep(espera)
     return vistos
+
+
+# --------------------------------------------------------------------------- OCR por filas
+
+def palabras_ocr(png: Path, idioma: str = "spa+eng", psm: int = 6) -> list[dict]:
+    """Palabras que ve `tesseract` con su posición: `{texto, x, y, alto, ancho}` (salida TSV)."""
+    try:
+        r = subprocess.run(["tesseract", str(png), "stdout", "-l", idioma, "--psm", str(psm), "tsv"],
+                           capture_output=True, text=True, check=False)
+    except FileNotFoundError:
+        return []
+    fuera = []
+    for linea in r.stdout.splitlines()[1:]:
+        c = linea.split("\t")
+        if len(c) < 12 or not c[11].strip():
+            continue
+        fuera.append({"texto": c[11], "x": int(c[6]), "y": int(c[7]),
+                      "ancho": int(c[8]), "alto": int(c[9])})
+    return fuera
+
+
+def filas_ocr(png: Path, idioma: str = "spa+eng", psm: int = 6, tolerancia: int = 6) -> list[dict]:
+    """Filas de texto de la pantalla: `[{y0, y1, texto}]` en orden vertical.
+
+    Agrupa las palabras de `palabras_ocr` por su borde superior (± `tolerancia` px) y las une de
+    izquierda a derecha: es lo que permite saber en qué orden aparecen los rótulos de un menú y cuál
+    está resaltado (`fila_resaltada`), sin abrir la imagen.
+    """
+    palabras = sorted(palabras_ocr(png, idioma, psm), key=lambda p: (p["y"], p["x"]))
+    filas: list[dict] = []
+    for p in palabras:
+        if filas and abs(p["y"] - filas[-1]["y0"]) <= tolerancia:
+            filas[-1]["palabras"].append(p)
+            filas[-1]["y1"] = max(filas[-1]["y1"], p["y"] + p["alto"])
+        else:
+            filas.append({"y0": p["y"], "y1": p["y"] + p["alto"], "palabras": [p]})
+    for f in filas:
+        f["palabras"].sort(key=lambda p: p["x"])
+        f["texto"] = " ".join(p["texto"] for p in f["palabras"])
+        del f["palabras"]
+    return filas
+
+
+def etiqueta_en(png: Path, franja: tuple[int, int] | None = None) -> str:
+    """Texto de la pantalla que cae dentro de una franja vertical (la fila resaltada, por defecto)."""
+    f = franja or fila_resaltada(png)
+    if f is None:
+        return ""
+    return " ".join(r["texto"] for r in filas_ocr(png) if r["y0"] >= f[0] - 4 and r["y1"] <= f[1] + 4)

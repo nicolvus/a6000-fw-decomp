@@ -20,9 +20,11 @@ with bloqueo():                              # flock exclusivo del emulador (15 
 
 Decisiones que fija este arnés:
 
-* **`bloqueo()`** toma `flock` exclusivo sobre `~/.cache/a6000-emu/completo/emu.lock`, con reintentos
-  cada 3 s, mensaje con el pid de quien lo tiene y tope (`A6000_EMU_ESPERA`, 3600 s por defecto).
-  Si se acaba el tope, `TimeoutError` con el mensaje claro: nunca se lanza un segundo QEMU.
+* **`bloqueo()`** da una **plaza** del emulador: hasta `A6000_EMU_SLOTS` (2 por defecto) QEMU a la vez,
+  con un `flock` por plaza (`~/.cache/a6000-emu/completo/emu.lock.0`, `.1`) y turno por cola de tickets
+  en `cola/` para que nadie se muera de hambre. La plaza 1 en adelante exige `MemAvailable ≥ 1500 MiB`.
+  Tope de espera: `A6000_EMU_ESPERA` (3600 s) y, al agotarse, `TimeoutError` con el estado de las plazas.
+  `estado()` (y `harness.py estado`) dice quién ocupa cada plaza y qué sesiones hay vivas.
 * **`Camara`** copia la NAND a su carpeta (`cp --reflink=auto`: la sellada no se toca), crea la SD si
   se pide (`sd=True`, imagen dispersa de 4 GiB, `completa.sd_crea`), arranca `Sesion` y para el QEMU
   al salir del `with`. Los `qemu.log` de cada ciclo de alimentación se conservan (`qemu-1.log`, …) y
@@ -55,6 +57,7 @@ $P build/emu425/harness.py humo build/emu/SA0 --sd
 from __future__ import annotations
 
 import fcntl
+import json
 import os
 import shutil
 import subprocess
@@ -78,54 +81,166 @@ ARRANQUE = float(os.environ.get("A6000_ARRANQUE") or 150)    # s hasta live view
 DIALOGOS = int(os.environ.get("A6000_DIALOGOS") or 4)        # diálogos de primera vez de una NAND sin pila
 
 
-def duenyo(ruta: Path = BLOQUEO) -> str:
-    """Quién tiene el emulador según el contenido del fichero de bloqueo ('' si no hay nadie)."""
+COLA = CACHE / "cola"          # tickets de espera (uno por proceso que quiere una plaza)
+PLAZAS = int(os.environ.get("A6000_EMU_SLOTS") or os.environ.get("A6000_EMU_PLAZAS") or 2)
+MB_MINIMOS = 1500             # MiB disponibles para abrir la segunda plaza (medido, ver docstring)
+
+
+def plaza(i: int, ruta: Path = BLOQUEO) -> Path:
+    """Fichero de la plaza `i`: `emu.lock.0`, `emu.lock.1`…"""
+    return ruta.with_name(f"{ruta.name}.{i}")
+
+
+def duenyo(ruta: Path) -> str:
+    """Quién tiene una plaza según el contenido de su fichero ('' si está libre)."""
     try:
         return ruta.read_text().strip() or "(vacío)"
     except OSError:
         return "(libre)"
 
 
-@contextmanager
-def bloqueo(espera: float | None = None, ruta: Path = BLOQUEO):
-    """flock exclusivo del emulador: un solo QEMU a la vez en toda la máquina.
+def memoria_disponible_mib() -> float:
+    """RAM disponible del sistema en MiB (`MemAvailable` de /proc/meminfo); inf si no existe."""
+    try:
+        for linea in Path("/proc/meminfo").read_text().splitlines():
+            if linea.startswith("MemAvailable:"):
+                return int(linea.split()[1]) / 1024
+    except OSError:
+        pass
+    return float("inf")
 
-    `espera` en segundos (por defecto `A6000_EMU_ESPERA`, 3600) es el tope de la cola; al agotarse
-    lanza `TimeoutError` con el pid del que lo tiene. Se reintenta cada 3 s y cada espera se anuncia.
+
+def _pid_vivo(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def _ticket() -> Path:
+    """Ticket propio en la cola (nombre ordenable por tiempo: es el turno)."""
+    COLA.mkdir(parents=True, exist_ok=True)
+    for v in COLA.glob("*.ticket"):           # limpiar los de procesos muertos
+        try:
+            pid = int(v.name.split("-")[1])
+        except (IndexError, ValueError):
+            v.unlink(missing_ok=True)
+            continue
+        if not _pid_vivo(pid):
+            v.unlink(missing_ok=True)
+    t = COLA / f"{time.time_ns():020d}-{os.getpid()}.ticket"
+    t.touch()
+    return t
+
+
+def _por_delante(t: Path) -> int:
+    """Cuántos tickets esperan antes del mío (los más antiguos primero)."""
+    return sum(1 for v in COLA.glob("*.ticket") if v.name < t.name)
+
+
+def _suelta(f) -> None:
+    try:
+        fcntl.flock(f.fileno(), fcntl.LOCK_UN)
+    finally:
+        f.close()
+
+
+@contextmanager
+def bloqueo(espera: float | None = None, ruta: Path = BLOQUEO, plazas: int | None = None):
+    """Plaza del emulador: hasta `plazas` QEMU a la vez, con turno por cola de tickets.
+
+    Medido el 03-12-2026 en esta máquina: un QEMU de la cámara ocupa **1,4–1,6 GB de RSS** (RAM 1 GiB
+    del invitado + TCG) y satura un núcleo. Con 15 GB totales y el resto de agentes en marcha, **dos
+    plazas son seguras** (≈3 GB de QEMU) y **tres no** (≈4,5 GB y tres núcleos, además de la copia de
+    513 MiB de NAND y la SD de 4 GiB dispersa por sesión). Por eso, además del flock por plaza, la
+    plaza 1 en adelante exige `MemAvailable ≥ 1500 MiB`: si el sistema está justo, la segunda espera.
+
+    Reparto: cada proceso que quiere turno deja un ticket en `cola/` (nombre = nanosegundos + pid, así
+    que ordena por llegada); solo se toma una plaza libre si no hay `plazas` tickets más antiguos
+    esperando. Sin esto, el sondeo de `flock` dejaba a un agente sin turno mientras otros entraban y
+    salían (medido: SA-4 esperó tres veces 10 min).
+
+    `espera` es el tope de la cola en segundos (`A6000_EMU_ESPERA`, 3600 por defecto); al agotarse
+    lanza `TimeoutError` con el estado de las plazas. Devuelve el fichero de la plaza tomada.
     """
+    n = PLAZAS if plazas is None else int(plazas)
     tope = float(os.environ.get("A6000_EMU_ESPERA") or 3600) if espera is None else float(espera)
     ruta.parent.mkdir(parents=True, exist_ok=True)
-    f = ruta.open("a+")
+    mi_ticket = _ticket()
     t0 = time.monotonic()
+    f = None
+    tomada = None
     try:
-        try:
-            fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            print(f"emu: emulador ocupado por {duenyo(ruta)}; espero turno (tope {tope:.0f} s)", flush=True)
-            while True:
-                if time.monotonic() - t0 > tope:
-                    raise TimeoutError(f"emu: sigue ocupado tras {tope:.0f} s ({duenyo(ruta)}); "
-                                       "sube A6000_EMU_ESPERA o mira quién lo tiene") from None
-                time.sleep(3)
+        while True:
+            for i in range(n):
+                p = plaza(i, ruta)
+                if i and memoria_disponible_mib() < MB_MINIMOS:
+                    continue                       # sin RAM para otra cámara: esta plaza no se toca
+                fh = p.open("a+")
                 try:
-                    fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-                    break
+                    fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
                 except BlockingIOError:
+                    fh.close()
                     continue
-            print(f"emu: turno tras {time.monotonic() - t0:.0f} s de espera", flush=True)
+                if _por_delante(mi_ticket) < n:    # me toca: nadie con más derecho espera
+                    f, tomada = fh, p
+                    break
+                _suelta(fh)                        # libre, pero hay cola por delante: no me cuelo
+            if tomada is not None:
+                if t0 and time.monotonic() - t0 > 3:
+                    print(f"emu: plaza {tomada.name} tras {time.monotonic() - t0:.0f} s de cola", flush=True)
+                break
+            if time.monotonic() - t0 > tope:
+                estado_txt = ", ".join(f"{plaza(i, ruta).name}={duenyo(plaza(i, ruta)) or 'libre'}"
+                                       for i in range(n))
+                raise TimeoutError(f"emu: sin plaza tras {tope:.0f} s ({estado_txt}); "
+                                   f"{_por_delante(mi_ticket)} en cola; sube A6000_EMU_ESPERA")
+            time.sleep(1.5)
         f.seek(0)
         f.truncate()
-        f.write(f"pid {os.getpid()} desde {time.strftime('%Y-%m-%d %H:%M:%S')}\n")
+        f.write(f"pid {os.getpid()} desde {time.strftime('%Y-%m-%d %H:%M:%S')}"
+                f" agente {os.environ.get('A6000_AGENTE', '?')}\n")
         f.flush()
-        yield ruta
+        yield tomada
     finally:
+        mi_ticket.unlink(missing_ok=True)
+        if f is not None:
+            try:
+                f.seek(0)
+                f.truncate()
+                f.flush()
+            finally:
+                _suelta(f)
+
+
+def estado(ruta: Path = BLOQUEO, plazas: int | None = None) -> dict:
+    """Quién ocupa cada plaza y qué sesiones hay en marcha (para no adivinar mirando `ps`)."""
+    n = PLAZAS if plazas is None else int(plazas)
+    fuera = {"plazas": {}, "memoria_mib": round(memoria_disponible_mib(), 1), "en_cola": 0, "sesiones": []}
+    for i in range(n):
+        p = plaza(i, ruta)
+        fh = p.open("a+") if p.exists() or i == 0 else None
+        ocupada = False
+        if fh is not None:
+            try:
+                fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+            except BlockingIOError:
+                ocupada = True
+            fh.close()
+        fuera["plazas"][p.name] = {"ocupada": ocupada, "quien": duenyo(p) if ocupada else ""}
+    fuera["en_cola"] = len(list(COLA.glob("*.ticket"))) if COLA.exists() else 0
+    for e in sorted(RAIZ.glob("build/emu/*/ESTADO.json")):
         try:
-            f.seek(0)
-            f.truncate()
-            f.flush()
-            fcntl.flock(f.fileno(), fcntl.LOCK_UN)
-        finally:
-            f.close()
+            d = json.loads(e.read_text())
+        except (OSError, ValueError):
+            continue
+        d["fichero"] = str(e)
+        fuera["sesiones"].append(d)
+    return fuera
 
 
 class Camara:
@@ -133,7 +248,8 @@ class Camara:
 
     def __init__(self, carpeta: Path | str, sd: bool = False, nand: Path | str | None = None,
                  sensor: Path | str | None = None, extra: tuple[str, ...] = (), arranque: float | None = None,
-                 dialogos: int | None = None, copia: bool = True, traza: bool = True, sonda_lente: bool = True):
+                 dialogos: int | None = None, copia: bool = True, traza: bool = True, sonda_lente: bool = True,
+                 agente: str | None = None):
         self.carpeta = Path(carpeta).resolve()   # abs: QEMU arranca con cwd del árbol del emulador
         self.carpeta.mkdir(parents=True, exist_ok=True)
         self.dir_vm = self.carpeta / "vm"        # donde `Sesion` deja mon.sock, qmp.sock y qemu.log
@@ -147,12 +263,35 @@ class Camara:
         self.copia = copia
         self.traza = traza
         self.sonda_lente = sonda_lente
+        self.agente = agente or os.environ.get("A6000_AGENTE") or os.environ.get("USER") or "?"
+        self.paso = "creada"
+        self.inicio = time.strftime("%Y-%m-%d %H:%M:%S")
         self.sesion = None
         self.t0 = 0.0
         self.tiempos: dict[str, float] = {}
         self.dialogos_aceptados: int | None = None
         self.dialogos_ocr: list[str] = []
         self._logs: list[Path] = []
+
+    # ---------------------------------------------------------------- estado de la sesión
+
+    def marca(self, paso: str) -> None:
+        """Anota el paso actual en `CARPETA/ESTADO.json` (visible con `harness.py estado`)."""
+        self.paso = paso
+        self.estado_json()
+
+    def estado_json(self) -> dict:
+        """Escribe y devuelve el estado de esta sesión: quién, desde cuándo, en qué paso y los tiempos."""
+        d = {"agente": self.agente, "pid": os.getpid(), "inicio": self.inicio, "paso": self.paso,
+             "carpeta": str(self.carpeta), "nand": str(self.nand),
+             "sd": str(self.sd) if self.sd else None, "qemu_pid": getattr(self.sesion, "p", None) and self.sesion.p.pid,
+             "tiempos_s": dict(self.tiempos), "dialogos_aceptados": self.dialogos_aceptados,
+             "hora": time.strftime("%Y-%m-%d %H:%M:%S")}
+        try:
+            (self.carpeta / "ESTADO.json").write_text(json.dumps(d, indent=1, ensure_ascii=False))
+        except OSError:
+            pass
+        return d
 
     # ---------------------------------------------------------------- arranque y parada
 
@@ -174,6 +313,7 @@ class Camara:
             extra += ["-trace", "enable=a6k_lens_frame"]   # sin el parche: id y longitud de la trama
         self.sesion = K.Sesion(self.nand, self.dir_vm, tuple(extra), sd=self.sd, sensor=self.sensor)
         self.t0 = time.monotonic()
+        self.marca("qemu arrancado")
 
     def listo(self, dialogos: int | None = None, arranque: float | None = None) -> int:
         """Deja la cámara en la pantalla de disparo: espera el arranque y acepta los diálogos de primera vez.
@@ -192,6 +332,7 @@ class Camara:
         self.dialogos_aceptados = len(self.dialogos_ocr)
         self.tiempos["listo_s"] = round(time.monotonic() - t, 1)
         self.captura("00-listo.png")
+        self.marca("live view")
         return self.dialogos_aceptados
 
     def para(self, espera: int = 15) -> None:
@@ -199,6 +340,7 @@ class Camara:
         if self.sesion is not None:
             self.sesion.para()
             self.sesion = None
+            self.marca("parada")
 
     def apaga(self, espera: int = 90) -> bool:
         """Apagado normal con la palanca ON/OFF (guarda ajustes e imagen de reposo en la NAND)."""
@@ -207,10 +349,12 @@ class Camara:
         t = time.monotonic()
         ok = self.sesion.apaga(espera)
         self.tiempos["apagado_s"] = round(time.monotonic() - t, 1)
+        self.marca("apagada" if ok else "apagado fallido")
         return ok
 
     def enciende(self, listo: bool = True) -> None:
         """Ciclo de alimentación: para el QEMU y arranca otro sobre la misma NAND (ya con los ajustes)."""
+        self.marca("apagando para ciclo")
         self.para()
         self._rota_log()
         self.arranca()
@@ -290,6 +434,7 @@ class Camara:
     def foto(self, espera: float = 180, pausa: float = 10) -> list[str]:
         """Dispara y espera a que aparezca una captura nueva en la SD; devuelve las nuevas (vacío si no)."""
         antes = set(self.fotos())
+        self.marca("disparo")
         self.dispara()
         fin = time.monotonic() + espera
         while time.monotonic() < fin:
@@ -383,11 +528,14 @@ def humo(carpeta: Path | str, sd: bool = False) -> dict:
 def main(argv: list[str]) -> int:
     import argparse
     import json
-    ap = argparse.ArgumentParser(description="Arnés de la máquina completa (SA-0): prueba de humo.")
-    ap.add_argument("orden", choices=["humo"])
-    ap.add_argument("carpeta", type=Path)
+    ap = argparse.ArgumentParser(description="Arnés de la máquina completa (SA-0): prueba de humo y estado.")
+    ap.add_argument("orden", choices=["humo", "estado"])
+    ap.add_argument("carpeta", type=Path, nargs="?")
     ap.add_argument("--sd", action="store_true")
     a = ap.parse_args(argv)
+    if a.orden == "estado":
+        print(json.dumps(estado(), indent=1, ensure_ascii=False))
+        return 0
     res = humo(a.carpeta, sd=a.sd)
     (a.carpeta / "humo.json").write_text(json.dumps(res, indent=1, ensure_ascii=False))
     print(json.dumps(res, indent=1, ensure_ascii=False))
