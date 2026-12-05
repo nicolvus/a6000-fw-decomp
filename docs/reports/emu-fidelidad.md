@@ -495,9 +495,20 @@ detector en [`docs/emu/DIVERGENCIAS.md`](../emu/DIVERGENCIAS.md).
    `init (1)` con el ulog vacío y la pantalla negra. El atajo «paquete 4.28 sobre la WBI 3.21» también se
    midió y **no vale** (D-13: `Oops: 5`, `PC is at 0x43fb8f04` ejecutando datos).
 2. **Sellado de la escalera BIS** (EMU-FID-ESCALERA): arranca, llega a `profile_init()` y no llega a
-   `SSBI Create Completed!`. Depende de D-05 (temperaturas medidas en cámara) y del peldaño de perfilado.
-   Ojo: la **ausencia** de `SSBI Create Completed!` en un arranque normal no es un fallo — solo se imprime
-   cuando la cabecera de la WBI trae el vector `…_ssboot_pre` (D-14, medido en el código de Sony).
+   `SSBI Create Completed!`. Ojo: la **ausencia** de `SSBI Create Completed!` en un arranque normal no es
+   un fallo — solo se imprime cuando la cabecera de la WBI trae el vector `…_ssboot_pre` (D-14, medido en
+   el código de Sony). Medido el 05-12 en dos mitades:
+   * **D-17 (causa que hoy manda):** cada paso acaba en **apagado en frío**, no en el reinicio que encadena
+     el siguiente: el núcleo suspende (`Suspending console(s)`), el invitado deja `sus_error 1` y el
+     sub-micro decide `stay off … (factor 29, cold)` (`runs/esc3/vm/qemu.log`). Sin encadenar no hay
+     peldaños.
+   * **D-16:** el núcleo del actualizador, que es lo que Loader3 carga con `/setting/updater/mode`, sí
+     arranca entero (236 líneas de `dmesg`, `Restarting system.` a 1,763 s) pero **se para antes** de
+     escribir el reinicio. `0xf2a30064/0x68` **no** son la PMU (son `IPCLKEN4` SET/CLR, compuertas de
+     reloj): el reinicio es `0x11` en `0xF2915044` (`MISC_RSTREQ_SET`), que **el modelo ya implementa**
+     (`hw/misc/cxd90014_sysctl.c`); con `-d exec -dfilter` se comprueba que el invitado no llega a
+     ejecutar ese hook (0 de 69 167 TB) y los cuatro CPU quedan en `default_idle`/`platform_do_lowpower`.
+     El parón está dentro del invitado, no en el registro.
 3. **OG-BOOT**: no se pudo reproducir como causa del cuelgue porque las NAND del CFW que hay en el SSD
    no llevan los ganchos A1/C2 (0 apariciones de sus bytes); con D-12 delante, la prueba A/B de
    OpenGate necesita antes una NAND que arranque.

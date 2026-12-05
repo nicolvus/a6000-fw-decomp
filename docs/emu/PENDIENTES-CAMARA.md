@@ -65,22 +65,41 @@
   emulador vs cámara, tarea por tarea) y la decisión sobre `pExpModeLCD`; hoy el emulador solo se puede
   comparar contra sí mismo en esa capa.
 
-### C-15. La PMU del SoC en el reinicio de cada paso de la escalera (`0xf2a30064`/`0xf2a30068`)
+### C-15. Qué hace la cámara al final de cada paso de la escalera (reinicio del SoC)
 
-* **Qué falta:** qué son `0xf2a30064` y `0xf2a30068` (región `io-f0`, PMU del SoC) y qué valor los reinicia.
-  El núcleo del actualizador los escribe al final de cada paso y luego hace `Restarting system.`; el modelo
-  los ignora (`mmio_sin_mapear`) y el SoC no se reinicia, así que la escalera no pasa del primer paso (D-16).
+* **Qué falta:** la secuencia real de un paso de escalera en la cámara, desde `Suspending console(s)`
+  hasta el reinicio. En el emulador el invitado pide el reinicio escribiendo `0x11` en `0xF2915044`
+  (`MISC_RSTREQ_SET`, `core.c:214-227` de la fuente de Sony) y **no llega a hacerlo** (D-16); para
+  saber si el fallo es del modelo hay que ver qué escribe la cámara y qué `sus_error` deja antes.
 * **Subsistema:** arranque/actualizador (11), y con él el sellado de la WBI y todo el CFW.
-* **Cómo:** con la cámara corriendo una escalera (instalar un `.dats` por USB con `pmca-console firmware`),
-  capturar por SWD el valor de esos dos registros justo antes y después de cada reinicio, y el `pc` que
-  escribe (`0x4004eabc` en el emulador). Basta una lectura de 8 B por paso; también vale un volcado del
-  bloque `0xf2a30000`–`0xf2a31000` antes del reinicio. Sin sonda: el `klog` de la cámara en cada paso
-  (`analysis/camera-dumps/20261128-411-bis/`) no los saca, así que hace falta la sonda.
-* **Riesgo:** bajo (lectura). No escribir esos registros a mano: un valor equivocado puede dejar el SoC en
-  un estado del que solo se sale quitando la batería.
+* **Cómo:** con la cámara corriendo una escalera (instalar el paquete por USB con `pmca-console firmware`,
+  como en `analysis/camera-dumps/20261128-411-bis/install.log`), dejar corriendo `sonda`/`openocd` y
+  capturar por SWD, en cada paso: (a) el `klog`/`ring` completo del paso, (b) el valor de
+  `0xF2915044`/`0xF2915048` justo antes y después del reinicio, (c) el `pc` del último hilo vivo.
+  Alternativa sin sonda: volcar la DDR entera tras el primer paso (como `full-20261020-nand`) y buscar
+  en ella `Restarting system.` y la palabra `0x00000011` en la pila del hilo que reinicia.
+* **Riesgo:** bajo (lectura). No escribir `0xF2915044` a mano: un valor equivocado lleva a un estado del
+  que solo se sale quitando la batería.
 * **Desbloquea:** D-16 y, detrás, EMU-FID-ESCALERA (WBI sellada) → el CFW se puede probar en la máquina
   completa. La prueba que se desbloquea es `tests/emu/test_devinfo_escalera.py` en verde más
   `python scripts/emu/aceptar.py NAND CARPETA` con `arranque`, `ui` y `foto` verdes.
+
+### C-16. La cadena de suspensión de la cámara (`sus_error`) paso a paso
+
+* **Qué falta:** qué `*_suspend()` devuelve error en la cámara cuando no lo hay, y con qué valor de
+  `sus_error` sale cada paso. En el emulador **cada** paso acaba en `sus_error 1` y el sub-micro apaga
+  en frío (D-17), así que la escalera no encadena; sin el dato de la cámara no se sabe si el fallo es
+  del modelo (un dispositivo que no responde) o del propio paquete.
+* **Subsistema:** arranque (11) y periféricos (9: `udif`/USB, imager, térmica).
+* **Cómo:** con la cámara arrancada y la sonda puesta, provocar una suspensión normal (apagado por
+  palanca) y volcar: (a) `ring`/`klog` completos, (b) la zona de hand-off `0x80021000`–`0x80021100`
+  donde el kernel deja el factor y `sus_error`, (c) el `pc` de los cuatro núcleos durante la suspensión.
+  Con eso se compara byte a byte con `runs/*/qemu.log` del emulador en el mismo paso.
+* **Riesgo:** bajo (lectura). La cámara se apaga sola en la prueba: no dejarla sin batería a medias ni
+  cortar la sonda durante el apagado.
+* **Desbloquea:** D-17 y la escalera completa (EMU-FID-ESCALERA); también el apagado limpio
+  (`docs/emu/README.md` §5) y la comparación de `hand-off` que hoy solo se hace contra el volcado de
+  `analysis/camera-dumps/20261128-411-wbi1`.
 
 ## Prioridad 2 — desbloquea vídeo y foto (lo que hoy fabrica el anfitrión)
 
