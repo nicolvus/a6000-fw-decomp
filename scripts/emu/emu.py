@@ -10,6 +10,11 @@ Dos cosas, y solo dos, porque son las que hacen falta para probar un cambio en s
   por partición para poder comparar dos resultados. Acepta `firmware.tar` o `firmware_packed.dat`.
 * **`emu hashes`**: SHA-256 de cada ventana `nflashaN` de una NAND, para comparar inyección y
   `.dat` instalado sin volcar 500 MiB.
+* **`emu snap guardar|restaurar`**: foto del **estado de almacenamiento** (NAND + SD) con `reflink`,
+  que es lo que hace lento el ciclo (provisionar e instalar). Restaurar cuesta 0 B y menos de un
+  segundo. Límite honesto: **no** guarda la RAM del invitado, así que después hay que arrancar
+  (~30-90 s hasta la UI); un `savevm` de verdad exige un dispositivo de bloque con qcow2 y hoy la
+  NAND es una propiedad de máquina, no un `-drive` (ver `docs/emu/DIVERGENCIAS.md`).
 
 Por qué esto es equivalente al `.dat`: el actualizador escribe cada miembro en el principio de su
 partición y no toca el resto (ver `scripts/emu/instala_paquete_nand.py`), y el miembro del paquete
@@ -22,6 +27,8 @@ Uso (raíz del repo):
 ```
 .venv/bin/python scripts/emu/emu.py inject NAND PAQUETE [SALIDA] [--setting F ...] [--json]
 .venv/bin/python scripts/emu/emu.py hashes NAND [--json]
+.venv/bin/python scripts/emu/emu.py snap guardar NAND CARPETA [--sd SD]
+.venv/bin/python scripts/emu/emu.py snap restaurar CARPETA DESTINO
 ```
 """
 from __future__ import annotations
@@ -89,6 +96,45 @@ def inject(nand: Path, paquete: Path, salida: Path | None = None, setting: list[
     }
 
 
+def snap_guardar(nand: Path, carpeta: Path, sd: Path | None = None) -> dict:
+    """Foto del estado de almacenamiento: copia reflink de la NAND (y de la SD) + hashes."""
+    import json
+    import subprocess
+
+    carpeta.mkdir(parents=True, exist_ok=True)
+    meta: dict = {"nand": str(nand), "hashes": hashes(nand)}
+    for nombre, origen in (("nand", nand), ("sd", sd)):
+        if origen is None:
+            continue
+        destino = carpeta / f"{nombre}.img"
+        destino.unlink(missing_ok=True)
+        r = subprocess.run(["cp", "--reflink=auto", str(origen), str(destino)], check=False,
+                           capture_output=True, text=True)
+        if r.returncode:
+            raise OSError(f"no puedo copiar {origen}: {r.stderr.strip()}")
+        meta[nombre] = str(destino)
+    (carpeta / "snap.json").write_text(json.dumps(meta, indent=1, ensure_ascii=False))
+    return meta
+
+
+def snap_restaurar(carpeta: Path, destino: Path) -> dict:
+    """Devuelve a `destino` la NAND de la foto (y la SD a `destino.sd` si la había)."""
+    import json
+    import subprocess
+
+    meta = json.loads((carpeta / "snap.json").read_text())
+    hecho = {}
+    for nombre, salida in (("nand", destino), ("sd", destino.with_suffix(".sd.img"))):
+        origen = meta.get(nombre)
+        if not origen:
+            continue
+        salida.parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["cp", "--reflink=auto", origen, str(salida)], check=True)
+        hecho[nombre] = str(salida)
+    hecho["hashes_iguales"] = hashes(destino) == meta["hashes"]
+    return hecho
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="orden", required=True)
@@ -98,6 +144,12 @@ def main() -> int:
     a.add_argument("salida", type=Path, nargs="?")
     a.add_argument("--setting", nargs="*", type=Path, default=[])
     a.add_argument("--json", action="store_true")
+    c = sub.add_parser("snap", help="foto del almacenamiento (NAND+SD) con reflink")
+    c.add_argument("accion", choices=("guardar", "restaurar"))
+    c.add_argument("a", type=Path, help="guardar: la NAND; restaurar: la carpeta de la foto")
+    c.add_argument("b", type=Path, help="guardar: la carpeta; restaurar: la NAND de destino")
+    c.add_argument("--sd", type=Path)
+    c.add_argument("--json", action="store_true")
     b = sub.add_parser("hashes", help="SHA-256 por partición de una NAND")
     b.add_argument("nand", type=Path)
     b.add_argument("--json", action="store_true")
@@ -105,6 +157,16 @@ def main() -> int:
     if x.orden == "hashes":
         h = hashes(x.nand)
         print(json.dumps(h, indent=1) if x.json else "\n".join(f"{k} {v}" for k, v in h.items()))
+        return 0
+    if x.orden == "snap":
+        try:
+            res = (snap_guardar(x.a, x.b, x.sd) if x.accion == "guardar"
+                   else snap_restaurar(x.a, x.b))
+        except (OSError, KeyError, FileNotFoundError) as e:
+            print(f"emu snap: {e}", file=sys.stderr)
+            return 2
+        print(json.dumps(res, indent=1, ensure_ascii=False) if x.json else
+              "\n".join(f"{k} {v}" for k, v in res.items()))
         return 0
     try:
         res = inject(x.nand, x.paquete, x.salida, x.setting)

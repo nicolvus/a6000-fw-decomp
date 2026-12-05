@@ -100,3 +100,21 @@ def test_inyectar_el_paquete_oficial_reproduce_las_particiones_de_la_camara():
     finally:
         for p in (base, salida, tar):
             p.unlink(missing_ok=True)
+
+
+def test_snap_guarda_y_restaura_el_almacenamiento_sin_perder_bytes(tmp_path):
+    """`emu snap` es una foto del almacenamiento: restaurar devuelve los mismos hashes por partición."""
+    tabla = I.particiones(I.PARTINF_321.read_text(encoding="latin1"))
+    nand = _nand_dispersa(tmp_path / "nand.img", tabla)
+    inicio, _ = tabla["nflasha3"]
+    with nand.open("r+b") as f:                                  # una marca dentro de nflasha3
+        f.seek(inicio + 0x100)
+        f.write(b"ANTES")
+    E.snap_guardar(nand, tmp_path / "snap")
+    with nand.open("r+b") as f:
+        f.seek(inicio + 0x100)
+        f.write(b"DESPUES")
+    assert E.hashes(nand)["nflasha3"] != E.hashes(tmp_path / "snap/nand.img")["nflasha3"]
+    res = E.snap_restaurar(tmp_path / "snap", tmp_path / "restaurada.img")
+    assert res["hashes_iguales"] is True
+    assert E.hashes(tmp_path / "restaurada.img") == E.hashes(tmp_path / "snap/nand.img")

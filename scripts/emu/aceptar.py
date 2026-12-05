@@ -1,0 +1,150 @@
+#!/usr/bin/env python3
+"""Aceptación del CFW en la máquina completa: **una orden, un JSON con veredictos**.
+
+Cada paso dice qué se midió y con qué evidencia; lo que no se puede medir sale `BLOQUEADO` con la
+causa, nunca en verde. El estado de la cámara se lee (firma del framebuffer, fila y pestaña
+resaltadas, Backup de la RAM, contador de la SD, klog, PC); el OCR **no** decide nada.
+
+Uso (raíz del repo):
+  aceptar.py NAND CARPETA [--paquete firmware_packed.dat] [--segundos 180] [--json]
+  aceptar.py --solo-offline [CARPETA]
+
+Pasos: `pila` (orden de los parches), `devinfo` (bytes de la cámara), `inject` (equivalencia con el
+`.dat`), `verifica` (bytes del paquete), `arranque` (frío hasta `init`), `estado` (lectura sin OCR),
+`ui` (pantalla de disparo no negra), `foto` (JPEG en la SD), `apagado` (apagado limpio).
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+RAIZ = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(RAIZ / "scripts"), str(RAIZ / "scripts/emu")]
+
+PY = sys.executable
+IDS_OFICIALES = ("film", "pp", "exfine", "nr", "fb", "minss", "og")   # lo que cubre la aceptación
+
+
+def _pytest(objetivo: str, env: dict | None = None) -> dict:
+    """Un nodo de pytest como paso: verde = 0, rojo = su salida (recortada), salto = 5."""
+    r = subprocess.run([PY, "-m", "pytest", objetivo, "-q", "--no-header", "-p", "no:cacheprovider"],
+                       check=False, cwd=RAIZ, capture_output=True, text=True, env={**__import__("os").environ, **(env or {})},
+                       timeout=1800)
+    cola = (r.stdout + r.stderr).strip().splitlines()
+    ultima = cola[-1] if cola else ""
+    salto = "skipped" in ultima or r.returncode == 5      # omitida no es verde: es bloqueado
+    return {"ok": r.returncode == 0 and not salto, "bloqueado": salto, "detalle": ultima, "codigo": r.returncode}
+
+
+def offline(carpeta: Path) -> dict:
+    pasos: dict = {}
+    r = subprocess.run([PY, "scripts/audit/check_order.py"], check=False, cwd=RAIZ, capture_output=True, text=True)
+    pasos["pila"] = {"ok": r.returncode == 0, "detalle": (r.stdout + r.stderr).strip().splitlines()[-1:]}
+    pasos["devinfo"] = _pytest("tests/emu/test_devinfo_camara.py")
+    pasos["inject"] = _pytest("tests/emu/test_inject.py")
+    pasos["arranque_frio"] = _pytest("tests/emu/test_arranque_frio.py")
+    (carpeta / "offline.json").write_text(json.dumps(pasos, indent=1, ensure_ascii=False))
+    return pasos
+
+
+def verifica(paquete: Path, carpeta: Path) -> dict:
+    """Bytes del paquete con `verifica_cfw428` (solo si se da el `.dat`/`.tar`)."""
+    r = subprocess.run([PY, "scripts/gui/verifica_cfw428.py", str(paquete), "--rapido",
+                        "--json", str(carpeta / "verifica.json")], check=False, cwd=RAIZ, capture_output=True, text=True,
+                       timeout=1800)
+    fallos = []
+    if (carpeta / "verifica.json").is_file():
+        d = json.loads((carpeta / "verifica.json").read_text())
+        fallos = sorted(k for k, v in d.items() if v is False)
+    return {"ok": r.returncode == 0 and not fallos, "detalle": fallos or (r.stdout + r.stderr)[-200:]}
+
+
+def maquina(nand: Path, carpeta: Path, segundos: int = 180, dialogos: int = 4) -> dict:
+    import camara as C
+    import completa as K
+
+    carpeta.mkdir(parents=True, exist_ok=True)
+    copia, sd = carpeta / "acept.nand", carpeta / "sd.img"
+    subprocess.run(["cp", "--reflink=auto", str(nand), str(copia)], check=True)
+    K.sd_crea(sd)
+    s = K.Sesion(copia, carpeta / "vm", sd=sd)
+    pasos: dict = {}
+    try:
+        espera = segundos
+        while espera > 0 and s.vivo() and not any("init (1)" in ln for ln in s.klog()):
+            time.sleep(5)
+            espera -= 5
+        klog = s.klog()
+        pasos["arranque"] = {"ok": any("init (1)" in ln for ln in klog), "klog_lineas": len(klog),
+                             "apagado_por_termica": any("add_off_factor: 0x1d" in ln for ln in klog)}
+        (carpeta / "klog.txt").write_text("\n".join(klog))
+        if not pasos["arranque"]["ok"]:
+            return pasos
+        C.listo(s, carpeta, dialogos)                      # diálogos de primera vez (teclas, sin OCR de decisión)
+        png = s.captura(carpeta / "pantalla.png")
+        pasos["ui"] = {"ok": not K.negra(png), "pantalla": str(png), "bytes": png.stat().st_size}
+        pasos["estado"] = {"ok": True, "leido": C.estado(s, png)}      # lectura, no interpretación
+        antes = K.sd_lista(sd)
+        s.tecla("spc", 1500)
+        fotos: list[str] = []
+        for _ in range(18):
+            time.sleep(10)
+            fotos = [f for f in K.sd_lista(sd) if f.upper().startswith("DCIM/") and f not in antes]
+            if fotos:
+                break
+        pasos["foto"] = {"ok": bool(fotos), "ficheros": fotos}
+        pasos["apagado"] = {"ok": bool(s.apaga())}
+    finally:
+        s.para()
+    return pasos
+
+
+def veredicto(pasos: dict) -> tuple[str, str]:
+    """`LISTO` solo si todos los pasos están en verde; lo bloqueado se nombra aparte, no se aprueba."""
+    if pasos.get("ui") and not pasos["ui"].get("ok"):
+        # sin pantalla de disparo no se puede medir ninguna función del CFW
+        pasos.setdefault("funciones", {"ok": False, "bloqueado": True,
+                                      "detalle": f"sin UI: {list(IDS_OFICIALES)}"})
+    bloqueados = [k for k, v in pasos.items() if v.get("bloqueado")]
+    caidos = [k for k, v in pasos.items() if not v.get("ok") and k not in bloqueados]
+    causa = (f"fallan {caidos}" if caidos else "") + (f"; bloqueados: {bloqueados}" if bloqueados else "")
+    return ("LISTO" if not caidos and not bloqueados else "NO LISTO"), causa
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("nand", type=Path, nargs="?")
+    ap.add_argument("carpeta", type=Path, nargs="?", default=Path("build/emu/aceptar"))
+    ap.add_argument("--paquete", type=Path, help="firmware_packed.dat o firmware.tar que se dice estar probando")
+    ap.add_argument("--segundos", type=int, default=180)
+    ap.add_argument("--dialogos", type=int, default=4)
+    ap.add_argument("--solo-offline", action="store_true")
+    ap.add_argument("--json", action="store_true", help="imprime el informe JSON en lugar del resumen")
+    a = ap.parse_args()
+    a.carpeta.mkdir(parents=True, exist_ok=True)
+    informe: dict = {"carpeta": str(a.carpeta), "nand": str(a.nand) if a.nand else None,
+                     "paquete": str(a.paquete) if a.paquete else None, "pasos": {}}
+    informe["pasos"].update(offline(a.carpeta))
+    if a.paquete:
+        informe["pasos"]["verifica"] = verifica(a.paquete, a.carpeta)
+    if not a.solo_offline:
+        if not a.nand:
+            ap.error("falta la NAND (o usa --solo-offline)")
+        informe["pasos"].update(maquina(a.nand, a.carpeta, a.segundos, a.dialogos))
+    informe["veredicto"], informe["causa"] = veredicto(informe["pasos"])
+    (a.carpeta / "aceptacion.json").write_text(json.dumps(informe, indent=1, ensure_ascii=False))
+    if a.json:
+        print(json.dumps(informe, indent=1, ensure_ascii=False))
+    else:
+        for k, v in informe["pasos"].items():
+            print(f"{'PASS' if v.get('ok') else ('BLOQ' if v.get('bloqueado') else 'FAIL')}  {k}")
+        print(f"\n{informe['veredicto']} {informe['causa']}".strip())
+    return 0 if informe["veredicto"] == "LISTO" else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

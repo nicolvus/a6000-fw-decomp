@@ -77,6 +77,20 @@ PY
 Reglas de convivencia: **dos plazas** de emulador (`bloqueo()`), `MemAvailable ≥ 1500 MiB` para la
 segunda, y un núcleo por QEMU. Mata procesos por PID. `harness.py estado` dice quién ocupa cada plaza.
 
+## 3 bis. Aceptación con una sola orden
+
+```bash
+M/.venv/bin/python scripts/emu/aceptar.py NAND CARPETA --paquete firmware_packed.dat
+M/.venv/bin/python scripts/emu/aceptar.py --solo-offline CARPETA      # 1 min, sin QEMU
+```
+
+Corre los pasos y deja `CARPETA/aceptacion.json` con un veredicto por paso (`pila`, `devinfo`,
+`inject`, `verifica`, `arranque`, `estado`, `ui`, `foto`, `apagado`) y el veredicto final
+`LISTO`/`NO LISTO` con la causa. **El estado se lee, no se interpreta**: firma del framebuffer, fila y
+pestaña resaltadas por color, Backup de la RAM, contador de la SD, klog y PC. El OCR no decide nada.
+Si la UI no llega a la pantalla de disparo, los pasos que dependen de ella salen `BLOQUEADO` con la
+causa, nunca en verde.
+
 ## 4. La escalera BIS (sellado de la WBI)
 
 ```bash

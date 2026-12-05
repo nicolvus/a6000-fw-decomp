@@ -351,6 +351,22 @@ del modelo de CPU. La traza comparable queda en `tests/emu/test_arranque_frio.py
 las medidas de temperatura (D-05) y la máquina de 49 estados que el modelo no tiene.
 Evidencia: `runs/ESC-dev-cam/qemu.log` (registro de QEMU) y `runs/ESC-larga/progreso.json`.
 
+**Medido otra vez el 05-12-2026 con el paquete del CFW provisionado (no solo con la escalera) y con
+números en vez de impresiones** (`runs/d12-traza2/muestras.json`): 359 líneas de klog a los 20 s y las
+mismas 359 a los 220 s; CPU0 en `0x40049e9c` en las 12 muestras; la traza de la máquina
+(`-M sony-a6000,trazas=…`) **no anota ni un MMIO ni un evento** después del `reset_soc peticion=0x11`
+de t=2 s → el invitado no está esperando a ningún dispositivo que el modelo tenga que contestar; y
+**sin tarjeta SD el resultado es idéntico** (`runs/d12-variantes/noC2-sin-sd`), así que no es la SD.
+Con la NAND **de fábrica** el mismo modelo pasa de init y a los 13,5 s entra en el reposo de la cámara
+(`Freezing user space processes …`, `runs/d12-variantes/fabrica-con-sd`): el modelo **sí** corre
+userland; lo que no arranca es el userland **del paquete**. La cámara real, justo después de
+`init (1)`, escribe `init: cannot find '/system/etc/install-recovery.sh'` un segundo más tarde y sigue
+(`analysis/camera-dumps/20261109-swd-360/klog.txt:29182-29223`); en el emulador esa línea no llega.
+La cáscara del invitado (`A6K_SHELL`) tampoco responde (`runs/d12-shell`), así que no es que init esté
+vivo y solo falte el log. Es **D-12**, el bloqueante número uno de la aceptación: mientras la máquina
+completa no llegue a la pantalla de disparo con una NAND del CFW, `scripts/emu/aceptar.py` marca `ui`
+en rojo y las funciones en `BLOQUEADO` en vez de dar un verde que no significa nada.
+
 ### 12.3 Lo que sigue siendo divergencia de este arranque
 
 Las líneas `L:` del sustituto de Loader3 no son las de la cámara: `KEY_L#21 RMEM#FFFFFFFF R_REQ#1`
@@ -406,3 +422,47 @@ desarrollo del CFW:
 
 Lo que sigue sin poder probarse sin la cámara está en
 [`docs/emu/PENDIENTES-CAMARA.md`](../emu/PENDIENTES-CAMARA.md).
+
+## 15. Informe final (05-12-2026)
+
+### 15.1 Qué es fiel, con qué evidencia
+
+| Subsistema | Qué es fiel | Evidencia |
+|---|---|---|
+| `devinfo` NAND (13 palabras) | Los bytes son los de la cámara: PA `0x4cff9f40` de la WBI 4.11 sellada | `tests/emu/test_devinfo_camara.py` (6 pruebas: array del parche, re-derivación del volcado, ningún parche lo revierte) |
+| Arranque en frío | Con la pila fuera (`rtc-lost=on`) llega a `init (1)` y **no** se apaga; con el reloj emulado reproduce la cadena térmica real hasta `power off` | `tests/emu/test_arranque_frio.py`, `runs/reg1/{bt,klog}.txt`, `analysis/camera-dumps/20261130-420-instalacion/…/bt.txt` |
+| PC de reposo | CPU0 en `0x40049e9c` (`mov pc, lr`), el mismo que la cámara en pantalla negra | `Sesion.pc()`, `analysis/camera-dumps/20261107-swd-339-pantalla-negra/estado-cpu.txt` |
+| Instalación de un paquete | `emu inject` deja el mismo contenido que el `.dat`: el miembro oficial 3.21 es prefijo byte a byte de la partición del volcado real | `tests/emu/test_inject.py`, `scripts/emu/emu.py inject` |
+| Estado de la cámara sin OCR | Firma del framebuffer, fila y pestaña resaltadas por color, 10 ids del Backup leídos de la RAM, contador de la SD | `scripts/emu/camara.py:estado()`, `docs/PENDIENTES.md` EMU-FID-ACEP-SIN-OCR |
+| Pila de parches | Aplica entera sobre `28455f9` en orden y reconstruye desde cero | `tests/test_emu_wbi_25_integracion.py::test_la_pila_aplica_entera_sobre_28455f9`, `scripts/audit/check_order.py` |
+
+### 15.2 Qué no es fiel (y se sabe por qué)
+
+D-03 (líneas `L:` de Loader3), D-04 (SD con MBR y clase `0x8400`), D-05 (térmica que no dispara),
+D-06 (MMIO sin decodificar = 0, relojes sin `icount`), D-07 (errores de lente inalcanzables), D-08
+(sensor/ISP inventado: no hay ARW ni pipeline RAW→JPEG), D-09 (codificador de vídeo: lo graba ffmpeg
+en el anfitrión), D-10 (`-M virt` del arnés no es la máquina completa). Cada una con su riesgo y su
+detector en [`docs/emu/DIVERGENCIAS.md`](../emu/DIVERGENCIAS.md).
+
+### 15.3 Qué quedó bloqueado y por qué
+
+1. **D-12 — el userland del CFW no arranca en la máquina completa.** Con NAND provisionada de
+   `cfw428-listo2` y `cfw428-noC2` el invitado llega a `init (1)` y ahí se queda (359 líneas de klog
+   planas 200 s, CPU0 en reposo, traza sin MMIO, igual sin SD); con la NAND de fábrica el mismo modelo
+   pasa de init y entra en reposo a los 13,5 s. Consecuencia: `scripts/emu/aceptar.py` da `ui` en rojo
+   y las funciones en `BLOQUEADO`. Es el bloqueante número uno y lo siguiente que hay que atacar.
+2. **Sellado de la escalera BIS** (EMU-FID-ESCALERA): arranca, llega a `profile_init()` y no llega a
+   `SSBI Create Completed!`. Depende de D-05 (temperaturas medidas en cámara) y del peldaño de perfilado.
+3. **OG-BOOT**: no se pudo reproducir como causa del cuelgue porque las NAND del CFW que hay en el SSD
+   no llevan los ganchos A1/C2 (0 apariciones de sus bytes); con D-12 delante, la prueba A/B de
+   OpenGate necesita antes una NAND que arranque.
+4. **Aceptación de funciones de extremo a extremo**: depende de 1–3. El arnés `-M virt`
+   (`build/emu425/aceptacion428.py`) sí las recorre, pero por D-10 no predice la máquina completa.
+
+### 15.4 Qué sigue sin poder probarse sin la cámara
+
+Todo lo del listado [`docs/emu/PENDIENTES-CAMARA.md`](../emu/PENDIENTES-CAMARA.md), por orden de lo
+que desbloquean: C-01 (NAND + WBI de un estado que llegue a la pantalla de disparo), C-02
+(batería/térmica: los 49 estados y las medidas de temperatura que necesita la escalera), los volcados
+de `/setting`, SD real y las mediciones de sensor/vídeo. Nada de eso se pidió durante el trabajo: se
+modeló lo que se sabía, se marcó `NO_VERIFICADO` lo demás y se dejó aquí.

@@ -8,6 +8,11 @@
 > hizo con la 4.20 (CAM-418), así que falla el estado de partida, no el modelo. Fase 3: `scripts/emu/emu.py inject` (paquete sobre
 > NAND en <1 s, equivalencia probada contra el volcado real), `camara.estado()` sin OCR y `Sesion.espera()` por evento.
 > [DIVERGENCIAS](../docs/emu/DIVERGENCIAS.md) · [PENDIENTES-CAMARA](../docs/emu/PENDIENTES-CAMARA.md).
+> **Bloqueante número uno (D-12, medido 05-12-2026):** con una NAND provisionada del CFW el invitado llega a `init (1)` y se
+> queda ahí (359 líneas de klog planas 200 s, CPU0 en reposo, traza sin MMIO, igual sin SD), mientras con la NAND de fábrica el
+> mismo modelo pasa de init y entra en reposo a los 13,5 s: el modelo corre userland, el que no arranca es el del paquete. La
+> aceptación con una sola orden es `scripts/emu/aceptar.py NAND CARPETA --paquete …` (pasos con evidencia y veredicto
+> `LISTO`/`NO LISTO`; sin UI las funciones salen `BLOQUEADO`, nunca verdes).
 
 > **Film: el look es la LUT, no la receta (02-12-2026).** Con un look activo la receta nativa sumaba balance (AWB/kelvin, A-B/G-M), estilo,
 > contraste, saturación y DRO encima de una LUT ajustada sobre el JPEG Estándar, y el hardware no lo absorbe (la LUT solo mueve ±0,1875 de croma).
