@@ -501,7 +501,9 @@ detector en [`docs/emu/DIVERGENCIAS.md`](../emu/DIVERGENCIAS.md).
    * **D-17 (causa que hoy manda):** cada paso acaba en **apagado en frío**, no en el reinicio que encadena
      el siguiente: el núcleo suspende (`Suspending console(s)`), el invitado deja `sus_error 1` y el
      sub-micro decide `stay off … (factor 29, cold)` (`runs/esc3/vm/qemu.log`). Sin encadenar no hay
-     peldaños.
+     peldaños. La causa está anclada en la fuente de Sony: `sus_error` solo se pone si falla
+     `udif_driver_suspend()` (`pm.c:249`); y el volcado de la cámara en un apagado bueno trae
+     `sus_error = 0` en `0x80021060`, que es lo que fija `tests/emu/test_handoff_camara.py`.
    * **D-16:** el núcleo del actualizador, que es lo que Loader3 carga con `/setting/updater/mode`, sí
      arranca entero (236 líneas de `dmesg`, `Restarting system.` a 1,763 s) pero **se para antes** de
      escribir el reinicio. `0xf2a30064/0x68` **no** son la PMU (son `IPCLKEN4` SET/CLR, compuertas de
@@ -522,3 +524,25 @@ que desbloquean: C-01 (NAND + WBI de un estado que llegue a la pantalla de dispa
 (batería/térmica: los 49 estados y las medidas de temperatura que necesita la escalera), los volcados
 de `/setting`, SD real y las mediciones de sensor/vídeo. Nada de eso se pidió durante el trabajo: se
 modeló lo que se sabía, se marcó `NO_VERIFICADO` lo demás y se dejó aquí.
+
+### 15.5 Estado de los entregables (05-12-2026)
+
+| # | Entregable | Dónde | Evidencia de que está |
+|---|---|---|---|
+| 1 | Tabla de fidelidad por subsistema | este informe (§1–§14, y §15.1/15.2 para el resumen) | Cada fila con estado (`real`/`parcial`/`stub`/`ausente`/`NO_VERIFICADO`) y su fuente; las 17 divergencias en [`docs/emu/DIVERGENCIAS.md`](../emu/DIVERGENCIAS.md) |
+| 2 | Fase 1 con tests | `tests/emu/test_devinfo_camara.py`, `test_devinfo_escalera.py`, `test_arranque_frio.py`, `test_ldec_fidelidad.py`, `test_frontera.py`, `test_api.py` | `84 passed, 11 skipped` en `tests/emu`. `devinfo` reconciliado por bytes (EMU-FID-DEVINFO) y frío con NAND de fábrica hasta init y UI (opt-in, 100 s). **Sellado: bloqueado** por D-17 (D-16 es el paso siguiente) |
+| 3 | Subsistemas modelados con test de oro | `tests/emu/test_ldec_fidelidad.py` (decodificador real de Sony), `tests/emu/test_nand_particiones.py` (tabla SDM de la cámara), `tests/emu/test_inject.py` (particiones de la cámara) | Los tres comparan contra bytes de la cámara, no contra el emulador. El resto de la tabla §15.2 sigue en `parcial` |
+| 4 | `emu inject` + snapshots + API + aceptación | `scripts/emu/emu.py` (`inject`, `hashes`, `snap`), `scripts/emu/api.py`, `scripts/emu/aceptar.py` | `tests/emu/test_inject.py` (equivalencia con el paquete oficial: el miembro es el prefijo de la partición volcada), `test_api.py`, `test_aceptar_veredicto.py`; orden única documentada en [`docs/emu/README.md`](../emu/README.md) §1–§5 |
+| 5 | `DIVERGENCIAS.md` y `README.md` | `docs/emu/` | `D-01`…`D-17`, cada una con evidencia, riesgo y cómo se detecta; README con los comandos copiables |
+| 6 | `PENDIENTES-CAMARA.md` | `docs/emu/PENDIENTES-CAMARA.md` | `C-01`…`C-16` ordenados por lo que desbloquean, con procedimiento, riesgo y prueba que desbloquean |
+| 7 | Informe final | §15.1–15.5 de este informe | Qué es fiel, qué no, qué quedó bloqueado y por qué |
+
+**Lo que queda abierto y por qué** (no se puede cerrar sin cámara o sin más REA):
+
+1. **D-17** — cada paso de la escalera acaba en apagado en frío; la fuente de Sony ancla el candidato en
+   `udif_driver_suspend()` (`pm.c:249`). Siguiente medida, sin cámara: REA del `udif_driver_suspend`
+   empotrado en el núcleo (símbolo no exportado en `upm.ko`, que solo trae `k_upm_suspend`).
+2. **D-16** — el núcleo del actualizador se para antes de escribir `0x11` en `0xF2915044`; el registro ya
+   está modelado, así que el trabajo es del lado del invitado/reemplazo del bootloader.
+3. **D-12** (NAND del CFW), **D-11** (OG-BOOT) y la aceptación de extremo a extremo dependen de 1–2.
+4. Todo lo que necesita medida en la cámara, en `PENDIENTES-CAMARA.md`.

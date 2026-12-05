@@ -89,7 +89,10 @@
 * **Qué falta:** qué `*_suspend()` devuelve error en la cámara cuando no lo hay, y con qué valor de
   `sus_error` sale cada paso. En el emulador **cada** paso acaba en `sus_error 1` y el sub-micro apaga
   en frío (D-17), así que la escalera no encadena; sin el dato de la cámara no se sabe si el fallo es
-  del modelo (un dispositivo que no responde) o del propio paquete.
+  del modelo (un dispositivo que no responde) o del propio paquete. **Dato de la fuente de Sony:** `sus_error`
+  solo se pone si `udif_driver_suspend()` falla (`pm.c:249`), o sea que el candidato número uno es la pila
+  USB/UDIF; lo que falta de la cámara es con qué valor sale `sus_error` en un apagado **bueno** (debería ser 0)
+  y qué deja el `ring` en ese momento.
 * **Subsistema:** arranque (11) y periféricos (9: `udif`/USB, imager, térmica).
 * **Cómo:** con la cámara arrancada y la sonda puesta, provocar una suspensión normal (apagado por
   palanca) y volcar: (a) `ring`/`klog` completos, (b) la zona de hand-off `0x80021000`–`0x80021100`
