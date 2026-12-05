@@ -100,9 +100,20 @@ class Sesion:
     """Una cámara emulada en marcha (sin pantalla): monitor HMP por socket, log de QEMU en CARPETA/qemu.log."""
 
     def __init__(self, nand: Path, carpeta: Path, extra: tuple[str, ...] = (), sd: Path | None = None,
-                 sensor: Path | None = None) -> None:
+                 sensor: Path | None = None, rtc_lost: bool = True) -> None:
+        """`rtc_lost`: el reloj del sub-micro se perdió (arranque en frío con la pila fuera).
+
+        Es el valor con el que la cámara arranca tras sacar la batería, y es lo que su propio
+        hand-off lleva en `0x800210E4 = 1` (medido en la WBI 4.11 sellada por la cámara). Con
+        `rtc_lost=False` el invitado toma la hora del sub-micro emulado y el udate no cuadra con la
+        cámara; además, con una NAND de fábrica, la cadena térmica acaba en `SUS_ERROR` y apagado
+        (D-01 en `docs/emu/DIVERGENCIAS.md`).
+        """
         self.dir = carpeta
         self.sd = sd
+        self.rtc_lost = rtc_lost
+        if rtc_lost:
+            extra = (*extra, "-M", "sony-a6000,rtc-lost=on")
         carpeta.mkdir(parents=True, exist_ok=True)
         if sensor:
             foto = (carpeta / "sensor.ppm").resolve()
@@ -184,6 +195,20 @@ class Sesion:
 
     def tecla(self, k: str, ms: int = 300) -> None:
         self.hmp(f"sendkey {k} {ms}")
+
+    def pc(self, cpu: int = 0) -> int | None:
+        """PC del núcleo `cpu` (`info registers` del monitor). None si no se puede leer.
+
+        Sirve para distinguir «colgado en un bucle» de «el kernel está vivo y en reposo»: la rutina
+        de reposo del kernel de la cámara termina en `0x40049e9c` (`mov pc, lr`), el mismo valor que
+        dejó la cámara en `analysis/camera-dumps/20261107-swd-339-pantalla-negra/estado-cpu.txt`.
+        """
+        texto = self.hmp("info registers")
+        trozos = texto.split("CPU#")
+        if cpu + 1 >= len(trozos):
+            return None
+        m = re.search(r"R15=([0-9a-fA-F]{8})", trozos[cpu + 1])
+        return int(m.group(1), 16) if m else None
 
     def espera(self, patron: str, tope: float = 60, desde: int = 0, cada: float = 0.5) -> str | None:
         """Espera a que aparezca `patron` (regex) en el log de QEMU desde el byte `desde`.
@@ -480,9 +505,10 @@ def escalera(paquete: Path, carpeta: Path, *, setting: list[Path] = (), minutos:
     carpeta.mkdir(parents=True, exist_ok=True)
     # por USB se parte de la cámara tal como está (reanudando su WBI, como la cámara real)
     n = nand(None if usb else paquete, carpeta / "escalera.nand", dump=dump, setting=setting)
-    # rtc-lost=on: la WBI de la cámara se sella con la palabra de traspaso 0x800210E4 = 1 (reloj sin fijar; medido en la
-    # 4.11 sellada en cámara). Con 0, udate toma el reloj del submicro emulado y la WBI difiere de la de la cámara.
-    extra = ("-M", "sony-a6000,rtc-lost=on" + (f",usb-socket=127.0.0.1:{puerto}" if usb else ""))
+    # `rtc-lost=on` va por defecto en `Sesion`: la WBI de la cámara se sella con la palabra de traspaso
+    # 0x800210E4 = 1 (reloj sin fijar; medido en la 4.11 sellada en cámara). Con 0, udate toma el reloj del
+    # submicro emulado y la WBI difiere de la de la cámara.
+    extra = (("-M", f"sony-a6000,usb-socket=127.0.0.1:{puerto}"),) if usb else ()
     s = Sesion(n, carpeta / "vm", extra)
     fin, sellado = time.time() + minutos * 60, False
     try:
@@ -744,7 +770,10 @@ def main() -> int:
         try:
             time.sleep(x.segundos)
             s.captura(x.carpeta / "pantalla.png")
-            (x.carpeta / "klog.txt").write_text("\n".join(s.klog()))
+            klog = s.klog()
+            (x.carpeta / "klog.txt").write_text("\n".join(klog))
+            print(f"klog: {len(klog)} líneas; init: "
+                  f"{'sí' if any('init (1)' in ln for ln in klog) else 'no'}")
         finally:
             s.para()
         print("\n".join(ln for ln in s.qemu_log().splitlines() if "LD3" in ln or "stage" in ln))

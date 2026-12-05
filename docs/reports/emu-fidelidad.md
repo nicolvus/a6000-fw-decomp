@@ -304,51 +304,58 @@ comprueba con la regresión `tests/emu/test_devinfo_escalera.py` (opt-in, ver §
   Loader3 real (es HLE); la cadena de `L: check POWER[KEY_E#…]` vive en INFO 6, no adquirido.
 - **Coste:** medio. **Dump:** no para el `devinfo`; sí para bloques malos de fábrica y capacidad útil.
 
-## 12. Estado del arranque en frío (medido hoy)
+## 12. Estado del arranque en frío y de la escalera (medido hoy)
 
-Provisionado con la NAND **de fábrica** del volcado (`nand-20261020/dev_nflasha.bin`, 473 MiB) y el
-actualizador oficial 3.21, `completa.py arrancar` da **dos veces** la misma secuencia:
+### 12.1 El reloj: la diferencia entre arrancar y apagarse
+
+Provisionada la NAND **de fábrica** del volcado (`nand-20261020/dev_nflasha.bin`) y arrancada con
+`Sesion` (que desde esta sesión usa `rtc-lost=on`, el estado real de un frío con la pila fuera):
+
+| reloj | klog | anillo de boottime | final |
+|---|---|---|---|
+| `rtc-lost=off` | 0 líneas | `add_off_factor: 0x13` → `0x1d` + `setting SUS_ERROR` | `sub-micro power off (factor 29)` a ~13 s de invitado |
+| `rtc-lost=on` | **359-418 líneas**, `init (1)` | `L: Kernel Jump[MODE#12]`, `profile_init()` | corre; no se apaga |
+
+- La cadena de la primera fila **coincide línea a línea** con la que la cámara real hizo con el CFW
+  4.20 (`analysis/camera-dumps/20261130-420-instalacion/lectura/0001-211628/bt.txt`, CAM-418), así
+  que era un **estado de partida**, no un fallo del modelo: el udate tomaba la hora del sub-micro
+  emulado en vez del traspaso `0x800210E4 = 1`.
+- `rtc-lost=on` es lo que ya usaba `completa.escalera()` y lo que exige la WBI sellada en el PC igual
+  a la de la cámara (`knowledge/CURRENT.md:17-19`). Ahora es el defecto de `Sesion` y del CLI
+  `arrancar`, y lo vigila `tests/emu/test_arranque_frio.py` (opt-in `A6000_FRIO=1`).
+- **El `devinfo` no cambia nada aquí:** las dos variantes (bytes de la cámara y valores viejos del
+  emulador) llegan a `init (1)` sobre la misma NAND (`runs/BIS/camara/klog.txt` 362 líneas,
+  `runs/BIS/viejos/klog.txt` 418). Evidencia: `runs/BIS/bisecado.json`.
+
+### 12.2 La escalera BIS no sella: se queda en el perfilado
+
+Con la NAND del CFW (`cfw428-listo2`, 4.28) y el `devinfo` de la cámara, la escalera **sí arranca**:
 
 ```
-mode dial P (position 3) → power-on (DDR and IRAM cleared)
-L: check POWER[KEY_E#0 KEY_L#201 RMEM#0 HIC#0 R_REQ#0 H/C#0]
-L: check BACKUP[FILE#1 RST#0 ERR#0-0 DATE[2] DDR[0]]
-stage 1 (loader)
-LD3: Load Image WBI1 MODE#11 (RMEM lost): 1164 sections, 0xa4fc000 bytes, resume vector 0x800523bc
-sub-micro: trama sin medida hasta +500 ms del primer intercambio (arranque con RMEM#0)
-sub-micro off data: factor 0, next 0x1f (off), cold, wake 00 00 00
-sub-micro: primera medida disponible
-sub-micro off data: factor 29, next 0x21 (off), cold, wake 00 01 81
-power-off line p0.10 low (pc ~0xc00200d8, off request 0x40)
-sub-micro off decision: stay off (poff=auto, off data latched, next 0x21, sus_error 1)
-sub-micro power off (factor 29, cold, wake 00 01 81)
+L: Kernel Jump[MODE#12 NR_RES#0]     ← peldaño 0 de la BIS
+0: profile_init()
+0: ssboot_basic_optimizer_init_module
+[    0.884123] Set MinDrv: b-252
+[    0.888843] init (1): /proc/1/oom_adj is deprecated
 ```
 
-- **No es el `devinfo`:** los dos arranques son idénticos con `A6K_DEVINFO` sin definir (bytes de la
-  cámara) y con `A6K_DEVINFO=0,0xc0000c00,6,1,0x800,0x2e,5,0xc350,0,0,0,0,4` (valores viejos del
-  emulador). Evidencia: `~/.cache/a6000-emu/emu-fidelidad/runs/{A-camara,B-viejo}/vm/qemu.log`.
-- **Es la causa del «frío se atasca antes de init»:** el invitado entra en el código de sueño de IRAM
-  (`0xC00200C8`, PC `~0xC00200D8`) y el sub-micro decide **quedarse apagado** porque el `next`
-  latcheado es `0x21`, con `factor 29` (`OFF_BY_MEDIA_THERMAL`) y `sus_error 1`.
-- **¿Es divergencia? NO, por lo medido hasta aquí.** La cadena y su orden coinciden línea a línea
-  con la que la **cámara real** hizo con el CFW 4.20 (`analysis/camera-dumps/20261130-420-instalacion/
-  lectura/0001-211628/bt.txt`, CAM-418: `add_off_factor: 0x13` → `by check: 0x1` → `0x1d` →
-  `SUS_ERROR` → apagado a ~20 s). Es decir: el modelo está reproduciendo un **estado de partida
-  envenenado** (el WBI de fábrica reanudado con el sub-micro frío), no inventando un fallo.
-- **Divergencias reales del mismo arranque** (sí son bug del emulador, y están en
-  `docs/emu/DIVERGENCIAS.md`): la línea `L: check POWER[...]` del sustituto de Loader3 imprime
-  `KEY_L#21 RMEM#FFFFFFFF R_REQ#1` donde la cámara imprime `KEY_L#801 RMEM#0 R_REQ#0`, y
-  `IC#7 VER.B#00.70 C#00.120` donde la cámara tiene `00.46/00.78` (D-03; ya constaba como
-  EMU-WBI-16-TEMPLADO).
-- Consecuencia: mientras no se parta de una NAND **sellada** (o de un estado con la batería
-  inyectada, `scripts/wbi/injerta_bateria.py`), **ninguna prueba que empiece en frío** vale como
-  evidencia: ni la aceptación del CFW, ni el sellado de la escalera.
-- **La escalera con un paquete de CFW no llega al kernel** (medido el 05-12: 22 min, paquete
-  `cfw428-listo2`, `devinfo` de la cámara): el registro de QEMU se queda en `stage 2 — package
-  wbi_memclr, hand-off page as found` y no aparece ni una línea del anillo de klog. Es el bloqueo
-  que impide cerrar el sellado (`tests/emu/test_devinfo_escalera.py` en rojo, por eso es opt-in) y
-  la siguiente medida es la misma corrida con `A6K_DEVINFO` en los valores viejos.
-  Evidencia: `~/.cache/a6000-emu/emu-fidelidad/runs/ESC-dev-cam/qemu.log`.
+`init` corre y después el anillo de klog **deja de crecer**: 359 líneas a los 30 s y las mismas a los
+720 s (`runs/ESC-larga/progreso.json`, 12 muestras planas). El invitado **no está girando**: con
+`info registers` del monitor, CPU0 queda en `R15 = 0x40049e9c`, que es exactamente el PC que la
+cámara real dejó en `analysis/camera-dumps/20261107-swd-339-pantalla-negra/estado-cpu.txt` (línea 1),
+donde `mem@pc = e1a0f00e` = `mov pc, lr`, la rutina de reposo del kernel con el kernel vivo
+(`docs/gui/g09-silent-a6300-menu.md:212`). Es decir: **el bloqueo es de userland**, no del kernel ni
+del modelo de CPU. La traza comparable queda en `tests/emu/test_arranque_frio.py`
+(`test_la_escalera_se_queda_en_reposo_y_no_en_un_bucle`, opt-in) y en `Sesion.pc()`. En 22 min de `completa.py escalera` no llega a
+`SSBI Create Completed!`, así que **no sella**. Lo que falta es el peldaño de perfilado, y ahí entran
+las medidas de temperatura (D-05) y la máquina de 49 estados que el modelo no tiene.
+Evidencia: `runs/ESC-dev-cam/qemu.log` (registro de QEMU) y `runs/ESC-larga/progreso.json`.
+
+### 12.3 Lo que sigue siendo divergencia de este arranque
+
+Las líneas `L:` del sustituto de Loader3 no son las de la cámara: `KEY_L#21 RMEM#FFFFFFFF R_REQ#1`
+frente a `KEY_L#801 RMEM#0 R_REQ#0`, `IC#7 VER.B#00.70 C#00.120` frente a `00.46/00.78`, y escribe
+`L: log escape` donde la cámara no (D-03, EMU-FID-L3-LINEA).
 
 ## 13. Cómo se reproduce (comandos)
 
