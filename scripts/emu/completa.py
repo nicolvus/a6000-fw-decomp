@@ -73,8 +73,14 @@ def _tar(paquete: Path, tmp: Path) -> Path:
     return paquete
 
 
-def nand(paquete: Path | None, salida: Path, *, dump: Path | None = DUMP, setting: list[Path] = ()) -> Path:
-    """NAND emulada: volcado de la cámara (o sintética, dump=None) + el paquete instalado, programada como en fábrica."""
+def nand(paquete: Path | None, salida: Path, *, dump: Path | None = DUMP, setting: list[Path] = (),
+         modo_actualizador: bool = False) -> Path:
+    """NAND emulada: volcado de la cámara (o sintética, dump=None) + el paquete instalado, programada como en fábrica.
+
+    `modo_actualizador` deja `/setting/updater/mode`, que es lo que escribe el actualizador antes de reiniciar:
+    con ese fichero Loader3 **no** arranca el kernel de la cámara, arranca el núcleo del actualizador
+    (`nflasha1:/boot/vmlinux.bin`) y corre la escalera BIS — el camino real tras instalar un `.dat`.
+    """
     from instala_paquete_nand import instala
 
     with tempfile.TemporaryDirectory(dir=MAQ) as t:
@@ -90,10 +96,16 @@ def nand(paquete: Path | None, salida: Path, *, dump: Path | None = DUMP, settin
                             "--fw", str(E / "firmware"), "--wbi", str(E / "data/wbi")], check=True, cwd=E)
         else:
             shutil.copyfile(dump, img)
-        if paquete or setting:
+        if paquete or setting or modo_actualizador:
             base = tmp / "base.bin"
             img.rename(base)
-            for linea in instala(base, _tar(paquete, tmp) if paquete else None, img, list(setting)):
+            extra = list(setting)
+            if modo_actualizador:
+                modo = tmp / "updater" / "mode"
+                modo.parent.mkdir(parents=True, exist_ok=True)
+                modo.write_bytes(b"1\n")
+                extra.append(("updater/mode", modo))
+            for linea in instala(base, _tar(paquete, tmp) if paquete else None, img, extra):
                 print("instala:", linea)
         salida.parent.mkdir(parents=True, exist_ok=True)
         subprocess.run(["./provision.sh", str(img), str(salida.resolve())], check=True, cwd=E,
@@ -511,14 +523,16 @@ def _firmware(s: Sesion, dat: Path, puerto: int, log: Path, minutos: float = 40)
     return r == 0 and "100%" in texto
 
 
-def escalera(paquete: Path, carpeta: Path, *, setting: list[Path] = (), minutos: float = 20,
-             dump: Path | None = DUMP, usb: bool = False, puerto: int = 7643) -> dict:
+def escalera(paquete: Path | None, carpeta: Path, *, setting: list[Path] = (), minutos: float = 20,
+             dump: Path | None = DUMP, usb: bool = False, puerto: int = 7643,
+             updater: bool = False) -> dict:
     """Instala, deja correr la escalera BIS sin tocar nada hasta `SSBI Create Completed!` y vuelca nflasha5.
     usb=True instala el .dat por el cable USB virtual con el actualizador de Sony (Darwin) sobre la NAND de la cámara,
     en vez de escribir las particiones desde el PC; la escalera arranca sola al reiniciar, como en la cámara."""
     carpeta.mkdir(parents=True, exist_ok=True)
     # por USB se parte de la cámara tal como está (reanudando su WBI, como la cámara real)
-    n = nand(None if usb else paquete, carpeta / "escalera.nand", dump=dump, setting=setting)
+    n = nand(None if usb else paquete, carpeta / "escalera.nand", dump=dump, setting=setting,
+             modo_actualizador=updater or usb)
     # `rtc-lost=on` va por defecto en `Sesion`: la WBI de la cámara se sella con la palabra de traspaso
     # 0x800210E4 = 1 (reloj sin fijar; medido en la 4.11 sellada en cámara). Con 0, udate toma el reloj del
     # submicro emulado y la WBI difiere de la de la cámara.
@@ -704,6 +718,8 @@ def main() -> int:
         if nombre == "escalera":
             a.add_argument("--minutos", type=float, default=20)
             a.add_argument("--usb", action="store_true", help="instalar el .dat por el cable USB virtual (Darwin)")
+            a.add_argument("--updater", action="store_true",
+                           help="deja /setting/updater/mode y corre la escalera BIS (el camino real tras instalar)")
     a = sub.add_parser("arrancar")
     a.add_argument("nand", type=Path)
     a.add_argument("carpeta", type=Path)
@@ -814,8 +830,8 @@ def main() -> int:
         if x.orden == "nand":
             print(nand(paquete, x.salida, dump=dump, setting=x.setting))
         else:
-            print(json.dumps(escalera(paquete, x.salida, setting=x.setting, minutos=x.minutos, dump=dump, usb=x.usb),
-                             indent=1, ensure_ascii=False))
+            print(json.dumps(escalera(paquete, x.salida, setting=x.setting, minutos=x.minutos, dump=dump,
+                                      usb=x.usb, updater=x.updater), indent=1, ensure_ascii=False))
     return 0
 
 

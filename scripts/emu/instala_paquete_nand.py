@@ -42,8 +42,13 @@ assert particiones("# /dev/nflasha5   60MB\n0x03B40000,0x03C00000,0x00000002,0xF
 PARTINF_321 = Path(__file__).resolve().parents[2] / "firmware/extracted/fw321/firmware.tar_unpacked/0300_partconf/partinf.conf"
 
 
-def instala(volcado: Path, tar: Path | None, salida: Path, extra: list[Path] = ()) -> list[str]:
-    """tar=None: solo los ficheros `extra` en /setting (la instalación la hace después el actualizador, por USB)."""
+def instala(volcado: Path, tar: Path | None, salida: Path,
+            extra: list[Path] | list[tuple[str, Path]] = ()) -> list[str]:
+    """tar=None: solo los ficheros `extra` en /setting (la instalación la hace después el actualizador, por USB).
+
+    Cada elemento de `extra` es un fichero (va a `/setting/<nombre>`) o una pareja `(ruta en /setting, fichero)`,
+    que es lo que hace falta para `/setting/updater/mode`.
+    """
     miembros = {e.name: e.data for e in tarball.parse(tar.read_bytes())[0]} if tar else {}
     partinf = miembros.get("0300_partconf/partinf.conf") or PARTINF_321.read_bytes()
     tabla = particiones(partinf.decode("latin1"))
@@ -62,7 +67,9 @@ def instala(volcado: Path, tar: Path | None, salida: Path, extra: list[Path] = (
             hecho.append(f"{dev} {len(datos):#x} B @ {inicio:#x}")
         ajustes = {n[len(SETTING):]: d for n, d in miembros.items()
                    if n.startswith(SETTING) and not n.endswith("/")}  # las carpetas ya existen en /setting
-        ajustes |= {f.name: f.read_bytes() for f in extra}
+        for e in extra:
+            nombre, ruta = e if isinstance(e, tuple) else (Path(e).name, e)
+            ajustes[nombre] = Path(ruta).read_bytes()
         if ajustes:
             inicio, tam = tabla["nflasha2"]
             f.seek(inicio)
@@ -71,7 +78,11 @@ def instala(volcado: Path, tar: Path | None, salida: Path, extra: list[Path] = (
                 img = Path(t) / "setting.img"
                 img.write_bytes(fat)
                 for n, d in sorted(ajustes.items()):
+                    (Path(t) / n).parent.mkdir(parents=True, exist_ok=True)
                     (Path(t) / n).write_bytes(d)
+                    if "/" in n:        # mtools no crea las carpetas: `updater/mode`, etc.
+                        subprocess.run(["mmd", "-i", str(img), f"::/{n.rsplit('/', 1)[0]}"],
+                                       check=False, capture_output=True)
                     subprocess.run(["mcopy", "-o", "-i", str(img), str(Path(t) / n), f"::/{n}"], check=True,
                                    capture_output=True)
                     hecho.append(f"/setting/{n} {len(d)} B")

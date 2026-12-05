@@ -65,6 +65,23 @@
   emulador vs cámara, tarea por tarea) y la decisión sobre `pExpModeLCD`; hoy el emulador solo se puede
   comparar contra sí mismo en esa capa.
 
+### C-15. La PMU del SoC en el reinicio de cada paso de la escalera (`0xf2a30064`/`0xf2a30068`)
+
+* **Qué falta:** qué son `0xf2a30064` y `0xf2a30068` (región `io-f0`, PMU del SoC) y qué valor los reinicia.
+  El núcleo del actualizador los escribe al final de cada paso y luego hace `Restarting system.`; el modelo
+  los ignora (`mmio_sin_mapear`) y el SoC no se reinicia, así que la escalera no pasa del primer paso (D-16).
+* **Subsistema:** arranque/actualizador (11), y con él el sellado de la WBI y todo el CFW.
+* **Cómo:** con la cámara corriendo una escalera (instalar un `.dats` por USB con `pmca-console firmware`),
+  capturar por SWD el valor de esos dos registros justo antes y después de cada reinicio, y el `pc` que
+  escribe (`0x4004eabc` en el emulador). Basta una lectura de 8 B por paso; también vale un volcado del
+  bloque `0xf2a30000`–`0xf2a31000` antes del reinicio. Sin sonda: el `klog` de la cámara en cada paso
+  (`analysis/camera-dumps/20261128-411-bis/`) no los saca, así que hace falta la sonda.
+* **Riesgo:** bajo (lectura). No escribir esos registros a mano: un valor equivocado puede dejar el SoC en
+  un estado del que solo se sale quitando la batería.
+* **Desbloquea:** D-16 y, detrás, EMU-FID-ESCALERA (WBI sellada) → el CFW se puede probar en la máquina
+  completa. La prueba que se desbloquea es `tests/emu/test_devinfo_escalera.py` en verde más
+  `python scripts/emu/aceptar.py NAND CARPETA` con `arranque`, `ui` y `foto` verdes.
+
 ## Prioridad 2 — desbloquea vídeo y foto (lo que hoy fabrica el anfitrión)
 
 ### C-03. Un clip real y su audio
