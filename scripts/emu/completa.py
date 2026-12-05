@@ -533,14 +533,28 @@ def escalera(paquete: Path, carpeta: Path, *, setting: list[Path] = (), minutos:
             if not instala_usb_reintentos(s, paquete, puerto, carpeta):
                 raise RuntimeError(f"la instalación por USB falló: {carpeta}/usb-*.log")
             fin = time.time() + minutos * 60
+        # Cada 15 s se anota el avance y cada minuto se guarda la pantalla del invitado: la escalera pinta su
+        # propio progreso, y el anillo de klog por sí solo ya engañó una vez (D-12).
+        avance, ultimo_png = [], 0.0
         while time.time() < fin and s.vivo():
             time.sleep(15)
-            if any(SELLADO.decode() in ln for ln in s.klog()):
+            klog = s.klog()
+            fila = {"t": round(time.time() - (fin - minutos * 60), 1), "klog": len(klog),
+                    "ulog": len(s.ulog()), "ultima": klog[-1][:120] if klog else ""}
+            if not avance or (avance[-1]["klog"], avance[-1]["ulog"]) != (fila["klog"], fila["ulog"]):
+                avance.append(fila)
+                (carpeta / "avance.json").write_text(json.dumps(avance, indent=1, ensure_ascii=False))
+            if time.time() - ultimo_png > 60:
+                ultimo_png = time.time()
+                s.captura(carpeta / f"pantalla-{int(ultimo_png) % 100000}.png")
+            if any(SELLADO.decode() in ln for ln in klog):
                 sellado = True
                 time.sleep(20)          # que termine pm_finish y el arranque
                 s.captura(carpeta / "pantalla.png")
                 break
     finally:
+        (carpeta / "klog.txt").write_text("\n".join(s.klog()))
+        (carpeta / "ulog.txt").write_text("\n".join(s.ulog()))
         s.para()
     pasos = [ln.split("info: ")[-1] for ln in s.qemu_log().splitlines() if "LD3" in ln or "OFF_BY_BIS" in ln]
     res = {"sellada": sellado, "pasos": pasos, "nand": str(n)}
