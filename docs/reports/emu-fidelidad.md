@@ -474,6 +474,9 @@ Lo que sigue sin poder probarse sin la cámara está en
 | Líneas `L:` de Loader3 | **Todas** las que escribe el emulador existen tal cual en alguna captura de la cámara (`KEY_L#201 RMEM#0 R_REQ#0 H/C#0`, `IC#7 VER.B#00.46 C#00.78`, `BACKUP[FILE#1 RST#0 ERR#0-0] DATE[1] DDR[0]`) | `tests/emu/test_lineas_loader3.py` (`A6000_FRIO=1`), verde |
 | OpenGate (bytes) | La pila del 4.28 con `og`, en el orden del constructor, conserva los dos ganchos y las dos cuevas | `tests/gui/test_og_pila_bytes.py`, verde |
 | Mapa de memoria | El invitado ve lo mismo que la cámara: `Memory: 256MB 576MB = 832MB total` y los mismos `memplug` en `0x90000000…` | `tests/emu/test_lineas_loader3.py::test_el_mapa_de_memoria_es_el_de_la_camara` (verde, mismo arranque que las líneas `L:`) |
+| Userland y UI en frío | Con NAND de fábrica el invitado pinta el diálogo de primera vez y navega el menú (`runs/pantalla/pantalla.png`, `runs/ui2/3-pantalla.png`); el ulog del userland va por `[00065.337] [CAMERA_MAIN_SYNC]…` | `tests/emu/test_arranque_frio.py::test_el_frio_con_nand_de_fabrica_llega_a_la_ui` (`A6000_FRIO=1`), `Sesion.ulog()` |
+| Entrada de teclas | `down`+`ret` cierran el diálogo y `ret` navega el menú de ajuste, con la pantalla cambiando | `runs/ui/2-tras-cancelar.png`, `runs/ui2/3-pantalla.png` |
+| `SSBI Create Completed!` | El emulador **no** lo imprime en un arranque normal porque su WBI ya está sellada (vector `…_ssboot`), igual que la cámara | `docs/emu/DIVERGENCIAS.md` D-14, `pm.c:272-277`, `resume.S:51-70` |
 | Pila de parches | Aplica entera sobre `28455f9` en orden y reconstruye desde cero | `tests/test_emu_wbi_25_integracion.py::test_la_pila_aplica_entera_sobre_28455f9`, `scripts/audit/check_order.py` |
 
 ### 15.2 Qué no es fiel (y se sabe por qué)
@@ -486,13 +489,15 @@ detector en [`docs/emu/DIVERGENCIAS.md`](../emu/DIVERGENCIAS.md).
 
 ### 15.3 Qué quedó bloqueado y por qué
 
-1. **D-12 — el frío del modelo no llega a userland** (ni con el paquete del CFW ni con el firmware de fábrica). Con NAND provisionada de
-   `cfw428-listo2` y `cfw428-noC2` el invitado llega a `init (1)` y ahí se queda (359 líneas de klog
-   planas 200 s, CPU0 en reposo, traza sin MMIO, igual sin SD); con la NAND de fábrica el mismo modelo
-   pasa de init y entra en reposo a los 13,5 s. Consecuencia: `scripts/emu/aceptar.py` da `ui` en rojo
-   y las funciones en `BLOQUEADO`. Es el bloqueante número uno y lo siguiente que hay que atacar.
+1. **D-12, acotada al paquete del CFW (05-12-2026).** El frío con la **NAND de fábrica** sí llega a la UI
+   y a los menús (§12, `runs/ui2/3-pantalla.png`, prueba opt-in verde). Lo que no arranca es el frío con
+   las NAND del CFW: no reanudan la WBI (`stage 2 — kernel+initrd from NAND`, `runs/cfw-ui`) y acaban en
+   `init (1)` con el ulog vacío y la pantalla negra. El atajo «paquete 4.28 sobre la WBI 3.21» también se
+   midió y **no vale** (D-13: `Oops: 5`, `PC is at 0x43fb8f04` ejecutando datos).
 2. **Sellado de la escalera BIS** (EMU-FID-ESCALERA): arranca, llega a `profile_init()` y no llega a
    `SSBI Create Completed!`. Depende de D-05 (temperaturas medidas en cámara) y del peldaño de perfilado.
+   Ojo: la **ausencia** de `SSBI Create Completed!` en un arranque normal no es un fallo — solo se imprime
+   cuando la cabecera de la WBI trae el vector `…_ssboot_pre` (D-14, medido en el código de Sony).
 3. **OG-BOOT**: no se pudo reproducir como causa del cuelgue porque las NAND del CFW que hay en el SSD
    no llevan los ganchos A1/C2 (0 apariciones de sus bytes); con D-12 delante, la prueba A/B de
    OpenGate necesita antes una NAND que arranque.
