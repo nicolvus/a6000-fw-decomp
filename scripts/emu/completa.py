@@ -60,6 +60,11 @@ def montar() -> None:
     subprocess.run(["bash", str(ROOT / "scripts/emu/montar.sh")], check=True)
 
 
+def cadenas(datos: bytes, largo: int = 8) -> list[str]:
+    """Trozos imprimibles (≥ `largo` caracteres) de un volcado: lo que un área de log tiene escrito."""
+    return [m.group().decode("latin1") for m in re.finditer(rb"[\x20-\x7e]{%d,}" % largo, datos)]
+
+
 def _tar(paquete: Path, tmp: Path) -> Path:
     if paquete.suffix == ".dat":
         from e25_05 import build_packages as B
@@ -169,6 +174,15 @@ class Sesion:
     def klog(self) -> list[str]:
         """Anillo klog de Sony (klog.addr=0x834E0000, 128 KiB): líneas `[ t] texto`."""
         return [m.decode("latin1") for m in re.findall(rb"\[ *\d+\.\d+\] [^\x00\n]*", self.memoria(0x834E0000, 0x20000))]
+
+    def ulog(self) -> list[str]:
+        """Área de log del *userland* (0x83430000): `[00065.337446] <  3:: 9> [TAREA]: …`.
+
+        No es el anillo del núcleo: el klog deja de escribirse a los ~3,4 s del arranque en frío y el
+        userland sigue volcando aquí (CAMERA_MAIN_SYNC, CLK_CTRL, ViewRootPowerSw…), así que sin esto
+        un invitado que avanza parece parado (`runs/frio-tex`).
+        """
+        return cadenas(self.memoria(0x83430000, 0x10000))
 
     def dmesg(self, mib: int = 48) -> list[str]:
         """Registro del kernel en marcha leído de su `log_buf` en la DDR (líneas `<n>[ t] …`), sin consola: sirve
@@ -772,8 +786,11 @@ def main() -> int:
             s.captura(x.carpeta / "pantalla.png")
             klog = s.klog()
             (x.carpeta / "klog.txt").write_text("\n".join(klog))
+            ulog = s.ulog()
+            (x.carpeta / "ulog.txt").write_text("\n".join(ulog))
             print(f"klog: {len(klog)} líneas; init: "
-                  f"{'sí' if any('init (1)' in ln for ln in klog) else 'no'}")
+                  f"{'sí' if any('init (1)' in ln for ln in klog) else 'no'}; "
+                  f"ulog: {len(ulog)} trozos (último: {ulog[-1][:60] if ulog else '-'})")
         finally:
             s.para()
         print("\n".join(ln for ln in s.qemu_log().splitlines() if "LD3" in ln or "stage" in ln))

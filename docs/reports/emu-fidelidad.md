@@ -377,6 +377,21 @@ prefetch, 7 318 data). Es **D-12**, el bloqueante número uno de la aceptación:
 completa no llegue a la pantalla de disparo con una NAND del CFW, `scripts/emu/aceptar.py` marca `ui`
 en rojo y las funciones en `BLOQUEADO` en vez de dar un verde que no significa nada.
 
+**Corregido el 05-12-2026: el userland arranca; lo que no llega es la pantalla.** Las medidas de arriba
+leyeron «invitado parado» en el anillo de klog del núcleo, y ese anillo **deja de escribirse a los 3,4 s**
+(`Restarting tasks ... done.`, 107 líneas estables; `runs/frio-base`) mientras el *userland* sigue
+escribiendo en **otra** área de memoria, `0x83430000`. Leída con `Sesion.ulog()` (`runs/frio-tex/83430000.bin`),
+el invitado va por **`[00065.337] <3::9> [CAMERA_MAIN_SYNC]: VD_Sequence …`** con `[CLK_CTRL]`,
+`[CAMERA_MAIN_IM]` y `[ViewRootPowerSw]` vivos, y escribe **`[viewRootPowerSW] pExpModeLCD is NULL`** y
+`[ViewRootPowerSw] USBAndClockReady Non-Display`: el fallo está en el camino de la **pantalla/modo de
+exposición**, no en el scheduler. Dos instrumentos nuevos lo fijan: `scripts/emu/frontera.py` (primera
+línea de la cámara que el emulador no escribe: hoy `rmon:H`, `20261128-410-arranque/klog.txt:110`) y
+`Sesion.ulog()`/`api.py ulog`. Y queda descartado que el invitado esté colgado: 127 228 IRQ y 72 019 SVC
+en `runs/frio-int`, y 268 palabras que cambian en 3 s en 16 ventanas de 256 KiB de los primeros 64 MiB
+(`runs/frio-mem2`), con `jiffies` avanzando (`0x83438008`, +961 en ~3,8 s ≈ 250 Hz). También queda
+**descartado** el «unknown partition table» como causa: solo aparece con las NAND del CFW y el emulador
+imprime la tabla cuando la NAND está bien (`analysis/emu-wbi-100/tema-31/klog-final.txt:174`).
+
 ### 12.3 Lo que sigue siendo divergencia de este arranque
 
 Las líneas `L:` del sustituto de Loader3 no son las de la cámara: `KEY_L#21 RMEM#FFFFFFFF R_REQ#1`

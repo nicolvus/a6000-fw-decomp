@@ -55,6 +55,8 @@ def despacha(ses, peticion: dict, *, carpeta: Path | None = None) -> dict:
         return {"ok": True, "hex": datos.hex()}
     if cmd == "klog":
         return {"ok": True, "lineas": ses.klog()[-int(peticion.get("n", 20)):]}
+    if cmd == "ulog":
+        return {"ok": True, "lineas": ses.ulog()[-int(peticion.get("n", 20)):]}
     if cmd == "espera":
         linea = ses.espera(str(peticion["patron"]), tope=float(peticion.get("tope", 60)),
                            desde=int(peticion.get("desde", 0)))

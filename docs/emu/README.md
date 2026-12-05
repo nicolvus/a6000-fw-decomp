@@ -77,6 +77,23 @@ PY
 Reglas de convivencia: **dos plazas** de emulador (`bloqueo()`), `MemAvailable ≥ 1500 MiB` para la
 segunda, y un núcleo por QEMU. Mata procesos por PID. `harness.py estado` dice quién ocupa cada plaza.
 
+### 3.0. Saber por dónde va el arranque sin mirar la pantalla
+
+Dos lecturas, las dos de la RAM del invitado (nada de OCR):
+
+```bash
+# el klog del núcleo (0x834E0000) y el log del *userland* (0x83430000), que no es el mismo
+M/.venv/bin/python -c "import sys; sys.path.insert(0,'scripts/emu'); import completa as C; \
+s=C.Sesion(__import__('pathlib').Path('prueba.nand'), __import__('pathlib').Path('build/emu/MIA')); \
+print(len(s.klog()), 'klog'); print('\n'.join(s.ulog()[-8:]))"
+
+# ¿qué le falta al arranque? la primera línea de la cámara que el emulador todavía no escribe
+M/.venv/bin/python scripts/emu/frontera.py analysis/camera-dumps/20261128-410-arranque/klog.txt build/emu/MIA/klog.txt
+```
+
+Sin esto se diagnostica mal: en frío el anillo del núcleo se para a los 3,4 s, pero el userland sigue
+escribiendo en `0x83430000` (medido el 05-12-2026, `runs/frio-tex`). `frontera.py` dice hoy `rmon:H`.
+
 ## 3 bis. Aceptación con una sola orden
 
 ```bash
@@ -102,7 +119,8 @@ M/.venv/bin/python scripts/emu/api.py cliente '{"cmd": "parar"}'
 
 Una orden por línea, una respuesta JSON por línea, sin dormidas fijas: `estado` (firma del framebuffer,
 fila y pestaña resaltadas, Backup de la RAM, contador de la SD), `tecla`, `pc`, `captura`, `memoria`,
-`klog`, `espera` (por evento), `backup`, `sd` (lista/extrae), `apaga` y `parar`. Una orden mala contesta
+`klog`, `ulog` (el log del *userland*, que sigue vivo cuando el del núcleo se para), `espera` (por
+evento), `backup`, `sd` (lista/extrae), `apaga` y `parar`. Una orden mala contesta
 `{"ok": false, "error": …}` y el servidor sigue. Medido de punta a punta sobre la NAND del CFW:
 `pc` → `0x40049E9C`, `estado.firma` → `554c82206e46b962`, `memoria 0x80000000` → `694d754d` («MuMi»).
 

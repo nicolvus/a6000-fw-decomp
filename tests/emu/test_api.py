@@ -34,6 +34,9 @@ class Doble:
     def klog(self):
         return ["uno", "dos", "tres"]
 
+    def ulog(self):
+        return ["[00049.018668] < c0:: 0> [CLK_CTRL]: Main routine start!!"]
+
     def espera(self, patron, tope=60, desde=0):
         return "linea que casa" if patron == "init" else None
 
@@ -57,6 +60,10 @@ def test_tecla_y_pc(doble):
 
 def test_klog_recorta(doble):
     assert despacha(doble, {"cmd": "klog", "n": 2})["lineas"] == ["dos", "tres"]
+
+
+def test_ulog_lee_el_log_del_userland(doble):
+    assert "CLK_CTRL" in despacha(doble, {"cmd": "ulog", "n": 1})["lineas"][0]
 
 
 def test_espera_dice_si_casa(doble):

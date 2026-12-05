@@ -43,6 +43,28 @@
 * **Riesgo:** bajo (lectura). No escribir esas direcciones.
 * **Desbloquea:** EMU-WBI-03-A (factores 19/15 predichos) y D-05.
 
+### C-14. El log del *userland* de la cámara (área `0x83430000`) en la pantalla de disparo
+
+* **Qué falta:** el volcado del área de log del userland de la cámara —la que en el emulador está en
+  `0x83430000`, 64 KiB— **con la cámara encendida y en la pantalla de disparo**, más la lista de áreas
+  de `ulogio` que lleva `/setting/ulogio.bin`. Sin eso no hay con qué comparar el único registro que
+  sigue vivo cuando el klog del núcleo se para (D-12), y no se puede decidir si
+  `[viewRootPowerSW] pExpModeLCD is NULL` y `[CAMERA_MAIN_IM] Error : GetImagerTemperature` son del
+  emulador o de la cámara.
+* **Subsistema:** Android/userland (10) y pantalla (7); es lo que hoy bloquea D-12.
+* **Cómo:** con la cámara encendida y estable en la pantalla de disparo, volcar por SWD
+  `0x83400000`–`0x83800000` (4 MiB; el área útil son 64 KiB, el resto da contexto) con el script de
+  `scripts/updater_*`/openocd que ya se usa para `analysis/camera-dumps/*/esram-*`. Alternativa sin
+  sonda: `pmca-console` o el shell del actualizador **no** sirven aquí (la cámara tiene que estar
+  arrancada de verdad); si se puede, vale también un volcado de RAM completa
+  (`ram_0x80000000.bin`, 1 GiB) como el de `full-20261020-nand`, pero **en modo disparo**, no en el
+  actualizador.
+* **Riesgo:** bajo: es lectura por SWD con la cámara encendida. No escribir nada, no reiniciar la
+  sonda, y no dejarla conectada al apagar (la sonda se queda con el bus).
+* **Desbloquea:** la prueba de oro `tests/emu/test_ulog_camara.py` (comparar la traza del userland
+  emulador vs cámara, tarea por tarea) y la decisión sobre `pExpModeLCD`; hoy el emulador solo se puede
+  comparar contra sí mismo en esa capa.
+
 ## Prioridad 2 — desbloquea vídeo y foto (lo que hoy fabrica el anfitrión)
 
 ### C-03. Un clip real y su audio
