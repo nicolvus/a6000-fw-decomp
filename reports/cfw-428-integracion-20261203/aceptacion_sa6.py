@@ -32,10 +32,46 @@ DUMP = Path("/home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/"
             "analysis/camera-dumps/nand-20261020/dev_nflasha.bin")
 DAT = RAIZ / "build/cfw428/package-4.28/firmware_packed.dat"
 CARPETA = RAIZ / "build/emu/SA6"
+PP_ID = 0x107031C      # selector de Picture Profile: 00 = PP1, 01 = PP2 (docs/gui/g109 §…)
+
+
+def mide_pp() -> None:
+    """Añade la lectura del selector PP (`0x107031c`) al paso de PP de `aceptacion428`.
+
+    El guion de SA-0 comprueba PP con el OCR y que no haya reinicio; la entrega pide además el **valor del
+    Backup**: PP1 → PP2 → PP1 tiene que verse en `0x107031c` (00 → 01 → 00). Se envuelve `_escoge` para
+    leerlo justo después de cada elección y `pp` para dejar los dos veredictos.
+    """
+    escoge = A.Aceptacion._escoge
+
+    def _escoge(self, texto):
+        r = escoge(self, texto)
+        if texto in ("PP1", "PP2"):
+            valor = (self.c.backup(PP_ID, lector=self.c.lector_backup()) or b"").hex()
+            self.res.setdefault("pp_backup", []).append([texto, valor])
+        return r
+
+    pp = A.Aceptacion.pp
+
+    def _pp(self):
+        inicial = (self.c.backup(PP_ID, lector=self.c.lector_backup()) or b"").hex()
+        pp(self)
+        leidos = {t: v for t, v in self.res.get("pp_backup", [])}
+        self.res["pp_backup_inicial"] = inicial
+        self.comprueba("pp_selector_es_backup", bool(leidos.get("PP1")) or bool(leidos.get("PP2")),
+                       f"0x{PP_ID:X}: inicial {inicial}, tras PP2 {leidos.get('PP2')}, tras PP1 {leidos.get('PP1')}")
+        self.comprueba("pp_selector_cambia", bool(leidos.get("PP2")) and leidos.get("PP2") != inicial,
+                       f"0x{PP_ID:X}: {inicial} -> {leidos.get('PP2')} al elegir PP2")
+        self.comprueba("pp_selector_vuelve_a_pp1",
+                       leidos.get("PP1") == "00" and leidos.get("PP2") not in (None, "00"),
+                       f"0x{PP_ID:X}: vuelve a {leidos.get('PP1')} (PP1 = 00)")
+
+    A.Aceptacion._escoge = _escoge
+    A.Aceptacion.pp = _pp
 
 
 def main(argv: list[str]) -> int:
-    """`aceptacion428.main_cli` con el volcado y el paquete de la escalera puestos."""
+    """`aceptacion428.main_cli` con el volcado, el paquete de la escalera y la medida del selector PP."""
     if not DUMP.is_file():
         raise SystemExit(f"aceptacion_sa6: falta el volcado de la cámara {DUMP}")
     escalera = K.escalera
@@ -49,6 +85,7 @@ def main(argv: list[str]) -> int:
         return escalera(tar, carpeta, **kw)
 
     K.escalera = escalera_con_dump
+    mide_pp()
     return A.main_cli([str(DAT), str(CARPETA), *argv])
 
 

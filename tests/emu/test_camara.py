@@ -665,3 +665,20 @@ def test_ticket_no_borra_los_de_procesos_vivos(tmp_path: Path, monkeypatch) -> N
     assert not muerto.exists(), "el de un pid muerto sí se limpia"
     assert mio.exists()
     mio.unlink()
+
+
+def test_la_vista_en_vivo_no_cuenta_como_menu_abierto(tmp_path):
+    """`asegura_menu` daba por abierto el menú con solo ver texto OCR; la vista en vivo también lo tiene. El menú siempre
+    pinta una barra naranja de selección."""
+    from PIL import Image, ImageDraw
+
+    import harness as H
+
+    vivo = Image.new("RGB", (640, 480))
+    ImageDraw.Draw(vivo).text((20, 100), "P 30 F-- ISO AUTO", fill=(255, 255, 255))
+    menu = Image.new("RGB", (640, 480))
+    ImageDraw.Draw(menu).rectangle((10, 100, 630, 145), fill=(190, 70, 20))
+    vivo.save(tmp_path / "vivo.png")
+    menu.save(tmp_path / "menu.png")
+    assert not H.hay_seleccion_naranja(tmp_path / "vivo.png")
+    assert H.hay_seleccion_naranja(tmp_path / "menu.png")

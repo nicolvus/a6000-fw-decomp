@@ -106,11 +106,32 @@ class Aceptacion(prueba_film.Prueba):
                        "sin «Función desactivada actualmente»" if not modal
                        else f"modal de función desactivada en {modal}")
 
+    def pp_off(self) -> None:
+        """Picture Profile en Off antes de probar Film: con un PP elegido las filas de Film van en gris (exclusión mutua de
+        G111). La NAND emulada sale del volcado de la cámara con PP1 (selector 0x107031C = 0; Off es 9)."""
+        if not self._carpeta(("picture profile", "perfil de imagen"), "pp_off"):
+            return
+        self.paso("pp-selector", "ret", pausa=4)            # primera fila de la carpeta = selector: abre su lista (Off, PP1…)
+        # La lista da la vuelta (16 «arriba» no llegan al principio): se cuentan las pulsaciones desde el valor actual.
+        # Orden de la lista: Off, PP1…PP9, PP10; valores del selector: Off = 9, PPn = n-1 (n ≤ 9), PP10 = 10.
+        actual = self.c.backup(0x107031C)
+        v0 = actual[0] if actual else 0
+        subir = 0 if v0 == 9 else (v0 + 1 if v0 <= 8 else 10)
+        for _ in range(subir):
+            self.c.tecla("up")
+            time.sleep(1.2)
+        self.paso("pp-elige-off", "ret", pausa=6)
+        ok, t = True, "primera opción de la lista"
+        v = self.c.backup(0x107031C)
+        self.comprueba("pp_off", ok and v == b"\x09", f"selector PP = {v!r} tras elegir «{t}» (esperado 09 = Off)")
+        self.paso("pp-off-fuera", "m", pausa=10)
+
     def pp(self) -> None:
         """PP1 → PP2 → PP1 en la carpeta Picture Profile (por OCR), sin reinicio."""
         if not self._carpeta(("picture profile", "perfil de imagen"), "pp"):
             return
         antes = self.c.qemu_log().count("power-on")
+        self.paso("pp-selector", "ret", pausa=4)            # abre la lista del selector (primera fila de la carpeta)
         ok2, t2 = self._escoge("PP2")
         self.res["pp"] = {"pp2": t2, "abrio": ok2}
         self.comprueba("pp2", ok2, f"fila resaltada al elegir PP2: «{t2}»")
@@ -217,6 +238,7 @@ class Aceptacion(prueba_film.Prueba):
         self._etapa("arranque", self.arranque)              # 2. arranque y live view
         self._etapa("fn", self.fn_tres)                     # 3. Fn ×3
         self.c.espera_pantalla()                            # si Fn reinició la cámara, que vuelva antes
+        self._etapa("pp_off", self.pp_off)                  # 4a. PP en Off (Film queda en gris con un PP elegido)
         self._etapa("film", self.film)                      # 4. Film Off → 2 → 1
         self._etapa("sale-menu", self.sale_menu)
         self._etapa("pp", self.pp)                          # 5. PP

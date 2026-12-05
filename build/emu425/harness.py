@@ -363,6 +363,18 @@ def _rotulos(etiqueta: str | tuple[str, ...]) -> tuple[str, ...]:
     return tuple(C.normaliza(e) for e in etiquetas if e)
 
 
+
+def hay_seleccion_naranja(png: Path, minimo: int = 3000) -> bool:
+    """El menú siempre pinta una barra de selección naranja (fila o pestaña); la vista en vivo no tiene ninguna."""
+    from PIL import Image, UnidentifiedImageError
+    try:
+        d = Image.open(png).convert("RGB").tobytes()
+    except UnidentifiedImageError:      # captura que no es un PNG (dobles de prueba): no se puede decidir, se confía en el OCR
+        return True
+    n = sum(1 for i in range(0, len(d), 3)
+            if d[i] > 110 and 0.25 * d[i] < d[i + 1] < 0.7 * d[i] and d[i + 2] < 0.4 * d[i])
+    return n >= minimo
+
 class Camara:
     """Una cámara emulada con API de prueba: arranque, teclas, capturas, Backup, SD, lente y apagado."""
 
@@ -585,7 +597,7 @@ class Camara:
         """
         for _ in range(max(1, intentos)):
             png, _txt = self.pantalla("menu-asegura")
-            if self.renglones(png):
+            if self.renglones(png) and hay_seleccion_naranja(png):   # la vista en vivo también trae texto OCR
                 return True
             self.tecla("m")
             time.sleep(espera)
@@ -675,7 +687,7 @@ class Camara:
         for n in range(-1, renglones):           # -1: el renglón en el que ya está el cursor
             if n >= 0:
                 self.tecla("down")
-                time.sleep(0.5)
+                time.sleep(1.8)           # la pantalla emulada se repinta con ~1 s de retraso: con 0.5 se leía la fila anterior
             txt = self.resaltado(f"nav-{nombre}-fila{max(n, 0)}")
             if any(x in C.normaliza(txt) for x in rotulos):
                 salida["renglon"], salida["origen"] = max(n, 0), txt

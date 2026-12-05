@@ -278,3 +278,21 @@ def test_los_saltos_de_la_cueva_a1_entran_en_thumb():
             n += 1
             assert regs["ip"] & 1, f"bx ip a {regs['ip']:#x}: entra en ARM"
     assert n >= 7
+
+
+def test_min_ss_tiene_su_fila_en_la_carpeta_cfw_solo_con_minss():
+    """`--funciones minss` parchea av-cam: sin su fila en «CFW» no habría forma de activarlo (el id de Backup vale 0 = Off)."""
+    import build_cfw_film as F
+    import pp_menu_spec as M
+    B = F.build_pp_menu
+    antes = (dict(M.SETTINGS), list(M.PIDS), M.TREE, list(B.EXTRA_TREES), list(B.FN_TREES), list(B.RUEDA))
+    try:
+        F.menu_film(pp=True, fb=True, minss=False)
+        assert "vel_min_a" not in M.SETTINGS
+        F.menu_film(pp=True, fb=True, minss=True)
+        assert "vel_min_a" in M.SETTINGS and M.SETTINGS["vel_min_a"].label == "Vel. mín. A"
+        carpetas = [t for t in B.EXTRA_TREES if t[0] == "folder" and t[1] == cfw.CARPETA]
+        assert carpetas and any("vel_min_a" in pagina for pagina in carpetas[0][2])
+    finally:
+        M.SETTINGS.clear(); M.SETTINGS.update(antes[0]); M.PIDS[:] = antes[1]; M.TREE = antes[2]
+        B.EXTRA_TREES[:] = antes[3]; B.FN_TREES[:] = antes[4]; B.RUEDA[:] = antes[5]

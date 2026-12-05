@@ -136,7 +136,8 @@ def menu_silent(stage: Path, dest: Path) -> None:
     (dest / "MANIFEST.json").write_text(json.dumps(man, indent=1, sort_keys=True))
 
 
-def menu_film(pp: bool = False, maximo: int = 99, film: bool = True, fb: bool = False, og: bool = False) -> dict:
+def menu_film(pp: bool = False, maximo: int = 99, film: bool = True, fb: bool = False, og: bool = False,
+              minss: bool = False) -> dict:
     """Sin `pp`: la especificación del menú pasa a ser solo la carpeta «Film» (los ajustes guardan 1 B en el Backup; sin Picture Profile).
     Con `pp` (G102): carpeta «Picture Profile» (configurar del 3.81; cada ajuste en UNA fila con todas sus opciones salvo `maximo` < 99) + carpeta «Film»;
     en el menú Fn «Film» y las listas completas de PP;
@@ -157,9 +158,10 @@ def menu_film(pp: bool = False, maximo: int = 99, film: bool = True, fb: bool = 
             M.SETTINGS[a.id] = M.S(a.id, a.label, 0, tuple((t, i) for i, (t, _) in enumerate(a.opciones)), "g97", backup=a.backup)
         M.PIDS[:] = range(M.PIDS[0], M.PIDS[0] + len(M.SETTINGS))
         build_pp_menu.EXTRA_TREES[:] = [("folder", FU.CARPETA, M.paginar([a.id for a in aj]))]
-        if fb or og:                                                   # carpeta «CFW» tras «Film» (ajustes de 1 B en el Backup, como los de g56)
+        if fb or og or minss:                                          # carpeta «CFW» tras «Film» (ajustes de 1 B en el Backup, como los de g56)
             ids = []
-            filas = ([*ajustes_fb()] if fb else []) + ([og_avcam_patch.AJUSTE] if og else [])   # G125: OpenGate sólo con «og»
+            filas = ([*ajustes_fb()] if fb else []) + ([og_avcam_patch.AJUSTE] if og else []) \
+                + ([cfw_ajustes.POR_ID["vel_min_a"]] if minss else [])   # G125: OpenGate sólo con «og»; F5: Min.SS sólo con «minss»
             for a in filas:
                 M.SETTINGS[a.id] = M.S(a.id, a.label, 0, tuple((t, i) for i, (t, _) in enumerate(a.opciones)), "g56", backup=a.backup)
                 ids.append(a.id)
@@ -194,7 +196,7 @@ def pids_film(pp: bool) -> tuple[dict, tuple[int, list[int]]]:
     """
     pid = dict(zip(M.SETTINGS, M.PIDS))
     film = {a.id for a in (*FU.ajustes(), FU.ajuste_todas())}
-    cfw_ids = {a.id for a in (*ajustes_fb(), og_avcam_patch.AJUSTE) if a.id in M.SETTINGS}   # carpeta «CFW»: no es Picture Profile
+    cfw_ids = {a.id for a in (*ajustes_fb(), og_avcam_patch.AJUSTE, cfw_ajustes.POR_ID["vel_min_a"]) if a.id in M.SETTINGS}   # carpeta «CFW»: no es Picture Profile
     pps = [v for k, v in pid.items() if k not in film and k not in cfw_ids]
     return {k: pid[k] for k in film}, ((pid["sel"], sorted(pps)) if pp else (0, []))
 
@@ -246,9 +248,9 @@ def build_files(work: Path, looks: Path, pp: bool = False, maximo: int = 99, fun
     pp_dir = work / "pp"
     img_fn = None
     if pp or film:
-        if ("fb" in funciones or "og" in funciones) and not (pp and film):
-            raise ValueError("Focus Bracket y OpenGate van en la carpeta CFW junto a Film y PP")
-        kw = menu_film(pp, maximo, film, "fb" in funciones, "og" in funciones)
+        if ("fb" in funciones or "og" in funciones or "minss" in funciones) and not (pp and film):
+            raise ValueError("Focus Bracket, OpenGate y Min.SS van en la carpeta CFW junto a Film y PP")
+        kw = menu_film(pp, maximo, film, "fb" in funciones, "og" in funciones, "minss" in funciones)
         img_fn = iconos_fn(orig, pp, film, CON_ICONOS == "nativos") if CON_ICONOS else None
         build_pp_menu.main(stage, C.DEV_B, pp_dir, entradas_previas=[C.SILENT_DELTA], silent=True, **kw)
     else:
