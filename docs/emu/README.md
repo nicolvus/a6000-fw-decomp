@@ -122,7 +122,7 @@ Las palancas de cada parche están en su cabecera (`grep -n "A6K_" scripts/emu/m
 ## 6. Pruebas
 
 ```bash
-M/.venv/bin/python -m pytest tests/emu -q                       # 62 pruebas, 4 omitidas (sin QEMU)
+M/.venv/bin/python -m pytest tests/emu -q                       # 70 pruebas, 6 omitidas (sin QEMU)
 M/.venv/bin/python -m pytest tests/test_emu_wbi_25_integracion.py tests/test_order.py -q
 python3 scripts/audit/check_order.py
 ```
