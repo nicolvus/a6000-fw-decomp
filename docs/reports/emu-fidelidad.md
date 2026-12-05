@@ -358,8 +358,11 @@ mismas 359 a los 220 s; CPU0 en `0x40049e9c` en las 12 muestras; la traza de la 
 de t=2 s → el invitado no está esperando a ningún dispositivo que el modelo tenga que contestar; y
 **sin tarjeta SD el resultado es idéntico** (`runs/d12-variantes/noC2-sin-sd`), así que no es la SD.
 Con la NAND **de fábrica** el mismo modelo pasa de init y a los 13,5 s entra en el reposo de la cámara
-(`Freezing user space processes …`, `runs/d12-variantes/fabrica-con-sd`): el modelo **sí** corre
-userland; lo que no arranca es el userland **del paquete**. La cámara real, justo después de
+(`Freezing user space processes …`, `runs/d12-variantes/fabrica-con-sd`), pero por la **reanudación**
+(su primera línea es `WARMBOOT`, la WBI sellada), no en frío: el modelo **sí** corre userland, lo que
+nunca se ha visto es un **frío** que llegue a userland, ni con el paquete del CFW ni con la NAND de
+fábrica. Eso apunta a que el frío del emulador se queda en `init` y que el camino que funciona hoy
+—como en la cámara— es sellar la WBI (EMU-FID-ESCALERA). La cámara real, justo después de
 `init (1)`, escribe `init: cannot find '/system/etc/install-recovery.sh'` un segundo más tarde y sigue
 (`analysis/camera-dumps/20261109-swd-360/klog.txt:29182-29223`); en el emulador esa línea no llega.
 La cáscara del invitado (`A6K_SHELL`) tampoco responde (`runs/d12-shell`), así que no es que init esté

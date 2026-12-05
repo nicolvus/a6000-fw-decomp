@@ -10,7 +10,8 @@
 > [DIVERGENCIAS](../docs/emu/DIVERGENCIAS.md) · [PENDIENTES-CAMARA](../docs/emu/PENDIENTES-CAMARA.md).
 > **Bloqueante número uno (D-12, medido 05-12-2026):** con una NAND provisionada del CFW el invitado llega a `init (1)` y se
 > queda ahí (359 líneas de klog planas 200 s, CPU0 en reposo, traza sin MMIO, igual sin SD), mientras con la NAND de fábrica el
-> mismo modelo pasa de init y entra en reposo a los 13,5 s: el modelo corre userland, el que no arranca es el del paquete. La
+> mismo modelo pasa de init y entra en reposo a los 13,5 s, pero por la reanudación (`WARMBOOT`), no en frío: el modelo corre
+> userland; un **frío** que llegue a userland no se ha visto nunca, ni con el CFW ni con la de fábrica. La
 > aceptación con una sola orden es `scripts/emu/aceptar.py NAND CARPETA --paquete …` (pasos con evidencia y veredicto
 > `LISTO`/`NO LISTO`; sin UI las funciones salen `BLOQUEADO`, nunca verdes).
 
