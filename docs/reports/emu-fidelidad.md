@@ -444,6 +444,9 @@ Lo que sigue sin poder probarse sin la cámara está en
 | PC de reposo | CPU0 en `0x40049e9c` (`mov pc, lr`), el mismo que la cámara en pantalla negra | `Sesion.pc()`, `analysis/camera-dumps/20261107-swd-339-pantalla-negra/estado-cpu.txt` |
 | Instalación de un paquete | `emu inject` deja el mismo contenido que el `.dat`: el miembro oficial 3.21 es prefijo byte a byte de la partición del volcado real | `tests/emu/test_inject.py`, `scripts/emu/emu.py inject` |
 | Estado de la cámara sin OCR | Firma del framebuffer, fila y pestaña resaltadas por color, 10 ids del Backup leídos de la RAM, contador de la SD | `scripts/emu/camara.py:estado()`, `docs/PENDIENTES.md` EMU-FID-ACEP-SIN-OCR |
+| Líneas `L:` de Loader3 | **Todas** las que escribe el emulador existen tal cual en alguna captura de la cámara (`KEY_L#201 RMEM#0 R_REQ#0 H/C#0`, `IC#7 VER.B#00.46 C#00.78`, `BACKUP[FILE#1 RST#0 ERR#0-0] DATE[1] DDR[0]`) | `tests/emu/test_lineas_loader3.py` (`A6000_FRIO=1`), verde |
+| OpenGate (bytes) | La pila del 4.28 con `og`, en el orden del constructor, conserva los dos ganchos y las dos cuevas | `tests/gui/test_og_pila_bytes.py`, verde |
+| Mapa de memoria | El invitado ve lo mismo que la cámara: `Memory: 256MB 576MB = 832MB total` y los mismos `memplug` en `0x90000000…` | `runs/d12-nand/klog.txt` frente a `analysis/camera-dumps/20261109-swd-360/klog.txt:29059` |
 | Pila de parches | Aplica entera sobre `28455f9` en orden y reconstruye desde cero | `tests/test_emu_wbi_25_integracion.py::test_la_pila_aplica_entera_sobre_28455f9`, `scripts/audit/check_order.py` |
 
 ### 15.2 Qué no es fiel (y se sabe por qué)
@@ -456,7 +459,7 @@ detector en [`docs/emu/DIVERGENCIAS.md`](../emu/DIVERGENCIAS.md).
 
 ### 15.3 Qué quedó bloqueado y por qué
 
-1. **D-12 — el userland del CFW no arranca en la máquina completa.** Con NAND provisionada de
+1. **D-12 — el frío del modelo no llega a userland** (ni con el paquete del CFW ni con el firmware de fábrica). Con NAND provisionada de
    `cfw428-listo2` y `cfw428-noC2` el invitado llega a `init (1)` y ahí se queda (359 líneas de klog
    planas 200 s, CPU0 en reposo, traza sin MMIO, igual sin SD); con la NAND de fábrica el mismo modelo
    pasa de init y entra en reposo a los 13,5 s. Consecuencia: `scripts/emu/aceptar.py` da `ui` en rojo
