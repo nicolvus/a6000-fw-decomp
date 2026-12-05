@@ -135,6 +135,16 @@ A6000_ESCALERA=1 A6000_PAQUETE=... $M/.venv/bin/python -m pytest tests/emu/test_
 `SSBI Create Completed!`; luego vuelca `nflasha5` a `CARPETA/nflasha5.bin`. Con `--usb` instala por el
 cable USB virtual con el actualizador de Sony (Darwin), como la cámara.
 
+Con `--updater` (o `--usb`) deja `/setting/updater/mode`, que es lo que el actualizador escribe antes de
+reiniciar: Loader3 entonces arranca el **núcleo del actualizador** (`nflasha1:/boot/vmlinux.bin`, 977 KB)
+en vez del de la cámara (3,4 MB), que es el camino real de la escalera. Hoy ese núcleo llega a
+`Restarting system.` y el modelo no reinicia el SoC (D-16): la corrida deja `avance.json`, una captura por
+minuto y `klog.txt`/`ulog.txt` para verlo. Ejemplo:
+
+```bash
+M/.venv/bin/python scripts/emu/completa.py escalera - CARPETA --updater --minutos 15
+```
+
 **Cuidado con el estado de partida.** Una NAND de fábrica provisionada del volcado **se apaga** en
 frío: es la cadena real `add_off_factor: 0x13` → `0x1d` → `SUS_ERROR` (D-01). Para arrancar de verdad
 hace falta una NAND sellada o un estado con la batería inyectada (`scripts/wbi/injerta_bateria.py`).
