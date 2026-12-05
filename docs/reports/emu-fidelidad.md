@@ -300,6 +300,14 @@ comprueba con la regresión `tests/emu/test_devinfo_escalera.py` (opt-in, ver §
   estrictamente mayor; `modeType` en `0x10` — `docs/capture/custom-fw-recovery-and-install.md:9-20`.
 - **VERIFICADO (modelo):** instala `.dat` por USB como la cámara (100 % `Done`) y la WBI sellada en
   el PC sale igual a la de la cámara en `audita_wbi` (0 fallos) — `knowledge/CURRENT.md:17-19`.
+- **VERIFICADO (cámara, 05-12):** la línea de órdenes del núcleo de la cámara trae
+  `xrstreq=1 wdt.mode=1 warm.mode=2 warm.tmo=50000 warm.ignore_drop=1 pm.resume=0x80021054
+  pm.sus_error=0x80021060` (en el `dmesg` de los volcados de `analysis/camera-dumps/`): el camino
+  cálido está armado en la cámara y las direcciones de `resume`/`sus_error` son las que usa el modelo.
+  `xrstreq=1` deja `MISC_RSTREQ_EN` (0x10) escrito en `0xF2915044` al arrancar (`core.c:276-296`) y el
+  reinicio escribe después `0x11`; el modelo dispara con ver `0x11` sin exigir el `0x10` previo, y como
+  el invitado siempre lo escribe antes, lo observable no cambia (**NO_VERIFICADO** que la cámara exija el
+  `EN` para reiniciar).
 - **AUSENTE:** `-201` (Loader2, `Load LDR3`) no es provocable porque el sustituto no carga un
   Loader3 real (es HLE); la cadena de `L: check POWER[KEY_E#…]` vive en INFO 6, no adquirido.
 - **Coste:** medio. **Dump:** no para el `devinfo`; sí para bloques malos de fábrica y capacidad útil.
