@@ -1,0 +1,127 @@
+# Emulador de la A6000 — guía de trabajo
+
+> Todo lo de aquí se ejecuta en el PC. La cámara no hace falta para nada de esta página.
+> Estado de fidelidad por subsistema: [`docs/reports/emu-fidelidad.md`](../reports/emu-fidelidad.md).
+> Diferencias conocidas y cómo detectarlas: [`DIVERGENCIAS.md`](DIVERGENCIAS.md).
+> Lo que **sí** exige la cámara: [`PENDIENTES-CAMARA.md`](PENDIENTES-CAMARA.md).
+
+## 1. Montar el emulador (una vez)
+
+```bash
+cd sony-a6000-electronic-shutter
+cp --reflink=always -a ~/.cache/a6000-emu/completo/a6000-qemu ~/.cache/a6000-emu/mio/   # 0 B: reflink
+export A6000_COMPLETO=~/.cache/a6000-emu/mio
+bash scripts/emu/montar.sh          # aplica scripts/emu/maquina/*.patch en el orden de orden.txt y compila
+```
+
+* `montar.sh` es idempotente: solo aplica los parches que faltan (marca `.aplicado-<parche>.<sha>`) y
+  solo recompila si cambió algo.
+* Todo `*.patch` de `scripts/emu/maquina/` tiene que estar en `orden.txt` **exactamente una vez**;
+  `montar.sh` aborta si no cuadra y `tests/test_emu_wbi_25_integracion.py` lo comprueba sobre un
+  árbol recién extraído de `28455f9`.
+* Variables: `A6000_COMPLETO` (árbol de trabajo), `A6000_DUMP` (volcado `dev_nflasha.bin`),
+  `A6000_ARRANQUE` (segundos hasta live view), `A6000_OLD=1` (anular la caché de compilación).
+* Provisionar una NAND tarda ~15 s; arrancarla hasta live view, ~2-3 min.
+
+## 2. Probar un cambio sin construir ni sellar un `.dat`
+
+```bash
+M=~/Documents/a6000/sony-a6000-electronic-shutter
+export A6000_COMPLETO=~/.cache/a6000-emu/mio
+export A6000_DUMP=$M/analysis/camera-dumps/nand-20261020/dev_nflasha.bin
+
+# ¿qué lleva esta NAND? hashes por partición (16 hex)
+M/.venv/bin/python scripts/emu/emu.py hashes mi-camara.nand
+
+# inyectar un firmware.tar o un firmware_packed.dat SOBRE una copia (segundos)
+cp --reflink=always mi-camara.nand prueba.nand
+M/.venv/bin/python scripts/emu/emu.py inject prueba.nand build/cfw428-listo/package-4.28/firmware_packed.dat
+M/.venv/bin/python scripts/emu/emu.py inject prueba.nand paquete/firmware.tar --json   # con hashes
+```
+
+`inject` escribe los mismos miembros (`0700_part_image/dev/nflashaN`) en las mismas ventanas que el
+actualizador (`partinf.conf`) y los ficheros de `0800_appli/setting/` en la FAT de `nflasha2`. La
+equivalencia con un `.dat` instalado está probada contra la cámara: el miembro `nflasha3` del paquete
+oficial 3.21 es byte a byte el prefijo de `dev_nflasha3.bin` del volcado real
+(`tests/emu/test_inject.py`).
+
+Límites que hay que saber:
+
+* Si la FAT de `/setting` está llena, la copia falla **igual que en la cámara** (`0x1043`): no es un
+  fallo del emulador. Borra `init_bk.bak` en la imagen o usa un paquete sin ficheros de `/setting`.
+* `inject` **no** ejecuta el actualizador: no toca `dat4` (versión), ni Darwin, ni `part_image.sum`.
+  Si tu prueba depende de la versión declarada, eso lo hace el `.dat` por USB (`completa.py escalera
+  --usb`).
+
+## 3. Arrancar, pulsar teclas, leer estado
+
+```bash
+# arrancar 200 s y guardar capturas y klog
+M/.venv/bin/python scripts/emu/completa.py arrancar prueba.nand build/emu/MIA --segundos 200
+
+# la cámara con API (una plaza de emulador; ver build/emu425/harness.py)
+cd build/emu425 && ../../$M/.venv/bin/python - <<'PY'
+from pathlib import Path
+from harness import bloqueo, Camara
+with bloqueo():
+    with Camara(Path("build/emu/MIA"), sd=True) as c:
+        c.listo()                     # espera el arranque y cierra los diálogos de primera vez
+        c.tecla("m"); c.tecla("down"); c.tecla("ret")
+        c.captura("menu.png")         # PNG del búfer del invitado (no es un dibujo del anfitrión)
+        print(c.backup(0x107021A))    # bytes de la propiedad del Backup, leídos de la RAM del invitado
+        print(c.capturas())           # nº de JPEG en la SD emulada
+        print(c.tramas_lente())       # tramas F0 del bus de la montura (0x1D = paso de enfoque)
+PY
+```
+
+Reglas de convivencia: **dos plazas** de emulador (`bloqueo()`), `MemAvailable ≥ 1500 MiB` para la
+segunda, y un núcleo por QEMU. Mata procesos por PID. `harness.py estado` dice quién ocupa cada plaza.
+
+## 4. La escalera BIS (sellado de la WBI)
+
+```bash
+M/.venv/bin/python scripts/emu/completa.py escalera PAQUETE CARPETA --minutos 20     # instala y sella
+A6000_ESCALERA=1 A6000_PAQUETE=... $M/.venv/bin/python -m pytest tests/emu/test_devinfo_escalera.py -q
+```
+
+`escalera` instala el paquete en la NAND desde el PC, provisiona, arranca y espera
+`SSBI Create Completed!`; luego vuelca `nflasha5` a `CARPETA/nflasha5.bin`. Con `--usb` instala por el
+cable USB virtual con el actualizador de Sony (Darwin), como la cámara.
+
+**Cuidado con el estado de partida.** Una NAND de fábrica provisionada del volcado **se apaga** en
+frío: es la cadena real `add_off_factor: 0x13` → `0x1d` → `SUS_ERROR` (D-01). Para arrancar de verdad
+hace falta una NAND sellada o un estado con la batería inyectada (`scripts/wbi/injerta_bateria.py`).
+
+## 5. Bisecar la pila de parches
+
+`orden.txt` es la lista; `montar.sh` aplica lo que falta. Para saber qué parche rompe algo:
+
+```bash
+A6K_DEVINFO="0,0xc0000c00,6,1,0x800,0x2e,5,0xc350,0,0,0,0,4"   # devinfo viejo, sin recompilar
+A6K_ESTRICTO=trampa A6K_TRAZA=1                                  # MMIO sin decodificar: traza y trampa
+A6K_LENS_LOG=1                                                   # trama F0 completa en hexa
+A6K_NAND=... A6K_SD=...                                          # dispositivos de la máquina
+```
+
+Las palancas de cada parche están en su cabecera (`grep -n "A6K_" scripts/emu/maquina/*.patch`).
+
+## 6. Pruebas
+
+```bash
+M/.venv/bin/python -m pytest tests/emu -q                       # 62 pruebas, 4 omitidas (sin QEMU)
+M/.venv/bin/python -m pytest tests/test_emu_wbi_25_integracion.py tests/test_order.py -q
+python3 scripts/audit/check_order.py
+```
+
+Lo que corre sin cámara ni firmware no prueba comportamiento: prueba que el modelo y los parches
+dicen lo que creemos. La evidencia de comportamiento sale de `completa.py arrancar/escalera` y de los
+volcados de `analysis/camera-dumps/`.
+
+## 7. Espacio y limpieza
+
+* Todo lo grande vive en `~/.cache/a6000-emu/` (btrfs, reflinks). Una NAND son 512 MiB lógicos;
+  copiarla con `cp --reflink=always` cuesta 0 B hasta que se escribe.
+* `btrfs filesystem du -s <dir>` dice lo que ocupa de verdad; `du` miente con reflinks.
+* Las carpetas de ejecución (`runs/`, `build/emu/*`) se pueden borrar por PID de proceso terminado:
+  guarda las N de la última tanda y todas las fallidas.
+* `build/` está fuera de git: no se commitea nada de ahí.

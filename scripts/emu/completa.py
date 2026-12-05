@@ -185,14 +185,34 @@ class Sesion:
     def tecla(self, k: str, ms: int = 300) -> None:
         self.hmp(f"sendkey {k} {ms}")
 
+    def espera(self, patron: str, tope: float = 60, desde: int = 0, cada: float = 0.5) -> str | None:
+        """Espera a que aparezca `patron` (regex) en el log de QEMU desde el byte `desde`.
+
+        Devuelve la línea que casa, o None si se agota `tope`. Sirve para no dormir a ciegas: se
+        pregunta por el evento que de verdad importa (un `power-on`, `SSBI Create Completed!`, un
+        `add_off_factor`) en vez de esperar un tiempo fijo que cambia con la carga del PC.
+        """
+        fin = time.time() + tope
+        r = re.compile(patron)
+        while time.time() < fin:
+            texto = self.qemu_log()[desde:]
+            for linea in texto.splitlines():
+                if r.search(linea):
+                    return linea
+            if not self.vivo():
+                return None
+            time.sleep(cada)
+        return None
+
+    def marca(self) -> int:
+        """Longitud actual del log de QEMU, para pasársela a `espera(..., desde=marca())`."""
+        return len(self.qemu_log())
+
     def apaga(self, espera: int = 90) -> bool:
         """Apagado normal (palanca ON/OFF): la cámara guarda sus ajustes y su imagen de reposo en la NAND."""
+        desde = self.marca()
         self.tecla("o")
-        for _ in range(espera // 3):
-            time.sleep(3)
-            if "sub-micro power off" in self.qemu_log():
-                return True
-        return False
+        return self.espera("sub-micro power off", tope=espera, desde=desde) is not None
 
     def para(self) -> None:
         if self.vivo():

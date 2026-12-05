@@ -268,6 +268,43 @@ def fila_resaltada(png: Path, banda: int = 6, arriba: int = 55, abajo: int = 415
     return y0, y1
 
 
+# Propiedades del Backup que resumen el estado que las pruebas miran (ids verificados en cámara y en
+# el menú del emulador: `reports/emu-wbi-100/tema-06-backup.md` y `build/emu425/aceptacion428.py`).
+IDS_ESTADO = (0x1070107, 0x107020C, 0x107020D, 0x107020E, 0x107020F, 0x1070210, 0x1070211,
+              0x1070216, 0x107021A, 0x107031C)
+
+
+def estado(sesion, png: Path, *, lector: Backup | None = None,
+           ids: tuple[int, ...] = IDS_ESTADO) -> dict:
+    """Estado de la cámara **leído**, no interpretado: píxeles del búfer + Backup + contadores.
+
+    Es la sustitución del OCR como fuente de decisión (fase 1.4): la pantalla se describe con su
+    firma SHA-1 y con la fila/pestaña resaltadas medidas por color; los ajustes se leen del Backup
+    que el userland tiene en RAM (`backup()`); el resto son contadores. El OCR queda para comprobar
+    rótulos, nunca para decidir. Devuelve un dict serializable (JSON) para que la aceptación lo
+    guarde tal cual.
+    """
+    import hashlib
+
+    datos = Path(png).read_bytes()
+    fuera: dict = {"pantalla": str(png), "firma": hashlib.sha1(datos).hexdigest()[:16]}
+    try:
+        fuera["fila"] = list(fila_resaltada(png) or ())
+        fuera["pestana"] = pestana_resaltada(png)
+    except (OSError, ValueError) as e:                     # PNG ilegible: se anota, no se inventa
+        fuera["error_pixeles"] = f"{type(e).__name__}: {e}"
+    lector = lector or lector_backup(sesion)
+    fuera["backup"] = {f"0x{i:07X}": (b.hex() if (b := backup(sesion, i, lector=lector)) else None)
+                       for i in ids}
+    try:
+        fuera["capturas"] = cuenta_fotos(fotos(sesion.sd_lista())) if getattr(sesion, "sd", None) else 0
+    except (OSError, AttributeError):
+        fuera["capturas"] = None
+    klog = sesion.klog()
+    fuera["klog"] = klog[-1][:160] if klog else ""
+    return fuera
+
+
 def pestana_resaltada(png: Path, banda: int = 60, iconos: int = 6) -> int | None:
     """Índice del icono **activo** de la barra de pestañas del menú (0 = el de más a la izquierda).
 

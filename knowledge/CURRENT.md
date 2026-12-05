@@ -1,5 +1,14 @@
 # Estado actual — léeme primero
 
+> **Emulador byte a byte (05-12-2026).** Auditoría por subsistema en `docs/reports/emu-fidelidad.md`: de once subsistemas ninguno
+> completo; solo predicen la cámara el arranque/sellado de la WBI, el Backup/NVRAM, la trama de lente y el formato de la NAND
+> (foto, vídeo, Film y grano los fabrica el anfitrión). El `devinfo` NAND queda cerrado **por bytes**: los 13 u32 de la WBI 4.11
+> (PA `0x4cff9f40`) son los del parche `111`; el `112` que los revertía se retira (`tests/emu/test_devinfo_camara.py`). El «frío se
+> atasca antes de init» **no es divergencia**: la cadena `add_off_factor: 0x13`→`0x1d`→`SUS_ERROR`→apagado es la misma que la cámara
+> hizo con la 4.20 (CAM-418), así que falla el estado de partida, no el modelo. Fase 3: `scripts/emu/emu.py inject` (paquete sobre
+> NAND en <1 s, equivalencia probada contra el volcado real), `camara.estado()` sin OCR y `Sesion.espera()` por evento.
+> [DIVERGENCIAS](../docs/emu/DIVERGENCIAS.md) · [PENDIENTES-CAMARA](../docs/emu/PENDIENTES-CAMARA.md).
+
 > **Film: el look es la LUT, no la receta (02-12-2026).** Con un look activo la receta nativa sumaba balance (AWB/kelvin, A-B/G-M), estilo,
 > contraste, saturación y DRO encima de una LUT ajustada sobre el JPEG Estándar, y el hardware no lo absorbe (la LUT solo mueve ±0,1875 de croma).
 > `receta_gui` deja color y tono neutros (nitidez de RecipeLab; copia del usuario devuelta en Off) y `build_cfw_film` ya no pisa el booleano `pp`

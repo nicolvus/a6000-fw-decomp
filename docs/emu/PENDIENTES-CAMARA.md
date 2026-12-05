@@ -1,0 +1,175 @@
+# Lo que hace falta medir en la cámara
+
+> Lista de **dumps y mediciones** que no se pueden obtener sin la cámara, ordenados por cuánto
+> desbloquean. Cada fila dice: qué dato falta, qué subsistema depende de él, cómo obtenerlo
+> exactamente, riesgo y precauciones, y qué prueba se desbloquea.
+>
+> **Nada de esta lista se ha ejecutado.** No hay cámara en esta sesión, no se ha flasheado ni
+> instalado nada. La autorización para cada punto la da el usuario **caso por caso**; los que
+> escriben NVRAM (`0x1850000`/`0x1850001`) o instalan firmware necesitan autorización expresa y un
+> Backup previo (fila T0NN, ver `docs/STATE.md`).
+>
+> Referencia de fidelidad: [`docs/reports/emu-fidelidad.md`](../reports/emu-fidelidad.md).
+
+## Prioridad 1 — desbloquea la aceptación completa del CFW
+
+### C-01. NAND + WBI de un estado que arranque hasta la pantalla de disparo
+
+* **Qué falta:** una NAND (o solo su `nflasha5` + `/setting`) cuyo arranque en frío llegue a la
+  pantalla de disparo. Con la NAND de fábrica del volcado, el emulador reproduce la cadena real
+  `add_off_factor: 0x13` → `0x1d` → `SUS_ERROR` → apagado (D-01), así que **ninguna** prueba que
+  empiece en frío vale como evidencia.
+* **Subsistema:** arranque (11) y todo lo que cuelga de él.
+* **Cómo:** en la cámara, con el firmware que se quiera probar, instalar el paquete por USB (R48 o
+  `pmca-console firmware --reflash`), dejar acabar la escalera BIS hasta `SSBI Create Completed!`,
+  apagar con la palanca y volver a encender hasta la pantalla de disparo. Después:
+  `scripts/updater_nand_dump.py` en modo actualizador (PULL de `/dev/nflasha5` y `/dev/nflasha2`)
+  más el `volcado` de RAM del arranque sano (`boottime` y `klog`).
+* **Rango/tamaño:** `nflasha5` 60 MB (`0x3B40000`, `0x3C00000`) y `nflasha2` 13 MB; los anillos son
+  dos buffers de 0x20000 B en `0x834E0000` y el de boottime.
+* **Riesgo:** bajo (solo lectura). El volcado lleva el número de serie y los ajustes: no se versiona
+  (`*.bin` está en `.gitignore`).
+* **Desbloquea:** `tests/emu/test_devinfo_escalera.py`, `build/emu425/aceptacion428.py` completo, y
+  `A6K_FRIO` (EMU-FID-FRIO).
+
+### C-02. Estado de batería y térmico que el firmware lleva en `upm.data`
+
+* **Qué falta:** los valores reales de la batería/térmica que el firmware escribe en `upm.data`
+  (grupo de `upm.ko:.data`), para que el modelo no invente caja 637 (que da nivel 2 y nunca dispara).
+* **Subsistema:** periféricos (9), térmica, y los apagados `OFF_BY_BOX_THERMAL`/`OFF_BY_MEDIA_THERMAL`.
+* **Cómo:** con la cámara arrancada y estable, lectura por SWD de las palabras del grupo
+  (`upm.data+0x390`, `+0x370`, `+0x130`) en dos condiciones de temperatura conocidas (una en frío y
+  otra tras 5 min de vídeo), anotando la temperatura ambiente y la del cuerpo con termómetro.
+* **Riesgo:** bajo (lectura). No escribir esas direcciones.
+* **Desbloquea:** EMU-WBI-03-A (factores 19/15 predichos) y D-05.
+
+## Prioridad 2 — desbloquea vídeo y foto (lo que hoy fabrica el anfitrión)
+
+### C-03. Un clip real y su audio
+
+* **Qué falta:** un MP4 de la propia cámara con su pista de audio (códec, canales, frecuencia,
+  bitrate) y su `PRIVATE/M4ROOT/CLIP/CnnnnM01.XML`; y la cabecera de un XAVC S 1080p.
+* **Subsistema:** vídeo (6).
+* **Cómo:** grabar 10 s con el objetivo tapado y sin tapar, extraer el clip y el XML por USB/MTP.
+* **Riesgo:** nulo (solo lectura de la tarjeta).
+* **Desbloquea:** la prueba de contenedor de la aceptación y D-09.
+
+### C-04. Reparto DMM al empezar a grabar
+
+* **Qué falta:** el reparto real de memoria del mapa DMM cuando el firmware entra en grabación
+  (`0x92045` y compañía), para modelar el `Memory shortage` sin adivinar.
+* **Subsistema:** vídeo (6) e ISP (5).
+* **Cómo:** con el mapa DMM de fábrica, arrancar, empezar a grabar y volcar por SWD la zona del mapa
+  (la misma que usa `scripts/film-pb-1-dmm`), antes y después de pulsar REC.
+* **Riesgo:** bajo (lectura).
+* **Desbloquea:** `FILM-PB-1-VIDEO-DMM` y la prueba de grabación.
+
+### C-05. Traza del bloque de color del ISP y una carta de color
+
+* **Qué falta:** la base en ejecución de `0x437a4450` (bloque de color) y una foto de carta de color
+  (ColorChecker) con ajustes fijos, para cerrar el ΔE del ISP modelado (hoy 4,8 de media y 7,1 en
+  saturados; el criterio es <5).
+* **Subsistema:** sensor/ISP (5), Film, PP, grano, NR.
+* **Cómo:** foto de carta con luz estable (objetivo 50 mm, f/8, ISO 100, WB fijo), RAW+JPEG, y la
+  traza de la base por SWD/REA en la misma sesión.
+* **Riesgo:** nulo (foto normal).
+* **Desbloquea:** la validación de Film/PP/grano/NR en el emulador; es el techo de la fase 2 (D-08).
+
+## Prioridad 3 — desbloquea el arranque fiel y la NAND
+
+### C-06. Contador real de bloques malos de fábrica y capacidad útil
+
+* **Qué falta:** el número de bloques malos de fábrica (hoy hay tres listas incoherentes: `{0..5}`,
+  siete entradas con `0x10` y contador 6) y la capacidad útil (`nand.g_dev+0xc8`).
+* **Subsistema:** NAND (2) y actualizador (11).
+* **Cómo:** lectura por SWD de `nand.g_dev+0xc8` y de `0xC0000C00` (lista) con la cámara arrancada; y
+  una NAND **cruda** con área extra (no solo las ventanas `nflasha`).
+* **Riesgo:** bajo (lectura).
+* **Desbloquea:** `NAND-IBB-MARCA-REAL`, `EMU-WBI-14-NAND` y D-02 en su parte de bloques malos.
+
+### C-07. NANDC registro a registro
+
+* **Qué falta:** los 50 registros de `init_reg_param` que `lld.ko` escribe (el modelo los reconstruye
+  con una regla regular y la real es irregular), leídos en la cámara tras el arranque.
+* **Subsistema:** NAND (2).
+* **Cómo:** volcado de la ventana `nandreg` (`0x20000`, ya usada en
+  `analysis/camera-dumps/regiones-20261020`) con la cámara arrancada, y comparación contra
+  `init_reg_param`.
+* **Riesgo:** bajo (lectura).
+* **Desbloquea:** `NAND-NANDC-REGS` y la geometría que ve MuMin.
+
+## Prioridad 4 — desbloquea periféricos
+
+### C-08. Tarjeta formateada en cámara (sector 0 y clase)
+
+* **Qué falta:** el sector 0 de una tarjeta formateada **en la cámara** (¿superfloppy?) y el campo de
+  velocidad `+0x24` que el firmware lee, más un par `MP4 + AVF_INFO/AVIN0001.INP` de la propia cámara.
+* **Subsistema:** SD (4).
+* **Cómo:** formatear en la cámara una SDHC de 32 GB, sacar los primeros 512 B y el `+0x24` del
+  `ObjMedia` (por telnet/REA), y grabar un clip para tener el par con `AVF_INFO`.
+* **Riesgo:** bajo; **formatea la tarjeta** (usar una que no tenga fotos).
+* **Desbloquea:** D-04 y la prueba de reproducción/recuento.
+
+### C-09. Estados de error del objetivo
+
+* **Qué falta:** la trama real cuando el objetivo falla (códigos `241 LENS FIRMERR`, `253 timeout`,
+  `255 gave up`), que hoy no son alcanzables porque el objetivo emulado siempre contesta.
+* **Subsistema:** periféricos (9), lente.
+* **Cómo:** con la cámara encendida, desconectar el objetivo (o usar uno con contactos sucios) y
+  capturar la trama `F0` con `A6K_LENS_LOG` equivalente en cámara: registro del bus por SWD o por el
+  driver.
+* **Riesgo:** bajo (no hay escritura). No forzar el montaje.
+* **Desbloquea:** D-07 (`OFF_BY_LENS_ERR`/`OFF_BY_MECH_ERR`).
+
+### C-10. Muescas del dial de modos
+
+* **Qué falta:** el número de cada posición del dial de modos (`w2`) y el formato del giro, que el
+  arnés entrega pero el firmware no traduce a cambio de modo.
+* **Subsistema:** entradas (8).
+* **Cómo:** girar el dial por todas las posiciones con la cámara en marcha y registrar el evento de
+  `InfraInput` de cada muesca (`[INPUTSERVICE] … insert key_code=`), más la posición que muestra el
+  OSD.
+* **Riesgo:** nulo.
+* **Desbloquea:** la navegación por dial en la aceptación.
+
+## Prioridad 5 — menor valor para el CFW
+
+### C-11. Visor/EVF y color del panel
+
+* **Qué falta:** resolución y color reales del LCD y del visor, y qué eventos genera el sensor de ojo.
+* **Subsistema:** pantalla/EVF (7).
+* **Cómo:** foto del panel con la cámara encendida en una pantalla de color plano + registro de los
+  eventos `KEY_TACT_FINDER`/`SLIKEY_EVF_OPEN`.
+* **Riesgo:** nulo.
+* **Desbloquea:** la parte de EVF del arnés (hoy ausente).
+
+### C-12. Protocolo `osal_uipc` entre procesos
+
+* **Qué falta:** el protocolo de `BufferManager`/`OpenUnit`/`CloseUnit` de `osal_uipc`, que el modelo
+  sustituye por un stub (`0x80000010` + `mmap`).
+* **Subsistema:** Android/userland (10).
+* **Cómo:** traza de las llamadas de `libosal_uipc.so` en la cámara con la app de Android arrancada
+  (SWD o instrumentación del `.so` fuera de la cámara); no hace falta escribir nada.
+* **Riesgo:** medio (tocar la instrumentación puede colgar Android); hacerlo en una sesión dedicada.
+* **Desbloquea:** el arranque de apps Android en el emulador.
+
+### C-13. Lecturas de CPU/SoC
+
+* **Qué falta:** `0xF2A01000` (¿lo decodifica el SoC?), el mapa de registros del MPCore y el AUX del
+  PL310 tras reset.
+* **Subsistema:** CPU/SoC (1).
+* **Cómo:** lectura por SWD de esas tres ventanas tras un arranque normal.
+* **Riesgo:** bajo (lectura).
+* **Desbloquea:** D-06 (MMIO sin decodificar).
+
+## Lo que **no** hace falta pedir
+
+Estos datos ya están en el repo y no hay que volver a medirlos:
+
+* El `devinfo` NAND de 13 palabras: `analysis/camera-dumps/20261128-411-wbi1` (PA `0x4cff9f40`).
+* La WBI 4.11 sellada, la NAND 3.21 y 3.37, la NVRAM BK4 y las regiones MMIO:
+  `analysis/camera-dumps/{20261128-411-wbi1,nand-20261020,nand-20261105-total,nvram-referencia-20261020-214913,regiones-20261020}`.
+* Los anillos de arranque (encendido, caliente, batería, vídeo): `analysis/camera-dumps/20261128-411-bis`
+  y `20261130-420-instalacion`.
+* El mapa de teclas físico y la tabla de traducción: `docs/gui/g22-t7-mapa-teclas.md`.
+* Los formatos de partición y la geometría de `/setting`: `reports/emu-wbi-100/tema-14-nand.md`.

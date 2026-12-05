@@ -1,5 +1,21 @@
 # Progreso — sistema de conocimiento Sony A6000
 
+## EMU-FID — el devinfo NAND, por bytes (05-12-2026)
+
+Auditoría de fidelidad del emulador de máquina completa y cierre del conflicto `111`/`112`. Los bytes
+de la WBI genuina 4.11 (`analysis/camera-dumps/20261128-411-wbi1`, 8 partes, SHA256 OK, 970 secciones)
+tienen el bloque de 13 palabras del `devinfo` en PA `0x4cff9f40` (`lld.ko .bss+0x9f40`) y **son** los
+del `111`; los del `112` (valores del emulador) no aparecen en ninguna sección, así que su comentario
+era falso y el parche se retira. `151-submicro-reinicio` entra en `orden.txt` (detrás de
+`139-trama-sonda`, de quien depende su contexto) y la pila vuelve a aplicar entera sobre `28455f9`.
+Medido en QEMU: el arranque en frío de una NAND de fábrica da el **mismo** resultado con los dos juegos
+de palabras, y la cadena que acaba en apagado (`add_off_factor: 0x13` → `0x1d` → `SUS_ERROR`) coincide
+línea a línea con la de la cámara real con la 4.20, luego es estado de partida, no divergencia. Fase 3:
+`scripts/emu/emu.py inject` (paquete sobre NAND en <1 s) con equivalencia probada contra el volcado de
+la cámara, `camara.estado()` (estado leído de píxeles y Backup, sin OCR) y `Sesion.espera()` (espera
+por evento). [Informe](../docs/reports/emu-fidelidad.md) · [divergencias](../docs/emu/DIVERGENCIAS.md)
+· [pendientes de cámara](../docs/emu/PENDIENTES-CAMARA.md).
+
 ## G118 — modo monocromo real (02-12-2026)
 
 El B&W del Picture Profile deja de ser un efecto: el tipo 8 pasa a un id propio (`0x1b`) y el `switch` de Color Mode le

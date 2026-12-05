@@ -682,3 +682,33 @@ def test_la_vista_en_vivo_no_cuenta_como_menu_abierto(tmp_path):
     menu.save(tmp_path / "menu.png")
     assert not H.hay_seleccion_naranja(tmp_path / "vivo.png")
     assert H.hay_seleccion_naranja(tmp_path / "menu.png")
+
+
+# --------------------------------------------------------------------------- estado sin OCR
+
+def test_estado_lee_pixeles_y_backup_sin_ocr(tmp_path: Path) -> None:
+    """`estado()` describe la pantalla por firma y fila/pestaña por color, y los ajustes por Backup."""
+    from PIL import Image
+
+    img = Image.new("RGB", (640, 480), (20, 20, 30))
+    # fila resaltada naranja en y=200..212 y pestaña activa en el tramo 2 de la franja superior
+    for y in range(200, 213):
+        for x in range(0, 640):
+            img.putpixel((x, y), (240, 140, 20))
+    for x in range(2 * (640 // 6) + 5, 3 * (640 // 6) - 5):
+        for y in range(0, 40):
+            img.putpixel((x, y), (240, 140, 20))
+    png = tmp_path / "menu.png"
+    img.save(png)
+
+    bk4 = _bk4({0x1070107: b"\x02", 0x107031C: b"\x00"})
+    clase = type("S", (SesionFalsa,), {"klog": lambda self: ["[    0.0] hola"],
+                                       "sd_lista": lambda self: []})
+    est = C.estado(clase(bk4), png)
+    assert est["firma"] and len(est["firma"]) == 16
+    assert est["fila"] == [200, 213] or est["fila"][0] <= 201 <= est["fila"][1]
+    assert est["pestana"] == 2
+    assert est["backup"]["0x1070107"] == "02"
+    assert est["backup"]["0x107031C"] == "00"
+    assert est["capturas"] == 0
+    assert est["klog"] == "[    0.0] hola"

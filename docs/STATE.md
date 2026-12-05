@@ -799,3 +799,29 @@ el swap DFE exige autorización y un A/B previo de qué copia arranca.
 ## Composición de Film y NR (03-12-2026)
 
 La rama de NR sobrescribe diez bytes de código de Film si se aplica después. [Medición y criterios de prueba](../reports/camara-auditoria-funciones-20261203.md).
+
+## Fidelidad del emulador de máquina completa (05-12-2026)
+
+Primera auditoría por subsistema del emulador (`docs/reports/emu-fidelidad.md`): de once subsistemas
+ninguno está completo, ocho son parciales y dos (sensor/ISP y vídeo) siguen en manos del anfitrión, así
+que hoy **solo** predicen la cámara el arranque y el sellado de la WBI, el Backup/NVRAM, la trama del
+bus de objetivo y el formato/particionado de la NAND.
+
+**El `devinfo` NAND queda cerrado en bytes.** Los 13 u32 que el bootloader deja en `SRAM+0x3F00` para
+`lld.ko` son los de la cámara `0,0xc0000c00,6,1,0x1000,0x56,5,0x186a0,1,0,0,0,1`, leídos en la WBI
+genuina 4.11 (`analysis/camera-dumps/20261128-411-wbi1`, PA `0x4cff9f40` = `lld.ko .bss+0x9f40`) y
+ausentes en cualquier otra sección del volcado. El parche `112` (que los revertía a los valores del
+emulador atribuyéndolos a esa misma WBI) se retira: su justificación era falsa. También era falsa la
+del `111` («la palabra 4 contradecía la página de 4096 B»): la palabra 4 es la cota de bloques por die.
+`tests/emu/test_devinfo_camara.py` lo vigila.
+
+**El «frío se atasca antes de init» no es divergencia del modelo.** Con una NAND de fábrica, el
+invitado reanuda el WBI, corre ~13 s y se suspende con `add_off_factor: 0x13` → `0x1d` →
+`SUS_ERROR` → factor 29: la **misma** cadena que la cámara real hizo con el CFW 4.20
+(`analysis/camera-dumps/20261130-420-instalacion/lectura/0001-211628/bt.txt`, CAM-418). Lo que falla
+es el **estado de partida** (batería/térmico heredados), así que ninguna prueba que empiece en frío con
+esa NAND vale como evidencia; hace falta una NAND sellada o un estado con la batería inyectada.
+Sí son divergencias reales de ese arranque las líneas `L:` de Loader3 (`KEY_L#21 RMEM#FFFFFFFF
+R_REQ#1` frente a `KEY_L#801 RMEM#0 R_REQ#0`, y la versión de PMIC `00.70/00.120` frente a
+`00.46/00.78`), ya anotadas como EMU-FID-L3-LINEA. Registro completo:
+[`docs/emu/DIVERGENCIAS.md`](emu/DIVERGENCIAS.md).
