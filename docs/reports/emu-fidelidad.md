@@ -396,6 +396,14 @@ son divergencia; `GetImagerTemperature` cada segundo sí es candidata (0 aparici
 cámara). Y el «unknown partition table» queda descartado: solo sale con las NAND del CFW y el emulador
 imprime la tabla cuando la NAND está bien (`analysis/emu-wbi-100/tema-31/klog-final.txt:174`).
 
+**Atajo descartado con bytes (D-13).** Para no esperar al sellado se probó meter el paquete 4.28 en el volcado
+3.21 **conservando** la cabecera `invl` de la WBI sellada de la cámara (`runs/abi.nand`, programada en 15 s):
+reanuda (`LD3: Load Image WBI1 MODE#11`) y el userland arranca (128 mensajes de ulog), pero a los 3,5 s el núcleo
+hace `Oops: 5` con `PC is at 0x43fb8f04` y `Code: 2020 2020 a0a0 a0a0 (5a5a) 5a5a` — ejecutando datos, la tabla que
+el DMAC copia al RC — y a los ~49 s el invitado se para con la pantalla negra; el control con la NAND de fábrica da
+134 colores y 239 s de userland (`runs/ab-fabrica`). Es un estado imposible en la cámara (RAM 3.21 + código 4.28),
+así que **el CFW necesita sellar su propia WBI**: el único camino vivo es EMU-FID-ESCALERA.
+
 ### 12.3 Lo que sigue siendo divergencia de este arranque
 
 Las líneas `L:` del sustituto de Loader3 no son las de la cámara: `KEY_L#21 RMEM#FFFFFFFF R_REQ#1`
