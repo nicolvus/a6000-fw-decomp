@@ -92,3 +92,32 @@ def test_la_escalera_se_queda_en_reposo_y_no_en_un_bucle(tmp_path):
     (tmp_path / "pcs.txt").write_text(repr(pcs))
     assert any("init (1)" in ln for ln in klog), "no llegó a init"
     assert 0x40049E9C in pcs, f"ningún núcleo en la rutina de reposo de la cámara: {[hex(p) for p in pcs if p]}"
+
+
+@pytest.mark.skipif(os.environ.get("A6000_FRIO") != "1", reason="arranque completo (~2 min): A6000_FRIO=1")
+def test_el_frio_con_nand_de_fabrica_llega_a_la_ui(tmp_path):
+    """Con la NAND de fábrica el frío no se queda en `init`: pinta el diálogo de primera vez.
+
+    Medido el 05-12-2026 sobre `runs/base.nand`: a los 100 s la captura del búfer del invitado trae
+    «Ajustar área/fecha/hora.» con 134 colores distintos (`runs/pantalla/pantalla.png`) y, tras
+    `down`+`ret`, la UI sigue navegando (`runs/ui/2-tras-cancelar.png`, `runs/ui2/3-pantalla.png`).
+    Lo que se comprueba sin OCR: que la pantalla **no** es negra y que el *userland* escribe en
+    `0x83430000` (el klog del núcleo se para a los 3,4 s y no sirve como señal de avance).
+    """
+    import completa as K  # type: ignore[import-not-found]
+    from PIL import Image
+
+    nand = tmp_path / "fabrica.nand"
+    shutil.copyfile(_nand(), nand)
+    s = K.Sesion(nand, tmp_path / "vm")
+    try:
+        import time
+
+        time.sleep(100)
+        png = s.captura(tmp_path / "pantalla.png")
+        ulog = s.ulog()
+    finally:
+        s.para()
+    colores = len(Image.open(png).convert("RGB").getcolors(1 << 16) or [])
+    assert colores > 8, f"pantalla negra o casi negra tras el frío: {colores} colores"
+    assert any("CAMERA_MAIN" in ln for ln in ulog), f"el userland no escribe en su área de log: {ulog[-3:]}"

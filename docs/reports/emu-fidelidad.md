@@ -377,19 +377,23 @@ prefetch, 7 318 data). Es **D-12**, el bloqueante número uno de la aceptación:
 completa no llegue a la pantalla de disparo con una NAND del CFW, `scripts/emu/aceptar.py` marca `ui`
 en rojo y las funciones en `BLOQUEADO` en vez de dar un verde que no significa nada.
 
-**Corregido el 05-12-2026: el userland arranca; lo que no llega es la pantalla.** Las medidas de arriba
-leyeron «invitado parado» en el anillo de klog del núcleo, y ese anillo **deja de escribirse a los 3,4 s**
-(`Restarting tasks ... done.`, 107 líneas estables; `runs/frio-base`) mientras el *userland* sigue
-escribiendo en **otra** área de memoria, `0x83430000`. Leída con `Sesion.ulog()` (`runs/frio-tex/83430000.bin`),
-el invitado va por **`[00065.337] <3::9> [CAMERA_MAIN_SYNC]: VD_Sequence …`** con `[CLK_CTRL]`,
-`[CAMERA_MAIN_IM]` y `[ViewRootPowerSw]` vivos, y escribe **`[viewRootPowerSW] pExpModeLCD is NULL`** y
-`[ViewRootPowerSw] USBAndClockReady Non-Display`: el fallo está en el camino de la **pantalla/modo de
-exposición**, no en el scheduler. Dos instrumentos nuevos lo fijan: `scripts/emu/frontera.py` (primera
-línea de la cámara que el emulador no escribe: hoy `rmon:H`, `20261128-410-arranque/klog.txt:110`) y
-`Sesion.ulog()`/`api.py ulog`. Y queda descartado que el invitado esté colgado: 127 228 IRQ y 72 019 SVC
-en `runs/frio-int`, y 268 palabras que cambian en 3 s en 16 ventanas de 256 KiB de los primeros 64 MiB
-(`runs/frio-mem2`), con `jiffies` avanzando (`0x83438008`, +961 en ~3,8 s ≈ 250 Hz). También queda
-**descartado** el «unknown partition table» como causa: solo aparece con las NAND del CFW y el emulador
+**Corregido el 05-12-2026, con la pantalla delante: con la NAND de fábrica el frío llega a la UI y al menú.**
+Una copia de `base.nand` con `rtc-lost=on` muestra a los 100 s el diálogo de primera vez
+**«Ajustar área/fecha/hora.»** (`runs/pantalla/pantalla.png`: 640×480, 134 colores, **no** negra), después
+el aviso de PlayMemories (`runs/ui/2-tras-cancelar.png`) y, con cuatro `ret`, el menú **«Ajuste fecha/hora»**
+(`runs/ui2/3-pantalla.png`). El invitado programa la pantalla (`cxd90014_hdmi_write` ×4) y el pipeline de
+imagen corre (`cxd_campig_sg_start` 2 771 eventos). Así que **userland, UI, menús y teclas funcionan en el
+frío con la NAND de fábrica**; lo que se queda tras `init (1)` es el frío con las NAND **provisionadas del
+CFW**, que es por donde sigue abierta D-12 (apunta al `/usr`/`/system` del paquete, no al modelo).
+La medida que engañaba era el anillo klog: **deja de escribirse a los 3,4 s** (`Restarting tasks ... done.`,
+107 líneas estables) y el *userland* sigue en otra área, `0x83430000`, leída con `Sesion.ulog()`
+(`runs/frio-tex/83430000.bin`: `[00065.337] [CAMERA_MAIN_SYNC]: VD_Sequence …`, `[CLK_CTRL]`,
+`[CAMERA_MAIN_IM]`, `[ViewRootPowerSw]`). El invitado no está colgado: 127 228 IRQ y 72 019 SVC en
+`runs/frio-int`, y 268 palabras cambiando en 3 s en 16 ventanas de 256 KiB de los primeros 64 MiB
+(`runs/frio-mem2`; el contador de `0x83438008` sube a ~250 Hz). `pExpModeLCD is NULL` y
+`osd_pin send failed` **también los escribe la cámara** (`20261128-410-arranque/ring.txt:47-52`), así que no
+son divergencia; `GetImagerTemperature` cada segundo sí es candidata (0 apariciones en las capturas de la
+cámara). Y el «unknown partition table» queda descartado: solo sale con las NAND del CFW y el emulador
 imprime la tabla cuando la NAND está bien (`analysis/emu-wbi-100/tema-31/klog-final.txt:174`).
 
 ### 12.3 Lo que sigue siendo divergencia de este arranque
