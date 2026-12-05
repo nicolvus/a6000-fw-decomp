@@ -113,11 +113,24 @@ def nand(paquete: Path | None, salida: Path, *, dump: Path | None = DUMP, settin
     return salida
 
 
+def cmdline_maquina() -> str:
+    """La línea de órdenes por defecto del modelo (`a6k_default_cmdline`), leída de su fuente.
+
+    Sirve para pasarla por `-append` con algún token de depuración añadido: el núcleo de la cámara
+    imprime el estado de cada dispositivo al suspender solo si la línea de órdenes trae
+    `no_console_suspend` (si no, el registro se corta en `Suspending console(s)`). Ver
+    `docs/emu/README.md` §6.
+    """
+    src = (E / "qemu/hw/arm/sony_a6000.c").read_text()
+    trozo = src[src.index("static const char a6k_default_cmdline[] ="):]
+    return " ".join(" ".join(re.findall(r'"([^"]*)"', trozo[:trozo.index(";")])).split())
+
+
 class Sesion:
     """Una cámara emulada en marcha (sin pantalla): monitor HMP por socket, log de QEMU en CARPETA/qemu.log."""
 
     def __init__(self, nand: Path, carpeta: Path, extra: tuple[str, ...] = (), sd: Path | None = None,
-                 sensor: Path | None = None, rtc_lost: bool = True) -> None:
+                 sensor: Path | None = None, rtc_lost: bool = True, cmdline_extra: str = "") -> None:
         """`rtc_lost`: el reloj del sub-micro se perdió (arranque en frío con la pila fuera).
 
         Es el valor con el que la cámara arranca tras sacar la batería, y es lo que su propio
@@ -129,6 +142,8 @@ class Sesion:
         self.dir = carpeta
         self.sd = sd
         self.rtc_lost = rtc_lost
+        if cmdline_extra:   # p. ej. "no_console_suspend" para ver la cadena de suspensión
+            extra = (*extra, "-append", cmdline_maquina() + " " + cmdline_extra)
         if rtc_lost:
             extra = (*extra, "-M", "sony-a6000,rtc-lost=on")
         carpeta.mkdir(parents=True, exist_ok=True)

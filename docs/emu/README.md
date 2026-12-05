@@ -163,6 +163,24 @@ A6K_NAND=... A6K_SD=...                                          # dispositivos 
 
 Las palancas de cada parche están en su cabecera (`grep -n "A6K_" scripts/emu/maquina/*.patch`).
 
+### Ver la cadena de suspensión (y por qué la escalera se apaga en frío)
+
+El núcleo corta el registro en `Suspending console(s)` salvo que su línea de órdenes lleve
+`no_console_suspend`. `Sesion` tiene el atajo:
+
+```python
+s = C.Sesion(nand, carpeta, cmdline_extra="no_console_suspend")
+...
+print("\n".join(s.dmesg()))     # UDIF: suspend start/end: <dispositivo> … y el que falla
+```
+
+Con eso se ve la cadena entera de ~40 dispositivos. Medido el 05-12 (D-17): **todas** terminan en
+`UDIF: suspend end`, `PM: late suspend of devices complete` y `Disabling non-boot CPUs`, así que el
+fallo que deja `sus_error = 1` en `0x80021060` no es de ningún `.suspend()` de dispositivo: está en
+`udif_driver_suspend()`, que corre en `cxd90014_pm_prepare()` (`pm.c:249`) **antes** de congelar los
+procesos y no imprime nada. El volcado de la cámara en un apagado bueno trae `sus_error = 0`
+(`tests/emu/test_handoff_camara.py`).
+
 ## 6. Pruebas
 
 ```bash
