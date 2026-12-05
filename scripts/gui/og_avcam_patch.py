@@ -86,7 +86,9 @@ def _asm(src: str, va: int) -> bytes:
 
 def _salto(va: int) -> str:
     """Salto absoluto sin ambigüedad de codificación: `movw/movt` + `bx` (keystone y capstone no coinciden al codificar
-    `b.w` a una dirección par; el `bx` a un registro con el bit 0 a 1 entra en Thumb sin discusión)."""
+    `b.w` a una dirección par; el `bx` a un registro con el bit 0 a 1 entra en Thumb sin discusión). El bit 0 se pone aquí:
+    con la dirección par `bx` pasaba a ARM y colgaba la cámara (el emulador no llegaba al menú)."""
+    va |= 1
     return f"movw ip, #{va & 0xFFFF:#x}\n        movt ip, #{va >> 16:#x}\n        bx ip"
 
 

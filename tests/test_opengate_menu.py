@@ -261,3 +261,20 @@ def test_el_modulo_del_parche_no_toca_ficheros_ni_procesos():
     src = Path(P.__file__).read_text()
     for prohibido in ("open(", "subprocess", "socket", "requests", "urllib"):
         assert prohibido not in src, prohibido
+
+
+def test_los_saltos_de_la_cueva_a1_entran_en_thumb():
+    """`bx ip` con el bit 0 a 0 pasa a ARM: los cuerpos del `tbb` son Thumb, así que su dirección va con el bit 0 a 1."""
+    from capstone import CS_ARCH_ARM, CS_MODE_THUMB, Cs
+
+    md = Cs(CS_ARCH_ARM, CS_MODE_THUMB)
+    regs: dict[str, int] = {}
+    n = 0
+    for i in md.disasm(P._asm(P._a1_asm(), P.CUEVA_A1), P.CUEVA_A1):
+        if i.mnemonic in ("movw", "movt") and i.op_str.startswith("ip,"):
+            v = int(i.op_str.split("#")[1], 0)
+            regs["ip"] = v if i.mnemonic == "movw" else regs["ip"] | (v << 16)
+        elif i.mnemonic == "bx" and i.op_str == "ip":
+            n += 1
+            assert regs["ip"] & 1, f"bx ip a {regs['ip']:#x}: entra en ARM"
+    assert n >= 7
