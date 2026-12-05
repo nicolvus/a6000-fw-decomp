@@ -343,6 +343,12 @@ sub-micro power off (factor 29, cold, wake 00 01 81)
 - Consecuencia: mientras no se parta de una NAND **sellada** (o de un estado con la batería
   inyectada, `scripts/wbi/injerta_bateria.py`), **ninguna prueba que empiece en frío** vale como
   evidencia: ni la aceptación del CFW, ni el sellado de la escalera.
+- **La escalera con un paquete de CFW no llega al kernel** (medido el 05-12: 22 min, paquete
+  `cfw428-listo2`, `devinfo` de la cámara): el registro de QEMU se queda en `stage 2 — package
+  wbi_memclr, hand-off page as found` y no aparece ni una línea del anillo de klog. Es el bloqueo
+  que impide cerrar el sellado (`tests/emu/test_devinfo_escalera.py` en rojo, por eso es opt-in) y
+  la siguiente medida es la misma corrida con `A6K_DEVINFO` en los valores viejos.
+  Evidencia: `~/.cache/a6000-emu/emu-fidelidad/runs/ESC-dev-cam/qemu.log`.
 
 ## 13. Cómo se reproduce (comandos)
 
