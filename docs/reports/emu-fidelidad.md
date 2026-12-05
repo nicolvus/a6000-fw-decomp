@@ -366,7 +366,14 @@ fábrica. Eso apunta a que el frío del emulador se queda en `init` y que el cam
 `init (1)`, escribe `init: cannot find '/system/etc/install-recovery.sh'` un segundo más tarde y sigue
 (`analysis/camera-dumps/20261109-swd-360/klog.txt:29182-29223`); en el emulador esa línea no llega.
 La cáscara del invitado (`A6K_SHELL`) tampoco responde (`runs/d12-shell`), así que no es que init esté
-vivo y solo falte el log. Es **D-12**, el bloqueante número uno de la aceptación: mientras la máquina
+vivo y solo falte el log. **Y el invitado no está dormido**: con `-d int`, en 160 s hay 67 236 IRQ y 2 898 SVC
+(los timers llegan), pero el userland entra en un **bucle de abortos** —4 849 Prefetch Abort y 8 412 Data Abort
+desde EL0, `IFSR`/`DFSR = 0x17` (aborto externo en el *page walk*) y los mismos ~80 PC repitiéndose 80 veces—
+(`runs/d12-int/int.log`). Con `-trace enable=cxd_nand_*` la NAND solo se toca para cargar el kernel (747 líneas,
+52 lecturas) frente al arranque de fábrica que reanuda (16 402 líneas, 1 246 lecturas): después del kernel no se
+lee NAND, así que **el primer paso que falla es de memoria/paginación, no de almacenamiento**. Y no es del CFW:
+una NAND de fábrica 3.21 sin rastro del paquete hace lo mismo (`runs/d12-int-base`: 65 551 IRQ, 2 889 SVC, 4 131
+prefetch, 7 318 data). Es **D-12**, el bloqueante número uno de la aceptación: mientras la máquina
 completa no llegue a la pantalla de disparo con una NAND del CFW, `scripts/emu/aceptar.py` marca `ui`
 en rojo y las funciones en `BLOQUEADO` en vez de dar un verde que no significa nada.
 

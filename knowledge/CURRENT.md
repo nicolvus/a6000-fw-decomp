@@ -12,7 +12,7 @@
 > queda ahí (359 líneas de klog planas 200 s, CPU0 en reposo, traza sin MMIO, igual sin SD), mientras con la NAND de fábrica el
 > mismo modelo pasa de init y entra en reposo a los 13,5 s, pero por la reanudación (`WARMBOOT`), no en frío: el modelo corre
 > userland; un **frío** que llegue a userland no se ha visto nunca, ni con el CFW ni con la de fábrica. La
-> aceptación con una sola orden es `scripts/emu/aceptar.py NAND CARPETA --paquete …` (pasos con evidencia y veredicto
+> medido con `-d int`: el invitado hace 67 236 IRQ y 2 898 SVC en 160 s pero entra en un bucle de abortos (`IFSR`/`DFSR = 0x17`, aborto externo en el page walk) y no vuelve a leer NAND tras cargar el kernel; una NAND de fábrica 3.21 sin el paquete hace lo mismo, así que **falla el frío del modelo, no el CFW**. La aceptación con una sola orden es `scripts/emu/aceptar.py NAND CARPETA --paquete …` (pasos con evidencia y veredicto
 > `LISTO`/`NO LISTO`; sin UI las funciones salen `BLOQUEADO`, nunca verdes).
 
 > **Film: el look es la LUT, no la receta (02-12-2026).** Con un look activo la receta nativa sumaba balance (AWB/kelvin, A-B/G-M), estilo,
