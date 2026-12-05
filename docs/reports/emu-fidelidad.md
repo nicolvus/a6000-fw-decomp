@@ -1,0 +1,389 @@
+# Auditoría de fidelidad del emulador de máquina completa (Fase 0)
+
+> **Encargo.** Medir cuánto se parece el emulador (`scripts/emu/maquina/*.patch` sobre
+> a6k-emulator `28455f9`, máquina `sony-a6000`) a la A6000 real, por subsistema, para que una
+> prueba que pasa en el emulador prediga el resultado en la cámara. Criterio de éxito: **una
+> divergencia emulador-cámara es un bug del emulador**.
+>
+> **Regla de esta tabla:** solo entra como `VERIFICADO` lo que tiene bytes, volcado o traza con
+> ruta; lo demás es `INFERENCIA` o `NO_VERIFICADO`. Lo que falta se pide en
+> [`docs/emu/PENDIENTES-CAMARA.md`](../emu/PENDIENTES-CAMARA.md), no se inventa.
+>
+> **Método.** (1) Lectura del modelo QEMU aplicado (`~/.cache/a6000-emu/emu-fidelidad/a6000-qemu`,
+> 28 parches), con su comentario de procedencia por bloque. (2) Volcados de cámara de
+> `analysis/camera-dumps/` (WBI 4.11, NAND 3.21/3.37, NVRAM BK4, regiones MMIO, klog real).
+> (3) Informes de `reports/emu-wbi-100/` y `docs/`. (4) Dos arranques propios en frío del mismo
+> binario con dos `devinfo` distintos (§2) y verificación por bytes del `devinfo` de la cámara
+> (§2.1). Los volcados `part*.bin` y `dev_nflasha.bin` **no están versionados** (`*.bin` en
+> `.gitignore`): se leen del checkout principal, no se copian al repo.
+
+## Tabla maestra
+
+| # | Subsistema | Estado | Evidencia principal | Coste de cerrarlo | ¿Dump en cámara? |
+|---|---|---|---|---|---|
+| 1 | CPU/SoC (núcleos, MMU, GIC, timers, DMA, caché, RTC) | **parcial** | `hw/arm/sony_a6000.c`, `hw/misc/arm_l2x0.c`, `hw/timer/cxd4115_timer.c`; `reports/emu-wbi-100/tema-13-contexto-cpu.md`, `tema-10-relojes.md`, `tema-22-gic.md` | medio: falta semántica (MMIO sin decodificar = 0, MPCore, GIC en vuelo), no RE nueva | **sí**: `0xF2A01000`, MPCore, AUX del PL310 |
+| 2 | NAND (geometría, ECC, bloques malos, escritura interrumpida) | **parcial** | `hw/block/cxd90014_nand.c` (2048 bloques × 64 págs × 4104 B), `scripts/emu/maquina/mknand_synth.py`; `reports/emu-wbi-100/tema-14-nand.md`, `tema-27-nand-huecos.md`, `tema-71-nand-cierre.md` | medio-alto: el `devinfo` ya está en bytes (§2), falta el registro a registro del NANDC y el ECC real | **sí**: `nand.g_dev+0xc8`, NAND cruda con área extra |
+| 3 | Sistemas de archivos (por partición) | **parcial** | 8 montajes y 38 `insmod` reales en `reports/film-pb-1-sub-arranque-wbi-20261128.md:20-21`; `/setting` vfat12 830 clústeres (`tema-14-nand.md:39`) | bajo-medio: el formato está verificado en bytes; lo caro es que el invitado llegue a montar en frío (§12) | no para el formato; **sí** para el contenido de `/setting` |
+| 4 | SD (FAT, fotos, vídeo, nombres, clase) | **parcial** | `scripts/emu/completa.py:243` (`mksd.py`, MBR+FAT32 4 GiB); `docs/gui/g22-avcam-puente.md:426-427`; `analysis/s87_storage/storage_filesystem.md:28` | alto para escritura por el firmware; bajo para particionado/clase/nombres | **sí**: sector 0 de una tarjeta formateada en cámara y `+0x24` |
+| 5 | Sensor e ISP (RAW→JPEG, obturador, Film, NR, grano, de-squeeze, OpenGate, Min.SS, ráfaga) | **stub** (fuera del firmware) | foto/JPEG/clip los produce el **anfitrión** (`scripts/gui/harness/captura.py:5-6`); ISP en software `docs/gui/g23-isp-bionz-emulado.md`; grano en cámara medido `reports/grano-f3-cadena-20261203.md:169` | **alto**: el ISP de la BIONZ X es hardware fijo; falta base en ejecución del bloque de color | **sí**: traza de `0x437a4450`, carta de color, tabla `r5` |
+| 6 | Vídeo (codificador, XAVC S/AVCHD, bitrate, PP en vídeo, audio) | **ausente** en el firmware; **stub** en el anfitrión | `docs/gui/g77-4k-interno.md:9`, `g79-xavcs-sin-restriccion-de-tarjeta.md:6`; el clip lo graba ffmpeg, sin audio (`captura.py:6,28`) | alto en codificador, medio en contenedor, bajo en audio | **sí**: audio de un clip real, cabecera/XML de un XAVC S, reparto DMM al grabar |
+| 7 | Pantalla/EVF/LCD | **parcial** (framebuffer sí, panel no) | `hw/display/a6k_fbview.c` (vista de depuración de 640×480 rgb565 en `0x8F758000`), GPU DMP real `docs/gui/g22-arnes-ui-qemu.md:445-465` | bajo para OSD/texto; alto para el visor | no para texto/OSD; **sí** para el visor y color del panel |
+| 8 | Entradas (dial, rueda, Fn, Menu, S1/S2, interruptores) | **parcial** | mapa físico de 11+ botones `docs/gui/g22-t7-mapa-teclas.md:82-96`; `hw/misc/cxd90014_jog.c`; palanca y micro `reports/emu-wbi-100/tema-17-sensores.md:113` | medio: el bloqueo de S1/S2 no es de teclado sino del evento `0x3100:0x7501` de av-cam | **sí**: muescas del dial de modos |
+| 9 | Periféricos (USB, Wi-Fi/NFC, batería, térmica, flash, lente) | **parcial** | USB completo medido `reports/emu-wbi-100/tema-18-usb-darwin.md:10-30`; lente HLE `hw/misc/cxd90014_lens.c`; flash **sin modelo** (`docs/hardware-inventory.md:23`) | medio-alto: térmica y errores de lente son umbrales/estados, no stubs | **sí**: curva caja/temperatura, error de objetivo, cualquier dato de flash o carga |
+| 10 | Android/userland (`s_start_android.sh`, vigilantes, servicios) | **parcial** | `s_start_android.sh` de fábrica `analysis/gui/g01-inventory.json:2160`; vigilantes en `docs/STATE.md:5,17`; `osal_uipc` entre procesos **no existe** `docs/gui/g22-osal-uipc-spec.md:56` | alto por `osal_uipc`; bajo para módulos y `/dev/uipc` | **sí**: protocolo de `BufferManager`/`OpenUnit` |
+| 11 | Actualizador y arranque (Loader3, escalera BIS, `.dat`, frío, apagado) | **parcial** (lo más avanzado) | Loader3 sustituto `01-loader3-escalera-wbi.patch`; WBI sellada en el PC igual a la de la cámara (`knowledge/CURRENT.md:17-19`); `reports/emu-wbi-100/tema-56-*`…`tema-71-nand-cierre.md` | medio: el dato está medido, falta el frío (§12) y el sello con los bytes de la cámara (§2) | no para el `devinfo`; **sí** para bloques malos de fábrica y capacidad útil |
+
+**Resumen:** de 11 subsistemas, **0 están completos**, 8 son `parcial`, 2 son `stub` o `ausente` en su
+ruta de firmware (sensor/ISP y vídeo). Lo que hoy **sí** predice la cámara es el arranque y el
+sellado de la WBI (11), el `Backup`/NVRAM (2, 9), el bus de objetivo en su trama (9) y el
+particionado/formato de la NAND (2, 3). Lo que **no** predice nada todavía es foto, vídeo, Film,
+grano, NR y OpenGate: en el emulador esas salidas las fabrica el anfitrión.
+
+---
+
+## 1. CPU/SoC
+
+- **VERIFICADO (cámara):** 4 Cortex-A5 MPCore; MMU = 13 palabras CP15 en la WBI (cámara y
+  emulador iguales salvo TTBR0/CONTEXTIDR/TPIDRURO/TPIDRPRW); `SCTLR.V=1`, vectores en
+  `0xFFFF0000`, `ACTLR 0x00006041` (SMP+FW) — `reports/emu-wbi-100/tema-13-contexto-cpu.md:7,27,81`.
+- **VERIFICADO (cámara):** el GIC no se reinicializa; su estado viaja como `gic_save` de 154
+  palabras en `0x40393F80`; `IRQ_LDEC=171`, `IRQ_NANDC=172`, `IRQ_BOSS=170`; la cámara sella
+  171/172 **enmascaradas** en sus dos WBI — `tema-22-gic.md:31`, `tema-13:9-11`.
+- **VERIFICADO (cámara):** PL310 de 16 vías / 32 KB / 512 KB con filtro `0x80000000-0xd0000000`;
+  timers CXD4115 a 4 MHz (`CTRL 0x1031` free-run 2 MHz, ch5..8 = 1 MHz por CPU), hwtimer de 32
+  bits ⇒ vuelta en 71,6 min, WDT a 500 ms — `tema-13:20-22`, `tema-10-relojes.md:52-53`.
+- **VERIFICADO (cámara):** el RTC vive en el sub-micro; ranura A bytes 6..12 =
+  `{status,yy,mon,día,h,m,s}` UTC, año 2000+yy; sin batería ≥10 min vuelve a 2014-01-01 —
+  `tema-10:49`, `docs/capture/e26-r63-swd-efcs-on-off.md:35`.
+- **Modelado:** `hw/arm/sony_a6000.c` (MPCore `0xF8000000`, GPIO, PMIC, sub-micro, CAIF),
+  `hw/misc/arm_l2x0.c`, `hw/timer/cxd4115_timer.c`, `hw/dma/*` (AIF/MDMA/DMAC), `cxd90014_ddrc.c`
+  (solo la parte que usa el código de sueño de IRAM).
+- **Divergencias conocidas:** MMIO no decodificado devuelve 0 sin abortar (P1); latch genérico en
+  los *regfile* (P2); LDEC «más rápido que la cámara», así que los timeouts no saltan (P4);
+  temporizadores sobre `QEMU_CLOCK_VIRTUAL` sin icount (`-icount auto` no arranca) —
+  `reports/emu-wbi-100/tema-19-estrictez.md`, `tema-59-alineacion-ram.md:57`.
+- **NO_VERIFICADO:** TRM del Cortex-A5 (no está en el repo); si el SoC decodifica `0xF2A01000`;
+  mapa de registros del MPCore.
+- **Coste:** medio. **Dump:** sí (3 lecturas SWD).
+
+## 2. NAND
+
+- **VERIFICADO (modelo y cámara):** chip **1 die, 1 plano, 2048 bloques × 64 páginas de
+  (4096 + 8) B** = 512 MiB lógicos; `max_bad=0x2E`; bloques de usuario `0x0c…0x7ff`;
+  `hw/block/cxd90014_nand.c:40-48` (`NBLK 2048`, `PPB 64`, `PSZ 4096`, `XSZ 8`) y
+  `reports/emu-wbi-100/tema-14-nand.md:56,64,71`.
+- **VERIFICADO (cámara):** 30 ventanas `nflasha` en `partinf.conf` y en el sector 0; `/setting` =
+  `nflasha2` (13 MB, vfat12); WBI = `nflasha5` (60 MB, tipo 2); Backup MPR = `nflasha4` (10 MB) —
+  `tema-14:37-52`.
+- **VERIFICADO (cámara):** la Backup NVRAM es `/setting/Backup.bin` (852 647 B) con `Backup.bak`,
+  copiada a RAM por Loader3 — `tema-06-backup.md:21,60,152`.
+- **VERIFICADO (cámara):** bloques malos de fábrica en dos lecturas SWD — lista
+  `{0,1,2,3,4,5}` en PA `0xC0000C00` y contador 6 en SRAM ARM7 `0x3F08` — `tema-27-nand-huecos.md:13`.
+- **VERIFICADO EN BYTES (este informe, §2.1):** el bloque `devinfo` de 13 palabras de la cámara es
+  `0,0xc0000c00,6,1,0x1000,0x56,5,0x186a0,1,0,0,0,1`, leído en la WBI 4.11 en PA `0x4cff9f40`
+  (`lld.ko` `.bss+0x9f40`). Las palabras 4 (`(die+1)·w4`), 1-2 (lista y contador de bloques malos)
+  y 12 (umbral de ECC) son las que consume `lld.ko`; la geometría que ve MuMin sale de los
+  registros del NANDC, **no** de aquí — `reports/emu-wbi-100/tema-71-nand-cierre.md:155-190`.
+- **PARCIAL:** ECC por página: el modelo devuelve 0 (limpio) salvo `fallos=ecc:…`; el umbral real
+  (palabra 12 = 1) hoy no tiene efecto porque nadie inyecta errores y el chip no los genera.
+  Escritura interrumpida: **no medida** en cámara; el parche `114-nand-fiel.patch` la puede inyectar
+  y está apagado por defecto.
+- **Divergencias:** tres listas de bloques malos incoherentes entre sí (chip `{0..5}`, PA
+  `0xC0000C00` con `0x10` y 7 entradas, contador 6) — `tema-71 §8 D1`; `mknand_synth` acaba en
+  `0x1BAC0000` y el volcado lógico de la cámara mide `0x1D900000` (30,25 MiB sin representar) —
+  `tema-71 §7 D9`.
+- **Coste:** medio-alto. **Dump:** sí (`nand.g_dev+0xc8` y una NAND cruda con área extra).
+
+### 2.1 Reconciliación del `devinfo` (111 frente a 112) — hecho
+
+Medido en esta sesión sobre el volcado genuino `analysis/camera-dumps/20261128-411-wbi1`
+(8 partes `part0*.bin`, 62 914 560 B, `sha256sum -c SHA256SUMS` **OK**) descomprimido con
+`scripts/wbi/snapram.py` (970 secciones):
+
+```
+PA 0x4cff9f40 (= lld.ko .bss+0x9f40, cabecera VA 0x8cff9f40)
+00000000 c0000c00 00000006 00000001 00001000 00000056 00000005 000186a0
+00000001 00000000 00000000 00000000 00000001
+```
+
+- Ese bloque es **exactamente** el que pone `111-nand-devinfo-camara.patch`. La afirmación de su
+  comentario («VA 0x3f018b78») es imprecisa (la dirección buena es `lld .bss+0x9f40`), pero los
+  **valores son los de la cámara**.
+- Los valores antiguos del emulador (`0x800, 0x2e, 0xc350, 0, 4`) **no aparecen en ninguna sección**
+  de esa WBI: la búsqueda del patrón completo de 13 palabras y de las sub-tuplas
+  `{0x800,0x2e}`, `{0xc350,0}` y `{0x1000,0x56}` da negativo en las 970 secciones. La justificación
+  de `112-nand-devinfo-escalera.patch` («la WBI genuina guarda exactamente estas») es **FALSA**.
+- La justificación del propio `111` («la palabra 4 contradecía la página de 4096 B del modelo»)
+  también es **FALSA**: la palabra 4 es la cota de bloques por die, no el tamaño de página
+  (`tema-71 §6.3`).
+
+**Acción tomada:** `111` pasa a llevar los bytes de la cámara con el comentario corregido y una
+palanca de bisección (`A6K_DEVINFO=a,b,…`, 13 u32); `112` se retira de `orden.txt` y del árbol.
+Con el árbol así, el arranque en frío de una NAND de fábrica da **el mismo resultado con los dos
+juegos de valores** (medido: dos arranques de 200 s, `qemu.log` idénticos salvo el `devinfo`), es
+decir que el «con 111 la NAND no arranca» del bisecado del 05-12 **no** se reproduce en frío: el
+frío muere más tarde y por otra causa (§12). El sello de la escalera con los bytes de la cámara se
+comprueba con la regresión `tests/emu/test_devinfo_escalera.py` (opt-in, ver §13).
+
+## 3. Sistemas de archivos
+
+- **VERIFICADO (cámara):** 8 puntos de montaje en frío (`/proc`, `/rootfs`, `/usr`, `/tmp`,
+  `/system`, `/setting`, `/log`, `/lens`), 38 `insmod` y `pivot_root` —
+  `reports/film-pb-1-sub-arranque-wbi-20261128.md:20-21`.
+- **VERIFICADO (cámara):** `/tmp` es **vfat de 5 MB en `nflasha10`**, no tmpfs, y solo existe tras
+  `/sbin/init`; en caliente es lo que quedó en RAM — `ib.:251`.
+- **VERIFICADO (cámara):** `/rootfs` = ext2 de `nflasha7` con `pivot_root`/`chroot`; `/usr` =
+  ext2→cramfs→vfat sobre `nflasha15` — `ib.:74-76,160,222`.
+- **VERIFICADO (cámara):** `/setting` = vfat12 con 830 clústeres (496 usados, 334 libres),
+  reproducida con geometría `mkdosfs` exacta — `tema-14:39`, `tema-27:20`.
+- **INFERENCIA:** `/system` se describe como «vfat sobre `nflasha3`» pero `nflasha3` es TPZL/LZPT:
+  se refiere al dispositivo **descomprimido**, no al crudo; no está reconciliado en ningún informe.
+- **AUSENTE:** no hay UBI ni YAFFS en ninguna evidencia (FAT/ext2/cramfs/TPZL); no hay journal,
+  replay ni fsck en el modelo, y la NAND sintética se genera con `mkdosfs` del anfitrión.
+- **NO_VERIFICADO:** opciones de montaje reales, `MEDIAPRO.XML`/`STATUS.BIN`, y el árbol completo de
+  `/setting` en producción.
+- **Coste:** bajo-medio. **Dump:** no para el formato; sí para `/setting`.
+
+## 4. SD
+
+- **VERIFICADO (cámara):** SDHC **FAT32 sin tabla de particiones** (superfloppy), con
+  `DCIM/100MSDCF`, `PRIVATE/M4ROOT/CLIP`, `PRIVATE/AVCHD` — `docs/gui/g22-avcam-puente.md:153,553`.
+- **VERIFICADO (cámara):** nombre de foto `DCIM/100MSDCF/DSC%05d.ARW`, carpetas `NNNMSDCF` —
+  `analysis/s87_storage/storage_filesystem.md:28,36`.
+- **VERIFICADO (cámara):** la cámara clasifica la tarjeta (`SDSC/SDHC/SDXC` → Fsys
+  `0x8400/0x8401/0x8402`) y con FS ≠ exFAT inhibe XAVC S (factor `0x20000`); FAT32 = 3, exFAT = 4 —
+  `g22-avcam-puente.md:426-427`, `docs/gui/g79-xavcs-sin-restriccion-de-tarjeta.md:7-16`.
+- **INFERENCIA:** velocidad = campo `+0x24` en MB/s con umbrales `≤0x4f`→`0x40000` y
+  `≤0x27`→`0x80000`; el arnés emite `0x50` por elección, no medido en tarjeta real.
+- **AUSENTE:** la escritura de foto y vídeo **no la hace el firmware**: la hace el anfitrión
+  (`capture.py`: 1536×1024 JPEG q92 con EXIF mínimo) y la ruta de captura del firmware no produce
+  imagen (`docs/gui/g22-emulador-uso.md:39`). `AVF_INFO` son cinco ficheros de 0 B; no hay clips
+  XAVC S ni sidecars (`docs/gui/g22-reproduccion-sd.md:33-42`).
+- **Divergencia medida:** la máquina completa crea la SD con **MBR + FAT32 en 4 MiB** (`mksd.py` vía
+  `completa.py:243`) mientras el arnés `-M virt` usa superfloppy; la tarjeta real es superfloppy.
+  Además la clase vista por el invitado sale `0x8400` y la cámara dará `0x8401` en SDHC.
+- **Coste:** alto para la escritura por firmware, bajo para particionado/clase/nombres.
+  **Dump:** sí (sector 0 de una tarjeta formateada en cámara, `+0x24`, y un par
+  `MP4 + AVF_INFO/AVIN0001.INP`).
+
+## 5. Sensor e ISP
+
+- **VERIFICADO (cámara):** IMX210 6000×4000 a 14,98 Hz (66,8 ms); modos de vídeo 1996×1124 a
+  50/59,94 Hz — `docs/capture/imx210-video-readout.md:57`.
+- **VERIFICADO (cámara):** tres estados de obturador medidos: mecánico `(+0x210,+0x238)=(1,0)`,
+  EFCS `(0,0)`, Silent `(1,1)` — `docs/gui/g22a-tres-estados-obturador.md:20`.
+- **VERIFICADO (cámara):** el grano se ejecuta **en la cámara, por software, sobre el JPEG**
+  (+5 / +26…97 / +80…248 % de tamaño; 7,78 B de media) — `reports/grano-f3-cadena-20261203.md:169`.
+- **VERIFICADO (cámara):** Film = LUT 3D 5×9×9 en el ISP + curva 1D de 1024 puntos; 38 looks a
+  0,616 ΔE2000 — `docs/gui/g121-fidelidad-mecanismos.md:11`, `knowledge/CURRENT.md:1`.
+- **AUSENTE en el emulador:** `av-cam` ve hardware inventado («sin sensor, ISP ni mecánica»: MMIO a
+  cero salvo `mmio_reglas.json`) — `docs/gui/g22-avcam-puente.md:41`. La foto es el fotograma del
+  sensor emulado a 1536×1024 JPEG q92 y **no se escribe ARW**; el clip lo graba ffmpeg.
+- **INFERENCIA:** ISP modelado en software con ΔE76 medio 4,8 en 33 ARW reales (saturados 7,1),
+  criterio <5 **no** cumplido — `docs/gui/g23-isp-bionz-emulado.md:69`; la etapa 7
+  (YCbCr/rango/ruido/nitidez) es `NO_VERIFICADO` y la cámara lleva NR y realce que el modelo no tiene.
+- **NO_VERIFICADO:** Min.SS (F5) no se puede resolver: sin objetivo con diafragma la AE no corre y
+  ninguna de las dos puertas se ejecuta en 90 s — `docs/PENDIENTES.md:1156`. Ráfaga: solo hay fases
+  de la máquina de 49 estados; no hay modelo. Falta la base en ejecución del bloque de color
+  (`0x437a4450`) — `g23:61`.
+- **Coste: ALTO.** Es hardware fijo: lo que falta son parámetros de ejecución o una carta de color.
+  **Dump:** sí (traza del bloque de color, carta de color, tabla `r5`).
+
+## 6. Vídeo
+
+- **VERIFICADO (cámara):** el codificador `ExCodecEncMp4` **no** tiene 3840×2160; sí 1920×1080
+  25p/50p, 1440×1080, 1280×720, 640×480 y 800×480 200p — `docs/gui/g77-4k-interno.md:9`.
+- **VERIFICADO (cámara):** XAVC S exige exFAT y clase SDXC; MP4 y AVCHD graban en FAT32 —
+  `docs/gui/g79-xavcs-sin-restriccion-de-tarjeta.md:6`.
+- **VERIFICADO (cámara):** al grabar, el sensor pasa a 1996×1124 — `docs/gui/g112-opengate-video-3-2.md:16`.
+- **AUSENTE:** nada del codificador está modelado; el clip lo graba ffmpeg en el anfitrión (H.264
+  MP4, **sin audio**, sin XML ni base de datos) — `scripts/gui/harness/captura.py:6,28`. La cadena
+  de grabación del firmware no corre (`docs/PENDIENTES.md:415`).
+- **INFERENCIA:** «XAVC S 50 Mbps ≈ 11 min en FAT32» es estimación, no medida.
+- **Coste:** alto en codificador (no hay ruta 4K ni forma de medirla), medio en contenedor, bajo en
+  audio. **Dump:** sí (audio de un clip real, cabecera/XML de un XAVC S, reparto DMM al grabar).
+
+## 7. Pantalla / EVF / LCD
+
+- **VERIFICADO (cámara):** la pantalla no es un framebuffer plano; `/dev/fb0` solo existe dentro de
+  `libObj` y la GPU es DMP (`/dev/dmpgles2`) con tabla de 0x320 trabajos de 0x8c B —
+  `docs/gui/g22-arnes-ui-qemu.md:108,199`.
+- **VERIFICADO (modelo):** la copia `0x4401` lleva el búfer de color `0xb4000000` a la pantalla y su
+  volcado tras abrir el menú es idéntico a `gpu_raster.py` — `ib.:465`.
+- **Modelado en la máquina completa:** `hw/display/a6k_fbview.c` presenta en una consola de QEMU un
+  búfer físico del invitado (por defecto `0x8F758000,640,480,1280,rgb565`, capas con alfa). Es una
+  **vista de depuración**: no tiene MMIO y el firmware no puede saber que existe. El **controlador
+  de display (VDF scan-out) no está modelado** — lo dice su propia cabecera
+  (`qemu/hw/display/a6k_fbview.c:3-8`).
+- **Consecuencia para el arnés:** las capturas (`Sesion.captura` → `screendump` → PNG) ya son
+  lectura directa del búfer, no una invención; el OCR solo interpreta píxeles. `camara.py` ya tiene
+  `fila_resaltada`/`pestana_resaltada` por color, sin OCR.
+- **AUSENTE:** visor/EVF y sensor de ojo (`KEY_TACT_FINDER`, `SLIKEY_EVF_OPEN/CLOSE`) —
+  `docs/gui/g22-funciones-identicas.md:28`.
+- **NO_VERIFICADO:** resolución y color reales del LCD y del visor (no hay captura del panel).
+- **Coste:** bajo para OSD/texto, alto para el visor. **Dump:** no para OSD; sí para el visor.
+
+## 8. Entradas
+
+- **VERIFICADO (cámara):** tabla física del driver (`InfraInput`, 512 × 0x30 B, firma `0x2159454b`)
+  y clave+índice de 11 botones (`S1 0x1f1/0x1b`, `S2 0xa7/0xe`, `MOVIE 0x1f0/0x1a`,
+  `Fn 0x70a1/0x95`, `MENU 0x1ab/0x11`, dial superior `0x10000014/0x1e4`, rueda `0x10000015/0x1e5`,
+  dial de modos `0x7025/0x27`) — `docs/gui/g22-t7-mapa-teclas.md:82-96`.
+- **VERIFICADO (cámara):** traducción evento↔tecla de app: 61 pares en `libScalarDaemon 0x1cb50c`
+  (7/7 medidos cuadran) — `ib.:4,13-21`.
+- **VERIFICADO (cámara):** INTRO no tiene tecla propia; el único ENTER es el de CEC/HDMI
+  (`0xe000000`) — `ib.:20`.
+- **Modelado:** botonera completa en el arnés de UI, palanca ON/OFF (`a6k_power_lever`, factor 7) y
+  micro `CAkey1` en la máquina completa, diales por `hw/misc/cxd90014_jog.c`.
+- **AUSENTE:** la tecla S1 llega a la cola pero no dispara: el manejador `0x67c2cc` de
+  `ModelStillRec` la rechaza por `[this+0xb2c]=0` — `docs/gui/g75-arnes-e2e-objetivos.md:105-125`.
+- **NO_VERIFICADO:** número de cada muesca del dial de modos y formato de `w2`; la tecla de encendido
+  no se expone (apagaría la UI emulada).
+- **Coste:** medio (no es teclado: es el evento `0x3100:0x7501` que av-cam nunca emite).
+  **Dump:** sí (muescas del dial de modos).
+
+## 9. Periféricos
+
+- **USB — VERIFICADO (cámara y modelo):** `idProduct 03e2/0336/0994`; camino completo medido
+  (mass storage → `SWITCH_MODE` → actualizador → Darwin) y `0x1043/0x1063` reproducidos en el mismo
+  sitio que la cámara — `reports/emu-wbi-100/tema-18-usb-darwin.md:10-30,124-150`,
+  `analysis/emu-escalera-20261129/README.md:21`. El parche `118` añade CRC y estado `Upd` reales.
+- **Batería/térmica — VERIFICADO (cámara):** el dato térmico sale de la ranura A del sub-micro
+  (`+0x3A` caja = `0x0263`, `+0x3E` batería = `0x6d`) y el factor 19 lo decide `upm` (único
+  `mov r2,#0x13` en `0x71c`) — `tema-03-termicos.md:42-66,162`. Tras el injerto, 13 palabras de
+  batería de `upm.ko:.data` idénticas a la cámara; quedan 4 distintas — `tema-02-bateria-ib.md:52-104`.
+- **Térmica — DIVERGENCIA:** en el emulador la térmica **no dispara**: la 4.20 sellada en el PC lee
+  caja 637 → nivel 2, nunca 19 — `tema-38-termica-medida.md:15`.
+- **Lente — VERIFICADO (cámara):** trama `F0`+longitud u16+commtype+payload+cksum+`0x55`; la orden
+  de paso de enfoque es el comando `0x1D` con paso s16, emitida por av-cam en `0x43adb17a` —
+  `analysis/s66/lens_fwupdate_dsp.md:138`, `docs/gui/g57-focus-bracket.md:14,16`. El modelo
+  (`hw/misc/cxd90014_lens.c`, HLE) sella la trama y la vuelca con `A6K_LENS_LOG=1` (parche `152`).
+- **AUSENTE:** **flash/destello** no tiene modelo ni opción `-M` (solo figura en el inventario);
+  los estados de error de objetivo (`241/253/255`) no son alcanzables (con `ekit` siempre contesta);
+  los chequeos de enlace de lente y NFC solo avisan (`LOG_GUEST_ERROR`); **no hay I2C**, así que
+  acelerómetro/magnetómetro/brújula no pueden sondear.
+- **Coste:** medio-alto. **Dump:** sí (curva caja/temperatura que cruza 424, error de objetivo).
+
+## 10. Android / userland
+
+- **VERIFICADO (cámara):** kernel 3.0.27 (`vermagic 3.0.27_nl-rt106`), 19 librerías de
+  `/system/lib` enlazan `libosal_uipc.so` — `docs/gui/g22-t6-apps-pmca.md:14`.
+- **VERIFICADO (cámara):** `s_start_android.sh` de fábrica monta tmpfs `/android`, descomprime
+  `ramdisk.img`, monta ext2 `dnflasha16` y vfat `nflasha17`, `insmod usbg_adb.ko`, cgroup 113 MiB y
+  `chroot /android /init` con `taskset 0x8` — `analysis/gui/g01-inventory.json:2160`.
+- **VERIFICADO (cámara):** no hay `head` ni `tr`; el `grep` 1.13.4 no tiene `-x` — `docs/STATE.md:11`.
+- **VERIFICADO (cámara y modelo):** los dos vigilantes del CFW (de-squeeze y grano) se lanzan con
+  `( trap '' HUP; exec /bin/sh … ) &` desde `s_start_android.sh`, probados en `chroot` con el busybox
+  real — `docs/STATE.md:5,17`.
+- **AUSENTE:** `osal_uipc` entre procesos no existe (`uipc_stub` responde `0x80000010` y el `mmap`;
+  con `gralloc.diadem` system_server muere por `BufferManager`) — `g22-t6:17`,
+  `docs/gui/g22-osal-uipc-spec.md:56`. En frío el invitado no monta `/usr`, así que no hay
+  `s_start_android.sh`, ni Android, ni shell, ni clip — `docs/STATE.md:36`.
+- **Coste:** alto por `osal_uipc`, bajo para módulos y `/dev/uipc`. **Dump:** sí (`BufferManager`,
+  `OpenUnit`/`CloseUnit`).
+
+## 11. Actualizador y arranque
+
+- **VERIFICADO (cámara):** `lld` copia 13 palabras u32 en PA `0x3F00`
+  (`boss_lld_direct_get_dev_info_save_sram`); ver §2.1 — `tema-71-nand-cierre.md:155-176`.
+- **VERIFICADO (cámara):** batería con la palanca en OFF → Loader2/Loader3 ~0,87 s y se apaga sola;
+  interruptor → **un solo** arranque continuo hasta el bucle de LED (`BootMode 11`) en ~2,7 s —
+  `docs/capture/e26-r49-cierre-recuperacion-326.md:56-59`.
+- **VERIFICADO (cámara):** los 7-8 registros `L:` de Loader3 y sus valores en 31 capturas
+  (`KEY_E/KEY_L/RMEM/HIC/R_REQ/H-C`, `IC#7 00.46/00.78`, `DATE#` 1⇔MODE#12) — `tema-07-loader3.md:48-77`.
+- **VERIFICADO (cámara):** la WBI es una escalera de 4 arranques (`prof` → perfilado → `WBI0` →
+  `WBI1`, vectores `0x800523a4/ac/b4/bc`) y la puerta `MODE#12` es PMIC `+0x14` bit 6 == 0 —
+  `docs/PENDIENTES.md:984`, `tema-16-pmic.md:82`.
+- **VERIFICADO (bytes):** apagado de fábrica `{0x27,0x1c,0x20}` (`COLDOFF`) frente a
+  `{7,0x1b,0x1f}` del CFW — `reports/film-pb-1-wbi-escalera-ssbi-20261128.md:89-99`.
+- **VERIFICADO (bytes):** FDAT cifrado y no firmado; guard = CRC + modelo + región + versión
+  estrictamente mayor; `modeType` en `0x10` — `docs/capture/custom-fw-recovery-and-install.md:9-20`.
+- **VERIFICADO (modelo):** instala `.dat` por USB como la cámara (100 % `Done`) y la WBI sellada en
+  el PC sale igual a la de la cámara en `audita_wbi` (0 fallos) — `knowledge/CURRENT.md:17-19`.
+- **AUSENTE:** `-201` (Loader2, `Load LDR3`) no es provocable porque el sustituto no carga un
+  Loader3 real (es HLE); la cadena de `L: check POWER[KEY_E#…]` vive en INFO 6, no adquirido.
+- **Coste:** medio. **Dump:** no para el `devinfo`; sí para bloques malos de fábrica y capacidad útil.
+
+## 12. Estado del arranque en frío (medido hoy)
+
+Provisionado con la NAND **de fábrica** del volcado (`nand-20261020/dev_nflasha.bin`, 473 MiB) y el
+actualizador oficial 3.21, `completa.py arrancar` da **dos veces** la misma secuencia:
+
+```
+mode dial P (position 3) → power-on (DDR and IRAM cleared)
+L: check POWER[KEY_E#0 KEY_L#201 RMEM#0 HIC#0 R_REQ#0 H/C#0]
+L: check BACKUP[FILE#1 RST#0 ERR#0-0 DATE[2] DDR[0]]
+stage 1 (loader)
+LD3: Load Image WBI1 MODE#11 (RMEM lost): 1164 sections, 0xa4fc000 bytes, resume vector 0x800523bc
+sub-micro: trama sin medida hasta +500 ms del primer intercambio (arranque con RMEM#0)
+sub-micro off data: factor 0, next 0x1f (off), cold, wake 00 00 00
+sub-micro: primera medida disponible
+sub-micro off data: factor 29, next 0x21 (off), cold, wake 00 01 81
+power-off line p0.10 low (pc ~0xc00200d8, off request 0x40)
+sub-micro off decision: stay off (poff=auto, off data latched, next 0x21, sus_error 1)
+sub-micro power off (factor 29, cold, wake 00 01 81)
+```
+
+- **No es el `devinfo`:** los dos arranques son idénticos con `A6K_DEVINFO` sin definir (bytes de la
+  cámara) y con `A6K_DEVINFO=0,0xc0000c00,6,1,0x800,0x2e,5,0xc350,0,0,0,0,4` (valores viejos del
+  emulador). Evidencia: `~/.cache/a6000-emu/emu-fidelidad/runs/{A-camara,B-viejo}/vm/qemu.log`.
+- **Es la causa del «frío se atasca antes de init»:** el invitado entra en el código de sueño de IRAM
+  (`0xC00200C8`, PC `~0xC00200D8`) y el sub-micro decide **quedarse apagado** porque el `next`
+  latcheado es `0x21`, con `factor 29` (`OFF_BY_MEDIA_THERMAL`) y `sus_error 1`.
+- **¿Es divergencia? NO, por lo medido hasta aquí.** La cadena y su orden coinciden línea a línea
+  con la que la **cámara real** hizo con el CFW 4.20 (`analysis/camera-dumps/20261130-420-instalacion/
+  lectura/0001-211628/bt.txt`, CAM-418: `add_off_factor: 0x13` → `by check: 0x1` → `0x1d` →
+  `SUS_ERROR` → apagado a ~20 s). Es decir: el modelo está reproduciendo un **estado de partida
+  envenenado** (el WBI de fábrica reanudado con el sub-micro frío), no inventando un fallo.
+- **Divergencias reales del mismo arranque** (sí son bug del emulador, y están en
+  `docs/emu/DIVERGENCIAS.md`): la línea `L: check POWER[...]` del sustituto de Loader3 imprime
+  `KEY_L#21 RMEM#FFFFFFFF R_REQ#1` donde la cámara imprime `KEY_L#801 RMEM#0 R_REQ#0`, y
+  `IC#7 VER.B#00.70 C#00.120` donde la cámara tiene `00.46/00.78` (D-03; ya constaba como
+  EMU-WBI-16-TEMPLADO).
+- Consecuencia: mientras no se parta de una NAND **sellada** (o de un estado con la batería
+  inyectada, `scripts/wbi/injerta_bateria.py`), **ninguna prueba que empiece en frío** vale como
+  evidencia: ni la aceptación del CFW, ni el sellado de la escalera.
+
+## 13. Cómo se reproduce (comandos)
+
+```bash
+# árbol propio del emulador (reflink: 0 B exclusivos) y compilación de la pila de 28 parches
+mkdir -p ~/.cache/a6000-emu/emu-fidelidad
+cp --reflink=always -a ~/.cache/a6000-emu/completo/a6000-qemu ~/.cache/a6000-emu/emu-fidelidad/
+A6000_COMPLETO=~/.cache/a6000-emu/emu-fidelidad bash scripts/emu/montar.sh
+
+# NAND de fábrica provisionada (15 s) y arranque en frío (200 s)
+M=~/Documents/a6000/sony-a6000-electronic-shutter
+export A6000_COMPLETO=~/.cache/a6000-emu/emu-fidelidad A6000_DUMP=$M/analysis/camera-dumps/nand-20261020/dev_nflasha.bin
+.venv/bin/python scripts/emu/completa.py nand - $A6000_COMPLETO/runs/base.nand --dump $A6000_DUMP
+.venv/bin/python scripts/emu/completa.py arrancar $A6000_COMPLETO/runs/base.nand $A6000_COMPLETO/runs/A --segundos 200
+```
+
+El `devinfo` de la cámara se re-deriva del volcado con:
+
+```bash
+.venv/bin/python - <<'PY'
+import sys, struct; sys.path[:0]=['scripts','scripts/wbi']
+from pathlib import Path; import snapram
+r = snapram.Ram(Path('analysis/camera-dumps/20261128-411-wbi1/part00.bin'))  # o el fichero unido
+a = next(r.finds(struct.pack('<4I', 0, 0xc0000c00, 6, 1)))
+print(hex(a), [hex(x) for x in struct.unpack('<13I', r.read(a, 52))])
+PY
+```
+
+## 14. Divergencias y prioridad de cierre
+
+El registro vivo está en [`docs/emu/DIVERGENCIAS.md`](../emu/DIVERGENCIAS.md). Por valor para el
+desarrollo del CFW:
+
+1. **D-01 frío se apaga** (§12) — no es divergencia (reproduce la cadena de la cámara), pero
+   bloquea toda prueba que parta de NAND de fábrica: hace falta un estado de partida sano.
+2. **D-02 `devinfo`** (§2.1) — resuelto en bytes; falta el sello con los valores de la cámara.
+3. **D-03 líneas `L:` de Loader3** (§12) — `RMEM`, `R_REQ` y la versión del PMIC no son las de la cámara.
+4. **D-04 SD con MBR y clase `0x8400`** (§4) — cambia lo que el firmware ve de la tarjeta.
+5. **D-05 térmica que no dispara** (§9) — hoy no reproduce el `0x13` de la cámara.
+6. **D-06 MMIO sin decodificar = 0 y relojes sin icount** (§1) — un registro mal leído se comporta
+   como bueno y los tiempos no son comparables con la cámara.
+
+Lo que sigue sin poder probarse sin la cámara está en
+[`docs/emu/PENDIENTES-CAMARA.md`](../emu/PENDIENTES-CAMARA.md).
