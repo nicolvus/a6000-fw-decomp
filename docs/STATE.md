@@ -60,6 +60,16 @@
 > QEMU al 10 %), aunque selló con el paquete de SA-3 a las 22:19 con la misma receta. **Causa medida:** `provision.sh` del emulador es de un solo inquilino (todas las provisiones escriben y truncan `$E/state/provision.log` y el bucle acepta el `OK` de otra sesión), así que con dos plazas del arnés la NAND sale a medias y el huésped se cuelga en `init`; el arreglo es de SA-0 (log/estado por sesión o cerrojo propio). Sin NAND sellada no
 > hay aceptación, así que el 4.28 **no está probado** ni en emulador ni en cámara. Informe y comandos
 > exactos: [cfw-428-integracion-20261203](../reports/cfw-428-integracion-20261203.md).
+>
+> **Segunda causa, medida el 05-12 (D-17, EMU-FID-D17):** aunque la NAND salga entera, cada paso de la
+> escalera acaba en **apagado en frío** en vez de en el reinicio que encadena el siguiente: el núcleo
+> suspende, el invitado deja `sus_error 1` y el sub-micro decide `stay off … (factor 29, cold)` →
+> `pmic: supply lost` (`runs/esc3/vm/qemu.log`), así que `escalera.json` sale `{"sellada": false,
+> "pasos": []}`. El núcleo del actualizador (`--updater`, D-16) sí arranca entero pero se para **antes**
+> de escribir el reinicio del SoC (`0x11` en `0xF2915044`, que el modelo ya implementa): con
+> `-d exec -dfilter 0x4004de00..0x4004df50` el invitado no llega a ese hook. Detalle y lista de lo que
+> falta de la cámara: [`docs/emu/DIVERGENCIAS.md`](emu/DIVERGENCIAS.md) (D-16, D-17) y
+> [`docs/emu/PENDIENTES-CAMARA.md`](emu/PENDIENTES-CAMARA.md) (C-15, C-16).
 
 ## Descenso de versión al instalar un CFW: no directo; `--reflash`, `dat4` o VERSKIP (29-11-2026, estático)
 
