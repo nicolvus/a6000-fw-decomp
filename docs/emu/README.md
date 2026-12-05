@@ -91,6 +91,21 @@ pestaña resaltadas por color, Backup de la RAM, contador de la SD, klog y PC. E
 Si la UI no llega a la pantalla de disparo, los pasos que dependen de ella salen `BLOQUEADO` con la
 causa, nunca en verde.
 
+## 3 ter. API de control (JSON por socket)
+
+```bash
+M/.venv/bin/python scripts/emu/api.py servidor NAND --socket /tmp/a6k.sock --sd sd.img &
+M/.venv/bin/python scripts/emu/api.py cliente '{"cmd": "estado"}'
+M/.venv/bin/python scripts/emu/api.py cliente '{"cmd": "tecla", "k": "m"}'
+M/.venv/bin/python scripts/emu/api.py cliente '{"cmd": "parar"}'
+```
+
+Una orden por línea, una respuesta JSON por línea, sin dormidas fijas: `estado` (firma del framebuffer,
+fila y pestaña resaltadas, Backup de la RAM, contador de la SD), `tecla`, `pc`, `captura`, `memoria`,
+`klog`, `espera` (por evento), `backup`, `sd` (lista/extrae), `apaga` y `parar`. Una orden mala contesta
+`{"ok": false, "error": …}` y el servidor sigue. Medido de punta a punta sobre la NAND del CFW:
+`pc` → `0x40049E9C`, `estado.firma` → `554c82206e46b962`, `memoria 0x80000000` → `694d754d` («MuMi»).
+
 ## 4. La escalera BIS (sellado de la WBI)
 
 ```bash
