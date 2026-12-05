@@ -7,8 +7,9 @@ aquí se fija lo que hoy se puede afirmar con el volcado **de un apagado bueno**
 
 Lo que dice (medido, `full-20261020-nand/ram_0x80000000.bin`):
 
-* `sus_error = 0` en un apagado limpio. En el emulador cada paso de la escalera deja `sus_error = 1`,
-  que es lo que el sub-micro interpreta como «no reanudes» y apaga en frío (D-17).
+* `sus_error = 0` con la cámara **en marcha** (es una foto, no un volcado tras apagar). En el emulador
+  cada paso de la escalera deja `sus_error = 1` (D-17); el valor de la cámara tras un apagado sigue
+  **NO_VERIFICADO** (C-16).
 * `resume = 0` a mitad de página: el vector de reanudación lo escribe el kernel **solo** cuando va a
   suspender; en un volcado tomado con la cámara en marcha está a cero.
 * `rtc_lost = 0` con el reloj bueno (la WBI 4.11 sellada, en cambio, lo deja a 1: D-01).
@@ -41,7 +42,7 @@ def _palabra(pa: int) -> int:
 
 
 def test_sus_error_de_un_apagado_bueno_es_cero():
-    """`+0x60`: la cámara no marca error de suspensión en un apagado normal (D-17)."""
+    """`+0x60`: 0 con la cámara en marcha; el valor tras apagar es NO_VERIFICADO (D-17, C-16)."""
     assert _palabra(0x80021060) == 0
 
 

@@ -98,6 +98,10 @@
   palanca) y volcar: (a) `ring`/`klog` completos, (b) la zona de hand-off `0x80021000`–`0x80021100`
   donde el kernel deja el factor y `sus_error`, (c) el `pc` de los cuatro núcleos durante la suspensión.
   Con eso se compara byte a byte con `runs/*/qemu.log` del emulador en el mismo paso.
+  **Añadido el 05-12:** lo que más falta es el trío ``factor/motivo/código`` de ``upm``
+  (``g_off_factor``, VA ``0x920141`` en la cámara) **después** de un paso de escalera y después de un
+  apagado bueno: en el emulador sale ``0x1d/…/0x21`` y la cámara solo tiene documentados
+  ``0x27/0x1c/0x20`` (WBI 3.21) y ``0x07/0x1b/0x1f`` (captura de suspensión). Son 3 bytes.
 * **Riesgo:** bajo (lectura). La cámara se apaga sola en la prueba: no dejarla sin batería a medias ni
   cortar la sonda durante el apagado.
 * **Desbloquea:** D-17 y la escalera completa (EMU-FID-ESCALERA); también el apagado limpio

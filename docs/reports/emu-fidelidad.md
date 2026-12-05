@@ -509,9 +509,12 @@ detector en [`docs/emu/DIVERGENCIAS.md`](../emu/DIVERGENCIAS.md).
    * **D-17 (causa que hoy manda):** cada paso acaba en **apagado en frío**, no en el reinicio que encadena
      el siguiente: el núcleo suspende (`Suspending console(s)`), el invitado deja `sus_error 1` y el
      sub-micro decide `stay off … (factor 29, cold)` (`runs/esc3/vm/qemu.log`). Sin encadenar no hay
-     peldaños. La causa está anclada en la fuente de Sony: `sus_error` solo se pone si falla
-     `udif_driver_suspend()` (`pm.c:249`); y el volcado de la cámara en un apagado bueno trae
-     `sus_error = 0` en `0x80021060`, que es lo que fija `tests/emu/test_handoff_camara.py`.
+     peldaños. La cadena de suspensión del núcleo **entera y limpia** se ve con
+     `Sesion(cmdline_extra="no_console_suspend")`: los ~40 `UDIF: suspend start/end` terminan bien, así que
+     no falla ningún `.suspend()` de dispositivo. El `sus_error = 1` de `0x80021060` lo escribe el espacio de
+     **módulo** (watchpoint de gdb: `pc = 0x3f3353d0`, `str r1,[r2,r3]` con `r3 = 0xC0000000`) **antes** del
+     dato de apagado, y por eso el invitado elige `código 0x21` («quedarse apagado»), que no es ninguno de los
+     dos que tiene la cámara (`0x20` COLDOFF de la WBI 3.21, `0x1f` suspensión).
    * **D-16:** el núcleo del actualizador, que es lo que Loader3 carga con `/setting/updater/mode`, sí
      arranca entero (236 líneas de `dmesg`, `Restarting system.` a 1,763 s) pero **se para antes** de
      escribir el reinicio. `0xf2a30064/0x68` **no** son la PMU (son `IPCLKEN4` SET/CLR, compuertas de
