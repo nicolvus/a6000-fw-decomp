@@ -359,6 +359,12 @@ export A6000_COMPLETO=~/.cache/a6000-emu/emu-fidelidad A6000_DUMP=$M/analysis/ca
 .venv/bin/python scripts/emu/completa.py arrancar $A6000_COMPLETO/runs/base.nand $A6000_COMPLETO/runs/A --segundos 200
 ```
 
+Probar un cambio **sin** construir ni sellar un `.dat` (fase 3): `scripts/emu/emu.py inject` escribe
+un `firmware.tar`/`firmware_packed.dat` sobre una NAND en menos de un segundo y `hashes` da el
+SHA-256 por partición. La equivalencia con el `.dat` instalado está probada contra la cámara: el
+miembro `nflasha3` del paquete oficial 3.21 es byte a byte el prefijo de `dev_nflasha3.bin` del
+volcado real (`tests/emu/test_inject.py`). Guía: [`docs/emu/README.md`](../emu/README.md).
+
 El `devinfo` de la cámara se re-deriva del volcado con:
 
 ```bash
