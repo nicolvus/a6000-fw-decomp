@@ -368,7 +368,7 @@ fábrica. Eso apunta a que el frío del emulador se queda en `init` y que el cam
 La cáscara del invitado (`A6K_SHELL`) tampoco responde (`runs/d12-shell`), así que no es que init esté
 vivo y solo falte el log. **Y el invitado no está dormido**: con `-d int`, en 160 s hay 67 236 IRQ y 2 898 SVC
 (los timers llegan), pero el userland entra en un **bucle de abortos** —4 849 Prefetch Abort y 8 412 Data Abort
-desde EL0, `IFSR`/`DFSR = 0x17` (aborto externo en el *page walk*) y los mismos ~80 PC repitiéndose 80 veces—
+desde EL0, `IFSR`/`DFSR = 0x17` = **fallo de traducción de página** (FS[4]=0, FS[3:0]=7; ‹aborto externo en el walk› era una lectura mía equivocada, corregida con `A6K_PTW_LOG`) y los mismos ~80 PC repitiéndose 80 veces—
 (`runs/d12-int/int.log`). Con `-trace enable=cxd_nand_*` la NAND solo se toca para cargar el kernel (747 líneas,
 52 lecturas) frente al arranque de fábrica que reanuda (16 402 líneas, 1 246 lecturas): después del kernel no se
 lee NAND, así que **el primer paso que falla es de memoria/paginación, no de almacenamiento**. Y no es del CFW:

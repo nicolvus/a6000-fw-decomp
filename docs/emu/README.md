@@ -114,6 +114,7 @@ hace falta una NAND sellada o un estado con la batería inyectada (`scripts/wbi/
 A6K_DEVINFO="0,0xc0000c00,6,1,0x800,0x2e,5,0xc350,0,0,0,0,4"   # devinfo viejo, sin recompilar
 A6K_ESTRICTO=trampa A6K_TRAZA=1                                  # MMIO sin decodificar: traza y trampa
 A6K_LENS_LOG=1                                                   # trama F0 completa en hexa
+A6K_PTW_LOG=1                                                    # fallos del *page walk* con va/pa/TTBR (162)
 A6K_NAND=... A6K_SD=...                                          # dispositivos de la máquina
 ```
 
