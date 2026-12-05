@@ -693,10 +693,10 @@ def test_estado_lee_pixeles_y_backup_sin_ocr(tmp_path: Path) -> None:
     img = Image.new("RGB", (640, 480), (20, 20, 30))
     # fila resaltada naranja en y=200..212 y pestaña activa en el tramo 2 de la franja superior
     for y in range(200, 213):
-        for x in range(0, 640):
+        for x in range(640):
             img.putpixel((x, y), (240, 140, 20))
     for x in range(2 * (640 // 6) + 5, 3 * (640 // 6) - 5):
-        for y in range(0, 40):
+        for y in range(40):
             img.putpixel((x, y), (240, 140, 20))
     png = tmp_path / "menu.png"
     img.save(png)

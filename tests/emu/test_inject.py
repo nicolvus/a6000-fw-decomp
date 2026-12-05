@@ -25,8 +25,8 @@ import pytest
 RAIZ = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(RAIZ / "scripts"), str(RAIZ / "scripts/emu")]
 
-import emu as E  # type: ignore[import-not-found]  # noqa: E402
-import instala_paquete_nand as I  # type: ignore[import-not-found]  # noqa: E402
+import emu as E  # type: ignore[import-not-found]
+import instala_paquete_nand as I  # type: ignore[import-not-found]
 
 CASA = Path.home() / "Documents/a6000/sony-a6000-electronic-shutter"
 OFICIAL = CASA / "firmware/extracted/fw321/firmware.tar"
@@ -45,7 +45,7 @@ def _nand_dispersa(destino: Path, tabla: dict[str, tuple[int, int]]) -> Path:
 def test_un_solo_miembro_escribe_solo_su_particion():
     if not OFICIAL.exists():
         pytest.skip("falta firmware.tar (no versionado)")
-    from e25_27 import tarball  # type: ignore[import-not-found]  # noqa: PLC0415
+    from e25_27 import tarball  # type: ignore[import-not-found]
 
     tabla = I.particiones(I.PARTINF_321.read_text(encoding="latin1"))
     datos = OFICIAL.read_bytes()
@@ -74,7 +74,7 @@ def test_un_solo_miembro_escribe_solo_su_particion():
                     reason="faltan el paquete oficial o el volcado de la cámara (no versionados)")
 def test_inyectar_el_paquete_oficial_reproduce_las_particiones_de_la_camara():
     """Golden: lo inyectado en `nflasha3`/`nflasha15` es lo que la cámara tiene en su volcado."""
-    from e25_27 import tarball  # type: ignore[import-not-found]  # noqa: PLC0415
+    from e25_27 import tarball  # type: ignore[import-not-found]
 
     datos = OFICIAL.read_bytes()
     miembros = {e.name: e.data for e in tarball.parse(datos)[0]}
