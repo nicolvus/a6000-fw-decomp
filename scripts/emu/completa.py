@@ -369,6 +369,21 @@ def sd_lista(imagen: Path) -> list[str]:
     return [ln.removeprefix("::/") for ln in r.stdout.splitlines() if ln.strip() and "." in Path(ln).name]
 
 
+def sd_lee(imagen: Path, ruta: str) -> bytes:
+    """Bytes de un fichero de la SD, recortados en el `ffd9` si el JPEG acaba antes del tamaño declarado.
+
+    shortcut: la entrada de directorio de las fotos de este emulador declara 819 200 B (el buffer
+    redondeado) y detrás del `EOI` quedan restos del disco (D-27). El JPEG está completo —`ffd9` en
+    708 708— así que se recorta ahí; se quita cuando el modelo escriba el tamaño real en la entrada.
+    """
+    d = subprocess.run(["mtype", "-i", f"{imagen}@@{SD_OFFSET}", f"::/{ruta}"], capture_output=True, check=False).stdout
+    if d[:2] == b"\xff\xd8":
+        i = d.rfind(b"\xff\xd9")
+        if i > 0:
+            return d[:i + 2]
+    return d
+
+
 def sd_extrae(imagen: Path, destino: Path) -> Path:
     destino.mkdir(parents=True, exist_ok=True)
     subprocess.run(["mcopy", "-i", f"{imagen}@@{SD_OFFSET}", "-s", "-n", "-Q", "::/", str(destino)], check=False)

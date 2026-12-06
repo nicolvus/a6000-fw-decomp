@@ -54,7 +54,6 @@ def main() -> int:
     ap.add_argument("--nand", type=Path, default=LITO)
     ap.add_argument("--pid", type=lambda s: int(s, 0), default=0x107031C)
     ap.add_argument("--valor", default="06")
-    ap.add_argument("--puerto", type=int, default=12345)
     ap.add_argument("--segundos", type=int, default=240)
     a = ap.parse_args()
     out = a.carpeta.resolve()
@@ -63,7 +62,7 @@ def main() -> int:
     subprocess.run(["cp", "--reflink=auto", str(a.nand), str(nand)], check=True)
     K.sd_crea(sd)
     fuera: dict = {"pid": hex(a.pid), "valor": a.valor}
-    s = K.Sesion(nand, out / "vm", sd=sd, extra=("-gdb", f"tcp::{a.puerto}"))
+    s = K.Sesion(nand, out / "vm", sd=sd)
     try:
         fin = time.time() + a.segundos
         while time.time() < fin and s.vivo() and not (any("init (1)" in ln for ln in s.klog()) or s.ulog()):
@@ -91,25 +90,21 @@ def main() -> int:
             fuera["error"] = f"0x{a.pid:X} mide {tam} B y se intenta escribir {len(valor)} B"
             return 1
         fuera["offset_en_backup"] = hex(off)
-        echo = C.pon_en_ram(s, a.pid, valor, puerto=a.puerto)
-        fuera["escritura"] = echo
-        if not echo.get("ok"):
-            fuera["error"] = f"la escritura no cuajó: {echo}"
-            return 1
-        # al desconectar, el gdbstub puede dejar la máquina parada: se reanuda por el monitor y se
-        # comprueba, porque con la VM parada la cámara no dispara ni se apaga (medido en
-        # `runs/efecto-pp2`: el byte quedó escrito pero no hubo segunda foto).
-        s.hmp("cont")
+        # Se escribe desde el propio modelo (`181-backup-escritura.patch`, propiedad `backup`): el byte
+        # cae en la copia de RAM del Backup con su checksum. Con el gdbstub el byte también entraba,
+        # pero el invitado se quedaba atascado al desenganchar (D-26).
+        orden = f"{a.pid:X}={a.valor}"
+        fuera["orden"] = orden
+        fuera["qom_set"] = s.hmp(f"qom-set /machine backup {orden}").strip()
+        time.sleep(2)
         time.sleep(2)
         fuera["estado_tras_escritura"] = [ln.strip() for ln in s.hmp("info status").splitlines() if "status" in ln]
         fuera["despues"] = C.backup(s, a.pid).hex()
         tras = dispara(s, sd, out, "tras")
         fuera["foto_tras"] = tras
         if tras:
-            a1 = subprocess.run(["mtype", "-i", f"{sd}@@{K.SD_OFFSET}", f"::/{base[0]}"],
-                                capture_output=True, check=True).stdout
-            a2 = subprocess.run(["mtype", "-i", f"{sd}@@{K.SD_OFFSET}", f"::/{tras[0]}"],
-                                capture_output=True, check=True).stdout
+            a1 = K.sd_lee(sd, base[0])
+            a2 = K.sd_lee(sd, tras[0])
             fuera["sha_base"] = hashlib.sha256(a1).hexdigest()[:16]
             fuera["sha_tras"] = hashlib.sha256(a2).hexdigest()[:16]
             fuera["bytes_base"], fuera["bytes_tras"] = len(a1), len(a2)

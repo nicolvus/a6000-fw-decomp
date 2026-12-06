@@ -157,71 +157,36 @@ def backup(sesion, pid: int, *, base: int = BASE_BACKUP, lector: Backup | None =
 
 # --------------------------------------------------------------------------- contador de capturas
 
-def pon_en_ram(sesion, pid: int, valor: bytes, *, base: int = BASE_BACKUP, puerto: int = 12345) -> dict:
-    """Escribe un ajuste `pid` = `valor` en la **copia de RAM** del Backup, con el gdbstub del QEMU.
+def pon_en_ram(sesion, pid: int, valor: bytes, *, base: int = BASE_BACKUP) -> dict:
+    """Escribe un ajuste `pid` = `valor` en la **copia de RAM** del Backup, desde el propio modelo.
 
-    Es la tabla que el userland lee (la misma que escribe la interfaz cuando se cambia un ajuste), así
-    que sirve para probar el efecto de una función sin recorrer el menú. Se escribe en modo **físico**
-    (`Qqemu.PhyMemMode`) en `base + offset` del dato, y se comprueba leyendo con `pmemsave`: si la
-    escritura no llega, se dice, no se da por hecha. Requiere que el QEMU se haya lanzado con
-    `-gdb tcp::<puerto>` y la máquina arrancada (el gdbstub para la VM al conectar; se reanuda al
-    terminar con `cont`).
+    Es la tabla que lee el userland (la misma que escribe la interfaz al cambiar un ajuste), así que
+    sirve para medir el efecto de una función sin recorrer el menú. La escritura la hace la propiedad
+    `backup` de la máquina (`181-backup-escritura.patch`): `qom-set /machine backup PID=VALOR`, con el
+    checksum `Data_CalChecksum` recalculado dentro del modelo. Antes se probó con el gdbstub: el byte
+    entraba igual, pero el invitado se quedaba atascado al desenganchar (D-26).
+
+    Solo escribe propiedades de **1 B**; se valida contra el Backup antes de mandar nada, y el
+    resultado se comprueba leyendo la RAM (`pmemsave`), no se da por hecho.
     """
-    import socket
     import struct as _struct
 
+    if len(valor) != 1:
+        return {"ok": False, "error": f"solo se escriben ajustes de 1 B ({len(valor)} B)"}
     b = lector_backup(sesion, base)
     entrada = b.entrada(pid)
     if entrada is None:
         return {"ok": False, "error": f"el Backup no tiene 0x{pid:X}"}
     _, ptr = _struct.unpack_from("<HI", b.d, entrada)
-    tam, off = ptr >> 24, ptr & 0xFFFFFF
-    if tam in (0x00, 0xFF):
-        return {"ok": False, "error": f"0x{pid:X} es de longitud variable"}
-    if tam != len(valor):
-        return {"ok": False, "error": f"0x{pid:X} mide {tam} B y se intenta escribir {len(valor)} B"}
-
-    def orden(s, cuerpo: str, respuesta: bool = True) -> str:
-        datos = cuerpo.encode()
-        s.sendall(b"$" + datos + b"#" + f"{sum(datos) & 0xFF:02x}".encode())
-        if not respuesta:
-            return ""
-        buf = b""
-        fin = time.monotonic() + 5
-        while time.monotonic() < fin:
-            try:
-                trozo = s.recv(256)
-            except TimeoutError:
-                break
-            if not trozo:
-                break
-            buf += trozo
-            limpio = buf.replace(b"+", b"")
-            if b"OK" in limpio or limpio.startswith(b"E"):
-                break
-        return buf.decode("latin1", "replace")
-
-    fin = time.monotonic() + 20
-    while True:
-        try:
-            s = socket.create_connection(("127.0.0.1", puerto), timeout=5)
-            break
-        except OSError:
-            if time.monotonic() > fin:
-                return {"ok": False, "error": f"no hay gdbstub en :{puerto}"}
-            time.sleep(0.5)
-    s.settimeout(2)
+    tam = ptr >> 24
+    if tam != 1:
+        return {"ok": False, "error": f"0x{pid:X} mide {tam if tam not in (0, 0xFF) else '?'} B, no 1 B"}
     antes = b.get(pid)
-    fisico = orden(s, "Qqemu.PhyMemMode:1")
-    ack = orden(s, f"M{base + off:x},{len(valor):x}:{valor.hex()}")
-    orden(s, "c", respuesta=False)
-    orden(s, "D", respuesta=False)
-    s.close()
-    sesion.hmp("cont")                       # el gdbstub puede dejar la VM parada al desconectar
-    time.sleep(1)
+    orden = f"qom-set /machine backup {pid:X}={valor.hex()}"
+    salida = sesion.hmp(orden)
     despues = backup(sesion, pid, base=base)
     return {"ok": despues == valor, "antes": antes.hex(), "despues": despues.hex() if despues else None,
-            "offset": hex(off), "fisico": fisico.strip(), "ack": ack.strip()}
+            "orden": orden, "salida": salida.strip()[-120:]}
 
 
 def fotos(ficheros: list[str]) -> list[str]:
@@ -600,7 +565,12 @@ def listo(sesion, carpeta: Path, dialogos: int = 4, *, tope: int = 90, espera: f
             sesion.hmp("system_wakeup")
         else:
             libres += 1
-        if libres >= 4 and pulsadas >= dialogos:
+        # Criterio de salida: pantalla estable sin diálogo. Antes se exigía además haber pulsado
+        # `dialogos` (4) avisos, y una corrida con solo tres se quedaba dando vueltas hasta el tope y
+        # bloqueaba todo lo que venía detrás (medido el 06-12 en `runs/acept-pp2`: `ui` bloqueado con
+        # la cámara ya en la pantalla de disparo). Seis pantallas seguidas sin diálogo son ~60 s de
+        # cámara estable; `pulsadas` queda solo como dato.
+        if libres >= 6:
             return vistos
         time.sleep(espera)
     return vistos

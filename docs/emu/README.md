@@ -171,13 +171,19 @@ M/.venv/bin/python scripts/emu/aceptar.py --solo-offline CARPETA      # 1 min, s
 ```
 
 Corre los pasos y deja `CARPETA/aceptacion.json` con un veredicto por paso (`pila`, `devinfo`,
-`inject`, `verifica`, `arranque`, `estado`, `ui`, `fn`, `menu`, `foto`, `apagado`) y el veredicto final
-`LISTO`/`NO LISTO` con la causa. El paso `menu` (06-12) abre el menú con `m`, comprueba que hay un
+`inject`, `verifica`, `arranque`, `estado`, `ui`, `foto`, **`funcion_pp`**, `fn`, `menu`, `funciones`,
+`apagado`) y el veredicto final `LISTO`/`NO LISTO` con la causa. **`funcion_pp` es el primero que mide el
+efecto de una función del CFW sobre la foto**: dispara, escribe el selector de Picture Profile en la
+copia de RAM del Backup (`qom-set /machine backup 107031C=06`), lo lee de vuelta, vuelve a disparar la
+misma escena y exige que los dos JPEG (recortados en el `EOI`, D-27) sean distintos. Va **antes** de
+`fn`/`menu`, y entre foto y foto espera a que la pantalla deje de estar negra —tras cada foto se queda
+~2 min así y en ese rato se pierden las teclas (D-29)— y cierra el aviso de fecha si reaparece (D-28). El paso `menu` (06-12) abre el menú con `m`, comprueba que hay un
 renglón resaltado y que `right` pasa a la pestaña siguiente (3 → 4), y lo cierra con `ret`: es la
 primera función del CFW medida de punta a punta, sin OCR. El paso `fn` (06-12) abre la rejilla desde
 la vista en vivo, exige que `celda_resaltada` diga qué celda está seleccionada y la cierra **con `f`**
 (medido: `ret` no la cierra; si ninguna de las tres salidas vuelve a la vista en vivo, el paso `menu`
-sale `BLOQUEADO` con la causa en vez de medir dentro de Fn). Si los diálogos de primera vez no se
+sale `BLOQUEADO` con la causa en vez de medir dentro de Fn). `funciones` lee de la cámara en marcha el
+gancho de Focus Bracket y los selectores del Backup.. Si los diálogos de primera vez no se
 cierran, `listo()` corta por reloj (`tope_s`, 300 s por defecto) y deja `dialogos_incompletos`: la
 aceptación marca `ui` como `BLOQUEADO` con la causa en vez de seguir midiendo sobre otra pantalla. `CARPETA` se resuelve a absoluta (QEMU
 arranca con el cwd del árbol del emulador). **El estado se lee, no se interpreta**: firma del framebuffer, fila y
@@ -200,8 +206,10 @@ La FAT de `/setting` del **modelo** está en `0x12D00000` (no en el `0x640000` d
 lo que ve el invitado. Para el efecto de una función sobre el JPEG, hoy manda el Backup de la RAM
 (`camara.lector_backup`), no el fichero.
 
-Con la cámara **en marcha** y su QEMU lanzado con `-gdb tcp::12345`, también se puede escribir un ajuste
-en esa copia de RAM (`camara.pon_en_ram`, orden `ajuste` de la API):
+Con la cámara **en marcha** se escribe un ajuste en la copia de RAM del Backup —la tabla que lee el
+userland, igual que cuando la interfaz escribe uno— por la **propiedad `backup`** de la máquina
+(parche `181-backup-escritura.patch`): reusa `a6k_backup_set_u8`, la misma función que escribe la
+interfaz, y recalcula `Data_CalChecksum`.
 
 ```bash
 python scripts/emu/api.py --socket ~/.cache/a6000-emu/emu-fidelidad/api.sock \
@@ -209,9 +217,13 @@ python scripts/emu/api.py --socket ~/.cache/a6000-emu/emu-fidelidad/api.sock \
 python scripts/emu/prueba_efecto_pp.py CARPETA      # dispara, cambia el ajuste y vuelve a disparar
 ```
 
-Medido el 06-12: el byte entra y se lee de vuelta (`00` → `06`), pero la cámara **no sobrevive** al
-desenganche del gdbstub (D-26): después no dispara ni se apaga. Sirve para leer el estado, no todavía
-para medir el efecto sobre la foto.
+Medido el 06-12 en `runs/efecto-qom`: `00` → `06`, la cámara sigue viva, saca la segunda foto y
+**los dos JPEG difieren** (primer byte distinto en el **268**): el Picture Profile llega al encoder.
+Es el paso `funcion_pp` de la aceptación. El gdbstub ya solo se usa para leer.
+
+El JPEG está completo (`ffd9` en 708 708, 708 710 B, igual que el golden) pero la entrada de
+directorio declara 819 200 B y detrás del `EOI` quedan restos del disco: `completa.sd_lee` recorta en
+el `EOI` (D-27); comparar el fichero entero contra la cámara no vale todavía.
 
 ### 3 bis ter. Cámara lista en un segundo: prearrancar y reutilizar
 

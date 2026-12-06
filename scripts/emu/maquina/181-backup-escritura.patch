@@ -1,0 +1,49 @@
+Escritura de un ajuste del Backup desde el monitor (`qom-set /machine backup PID=VALOR`), sin gdbstub (D-26).
+--- a/qemu/hw/arm/sony_a6000.c
++++ b/qemu/hw/arm/sony_a6000.c
+@@ -5278,6 +5278,35 @@
+     A6K_MACHINE(o)->ddr_dump = g_strdup(v);
+ }
+ 
++/*
++ * 181 — escribir un ajuste del Backup desde el monitor, sin gdbstub (D-26).
++ *
++ * El byte de un ajuste del CFW vive en la copia de RAM de `/setting/Backup.bin` (`0x82EC0000`), que es
++ * la tabla que lee el userland. Con el gdbstub el byte **entra** pero el invitado se queda atascado al
++ * desenganchar; esta propiedad lo escribe desde el propio modelo, con el mismo camino que ya usa
++ * `a6k_backup_set_u8` para el modo de arranque (incluido el checksum `Data_CalChecksum`).
++ *
++ * Uso: `qom-set /machine backup 107031C=06` (PID y valor en hexa; el valor tiene que ser de 1 B).
++ */
++static char *a6k_get_backup(Object *o, Error **errp)
++{
++    return g_strdup("");
++}
++
++static void a6k_set_backup(Object *o, const char *v, Error **errp)
++{
++    unsigned pid, valor;
++
++    if (sscanf(v, "%x=%x", &pid, &valor) != 2 || valor > 0xff) {
++        error_setg(errp, "se espera PID=VALOR en hexa (1 B), p. ej. 107031C=06");
++        return;
++    }
++    if (!a6k_backup_set_u8(pid, (uint8_t)valor)) {
++        error_setg(errp, "no se pudo escribir 0x%X en el Backup: "
++                   "¿la cámara no ha llegado al userland?", pid);
++    }
++}
++
+ static bool a6k_get_bisretain(Object *o, Error **errp)
+ {
+     return A6K_MACHINE(o)->bis_retain;
+@@ -5784,6 +5813,9 @@
+     object_class_property_set_description(oc, "warm-resume",
+         "Resume a warm off (idle power save, power lever) from the kept DDR "
+         "image like the real camera (HOT boot); off = always cold power-on");
++    object_class_property_add_str(oc, "backup", a6k_get_backup, a6k_set_backup);
++    object_class_property_set_description(oc, "backup",
++        "Escritura de un ajuste: PID=VALOR en hexa, p. ej. 107031C=06 (1 B, con checksum)");
+     object_class_property_add_str(oc, "lens", a6k_get_lens, a6k_set_lens);
+     object_class_property_set_description(oc, "lens",
+         "E-mount lens: none (empty mount, default) or ekit (detect low, "

@@ -13,11 +13,13 @@ Pasos: `pila` (orden de los parches), `devinfo` (bytes de la cámara), `inject` 
 `.dat`), `verifica` (bytes del paquete), `arranque` (frío hasta `init`), `estado` (lectura sin OCR),
 `ui` (pantalla de disparo no negra), `menu` (el menú se abre y navega; se lee la pestaña activa),
 `fn` (la rejilla de Fn se abre y se lee la celda seleccionada),
-`foto` (JPEG en la SD), `apagado` (apagado limpio).
+`foto` (JPEG en la SD), `funcion_pp` (el PP cambia el JPEG de la misma escena),
+`apagado` (apagado limpio).
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import subprocess
 import sys
@@ -109,11 +111,78 @@ def maquina(nand: Path, carpeta: Path, segundos: int = 180, dialogos: int = 4) -
             pasos["ui"] = {"ok": False, "bloqueado": True,
                            "causa": "los diálogos de primera vez no se cerraron en el tope de reloj"}
             return pasos
+        def despierta(tope: int = 180) -> str:
+            """Espera a que la pantalla vuelva y, si hay aviso, lo cierra.
+
+            Medido el 06-12 en `runs/acept-pp{3,4}`: **después de cada foto la cámara se queda con la
+            pantalla en negro ~2 min** y en ese rato las teclas no hacen nada (el segundo disparo no
+            deja fichero y `f`/`m` tampoco responden; el `apagado` sí es limpio). Con la pantalla en
+            negro se pierde todo lo que se pulse, así que se espera aquí, con tope de reloj, en vez de
+            pulsar a ciegas.
+            """
+            fin = time.time() + tope
+            while time.time() < fin:
+                if not K.negra(s.captura(carpeta / "espera.png")):
+                    break
+                s.hmp("system_wakeup")
+                time.sleep(3)
+            if K.dialogo(s.captura(carpeta / "aviso.png")):
+                C.listo(s, carpeta, dialogos=0, tope=10, espera=2)
+                return "aviso"
+            return "pantalla"
+
         png = s.captura(carpeta / "pantalla.png")
         pasos["ui"] = {"ok": not K.negra(png), "pantalla": str(png), "bytes": png.stat().st_size}
         pasos["estado"] = {"ok": True, "leido": C.estado(s, png)}      # lectura, no interpretación
+        antes = K.sd_lista(sd)
+        s.tecla("spc", 1500)
+        fotos: list[str] = []
+        for _ in range(18):
+            time.sleep(10)
+            fotos = [f for f in K.sd_lista(sd) if f.upper().startswith("DCIM/") and f not in antes]
+            if fotos:
+                break
+        pasos["foto"] = {"ok": bool(fotos), "ficheros": fotos}
+        # EFECTO DE UNA FUNCIÓN DEL CFW SOBRE LA FOTO. Los selectores del Backup prueban que la función
+        # está *puesta*; esto prueba que **manda**: se cambia el Picture Profile en la copia de RAM del
+        # Backup (propiedad `backup`, parche 181: el mismo byte que escribe la interfaz, con su checksum),
+        # se comprueba leyéndolo y se repite la misma escena. JPEG distinto = el ajuste llega al encoder.
+        paso_pp: dict = {"ok": False, "bloqueado": True}
+        paso_pp["pantalla_antes_de_pp"] = despierta()
+        if fotos:
+            lector = C.lector_backup(s)
+            actual = C.backup(s, 0x107031C, lector=lector)
+            nuevo = b"\x00" if actual == b"\x06" else b"\x06"   # PP1 frente a PP7: los dos medidos
+            antes2 = K.sd_lista(sd)
+            puesto = C.pon_en_ram(s, 0x107031C, nuevo)
+            leido = C.backup(s, 0x107031C)
+            fotos2: list[str] = []
+            if puesto and leido == nuevo:
+                s.tecla("spc", 1500)      # el disparo, con el ajuste ya puesto
+                for _ in range(18):
+                    time.sleep(10)
+                    fotos2 = [f for f in K.sd_lista(sd) if f not in antes2 and f.upper().startswith("DCIM/")]
+                    if fotos2:
+                        break
+            jpeg = {}
+            for etiqueta, fichero in (("base", fotos[0]), ("tras", fotos2[0] if fotos2 else None)):
+                if not fichero:
+                    continue
+                datos = K.sd_lee(sd, fichero)
+                jpeg[etiqueta] = {"fichero": fichero, "bytes": len(datos),
+                                  "sha": hashlib.sha256(datos).hexdigest()[:16],
+                                  "eoi": datos[-2:].hex()}
+            distintas = bool(jpeg.get("base") and jpeg.get("tras")
+                             and jpeg["base"]["sha"] != jpeg["tras"]["sha"])
+            paso_pp = {"ok": bool(distintas), "bloqueado": actual is None,
+                       "pp_antes": actual.hex() if actual is not None else None,
+                       "pp_puesto": nuevo.hex(), "pp_leido": leido.hex() if isinstance(leido, bytes) else leido,
+                       "fotos": fotos2, "jpeg": jpeg, "distintas": distintas,
+                       "causa": None if distintas else "el JPEG no cambió al cambiar el PP en la cámara en marcha"}
+        pasos["funcion_pp"] = paso_pp
         # Fn: desde la vista en vivo `f` abre la rejilla (medido el 06-12, `runs/fn-vivo`): la celda
         # seleccionada se lee por el naranja de la rejilla (`celda_resaltada`, la del flash = 1) y `ret` cierra.
+        despierta()
         png_vivo = s.captura(carpeta / "vivo.png")
         e_vivo = C.estado(s, png_vivo)
         s.tecla("f")
@@ -197,16 +266,11 @@ def maquina(nand: Path, carpeta: Path, segundos: int = 180, dialogos: int = 4) -
             # el efecto de cada una sobre el JPEG. Se nombra para no darlo por probado.
             "pendiente_de_ui": list(IDS_OFICIALES),
         }
-        antes = K.sd_lista(sd)
-        s.tecla("spc", 1500)
-        fotos: list[str] = []
-        for _ in range(18):
-            time.sleep(10)
-            fotos = [f for f in K.sd_lista(sd) if f.upper().startswith("DCIM/") and f not in antes]
-            if fotos:
-                break
-        pasos["foto"] = {"ok": bool(fotos), "ficheros": fotos}
-        pasos["apagado"] = {"ok": bool(s.apaga())}
+        apagado = bool(s.apaga())
+        pasos["apagado"] = {"ok": apagado,
+                            # si no se apaga, se guarda la prueba de dónde se quedó (no se adivina)
+                            "estado_vm": [ln.strip() for ln in s.hmp("info status").splitlines() if "status" in ln],
+                            "pantalla": str(s.captura(carpeta / "antes-de-apagar.png")) if not apagado else None}
     finally:
         s.para()
     return pasos

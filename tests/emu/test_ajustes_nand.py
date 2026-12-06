@@ -89,5 +89,39 @@ def test_pon_en_ram_rechaza_lo_que_no_cuadra_sin_tocar_la_camara(monkeypatch) ->
 
     f = Falsa()
     assert camara.pon_en_ram(f, 9, b"\x00")["ok"] is False                # id inexistente
-    assert camara.pon_en_ram(f, 0, b"\x06\x06")["ok"] is False            # tamaño distinto
+    assert camara.pon_en_ram(f, 0, b"\x06\x06")["ok"] is False            # no es de 1 B
     assert f.cont == 0, "no se tocó la cámara"
+
+
+def test_pon_en_ram_manda_la_orden_del_modelo_y_comprueba_la_lectura() -> None:
+    """La orden es `qom-set /machine backup PID=VALOR` y el resultado se lee de la RAM.
+
+    Medido el 06-12 en `runs/efecto-qom`: con esa orden el selector de Picture Profile pasa de `00` a
+    `06`, la cámara sigue disparando y el JPEG cambia (`DSC03046.JPG` ≠ `DSC03047.JPG`), que es lo que
+    el gdbstub no conseguía sin atascar al invitado (D-26).
+    """
+    datos = bytearray(_backup([(0, b"\x00"), (1, b"\x07")]))
+
+    class Falsa:
+        def __init__(self) -> None:
+            self.ordenes: list[str] = []
+
+        def memoria(self, pa, n):
+            return bytes(datos[:n]) if pa == PA else bytes(datos[0x100:0x100 + n])
+
+        def hmp(self, orden):
+            self.ordenes.append(orden)
+            datos[_off_del_dato(0)] = 0x06            # el modelo escribe en la RAM
+            return "(qemu)"
+
+    f = Falsa()
+    r = camara.pon_en_ram(f, 0, b"\x06")
+    assert f.ordenes == ["qom-set /machine backup 0=06"], f.ordenes
+    assert r["ok"] is True and r["antes"] == "00" and r["despues"] == "06"
+
+
+def _off_del_dato(indice: int) -> int:
+    """Offset del dato de la propiedad `indice` dentro del Backup sintético de `_backup()`."""
+    ns = 1
+    return 0x100 + 6 * ns + 6 * 2 + indice       # cabecera + subsistema + tabla de propiedades
+
