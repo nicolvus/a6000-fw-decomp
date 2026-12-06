@@ -23,27 +23,67 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from pathlib import Path
 
 import pytest
 
 RAIZ = Path(__file__).resolve().parents[2]
+
+
+def _devinfo():
+    """`scripts/emu/devinfo.py`: los dos juegos de palabras con nombre y el alias resuelto."""
+    sys.path.insert(0, str(RAIZ / "scripts/emu"))
+    import devinfo  # type: ignore[import-not-found]
+
+    return devinfo
+
+
+devinfo = _devinfo()
 SELLADO = "SSBI Create Completed!"
 
-# Con qué `devinfo` corre la escalera por defecto: los 13 u32 VIEJOS del emulador (los que dejaba el
+# Con qué `devinfo` corre la escalera por defecto: `antiguo`, los 13 u32 del emulador (los que dejaba el
 # `112`), porque son los únicos con los que la escalera ha sellado alguna vez (bisecado del árbol
 # `bis`, 05-12-2026). Los de la cámara están medidos en bytes (`test_devinfo_camara.py`) pero su
 # **efecto** no: con ellos la escalera no selló y con los viejos sí. Se fija aquí para que la prueba
 # mida la escalera y no el `devinfo`; el valor real queda `NO_VERIFICADO`
-# (`docs/emu/PENDIENTES-CAMARA.md`, C-17).
-VIEJOS = "0,0xc0000c00,6,1,0x800,0x2e,5,0xc350,0,0,0,0,4"
+# (`docs/emu/PENDIENTES-CAMARA.md`, C-17). El alias se expande antes de arrancar QEMU (`devinfo.resuelve`).
+VIEJOS = devinfo.texto(devinfo.ANTIGUO)
+ANTIGUO = "antiguo"
 
 
 def test_el_devinfo_por_defecto_de_la_escalera_son_los_valores_viejos():
     """13 palabras, y la palanca de bisección queda puesta **antes** de arrancar la máquina."""
     assert len(VIEJOS.split(",")) == 13
     texto = Path(__file__).read_text()
-    assert 'setdefault("A6K_DEVINFO"' in texto
+    assert 'setdefault("A6K_DEVINFO", ANTIGUO)' in texto
+
+
+def test_el_alias_antiguo_se_expande_antes_de_arrancar_qemu():
+    """`A6K_DEVINFO=antiguo` no llega al modelo: `Sesion` lo convierte en los 13 enteros."""
+    assert devinfo.resuelve("antiguo") == VIEJOS
+    assert devinfo.resuelve("camara") == devinfo.texto(devinfo.CAMARA)
+    assert devinfo.resuelve("1,2,3") == "1,2,3" and devinfo.resuelve(None) is None
+    fuente = (RAIZ / "scripts/emu/completa.py").read_text()
+    assert "if resuelto := devinfo.resuelve(" in fuente
+
+
+def test_el_entorno_de_qemu_no_lleva_ningun_None(tmp_path):
+    """Regresión 06-12: `resuelve(None)` devolvía None y `Popen` reventaba (`expected str, not NoneType`).
+
+    `entorno()` es el único que arma el entorno de QEMU: todas las claves son `str`, el alias del
+    `devinfo` sale expandido y, si la variable no está, no se pone (el defecto lo fija el parche 113).
+    """
+    import completa as K  # type: ignore[import-not-found]
+
+    n = tmp_path / "x.nand"
+    sin = K.entorno(n, base={})
+    assert "A6K_DEVINFO" not in sin, "el arnés no fija el devinfo"
+    assert all(isinstance(v, str) for v in sin.values()), sin
+    con = K.entorno(n, sd=tmp_path / "sd.img", base={"A6K_DEVINFO": "antiguo"})
+    assert con["A6K_DEVINFO"] == VIEJOS and con["A6K_SD"].endswith("sd.img")
+    seteado = K.entorno(n, base={"A6K_DEVINFO": "0,1,2,3,4,5,6,7,8,9,10,11,12"})
+    assert seteado["A6K_DEVINFO"] == "0,1,2,3,4,5,6,7,8,9,10,11,12"
 
 
 def test_provisionar_y_arrancar_heredan_el_mismo_devinfo():
@@ -53,7 +93,8 @@ def test_provisionar_y_arrancar_heredan_el_mismo_devinfo():
     palabras de la SRAM, y el que arranca después tiene que ver las mismas (`runs/dev2-cam`).
     """
     fuente = (RAIZ / "scripts/emu/completa.py").read_text()
-    assert "A6K_DEVINFO" not in fuente, "completa.py fija el devinfo: provisionar y arrancar se separan"
+    # no fija ningún juego de palabras (solo resuelve el alias); provisionar y arrancar heredan el mismo entorno
+    assert devinfo.texto(devinfo.ANTIGUO) not in fuente and devinfo.texto(devinfo.CAMARA) not in fuente
     assert '"./provision.sh"' in fuente
 
 
@@ -72,7 +113,7 @@ def test_la_escalera_sella_la_wbi_con_el_devinfo_de_la_camara(tmp_path):
     # scripts/emu llega por el sys.path de conftest
     import completa as K  # type: ignore[import-not-found]
 
-    os.environ.setdefault("A6K_DEVINFO", VIEJOS)   # el invitado lo lee del entorno de QEMU
+    os.environ.setdefault("A6K_DEVINFO", ANTIGUO)   # el invitado lo lee del entorno de QEMU
 
     if K.busca_dump() is None:
         pytest.skip("falta el volcado de la NAND (dev_nflasha.bin, no versionado): exporta A6000_DUMP")
@@ -141,7 +182,7 @@ def test_la_escalera_sella_la_wbi_por_el_camino_de_la_camara(tmp_path):
         pytest.skip("sin A6000_PAQUETE (.dat)")
     import completa as K  # type: ignore[import-not-found]
 
-    os.environ.setdefault("A6K_DEVINFO", VIEJOS)
+    os.environ.setdefault("A6K_DEVINFO", ANTIGUO)
     r = K.escalera(Path(paquete), tmp_path, minutos=15, usb=True)
     assert r["sellada"], f"no selló: {r}"
     assert (tmp_path / "nflasha5.bin").is_file()

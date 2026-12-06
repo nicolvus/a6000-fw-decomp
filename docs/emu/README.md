@@ -101,6 +101,22 @@ M/.venv/bin/python scripts/emu/frontera.py analysis/camera-dumps/20261128-410-ar
 Sin esto se diagnostica mal: en frío el anillo del núcleo se para a los 3,4 s, pero el userland sigue
 escribiendo en `0x83430000` (medido el 05-12-2026, `runs/frio-tex`). `frontera.py` dice hoy `rmon:H`.
 
+### 3.0 bis. Menú y Fn de verdad, y qué se puede leer de la pantalla
+
+Con la NAND sellada (`runs/esc-usb/escalera.nand`) y SD, `Camara.listo()` deja la cámara en la
+**pantalla de disparo** (P, MF, 24M FINE, ISO AUTO; 45 colores) y las teclas del arnés son del menú
+real: `m` abre el menú («Lista de aplicaciones», pestaña de aplicaciones), `right` pasa a la pestaña
+siguiente («Borrar / Modo visualización / Índice imágenes…») y `ret` vuelve. Medido el 06-12 en
+`runs/func-menu` (capturas del búfer, `func-menu.json`): 4 diálogos de primera vez, menú y navegación
+por pestañas, y un JPEG en la SD (`capturas: 1`). `f` (Fn) sobre la pestaña de reproducción **no**
+abre nada: el mismo marco y la misma pantalla, así que Fn se prueba desde la vista en vivo.
+
+Lo que `camara.estado()` lee sin OCR: firma SHA-1 del framebuffer, **fila resaltada** por su banda
+naranja (`fila_resaltada`, p. ej. `(120, 133)` en el menú), **pestaña activa** por el marco claro de
+la celda (`pestana_resaltada`: 3 = aplicaciones, 4 = reproducción, `None` en la vista en vivo), los
+10 ids del Backup desde la RAM del invitado, el contador de JPEG de la SD y el último klog. Ojo: la
+barra naranja de debajo del número es la **página**, no la pestaña.
+
 ## 3 bis. Aceptación con una sola orden
 
 ```bash

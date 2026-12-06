@@ -217,7 +217,10 @@ comprueba con la regresión `tests/emu/test_devinfo_escalera.py` (opt-in, ver §
   (`qemu/hw/display/a6k_fbview.c:3-8`).
 - **Consecuencia para el arnés:** las capturas (`Sesion.captura` → `screendump` → PNG) ya son
   lectura directa del búfer, no una invención; el OCR solo interpreta píxeles. `camara.py` ya tiene
-  `fila_resaltada`/`pestana_resaltada` por color, sin OCR.
+  `fila_resaltada`/`pestana_resaltada` por píxeles, sin OCR: la fila por su banda naranja y la pestaña
+  por el **marco claro** de la celda activa (medido el 06-12 en el menú del 4.28: x=319/419 para
+  aplicaciones, 419/519 para reproducción; la barra naranja de debajo del número subraya la *página*,
+  no la pestaña). Golden: `tests/emu/data/ui-menu-pestana-{3,4}.png`.
 - **AUSENTE:** visor/EVF y sensor de ojo (`KEY_TACT_FINDER`, `SLIKEY_EVF_OPEN/CLOSE`) —
   `docs/gui/g22-funciones-identicas.md:28`.
 - **NO_VERIFICADO:** resolución y color reales del LCD y del visor (no hay captura del panel).
@@ -488,7 +491,7 @@ Lo que sigue sin poder probarse sin la cámara está en
 | Arranque en frío | Con la pila fuera (`rtc-lost=on`) llega a `init (1)` y **no** se apaga; con el reloj emulado reproduce la cadena térmica real hasta `power off` | `tests/emu/test_arranque_frio.py`, `runs/reg1/{bt,klog}.txt`, `analysis/camera-dumps/20261130-420-instalacion/…/bt.txt` |
 | PC de reposo | CPU0 en `0x40049e9c` (`mov pc, lr`), el mismo que la cámara en pantalla negra | `Sesion.pc()`, `analysis/camera-dumps/20261107-swd-339-pantalla-negra/estado-cpu.txt` |
 | Instalación de un paquete | `emu inject` deja el mismo contenido que el `.dat`: el miembro oficial 3.21 es prefijo byte a byte de la partición del volcado real | `tests/emu/test_inject.py`, `scripts/emu/emu.py inject` |
-| Estado de la cámara sin OCR | Firma del framebuffer, fila y pestaña resaltadas por color, 10 ids del Backup leídos de la RAM, contador de la SD | `scripts/emu/camara.py:estado()`, `docs/PENDIENTES.md` EMU-FID-ACEP-SIN-OCR |
+| Estado de la cámara sin OCR | Firma del framebuffer, fila resaltada (banda naranja) y **pestaña activa por el marco claro de su celda**, 10 ids del Backup leídos de la RAM, contador de la SD, klog y PC | `scripts/emu/camara.py:estado()`, golden `tests/emu/data/ui-menu-pestana-{3,4}.png` + `ui-disparo-428.png` en `tests/emu/test_camara.py`, `docs/PENDIENTES.md` EMU-FID-ACEP-SIN-OCR |
 | Líneas `L:` de Loader3 | **Todas** las que escribe el emulador existen tal cual en alguna captura de la cámara (`KEY_L#201 RMEM#0 R_REQ#0 H/C#0`, `IC#7 VER.B#00.46 C#00.78`, `BACKUP[FILE#1 RST#0 ERR#0-0] DATE[1] DDR[0]`) | `tests/emu/test_lineas_loader3.py` (`A6000_FRIO=1`), verde |
 | OpenGate (bytes) | La pila del 4.28 con `og`, en el orden del constructor, conserva los dos ganchos y las dos cuevas | `tests/gui/test_og_pila_bytes.py`, verde |
 | Mapa de memoria | El invitado ve lo mismo que la cámara: `Memory: 256MB 576MB = 832MB total` y los mismos `memplug` en `0x90000000…` | `tests/emu/test_lineas_loader3.py::test_el_mapa_de_memoria_es_el_de_la_camara` (verde, mismo arranque que las líneas `L:`) |

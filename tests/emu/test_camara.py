@@ -691,13 +691,13 @@ def test_estado_lee_pixeles_y_backup_sin_ocr(tmp_path: Path) -> None:
     from PIL import Image
 
     img = Image.new("RGB", (640, 480), (20, 20, 30))
-    # fila resaltada naranja en y=200..212 y pestaña activa en el tramo 2 de la franja superior
+    # fila resaltada naranja en y=200..212 y **marco claro** de la celda activa (la 2) en la franja
     for y in range(200, 213):
         for x in range(640):
             img.putpixel((x, y), (240, 140, 20))
-    for x in range(2 * (640 // 6) + 5, 3 * (640 // 6) - 5):
-        for y in range(40):
-            img.putpixel((x, y), (240, 140, 20))
+    for x in (2 * (640 // 6), 3 * (640 // 6) - 1):
+        for y in range(5, 112):
+            img.putpixel((x, y), (245, 245, 245))
     png = tmp_path / "menu.png"
     img.save(png)
 
@@ -712,3 +712,17 @@ def test_estado_lee_pixeles_y_backup_sin_ocr(tmp_path: Path) -> None:
     assert est["backup"]["0x107031C"] == "00"
     assert est["capturas"] == 0
     assert est["klog"] == "[    0.0] hola"
+
+
+def test_la_pestana_activa_es_el_marco_claro_no_la_barra_naranja() -> None:
+    """Golden del menú del CFW 4.28 (medido el 06-12 en `runs/func-menu`, capturas del búfer real).
+
+    La pestaña activa se marca con un marco claro en los bordes de su celda; la barra naranja de debajo
+    del número subraya la **página**, así que contar naranja daba otra cosa (la versión anterior
+    devolvía 3 y 2 para estas dos pantallas). `ui-menú-*.png` son las capturas tal cual.
+    """
+    datos = Path(__file__).parent / "data"
+    assert C.pestana_resaltada(datos / "ui-menu-pestana-3.png") == 3   # aplicaciones
+    assert C.pestana_resaltada(datos / "ui-menu-pestana-4.png") == 4   # reproducción
+    assert C.pestana_resaltada(datos / "ui-disparo-428.png") is None   # vista en vivo: sin barra
+    assert C.fila_resaltada(datos / "ui-menu-pestana-3.png") == (120, 133)

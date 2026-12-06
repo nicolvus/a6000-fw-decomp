@@ -305,27 +305,30 @@ def estado(sesion, png: Path, *, lector: Backup | None = None,
     return fuera
 
 
-def pestana_resaltada(png: Path, banda: int = 60, iconos: int = 6) -> int | None:
+def pestana_resaltada(png: Path, iconos: int = 6, alto: int = 112, umbral: int = 150,
+                      filas: int = 50) -> int | None:
     """Índice del icono **activo** de la barra de pestañas del menú (0 = el de más a la izquierda).
 
-    Medido en la NAND 4.25 (`build/emu/SA0-probe/500-probe-up0.png`): la pestaña activa se pinta con una
-    caja **naranja** (el mismo naranja del botón de acción de los diálogos), así que se cuentan los píxeles
-    naranjas de cada tramo de la franja superior y gana el que más tiene. Devuelve None si no hay ninguno
-    (vista en vivo, una lista sin barra, o naranja repartido).
+    Medido en el menú del CFW 4.28 (`runs/func-menu/01-menu.png` y `02-menu-derecha.png`, 640×480): la
+    celda activa lleva un **marco claro** de 1-2 px en sus dos bordes verticales —x=319 y 419 para la
+    4ª celda (la de aplicaciones), x=419 y 519 para la 5ª (reproducción)— con ≥80 filas por encima de
+    150 de luminancia; las demás columnas no pasan de 30. Se buscan esas dos verticales y el índice sale
+    del centro. La **barra naranja** de debajo del número es el subrayado de la *página*, no la pestaña:
+    por eso la versión anterior (contar naranja en la franja) devolvía otra cosa. Devuelve None si no
+    hay marco (vista en vivo, una lista sin barra de pestañas).
     """
     from PIL import Image
-    im = Image.open(png).convert("RGB")
-    if im.height < banda + 10:
+    im = Image.open(png).convert("L")
+    if im.height < alto + 8:
         return None
-    ancho = im.width // iconos
-    d = im.crop((0, 0, im.width, banda)).tobytes()
-    cuenta = [0] * iconos
-    for i in range(0, len(d), 3):
-        r, g, b = d[i], d[i + 1], d[i + 2]
-        if r > 110 and 0.25 * r < g < 0.7 * r and b < 0.4 * r:
-            cuenta[(i // 3) % im.width // ancho] += 1
-    mejor = max(range(iconos), key=lambda i: cuenta[i])
-    return mejor if cuenta[mejor] > 500 else None
+    px = im.load()
+    bordes = [x for x in range(im.width)
+              if sum(1 for y in range(5, alto) if px[x, y] > umbral) >= filas]
+    if len(bordes) < 2:
+        return None
+    ancho = im.width / iconos
+    centro = (bordes[0] + bordes[-1]) / 2
+    return min(int(centro / ancho), iconos - 1)
 
 
 # --------------------------------------------------------------------------- código ARM

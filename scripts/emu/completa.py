@@ -126,6 +126,23 @@ def cmdline_maquina() -> str:
     return " ".join(" ".join(re.findall(r'"([^"]*)"', trozo[:trozo.index(";")])).split())
 
 
+def entorno(nand: Path, sd: Path | None = None, base: dict | None = None) -> dict:
+    """Entorno de QEMU: todo `str` (Popen no admite None) y el nombre del `devinfo` ya expandido.
+
+    `A6K_DEVINFO` acepta `antiguo`/`camara`; el modelo solo entiende los 13 enteros. Si la variable no
+    está, no se pone: el defecto lo fija el parche `113`, no el arnés.
+    """
+    import devinfo
+
+    env = dict(os.environ if base is None else base) | {
+        "A6K_NAND": str(nand.resolve()), "A6K_AUDIO": "none"}
+    if sd:
+        env["A6K_SD"] = str(sd.resolve())
+    if resuelto := devinfo.resuelve(env.get("A6K_DEVINFO")):
+        env["A6K_DEVINFO"] = resuelto
+    return env
+
+
 class Sesion:
     """Una cámara emulada en marcha (sin pantalla): monitor HMP por socket, log de QEMU en CARPETA/qemu.log."""
 
@@ -156,7 +173,7 @@ class Sesion:
         self.qmp = carpeta / "qmp.sock"     # para tools/camui.py (cuerpo de cámara de a6k-emulator)
         self.sock.unlink(missing_ok=True)
         self.qmp.unlink(missing_ok=True)
-        env = os.environ | {"A6K_NAND": str(nand.resolve()), "A6K_AUDIO": "none"} | ({"A6K_SD": str(sd.resolve())} if sd else {})
+        env = entorno(nand, sd)
         self.p = subprocess.Popen(["./run.sh", "-display", "none", "-monitor", f"unix:{self.sock},server,nowait",
                                    "-qmp", f"unix:{self.qmp},server,nowait", *extra], cwd=E, env=env, stdout=(carpeta / "qemu.log").open("wb"),
                                   stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
