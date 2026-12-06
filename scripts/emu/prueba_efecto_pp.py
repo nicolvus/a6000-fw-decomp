@@ -28,6 +28,7 @@ sys.path[:0] = [str(Path(__file__).parent)]
 
 import camara as C
 import completa as K
+import pp
 
 LITO = Path.home() / ".cache/a6000-emu/emu-fidelidad/runs/estado-listo/camara.nand"
 
@@ -53,7 +54,7 @@ def main() -> int:
     ap.add_argument("carpeta", type=Path)
     ap.add_argument("--nand", type=Path, default=LITO)
     ap.add_argument("--pid", type=lambda s: int(s, 0), default=0x107031C)
-    ap.add_argument("--valor", default="06")
+    ap.add_argument("--valor", default=None, help="por defecto, el otro perfil de `pp.py` (Off o PP1)")
     ap.add_argument("--segundos", type=int, default=240)
     a = ap.parse_args()
     out = a.carpeta.resolve()
@@ -74,6 +75,9 @@ def main() -> int:
             fuera["error"] = f"el Backup no tiene 0x{a.pid:X}"
             return 1
         fuera["antes"] = b.get(a.pid).hex()
+        if a.valor is None:                    # el otro perfil de la tabla medida (pp.py)
+            etiqueta, valor = pp.otro(b.get(a.pid))
+            a.valor, fuera["etiqueta"] = valor.hex(), etiqueta
         fuera["vivo"] = not K.negra(s.captura(out / "vivo.png"))
         base = dispara(s, sd, out, "base")
         fuera["foto_base"] = base

@@ -363,6 +363,24 @@ def pestana_resaltada(png: Path, iconos: int = 6, alto: int = 112, umbral: int =
     return min(int(centro / ancho), iconos - 1)
 
 
+def huella_jpeg(datos: bytes) -> dict:
+    """Huella de los **píxeles** de un JPEG (no del fichero): sha de los píxeles y sus medias.
+
+    Medido el 06-12-2026 (EMU-FID-EFECTO-PP-FALSO): dos fotos con distinto Picture Profile difieren en
+    74 bytes, **todos dentro de APP1/EXIF**, y los píxeles decodificados son idénticos. Comparar el
+    `sha256` del fichero daba por bueno un efecto que la imagen no tiene; esto lo dice como es.
+    """
+    import io
+
+    from PIL import Image, ImageStat
+    try:
+        im = Image.open(io.BytesIO(datos)).convert("RGB")
+    except (OSError, ValueError):        # JPEG truncado o que no es JPEG: se dice, no se adivina
+        return {"pixeles": None, "motivo": "no decodifica"}
+    return {"pixeles": hashlib.sha256(im.tobytes()).hexdigest()[:16], "tam": list(im.size),
+            "media": [round(x, 1) for x in ImageStat.Stat(im).mean]}
+
+
 def celda_resaltada(png: Path, y0: int = 280, celdas: int = 6, minimo: int = 200) -> int | None:
     """Celda seleccionada de la rejilla de Fn (0 = la de más a la izquierda), sin OCR.
 

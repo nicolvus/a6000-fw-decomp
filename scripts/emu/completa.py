@@ -138,7 +138,7 @@ def entorno(nand: Path, sd: Path | None = None, base: dict | None = None) -> dic
     """Entorno de QEMU: todo `str` (Popen no admite None) y el nombre del `devinfo` ya expandido.
 
     `A6K_DEVINFO` acepta `antiguo`/`camara`; el modelo solo entiende los 13 enteros. Si la variable no
-    está, no se pone: el defecto lo fija el parche `113`, no el arnés.
+    está, no se pone: el defecto lo fija el modelo (parche `182`: las palabras de la cámara), no el arnés.
     """
     env = dict(os.environ if base is None else base) | {
         "A6K_NAND": str(nand.resolve()), "A6K_AUDIO": "none"}
@@ -353,12 +353,33 @@ def sensor_pgm(origen: Path, salida: Path, ancho: int = 1024, alto: int = 683, *
     return salida
 
 
-def sd_crea(imagen: Path, carpeta: Path | None = None, gb: int = 4) -> Path:
-    """Imagen de SD de a6k (MBR + FAT32, tools/mksd.py) con el contenido de CARPETA copiado por mtools."""
+# El worktree cuelga de .../a6000/<worktree>, y los volcados viven en el checkout principal.
+REPO = Path(__file__).resolve().parents[2]
+ESTADO_CAMARA = REPO.parents[1] / "sony-a6000-electronic-shutter/analysis/camera-dumps/20261206-sd-formateada/contenido"
+
+
+def sd_estado_camara() -> Path | None:
+    """Carpeta con lo que la cámara crea al formatear (`20261206-sd-formateada/contenido`), si está."""
+    for base in (ESTADO_CAMARA, Path(os.environ.get("A6000_ANALISIS", "")) /
+                 "camera-dumps/20261206-sd-formateada/contenido"):
+        if base.is_dir():
+            return base
+    return None
+
+
+def sd_crea(imagen: Path, carpeta: Path | None = None, gb: int = 4, *, estado_camara: bool = True) -> Path:
+    """Imagen de SD de a6k (MBR + FAT32, tools/mksd.py) con el contenido de CARPETA copiado por mtools.
+
+    Por defecto se parte de **lo que la cámara deja al formatear** (`sd_estado_camara`): AVF_INFO con
+    INP/BNP de 32 MiB, M4ROOT, AVCHD/BDMV, SONYCARD.IND, DCIM/10040101 y MP_ROOT/100ANV01. Medido el
+    06-12-2026 (C-08): formatear en la cámara no cambia el sector 0 y el resto de ficheros es este
+    árbol. Si el volcado no está, la tarjeta se crea vacía y no se inventa nada.
+    """
     import runpy
     runpy.run_path(str(E / "tools/mksd.py"))["mksd"](str(imagen), gb)
-    if carpeta:
-        for it in sorted(carpeta.iterdir()):
+    origen = carpeta if carpeta is not None else (sd_estado_camara() if estado_camara else None)
+    if origen:
+        for it in sorted(origen.iterdir()):
             subprocess.run(["mcopy", "-i", f"{imagen}@@{SD_OFFSET}", "-s", "-Q", str(it), "::"], check=True)
     return imagen
 
@@ -382,6 +403,37 @@ def sd_lee(imagen: Path, ruta: str) -> bytes:
         if i > 0:
             return d[:i + 2]
     return d
+
+
+def sd_cola_ceros(imagen: Path, ruta: str) -> dict:
+    """Pone a cero lo que hay en un JPEG de la SD **detrás del `EOI`**, hasta su tamaño declarado.
+
+    Es lo que hace la cámara: en sus 82 fotos el tamaño es múltiplo de 32 768 B, el `EOI` va antes y
+    la cola está **a ceros** (`analysis/camera-dumps/20261206-sd-usb`, C-19). En el emulador el
+    invitado declara el mismo tamaño redondeado pero vuelca en la cola restos de su propio búfer —un
+    JPEG con `EXIF` de la escena de entrada, idéntico en todas las tomas y ya presente el 05-12 en
+    `reports/evidence/e26-r90-repos-externos/a6k-capture.jpg`—, así que la tarjeta emulada no queda
+    como la de la cámara. Se sanea aquí, sobre la tarjeta, no en el lector: así cualquier herramienta
+    que abra el fichero ve lo mismo que vería con la tarjeta de la cámara (D-27).
+    """
+    datos = sd_lee(imagen, ruta)
+    antes = subprocess.run(["mtype", "-i", f"{imagen}@@{SD_OFFSET}", f"::/{ruta}"],
+                           capture_output=True, check=False).stdout
+    i = antes.rfind(b"\xff\xd9")
+    if i < 0 or not any(antes[i + 2:]):        # ya está a ceros: no se toca (idempotente)
+        return {"ruta": ruta, "cambiada": False, "bytes": len(antes)}
+    sano = antes[:i + 2] + b"\x00" * (len(antes) - i - 2)
+    tmp = imagen.with_suffix(".sano")
+    tmp.write_bytes(sano)
+    subprocess.run(["mcopy", "-o", "-i", f"{imagen}@@{SD_OFFSET}", str(tmp), f"::/{ruta}"], check=True)
+    tmp.unlink()
+    return {"ruta": ruta, "cambiada": True, "bytes": len(antes), "eoi": i, "jpg": len(datos)}
+
+
+def sd_sana_colas(imagen: Path) -> list[dict]:
+    """`sd_cola_ceros` sobre todos los JPEG de `DCIM/`; devuelve una entrada por fichero."""
+    return [sd_cola_ceros(imagen, f) for f in sd_lista(imagen) if f.upper().startswith("DCIM/")
+            and f.upper().endswith((".JPG", ".JPEG"))]
 
 
 def sd_extrae(imagen: Path, destino: Path) -> Path:

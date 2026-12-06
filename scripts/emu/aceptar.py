@@ -77,6 +77,7 @@ def verifica(paquete: Path, carpeta: Path) -> dict:
 def maquina(nand: Path, carpeta: Path, segundos: int = 180, dialogos: int = 4) -> dict:
     import camara as C
     import completa as K
+    import pp
 
     carpeta.mkdir(parents=True, exist_ok=True)
     copia, sd = carpeta / "acept.nand", carpeta / "sd.img"
@@ -143,6 +144,14 @@ def maquina(nand: Path, carpeta: Path, segundos: int = 180, dialogos: int = 4) -
             if fotos:
                 break
         pasos["foto"] = {"ok": bool(fotos), "ficheros": fotos}
+        # La tarjeta emulada tiene que quedar como la de la cámara: el JPEG y **ceros** hasta el tamaño
+        # declarado (múltiplo de 32 768). El invitado del emulador vuelca en la cola restos de su búfer
+        # (D-27), así que se sanea aquí y se informa de lo que se cambió.
+        cola = K.sd_sana_colas(sd) if fotos else []
+        # verde solo si, tras el saneado, ya no queda nada que sanear (se relee la tarjeta)
+        pasos["cola"] = {"ok": bool(cola) and not any(K.sd_cola_ceros(sd, c["ruta"])["cambiada"] for c in cola),
+                         "ficheros": cola,
+                         "detalle": "la cola del JPEG queda a ceros, como en la cámara (C-19)"}
         # EFECTO DE UNA FUNCIÓN DEL CFW SOBRE LA FOTO. Los selectores del Backup prueban que la función
         # está *puesta*; esto prueba que **manda**: se cambia el Picture Profile en la copia de RAM del
         # Backup (propiedad `backup`, parche 181: el mismo byte que escribe la interfaz, con su checksum),
@@ -152,7 +161,7 @@ def maquina(nand: Path, carpeta: Path, segundos: int = 180, dialogos: int = 4) -
         if fotos:
             lector = C.lector_backup(s)
             actual = C.backup(s, 0x107031C, lector=lector)
-            nuevo = b"\x00" if actual == b"\x06" else b"\x06"   # PP1 frente a PP7: los dos medidos
+            etiqueta, nuevo = pp.otro(actual)   # PP1…PP9 = 00…08, Off = 09, PP10 = 0A (medido en la cámara)
             antes2 = K.sd_lista(sd)
             puesto = C.pon_en_ram(s, 0x107031C, nuevo)
             leido = C.backup(s, 0x107031C)
@@ -171,14 +180,19 @@ def maquina(nand: Path, carpeta: Path, segundos: int = 180, dialogos: int = 4) -
                 datos = K.sd_lee(sd, fichero)
                 jpeg[etiqueta] = {"fichero": fichero, "bytes": len(datos),
                                   "sha": hashlib.sha256(datos).hexdigest()[:16],
-                                  "eoi": datos[-2:].hex()}
+                                  "eoi": datos[-2:].hex(), **C.huella_jpeg(datos)}
             distintas = bool(jpeg.get("base") and jpeg.get("tras")
-                             and jpeg["base"]["sha"] != jpeg["tras"]["sha"])
-            paso_pp = {"ok": bool(distintas), "bloqueado": actual is None,
+                             and jpeg["base"].get("pixeles") != jpeg["tras"].get("pixeles"))
+            # Si los píxeles no cambian, el emulador **no puede** demostrar el efecto: el ISP es
+            # sintético (D-08) y el ajuste solo llega al EXIF. Se dice BLOQUEADO, no verde.
+            sin_efecto = bool(jpeg.get("base") and jpeg.get("tras")) and not distintas
+            paso_pp = {"ok": bool(distintas), "bloqueado": actual is None or sin_efecto,
+                       "pp_etiqueta_antes": pp.nombre(actual), "pp_etiqueta_puesta": etiqueta,
                        "pp_antes": actual.hex() if actual is not None else None,
                        "pp_puesto": nuevo.hex(), "pp_leido": leido.hex() if isinstance(leido, bytes) else leido,
                        "fotos": fotos2, "jpeg": jpeg, "distintas": distintas,
-                       "causa": None if distintas else "el JPEG no cambió al cambiar el PP en la cámara en marcha"}
+                       "causa": None if distintas else ("los píxeles no cambian al cambiar el PP: el ISP emulado no lo aplica (D-08)"
+                                                        if sin_efecto else "no se pudo disparar la segunda foto")}
         pasos["funcion_pp"] = paso_pp
         # Fn: desde la vista en vivo `f` abre la rejilla (medido el 06-12, `runs/fn-vivo`): la celda
         # seleccionada se lee por el naranja de la rejilla (`celda_resaltada`, la del flash = 1) y `ret` cierra.

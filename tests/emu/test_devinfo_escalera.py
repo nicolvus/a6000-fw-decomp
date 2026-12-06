@@ -42,21 +42,29 @@ def _devinfo():
 devinfo = _devinfo()
 SELLADO = "SSBI Create Completed!"
 
-# Con qué `devinfo` corre la escalera por defecto: `antiguo`, los 13 u32 del emulador (los que dejaba el
-# `112`), porque son los únicos con los que la escalera ha sellado alguna vez (bisecado del árbol
-# `bis`, 05-12-2026). Los de la cámara están medidos en bytes (`test_devinfo_camara.py`) pero su
-# **efecto** no: con ellos la escalera no selló y con los viejos sí. Se fija aquí para que la prueba
-# mida la escalera y no el `devinfo`; el valor real queda `NO_VERIFICADO`
-# (`docs/emu/PENDIENTES-CAMARA.md`, C-17). El alias se expande antes de arrancar QEMU (`devinfo.resuelve`).
+# El **modelo** arranca por defecto con las palabras de la cámara (parche `182`, 06-12-2026: están
+# medidas en la SRAM del ARM7, en el service mode de octubre y en la copia de lld.ko de la RAM, PA
+# 0x8cff9f40). La **escalera de instalación** se queda en `antiguo` porque es la única que sella:
+# medido el 06-12 (`runs/esc-camara`), con las palabras de la cámara el invitado reinicia a los 1,67 s
+# (`Restarting system.`, 180 líneas de klog, sin userland) en vez de encadenar los cinco pasos del
+# actualizador. La causa está localizada por bytes: la palabra 4 son bloques por die
+# (`mumin_devif_get_initial_bad_pblks` de lld.ko: `mul r2,[r3+0x10],r0+1`) y 4096 no cabe en la
+# geometría del modelo (2048 bloques), así que el contenido provisionado no cae donde el firmware lo
+# busca. Se fija aquí para que la prueba mida la escalera y no el `devinfo`; la geometría es C-17 y el
+# alias se expande antes de arrancar QEMU (`devinfo.resuelve`).
 VIEJOS = devinfo.texto(devinfo.ANTIGUO)
 ANTIGUO = "antiguo"
 
 
-def test_el_devinfo_por_defecto_de_la_escalera_son_los_valores_viejos():
+def test_la_escalera_fija_los_valores_viejos_y_el_modelo_usa_los_de_la_camara():
     """13 palabras, y la palanca de bisección queda puesta **antes** de arrancar la máquina."""
     assert len(VIEJOS.split(",")) == 13
     texto = Path(__file__).read_text()
     assert 'setdefault("A6K_DEVINFO", ANTIGUO)' in texto
+    # el defecto del modelo es el de la cámara (parche 182), no el viejo (113)
+    assert devinfo.DEFECTO == devinfo.CAMARA
+    parche = (RAIZ / "scripts/emu/maquina/182-devinfo-camara-por-defecto.patch").read_text()
+    assert "0x00001000" in parche and "0x00000056" in parche
 
 
 def test_el_alias_antiguo_se_expande_antes_de_arrancar_qemu():

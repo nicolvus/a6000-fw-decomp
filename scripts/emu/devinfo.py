@@ -1,10 +1,11 @@
 """Los dos juegos de palabras del `devinfo` NAND, con nombre, y la palanca `A6K_DEVINFO` resuelta.
 
-El modelo (`hw/block/cxd90014_nand.c`, parches `111` y `113`) lee 13 u32 de la SRAM (`0x3F00`) y reparte
-la NAND con ellos. Los bytes de la cámara están medidos (`tests/emu/test_devinfo_camara.py`), pero su
-**efecto** no: con ellos la escalera no selló y con los viejos sí. Mientras eso siga así, las pruebas de
-escalera usan `antiguo` (el defecto del modelo desde el parche `113`) y el efecto del valor real queda
-`NO_VERIFICADO` en `docs/emu/PENDIENTES-CAMARA.md` (C-17).
+El modelo (`hw/block/cxd90014_nand.c`, parches `111`, `113` y `182`) lee 13 u32 de la SRAM (`0x3F00`) y
+reparte la NAND con ellos. El **defecto es el de la cámara** (`182`, 06-12-2026): sus palabras están
+medidas en tres fuentes —la SRAM del ARM7 que deja el cargador, el service mode de octubre y la copia de
+`lld.ko` en la RAM, PA `0x8cff9f40`— y con ellas el frío llega a userland igual que con las viejas
+(`runs/c17-{camara,antiguo}`). `A6K_DEVINFO=antiguo` queda para bisecar: es el juego que el emulador usó
+mientras la geometría del chip del modelo (2048 bloques) no cuadraba con la cámara.
 
 `A6K_DEVINFO` acepta el número o el nombre: `A6K_DEVINFO=antiguo` y `A6K_DEVINFO=camara` se expanden antes
 de arrancar QEMU (`Sesion`), porque el modelo solo entiende enteros.
@@ -16,6 +17,8 @@ from __future__ import annotations
 # de 4096 B), la 5 el número de páginas por bloque y la 7 el tamaño del die en bytes.
 ANTIGUO = (0x0, 0xC0000C00, 6, 1, 0x800, 0x2E, 5, 0xC350, 0, 0, 0, 0, 4)
 CAMARA = (0x0, 0xC0000C00, 6, 1, 0x1000, 0x56, 5, 0x186A0, 1, 0, 0, 0, 1)
+
+DEFECTO = CAMARA          # el del parche 182; `antiguo` solo para bisecar
 
 NOMBRES = {
     "antiguo": ANTIGUO,
