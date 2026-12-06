@@ -162,6 +162,7 @@ def main() -> int:
     ap.add_argument("--solo-offline", action="store_true")
     ap.add_argument("--json", action="store_true", help="imprime el informe JSON en lugar del resumen")
     a = ap.parse_args()
+    a.carpeta = a.carpeta.resolve()      # QEMU arranca con cwd del árbol del emulador: rutas relativas no valen
     a.carpeta.mkdir(parents=True, exist_ok=True)
     informe: dict = {"carpeta": str(a.carpeta), "nand": str(a.nand) if a.nand else None,
                      "paquete": str(a.paquete) if a.paquete else None, "pasos": {}}
