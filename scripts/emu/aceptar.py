@@ -103,6 +103,12 @@ def maquina(nand: Path, carpeta: Path, segundos: int = 180, dialogos: int = 4) -
         if not pasos["arranque"]["ok"]:
             return pasos
         C.listo(s, carpeta, dialogos)                      # diálogos de primera vez (teclas, sin OCR de decisión)
+        if getattr(s, "dialogos_incompletos", False):
+            # Sin los diálogos cerrados no hay pantalla de disparo: se dice y se para, en vez de medir
+            # pasos de UI sobre una pantalla que no es la de disparo.
+            pasos["ui"] = {"ok": False, "bloqueado": True,
+                           "causa": "los diálogos de primera vez no se cerraron en el tope de reloj"}
+            return pasos
         png = s.captura(carpeta / "pantalla.png")
         pasos["ui"] = {"ok": not K.negra(png), "pantalla": str(png), "bytes": png.stat().st_size}
         pasos["estado"] = {"ok": True, "leido": C.estado(s, png)}      # lectura, no interpretación

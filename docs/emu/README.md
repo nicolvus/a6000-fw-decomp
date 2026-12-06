@@ -165,7 +165,9 @@ renglón resaltado y que `right` pasa a la pestaña siguiente (3 → 4), y lo ci
 primera función del CFW medida de punta a punta, sin OCR. El paso `fn` (06-12) abre la rejilla desde
 la vista en vivo, exige que `celda_resaltada` diga qué celda está seleccionada y la cierra **con `f`**
 (medido: `ret` no la cierra; si ninguna de las tres salidas vuelve a la vista en vivo, el paso `menu`
-sale `BLOQUEADO` con la causa en vez de medir dentro de Fn). `CARPETA` se resuelve a absoluta (QEMU
+sale `BLOQUEADO` con la causa en vez de medir dentro de Fn). Si los diálogos de primera vez no se
+cierran, `listo()` corta por reloj (`tope_s`, 300 s por defecto) y deja `dialogos_incompletos`: la
+aceptación marca `ui` como `BLOQUEADO` con la causa en vez de seguir midiendo sobre otra pantalla. `CARPETA` se resuelve a absoluta (QEMU
 arranca con el cwd del árbol del emulador). **El estado se lee, no se interpreta**: firma del framebuffer, fila y
 pestaña resaltadas por color, Backup de la RAM, contador de la SD, klog y PC. El OCR no decide nada.
 Si la UI no llega a la pantalla de disparo, los pasos que dependen de ella salen `BLOQUEADO` con la

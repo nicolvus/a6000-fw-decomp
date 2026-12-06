@@ -429,7 +429,8 @@ def teclas_dialogo(txt: str = "", repeticiones: int = 0) -> tuple[str, ...]:
 
 
 def listo(sesion, carpeta: Path, dialogos: int = 4, *, tope: int = 90, espera: float = 8,
-          espera_dialogo: float = 12, espera_tecla: float = 1.5) -> list[str]:
+          espera_dialogo: float = 12, espera_tecla: float = 1.5,
+          tope_s: float = 300.0) -> list[str]:
     """Deja la cámara en la pantalla de disparo aceptando los diálogos de primera vez.
 
     Orden de las cosas (importante): **primero se espera a que el diálogo esté en pantalla y solo
@@ -442,6 +443,11 @@ def listo(sesion, carpeta: Path, dialogos: int = 4, *, tope: int = 90, espera: f
 
     Si la misma pantalla se repite (misma firma SHA-1 de la captura, que no depende del OCR), se prueban
     variantes de teclas (`teclas_dialogo`). Devuelve el OCR de los diálogos aceptados.
+
+    `tope_s` es un tope de reloj de pared: cada vuelta cuesta una captura, un OCR y una espera, así que
+    con un diálogo que reaparece (la base de datos de imágenes tarda 22 s y se relanza) la espera podía
+    irse a 10-12 min. Al agotarse se deja `sesion.dialogos_incompletos = True` y se vuelve con lo visto,
+    para que quien llama lo diga en vez de colgarse (medido el 06-12: dos corridas se quedaron ahí).
     """
     import completa as K
 
@@ -449,7 +455,11 @@ def listo(sesion, carpeta: Path, dialogos: int = 4, *, tope: int = 90, espera: f
     pulsadas = libres = 0
     anterior, repes = None, 0
     primero = True
+    fin = time.monotonic() + tope_s
     for _ in range(tope):
+        if time.monotonic() > fin:
+            sesion.dialogos_incompletos = True
+            return vistos
         png = sesion.captura(carpeta / "dlg.png")
         if K.dialogo(png):
             libres = 0

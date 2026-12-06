@@ -739,3 +739,37 @@ def test_la_celda_de_fn_se_lee_del_naranja_de_la_rejilla() -> None:
     assert C.celda_resaltada(datos / "ui-fn-428.png") == 1        # primera celda (flash)
     assert C.celda_resaltada(datos / "ui-menu-pestana-3.png") is None
     assert C.celda_resaltada(datos / "ui-disparo-428.png") is None
+
+
+def test_listo_corta_por_reloj_y_lo_dice(tmp_path, monkeypatch):
+    """Regresión 06-12: con un diálogo que reaparece (`Archivo base datos imag.`), `listo()` se iba a 10-12 min.
+
+    Cada vuelta cuesta captura + OCR + espera; ahora hay un tope de reloj que deja
+    `sesion.dialogos_incompletos = True` y vuelve, para que la aceptación lo diga en vez de colgarse.
+    """
+    from PIL import Image, ImageDraw
+
+    png = tmp_path / "dlg.png"
+    img = Image.new("RGB", (640, 480), (10, 10, 10))
+    ImageDraw.Draw(img).rectangle((200, 400, 440, 440), fill=(190, 70, 20))   # botón de acción
+    img.save(png)
+
+    class Falsa:
+        dialogos_incompletos = False
+        veces = 0
+
+        def captura(self, _ruta):
+            self.veces += 1
+            return png
+
+        def tecla(self, *_a, **_k):
+            pass
+
+        def hmp(self, *_a, **_k):
+            pass
+
+    f = Falsa()
+    t0 = time.monotonic()
+    C.listo(f, tmp_path, tope_s=0.4, espera=0.05, espera_dialogo=0.05, espera_tecla=0.01)
+    assert f.dialogos_incompletos is True
+    assert time.monotonic() - t0 < 20, "el tope de reloj no corta"
