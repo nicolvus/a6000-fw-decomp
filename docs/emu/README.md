@@ -215,6 +215,7 @@ interfaz, y recalcula `Data_CalChecksum`.
 python scripts/emu/api.py --socket ~/.cache/a6000-emu/emu-fidelidad/api.sock \
     '{"cmd": "ajuste", "id": "0x107031C", "valor": "06"}'
 python scripts/emu/prueba_efecto_pp.py CARPETA      # dispara, cambia el ajuste y vuelve a disparar
+python scripts/emu/prueba_efecto_pp.py CARPETA --pid 0x1070107 --valor 05   # el mismo diferencial para NR
 ```
 
 Medido el 06-12 en `runs/efecto-qom`: `00` → `06`, la cámara sigue viva, saca la segunda foto y
