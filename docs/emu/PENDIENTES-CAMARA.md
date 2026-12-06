@@ -11,6 +11,20 @@
 >
 > Referencia de fidelidad: [`docs/reports/emu-fidelidad.md`](../reports/emu-fidelidad.md).
 
+## Estado a 06-12-2026 (datos de la cámara 4.27)
+
+| Antes | Ahora | Qué lo cambió |
+|---|---|---|
+| C-01, C-15, C-16 | **SUPERADAS** | El frío llega a la UI y D-17 está cerrado (termistor de caja): la NAND, el arranque y la cadena de suspensión ya no bloquean nada. Se conservan como historia. |
+| C-03 | **CERRADA** | `20261206-sd-usb/MP_ROOT/MAH04211.MP4` + `.THM` (5,9 MB), `PRIVATE/M4ROOT/MEDIAPRO.XML` y `AVF_INFO/` — contenedor, códec, audio e índices reales. |
+| C-06 | **CERRADA** | Los 4 volcados del 08-11 (`esram-0xc0000000.bin`, `+0xC00`) dan `00 00 01 00 02 00 03 00 04 00 05 00 ff ff`: seis bloques reservados, **sin** malos de fábrica. El modelo ya los tiene (`bad_pblks_fabrica`). |
+| C-08 | **CERRADA** | `20261206-sd-formateada` (MBR, árbol y clúster): la SD emulada parte de ese estado (`completa.sd_crea`). |
+| C-19 | **CERRADA** | Las 82 fotos de `20261206-sd-usb`: tamaño múltiplo de 32 768 B, `EOI` antes y **cola a ceros**. D-27 corregido en el emulador (`sd_sana_colas`). |
+| C-17 | **CERRADA en sus valores; abierta en geometría** | Tres fuentes coinciden en las 13 palabras (SRAM `+0x3F00`, service mode del 20-10 y PA `0x8cff9f40` de la RAM). Es el defecto del modelo (parche `182`). Lo que falta ya no es un dato: es **ajustar la geometría del modelo NAND** (`NBLK`/`PPB` y el reparto de la provisión) para que la escalera selle con esas palabras. |
+| C-05 | **AVANZADA** | La serie de color (41 looks + 10 PP + grano, RAW+JPEG de cada toma) sustituye a la carta: `serie_color.py` deja la referencia de ΔE (ruido de luz 7,27; look30 57,3; PP de 7,1 a 16,2; grano por debajo del ruido). |
+| C-14 | **AVANZADA** | `ram_0x83400000.bin` (4 MiB) existe, pero se volcó con **Tweak abierto, no en la pantalla de disparo**: sirve para el formato del log, no para el estado de disparo. |
+| C-07 | **AVANZADA** | `regiones-20261020/nandreg_0x20000_0x10000.bin` da los registros del controlador con la cámara en marcha; comparados con `init_reg_param` del modelo (ver la ficha). |
+
 ## Prioridad 1 — desbloquea la aceptación completa del CFW
 
 ### C-01. NAND + WBI de un estado que arranque hasta la pantalla de disparo
@@ -163,6 +177,19 @@
   toda la aceptación del CFW; también fija el valor por defecto del termistor en el modelo.
 
 ## Prioridad 2 — desbloquea vídeo y foto (lo que hoy fabrica el anfitrión)
+
+### C-20. Las secciones de los módulos cargados (`/sys/module/*/sections/*`)
+
+* **Qué falta:** una línea por sección con su dirección virtual: `for m in lld nand upm; do for s in
+  /sys/module/$m/sections/*; do echo "$m $(basename $s) $(cat $s)"; done; done` por telnet.
+* **Subsistema:** lectura de los volcados de RAM (C-18 y C-02, que hoy están bloqueadas por esto).
+* **Por qué:** en un `.ko` todas las `sh_addr` valen 0 y el cargador de Sony no coloca las secciones
+  como el genérico — medido: la cadena de `upm` está en PA `0x8d0d3588` y ningún layout calculado
+  cuadra, así que no se puede pasar de «offset en el `.ko`» a «offset en el módulo cargado» sin este
+  mapa. Con él se leen `upm.data+0x346` (C-18) y `+0x390/+0x370/+0x130` (C-02) del volcado de 1 GiB.
+* **Riesgo:** nulo (lectura de `/sys`, no toca nada).
+* **Desbloquea:** C-18 (temperatura de caja publicada por av-cam) y C-02 (batería y térmico en
+  `upm.data`); con ellas, el modelo del sub-micro y el termistor dejan de ir a ciegas.
 
 ### C-03. Un clip real y su audio
 

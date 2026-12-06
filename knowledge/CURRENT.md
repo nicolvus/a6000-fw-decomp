@@ -1,5 +1,19 @@
 # Estado actual — léeme primero
 
+> **Datos de la cámara 4.27 integrados (06-12-2026, tarde).** El **devinfo por defecto del modelo es el de la cámara**
+> (`182-devinfo-camara-por-defecto.patch`): sus 13 palabras están medidas en la SRAM del ARM7, en el service mode de octubre
+> y en la copia de `lld.ko` de la RAM (PA `0x8cff9f40`), y con ellas el frío y la NAND sellada llegan a userland
+> (`runs/c17-camara`, `runs/sellada-camara`). La **escalera de instalación** sigue necesitando `A6K_DEVINFO=antiguo`: con las
+> palabras reales el invitado reinicia a 1,67 s (`runs/esc-camara`) porque la palabra 4 son bloques por die (4096) y el modelo
+> tiene 2048; el registro `0x170` del controlador de la cámara dice `0x800`, así que la geometría queda como D-30/C-17.
+> El **selector de Picture Profile** es PP1…PP9 = `00`…`08`, **Off = `09`**, PP10 = `0A` (`pp.py`) — antes se ponía `06`
+> creyendo «Off». El **efecto de una función se mide por píxeles** (`camara.huella_jpeg`) y, como el ISP es sintético, sale
+> `BLOQUEADO` con causa en vez de verde. La **tarjeta** emulada parte de lo que la cámara deja al formatear (C-08) y la cola
+> del JPEG se sanea a ceros como en la cámara (C-19/D-27). De la serie de color queda el **listón medido**: ruido de luz 7,27
+> de ΔE, los 41 looks de Film de 8,6 a 57,3, los PP de 7,1 a 16,2 y el grano **por debajo del ruido** (`runs/serie-color`).
+> Cerradas por estos datos: C-03, C-06, C-08, C-19 y C-17 en sus valores; superadas C-01, C-15 y C-16; avanzadas C-05, C-07 y
+> C-14; nueva C-20 (`/sys/module/*/sections/*`) para desbloquear C-18 y C-02. Detalle en el §17 del informe.
+
 > **Sellado, menú y Fn medidos (06-12-2026).** La escalera BIS **sella** por el camino de la cámara
 > (`escalera <…>.dat --usb`: Darwin escribe el 100 %, cinco pasos del loader y `SSBI Create Completed!`,
 > `runs/esc-usb`), y sobre esa NAND la aceptación da `pila`, `devinfo`, `inject`, `arranque`, `ui`,

@@ -654,3 +654,74 @@ Todo lo que necesita un volcado o una medida en la máquina real está en
 [`docs/emu/PENDIENTES-CAMARA.md`](../emu/PENDIENTES-CAMARA.md), ordenado por lo que desbloquea: la
 geometría del chip (C-17), el código de temperatura de caja (C-18), la batería/térmica (C-02), el
 visor y el sensor. Ninguna prueba del emulador se apoya en esos datos: van marcadas `NO_VERIFICADO`.
+
+## 17. Informe de la integración de los datos de la cámara 4.27 (06-12-2026)
+
+Datos: `analysis/camera-dumps/20261206-{sd-usb,sd-formateada,serie-color,swd}` y `regiones-20261020`
+(solo lectura, en el checkout principal). Lo que sigue dice **qué se cambió en el emulador por cada
+dato**, con la ruta de la evidencia; lo que no se pudo cerrar va con su causa medida.
+
+### 17.1 Lo que se corrigió (y su prueba)
+
+| Cambio | Por qué (dato de la cámara) | Prueba |
+|---|---|---|
+| `182-devinfo-camara-por-defecto.patch`: el devinfo por defecto son las palabras de la cámara | El devinfo vivo es **el del 111** en tres fuentes: SRAM `+0x3F00`, service mode del 20-10 y la copia de `lld.ko` en la RAM, PA `0x8cff9f40` | `tests/emu/test_va_pa.py` (lee las 13 palabras de PA `0x8cff9f40`), `test_devinfo_escalera.py` (el defecto es `devinfo.CAMARA` y el parche las lleva) |
+| `pp.py`: tabla del selector (PP1…PP9 = `00`…`08`, **Off = `09`**, PP10 = `0A`) | El código ponía `06` creyendo «Off» y era PP7 | `test_pp_cola.py::test_tabla_del_selector_medida_en_la_camara` |
+| `camara.huella_jpeg()` y `funcion_pp` por **píxeles**; si no cambian → `BLOQUEADO` | Los dos JPEG con distinto PP difieren solo en APP1/EXIF | `test_pp_cola.py::test_la_huella_es_de_pixeles_no_del_fichero` |
+| `completa.sd_cola_ceros()` / `sd_sana_colas()`: la cola del JPEG a ceros en la tarjeta | 82 fotos de la cámara: tamaño múltiplo de 32 768 B, `EOI` antes y cola a ceros | `test_pp_cola.py::test_cola_a_ceros_tras_el_eoi` y `::test_lo_que_la_camara_hace_con_sus_fotos` |
+| `sd_crea()` parte del árbol que deja la cámara al formatear | `20261206-sd-formateada` (AVF_INFO, M4ROOT, AVCHD/BDMV, SONYCARD.IND, DCIM/10040101, MP_ROOT/100ANV01) | `tests/emu/test_sd_camara.py` (MBR contra el volcado y tamaños de INP/BNP/PRV) |
+| `scripts/emu/serie_color.py`: ΔE por look y por PP | Serie de color con RAW+JPEG de cada toma | `runs/serie-color/delta-e.json` (abajo) |
+| `scripts/emu/va_pa.py`: lectura del volcado de 1 GiB por dirección física | Hacía falta leer la RAM por PA, no por VA | `tests/emu/test_va_pa.py` |
+
+### 17.2 Serie de color: la referencia de la cámara (`runs/serie-color/delta-e.json`)
+
+ΔE76 medio por toma contra su referencia, comparando a 400 px de lado (mismo encuadre, misma escena):
+
+| Medida | ΔE medio | Lectura |
+|---|---|---|
+| **Ruido de luz** (`base_final` vs `base`) | **7,27** (mediana 7,56; p95 11,16) | el listón: por debajo de esto no se puede atribuir nada al look |
+| Film, los 41 looks | de 8,6 a **57,3** (look30 57,3; look35 49,4; look21 47,9) | los 41 se notan por encima del ruido |
+| Picture Profile (`pp_off` como referencia) | pp10 **16,2**, pp1 8,8, pp2 7,9, pp4 7,1, pp9 16,0 | el PP mueve menos que el Film, y pp2/pp4 quedan en el borde del ruido |
+| Grano 20 y 50 | 4,7 y 6,4 | **por debajo del ruido**: en la 4.27 el grano casi no cambia la imagen (coincide con FILM-16) |
+
+**Lo que el emulador no puede hacer todavía con esto:** su ISP es sintético (D-08), así que el JPEG que
+produce no depende del look; la prueba de aceptación de una función de imagen queda `BLOQUEADO` con esa
+causa. La tabla de arriba es lo que habrá que batir cuando el ISP aplique algo: el criterio será
+«el ΔE(emulador, cámara) de cada look es menor que el ruido de luz de la serie (7,27)».
+
+### 17.3 Lo que se midió y no salió como se esperaba
+
+- **La escalera de instalación con el devinfo de la cámara no sella**: el invitado reinicia a los 1,67 s
+  (`runs/esc-camara`: 180 líneas de klog, `Restarting system.`, `ulog` 0) frente a los cinco pasos y
+  `SSBI Create Completed!` con `antiguo` (`runs/esc-usb`). No es `udif_driver_suspend`: la causa está en
+  que la palabra 4 son **bloques por die** (`lld.ko`, `mumin_devif_get_initial_bad_pblks`: `mul
+  r2,[r3+0x10],r0+1`, con `[r3+0x10]` = palabra 4) y 4096 no cabe en la geometría del modelo (2048
+  bloques × 64 páginas × 4096 B). Queda en C-17 y D-30, con una pista nueva: **el registro `0x170` del
+  controlador en la cámara vale `0x800`** (`regiones-20261020/nandreg_0x20000_0x10000.bin`), no `0x1000`.
+- **El devinfo de la cámara no rompe el arranque**: frío desde NAND de fábrica → userland (128 líneas,
+  `runs/c17-camara`) y NAND sellada → userland (244 líneas, `runs/sellada-camara`). El defecto `antiguo`
+  solo hacía falta para la escalera.
+- **El negro tras la foto no es un reinicio**: en `runs/acept-pp6/vm/qemu.log` hay **un** `power-on (DDR
+  and IRAM cleared)` y **un** `stage 1 (loader)` en toda la sesión, que incluye dos fotos y los ~2 min de
+  pantalla negra de cada una (D-29). Sigue sin medirse **qué** consume ese tiempo (cómputo del codificador
+  en el anfitrión o espera de un mensaje de enlace): el método está en EMU-FID-FOTO-RAPIDA.
+- **C-07, registros del controlador**: comparados los 47 registros que el modelo fija en `nand_reset`
+  contra `nandreg_0x20000_0x10000.bin`, **32 coinciden y 15 no**; las diferencias no son ruido, son
+  parámetros: `0x100` 0x1f1f→**0x1010**, `0x110` 0xb4d→**0xe1a**, `0x170` 0x1000→**0x800**, `0x180`
+  0x100→**0x40**, `0x1b0` 0x420010→**0xa0008**.
+- **VA→PA no se puede hacer con este volcado**: no hay tablas de páginas en los primeros 512 MiB y el
+  layout de un `.ko` cargado no sale de sus `sh_addr` (todas 0). Medido con `upm`: su cadena está en PA
+  `0x8d0d3588` y ningún layout calculado cuadra. Por eso C-18/C-02 quedan bloqueadas por C-20
+  (`/sys/module/*/sections/*`).
+- **`verifica` con el paquete del 4.28** (`cfw428-listo2/firmware.tar`, base `build/cfw425/firmware.tar`
+  copiada de `work/camara-integrado`): el verificador corre entero y **solo falla
+  `avcam.bytes_en_el_paquete`** (`runs/verifica-0612/verifica.json`) — ese paquete **no** lleva el av-cam
+  parcheado, que es lo que ya decía D-22; el resto de comprobaciones (grano, `libObj`, `.uxc`) pasan.
+
+### 17.4 Estado de las fichas de cámara
+
+Cerradas por estos datos: **C-03** (clip real), **C-06** (bloques malos), **C-08** (SD formateada),
+**C-19** (tamaño y cola de la foto) y **C-17 en sus valores**. Superadas: **C-01, C-15, C-16**.
+Avanzadas: **C-05** (serie en vez de carta), **C-14** (volcado de userland con Tweak abierto) y **C-07**
+(registros de octubre). Nueva: **C-20** (`/sys/module/*/sections/*`), que desbloquea C-18 y C-02. Siguen
+pidiendo cámara: C-04, C-09, C-10, C-11, C-12, C-13 y la traza del bloque de color.
