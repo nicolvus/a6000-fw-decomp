@@ -1,0 +1,22 @@
+--- a/qemu/hw/arm/sony_a6000.c
++++ b/qemu/hw/arm/sony_a6000.c
+@@ -4445,9 +4445,17 @@
+                            &error_fatal);
+     memory_region_add_subregion(sysmem, 0x00000000, &s->arm7_sram);
+     {
++        /* 06-12: por defecto van las palabras viejas del emulador, no las de la camara.
++         * Medido (D-19): con las de la camara el invitado pide otro bloque fisico (0x5a0 en
++         * vez de 0x50a) en la SEGUNDA lectura de la tabla de particiones, sale
++         * `error unknown partition table` y el userland no arranca; la imagen que sabemos
++         * provisionar es coherente con las viejas. Hasta que la ficha del chip del modelo
++         * (NBLK 2048 x PPB 64 x PSZ 4096) cuadre con la camara, el valor real queda
++         * NO_VERIFICADO en su efecto y el defecto es el que arranca. `A6K_DEVINFO` sigue
++         * mandando para bisecar. */
+         uint32_t nand_devinfo[13] = {
+-            0x00000000, 0xc0000c00, 0x00000006, 0x00000001, 0x00001000,
+-            0x00000056, 0x00000005, 0x000186a0, 0x00000001, 0, 0, 0, 0x00000001,
++            0x00000000, 0xc0000c00, 0x00000006, 0x00000001, 0x00000800,
++            0x0000002e, 0x00000005, 0x0000c350, 0, 0, 0, 0, 0x00000004,
+         };
+         const char *devinfo_env = getenv("A6K_DEVINFO"), *devinfo_p = devinfo_env;
+         for (int i = 0; devinfo_env && *devinfo_env && i < 13; i++) {

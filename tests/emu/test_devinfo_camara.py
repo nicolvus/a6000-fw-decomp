@@ -21,6 +21,7 @@ from pathlib import Path
 import pytest
 
 RAIZ = Path(__file__).resolve().parents[2]
+DEFECTO_VIEJO = "113-nand-devinfo-defecto-escalera.patch"
 MAQUINA = RAIZ / "scripts/emu/maquina"
 PARCHE = MAQUINA / "111-nand-devinfo-camara.patch"
 ORDEN = MAQUINA / "orden.txt"
@@ -67,7 +68,14 @@ def test_la_palanca_de_biseccion_existe():
 
 
 def test_la_pila_no_deja_el_devinfo_en_los_valores_viejos():
-    """Ningún parche de la pila puede devolver el array a los valores del emulador."""
+    """Ningún parche de la pila puede devolver el array a los valores del emulador.
+
+    Única excepción, medida: `113-nand-devinfo-defecto-escalera.patch` (06-12-2026). Con los bytes de
+    la cámara el invitado no arranca el CFW en este modelo (D-19: pide otro bloque físico en la
+    segunda lectura de la tabla de particiones) y la imagen solo es coherente con las palabras viejas,
+    así que el **defecto** vuelve a ellas mientras `111` conserva los bytes reales documentados y
+    `A6K_DEVINFO` permite bisecar. La orden sigue en `orden.txt` (113 justo detrás de 111).
+    """
     for nombre in ORDEN.read_text().splitlines():
         if not nombre or nombre.startswith("#"):
             continue
@@ -75,7 +83,7 @@ def test_la_pila_no_deja_el_devinfo_en_los_valores_viejos():
         assert ruta.exists(), nombre
         texto = ruta.read_text(errors="replace")
         if "nand_devinfo[13] = {" in texto and devinfo_del_parche(texto) == VIEJOS:
-            pytest.fail(f"{nombre} devuelve el devinfo a los valores del emulador, no a los de la cámara")
+            assert nombre == DEFECTO_VIEJO, f"{nombre} devuelve el devinfo a los valores del emulador"
 
 
 def _volcado_wbi(candidatos: list[Path]) -> bytes | None:

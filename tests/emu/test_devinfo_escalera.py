@@ -108,3 +108,17 @@ def test_las_dos_lecturas_de_la_tabla_de_particiones_con_el_devinfo_de_la_camara
     assert sum("MMD_MUMINBLK" in ln and "unknown partition table" in ln for ln in cam) == 2
     assert sum("nflasha0: unknown partition table" in ln for ln in cam) == 1
     assert not any("unknown partition table" in ln for ln in viejo)
+
+
+def test_el_defecto_del_modelo_son_las_palabras_viejas():
+    """`113-nand-devinfo-defecto-escalera.patch` fija el defecto en `VIEJOS` y va en `orden.txt`.
+
+    Con las palabras de la cámara el invitado no arranca el CFW (D-19) y la imagen que sabemos
+    provisionar es coherente con las viejas; hasta que la ficha del chip cuadre, el defecto tiene que
+    ser el que arranca. Si alguien cambia una cosa y no la otra, esta prueba lo dice sin QEMU.
+    """
+    parche = (RAIZ / "scripts/emu/maquina/113-nand-devinfo-defecto-escalera.patch").read_text()
+    assert "113-nand-devinfo-defecto-escalera.patch" in (RAIZ / "scripts/emu/maquina/orden.txt").read_text()
+    assert "A6K_DEVINFO" in parche, "el comentario del parche explica la palanca"
+    assert "0x00000800" in parche and "0x0000c350" in parche, "el defecto no son las palabras viejas"
+    assert "0x00001000" not in parche.replace("-            0x00000000, 0xc0000c00, 0x00000006, 0x00000001, 0x00001000,", "")
