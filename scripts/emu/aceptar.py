@@ -78,18 +78,24 @@ def maquina(nand: Path, carpeta: Path, segundos: int = 180, dialogos: int = 4) -
     copia, sd = carpeta / "acept.nand", carpeta / "sd.img"
     subprocess.run(["cp", "--reflink=auto", str(nand), str(copia)], check=True)
     K.sd_crea(sd)
-    # D-20: con tarjeta SD el invitado llega a init pero no pinta (pantalla negra); sin SD
-    # pinta el diálogo. Mientras el modelo SDHCI no se arregle, la máquina se arranca sin
-    # tarjeta y el paso `foto` se declara BLOQUEADO.
-    s = K.Sesion(copia, carpeta / "vm")
+    # Con la NAND sellada la tarjeta SD no estorba: se midió el 06-12 que una copia sellada
+    # (`runs/esc-usb/escalera.nand`) con SD pinta el diálogo (134 colores). Sin sellar (el
+    # maestro) la SD deja la pantalla negra (D-20); por eso la aceptación va sobre una NAND ya
+    # sellada y el paso `foto` se mide.
+    s = K.Sesion(copia, carpeta / "vm", sd=sd)
     pasos: dict = {}
     try:
         espera = segundos
-        while espera > 0 and s.vivo() and not any("init (1)" in ln for ln in s.klog()):
+        # `init (1)` puede quedar fuera del anillo si el arranque avanza (el anillo se reescribe):
+        # el criterio es llegar a `init` **o** tener userland hablando (medido el 06-12 en la NAND
+        # sellada, donde el anillo ya no lleva el `init` pero el userland corre).
+        while espera > 0 and s.vivo() and not (any("init (1)" in ln for ln in s.klog()) or s.ulog()):
             time.sleep(5)
             espera -= 5
         klog = s.klog()
-        pasos["arranque"] = {"ok": any("init (1)" in ln for ln in klog), "klog_lineas": len(klog),
+        pasos["arranque"] = {"ok": any("init (1)" in ln for ln in klog) or bool(s.ulog()),
+                             "init_en_el_anillo": any("init (1)" in ln for ln in klog),
+                             "ulog": len(s.ulog()), "klog_lineas": len(klog),
                              "apagado_por_termica": any("add_off_factor: 0x1d" in ln for ln in klog)}
         (carpeta / "klog.txt").write_text("\n".join(klog))
         if not pasos["arranque"]["ok"]:
@@ -98,9 +104,15 @@ def maquina(nand: Path, carpeta: Path, segundos: int = 180, dialogos: int = 4) -
         png = s.captura(carpeta / "pantalla.png")
         pasos["ui"] = {"ok": not K.negra(png), "pantalla": str(png), "bytes": png.stat().st_size}
         pasos["estado"] = {"ok": True, "leido": C.estado(s, png)}      # lectura, no interpretación
-        pasos["foto"] = {"ok": False, "bloqueado": True,
-                         "causa": "D-20: con SD el invitado llega a init pero la pantalla se queda negra; la "
-                                  "máquina corre sin tarjeta, así que no hay DCIM que mirar"}
+        antes = K.sd_lista(sd)
+        s.tecla("spc", 1500)
+        fotos: list[str] = []
+        for _ in range(18):
+            time.sleep(10)
+            fotos = [f for f in K.sd_lista(sd) if f.upper().startswith("DCIM/") and f not in antes]
+            if fotos:
+                break
+        pasos["foto"] = {"ok": bool(fotos), "ficheros": fotos}
         pasos["apagado"] = {"ok": bool(s.apaga())}
     finally:
         s.para()

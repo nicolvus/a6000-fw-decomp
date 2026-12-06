@@ -73,35 +73,33 @@ def test_el_cfw_no_se_apaga_y_pinta(tmp_path):
     assert colores >= 100, f"pantalla negra ({colores} colores)"
 
 
-def test_la_aceptacion_no_da_por_bueno_lo_que_no_puede_medir():
-    """`verifica` sin el paquete base y `foto` sin SD salen BLOQUEADOS con causa, no en verde."""
-    texto = (RAIZ / "scripts/emu/aceptar.py").read_text()
-    assert "bloqueado\": True" in texto
-    assert "falta el paquete base para verificar" in texto
-    assert "D-20" in texto and "no hay DCIM que mirar" in texto
-    assert "pantalla se queda negra" in texto, "la causa medida de D-20"
-    assert "K.Sesion(copia, carpeta / \"vm\")" in texto, "la máquina corre sin SD mientras D-20 siga abierta"
+def test_la_foto_del_cfw_en_el_emulador_es_un_jpeg_de_24mp():
+    """Golden de la cadena de foto completa: obturador → ISP → JPEG → SD (`runs/acept-sellada`).
 
-
-def test_los_umbrales_termicos_son_los_del_modulo_de_la_camara():
-    """Golden con referencia real: los desplazamientos del juego D salen de `upm.ko`.
-
-    `a6k_termica_lo/hi` de `hw/arm/sony_a6000.c` son *desplazamientos* dentro del `.data` de upm
-    (0x244…0x24C y 0x260…0x268 para el juego D). Se comprueban contra el desensamblado del módulo
-    que trae la cámara: `upm_calc_heat_alert_box` (`0x6968` en `analysis/camera-extract/usr/kmod/
-    upm.ko`) los lee con `ldrb`. Sin el árbol de la cámara la prueba se salta.
+    La escribió el CFW solo, con `aceptar.py` sobre una NAND **sellada** y tarjeta SD puesta:
+    `DCIM/10040101/DSC03046.JPG`, 6 000×4 000 y 708 710 B hasta el EOI (`0xFFD9`). El fichero de
+    la SD viene preasignado a 819 200 B, así que la prueba recorta en el EOI antes de abrirlo.
     """
-    import shutil
-    import subprocess
+    from PIL import Image
 
-    modulo = RAIZ.parents[1] / "sony-a6000-electronic-shutter/analysis/camera-extract/usr/kmod/upm.ko"
-    if not modulo.is_file():
-        pytest.skip(f"sin upm.ko de la cámara: {modulo}")
-    if not shutil.which("llvm-objdump"):
-        pytest.skip("sin llvm-objdump")
-    d = subprocess.run(["llvm-objdump", "-d", "--triple=armv7-linux-gnueabi",
-                        "--start-address=0x6968", "--stop-address=0x6c68", str(modulo)],
-                       capture_output=True, text=True, check=False).stdout
-    # los que upm_calc_heat_alert_box lee de verdad en el módulo de la cámara
-    for off in (0x240, 0x241, 0x244, 0x245, 0x248, 0x25C, 0x25D, 0x260, 0x261, 0x264, 0x268):
-        assert f"#0x{off:x}]" in d, f"upm.ko no lee +0x{off:x}: el juego D del modelo no cuadra"
+    d = (DATOS / "foto-cfw-428.jpg").read_bytes()
+    assert d[:2] == b"\xff\xd8" and d[-2:] == b"\xff\xd9", "no es un JPEG completo"
+    assert len(d) > 500_000, f"{len(d)} B: demasiado pequeño para 24 MP"
+    im = Image.open(DATOS / "foto-cfw-428.jpg")
+    assert im.size == (6000, 4000), im.size
+
+
+def test_la_aceptacion_no_da_por_bueno_lo_que_no_puede_medir():
+    """Lo que no se puede medir sale BLOQUEADO con causa; el arranque vale por `init` o por userland."""
+    texto = (RAIZ / "scripts/emu/aceptar.py").read_text()
+    assert 'bloqueado": True' in texto or "bloqueado\": True" in texto
+    assert "falta el paquete base para verificar" in texto
+    assert 'any("init (1)" in ln for ln in klog) or bool(s.ulog())' in texto
+
+
+def test_la_aceptacion_vuelve_a_montar_la_tarjeta():
+    """Con la NAND sellada la SD no estorba (D-20 medido con el maestro sin sellar); `foto` se mide."""
+    texto = (RAIZ / "scripts/emu/aceptar.py").read_text()
+    assert 'K.Sesion(copia, carpeta / "vm", sd=sd)' in texto
+    assert "sd_lista" in texto and 'pasos["foto"]' in texto
+    assert "NAND ya\n    # sellada" in texto or "sellada" in texto

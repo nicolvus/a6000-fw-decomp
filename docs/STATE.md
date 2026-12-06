@@ -71,6 +71,11 @@
 > falta de la cámara: [`docs/emu/DIVERGENCIAS.md`](emu/DIVERGENCIAS.md) (D-16, D-17) y
 > [`docs/emu/PENDIENTES-CAMARA.md`](emu/PENDIENTES-CAMARA.md) (C-15, C-16).
 >
+> **Y la foto, también:** la aceptación sobre la NAND **sellada** y con SD da `arranque`, `ui`,
+> `estado`, `foto` y `apagado` en verde (`runs/acept-sellada`): el CFW escribe
+> `DCIM/10040101/DSC03046.JPG`, un JPEG de 6 000×4 000 (708 710 B hasta el EOI, golden en
+> `tests/emu/data/foto-cfw-428.jpg`). D-20 queda cerrada: la tarjeta solo estorbaba con la NAND sin sellar.
+>
 > **06-12, cierre de Fase 1:** con el termistor arreglado, `escalera <…>.dat --usb` instala el 4.28
 > por el cable virtual (5 %→100 % «Done»), el *loader* encadena cinco pasos y el invitado deja
 > `[ 3.805851] SSBI Create Completed!` → `{"sellada": true}` y `nflasha5.bin` volcado (`runs/esc-usb`).
