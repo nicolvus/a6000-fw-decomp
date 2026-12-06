@@ -587,6 +587,7 @@ Esta sección **sustituye** el estado de §15 (que es la foto del 05-12). Lo med
 | Pantalla (búfer real) | Capturas del búfer del invitado: pantalla de disparo del 4.28 (45 colores), menú de aplicaciones y de reproducción con la pestaña activa medida por el marco claro | `tests/emu/data/ui-disparo-428.png`, `ui-menu-pestana-{3,4}.png`, `tests/emu/test_camara.py` |
 | Foto (JPEG) | El CFW escribe `DCIM/10040101/DSC03046.JPG` de 6 000×4 000 y 708 710 B hasta el EOI | `runs/acept-sellada`, `runs/acept-menu`, golden `tests/emu/data/foto-cfw-428.jpg` |
 | Menú (función del CFW) | Se abre con `m`, navega con `right` (pestaña 3 → 4) y se cierra con `ret`; leído sin OCR | `runs/func-menu/func-menu.json`, paso `menu` de `scripts/emu/aceptar.py`, `runs/acept-menu` |
+| Fn (función del CFW) | Desde la vista en vivo `f` abre la rejilla de Fn, con la celda 1 (flash) seleccionada y el rótulo «Cebra»; la celda se lee por el naranja de la rejilla | `runs/fn-vivo/{1-fn.png,fn-vivo.json}`, `camara.celda_resaltada`, golden `tests/emu/data/ui-fn-428.png` |
 | Estado sin OCR | Firma del framebuffer, fila resaltada, pestaña activa, diez ids del Backup de la RAM, contador de la SD, klog y PC | `scripts/emu/camara.py:estado()` |
 | `emu inject` | Deja el mismo contenido que el `.dat` (el miembro oficial 3.21 es prefijo byte a byte de la partición del volcado) | `tests/emu/test_inject.py`, `scripts/emu/emu.py inject` |
 | Líneas `L:` de Loader3 y mapa de memoria | Todas existen en capturas de la cámara; el invitado ve `Memory: 256MB 576MB = 832MB` y los mismos `memplug` | `tests/emu/test_lineas_loader3.py` |
@@ -621,8 +622,11 @@ Esta sección **sustituye** el estado de §15 (que es la foto del 05-12). Lo med
    `cxd90014_submicro`, el `mmap` de la NAND y el display, no un `savevm` de bloque.
 4. **`escalera --updater`** — no llega a la escalera: el núcleo del actualizador arranca y su Darwin se
    queda en `state 4` esperando al PC (D-18). El camino comparable es `--usb`.
-5. **Fn** — sobre la pestaña de reproducción `f` no abre nada (mismo marco y misma pantalla): hay que
-   medirlo desde la vista en vivo, y eso aún no está hecho.
+5. **Fn** — ~~sin medir~~ **medido el 06-12**: desde la vista en vivo `f` **sí** abre la rejilla de Fn
+   (`runs/fn-vivo`: firma `00282f4c…` → `9a5ae485…`, navegación con `down`/`right` y vuelta con `ret`), la
+   celda seleccionada se lee por el naranja de la rejilla (`camara.celda_resaltada` = 1, golden
+   `tests/emu/data/ui-fn-428.png`) y el Picture Profile sigue en `00` (PP1). Lo que **no** abre nada es
+   `f` sobre la pestaña de reproducción del menú.
 
 ### 16.4 Lo que no se puede probar sin la cámara
 

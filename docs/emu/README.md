@@ -109,7 +109,9 @@ real: `m` abre el menú («Lista de aplicaciones», pestaña de aplicaciones), `
 siguiente («Borrar / Modo visualización / Índice imágenes…») y `ret` vuelve. Medido el 06-12 en
 `runs/func-menu` (capturas del búfer, `func-menu.json`): 4 diálogos de primera vez, menú y navegación
 por pestañas, y un JPEG en la SD (`capturas: 1`). `f` (Fn) sobre la pestaña de reproducción **no**
-abre nada: el mismo marco y la misma pantalla, así que Fn se prueba desde la vista en vivo.
+abre nada: el mismo marco y la misma pantalla. **Fn se prueba desde la vista en vivo** (medido el 06-12,
+`runs/fn-vivo`): `f` abre la rejilla, la celda seleccionada se lee por el naranja de la rejilla
+(`camara.celda_resaltada` = 1, la del flash) y `ret` vuelve.
 
 Lo que `camara.estado()` lee sin OCR: firma SHA-1 del framebuffer, **fila resaltada** por su banda
 naranja (`fila_resaltada`, p. ej. `(120, 133)` en el menú), **pestaña activa** por el marco claro de

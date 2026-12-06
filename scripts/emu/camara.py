@@ -331,6 +331,30 @@ def pestana_resaltada(png: Path, iconos: int = 6, alto: int = 112, umbral: int =
     return min(int(centro / ancho), iconos - 1)
 
 
+def celda_resaltada(png: Path, y0: int = 280, celdas: int = 6, minimo: int = 200) -> int | None:
+    """Celda seleccionada de la rejilla de Fn (0 = la de más a la izquierda), sin OCR.
+
+    Medido en el Fn del CFW 4.28 desde la vista en vivo (`runs/fn-vivo/1-fn.png`, 640×480): la rejilla
+    ocupa de `y≈280` al pie, con seis celdas de `w/6`, y la seleccionada se pinta con el naranja de
+    siempre (la primera lleva 3 281 px naranjas en la banda de la rejilla). El rótulo de arriba («Cebra»)
+    también es naranja, así que se cuenta solo por debajo de `y0`. Devuelve None si no hay rejilla.
+    """
+    from PIL import Image
+    im = Image.open(png).convert("RGB")
+    if im.height <= y0 + 10:
+        return None
+    px = im.load()
+    ancho = im.width // celdas
+    cuenta = [0] * celdas
+    for y in range(y0, im.height - 60):
+        for x in range(im.width):
+            r, g, b = px[x, y]
+            if r > 110 and 0.25 * r < g < 0.7 * r and b < 0.4 * r:
+                cuenta[min(x // ancho, celdas - 1)] += 1
+    mejor = max(range(celdas), key=lambda i: cuenta[i])
+    return mejor if cuenta[mejor] > minimo else None
+
+
 # --------------------------------------------------------------------------- código ARM
 
 def bl_thumb(datos: bytes, pa: int) -> int | None:

@@ -726,3 +726,16 @@ def test_la_pestana_activa_es_el_marco_claro_no_la_barra_naranja() -> None:
     assert C.pestana_resaltada(datos / "ui-menu-pestana-4.png") == 4   # reproducción
     assert C.pestana_resaltada(datos / "ui-disparo-428.png") is None   # vista en vivo: sin barra
     assert C.fila_resaltada(datos / "ui-menu-pestana-3.png") == (120, 133)
+
+
+def test_la_celda_de_fn_se_lee_del_naranja_de_la_rejilla() -> None:
+    """Golden del Fn del CFW 4.28 desde la vista en vivo (`runs/fn-vivo`, captura del búfer real).
+
+    Fn **sí** abre desde la pantalla de disparo (la firma cambia), la celda seleccionada se pinta con el
+    naranja de siempre y el rótulo de arriba («Cebra») también es naranja: por eso se cuenta solo por
+    debajo de `y0`. En el menú y en la vista en vivo no hay rejilla, así que devuelve None.
+    """
+    datos = Path(__file__).parent / "data"
+    assert C.celda_resaltada(datos / "ui-fn-428.png") == 1        # primera celda (flash)
+    assert C.celda_resaltada(datos / "ui-menu-pestana-3.png") is None
+    assert C.celda_resaltada(datos / "ui-disparo-428.png") is None
