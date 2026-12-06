@@ -570,3 +570,63 @@ modeló lo que se sabía, se marcó `NO_VERIFICADO` lo demás y se dejó aquí.
    está modelado, así que el trabajo es del lado del invitado/reemplazo del bootloader.
 3. **D-12** (NAND del CFW), **D-11** (OG-BOOT) y la aceptación de extremo a extremo dependen de 1–2.
 4. Todo lo que necesita medida en la cámara, en `PENDIENTES-CAMARA.md`.
+
+## 16. Informe final (06-12-2026)
+
+Esta sección **sustituye** el estado de §15 (que es la foto del 05-12). Lo medido hoy, con su evidencia.
+
+### 16.1 Qué es fiel, con qué evidencia
+
+| Subsistema | Qué es fiel | Evidencia |
+|---|---|---|
+| NAND, `devinfo` (bytes) | Las 13 palabras son las de la cámara (PA `0x4cff9f40` de la WBI 4.11) y `A6K_DEVINFO` permite bisecar; el defecto de la escalera es `antiguo` y está documentado por qué | `tests/emu/test_devinfo_camara.py`, `scripts/emu/devinfo.py`, EMU-FID-DEVINFO |
+| NAND, efecto de las palabras | **Bisecado**: la 4 (`n_pblks/die`) y la 5 (`max_bad`) rompen cada una el paso a modo actualización; la 7, 8 y 12 no. La traza NAND no lleva errores: el invitado se para en la primera página en blanco | `runs/sonda-devinfo/biseccion.json`, `runs/traza-devinfo/*/nand.trace`, D-19 |
+| Actualizador → escalera BIS | Instalación por USB «5 %→100 % Done», cinco pasos del *loader* (`OFF_BY_BIS` → `prof MODE#12` → `WBI0 MODE#11`) y **sellado**: `[ 3.805851] SSBI Create Completed!`, `escalera.json {"sellada": true}` | `runs/esc-usb`, `runs/ctrl-viejo` (repetido), D-18b |
+| Térmica / cadena de apagado | La trama del sub-micro lleva la medida de caja (`+0x3A = 0x027D`, juego D); con 0 la cámara se apagaba y con la medida no, igual que la real | `170-termistor-caja-medido.patch`, `runs/box-{fabrica,cfw,maestro}`, golden `tests/emu/data/ui-{fabrica,cfw}-134.png` |
+| Arranque en frío | Con la pila fuera llega a `init` y no se apaga; reproduce la cadena térmica cuando la medida es 0 | `tests/emu/test_arranque_frio.py` (opt-in), `runs/reg1` |
+| Pantalla (búfer real) | Capturas del búfer del invitado: pantalla de disparo del 4.28 (45 colores), menú de aplicaciones y de reproducción con la pestaña activa medida por el marco claro | `tests/emu/data/ui-disparo-428.png`, `ui-menu-pestana-{3,4}.png`, `tests/emu/test_camara.py` |
+| Foto (JPEG) | El CFW escribe `DCIM/10040101/DSC03046.JPG` de 6 000×4 000 y 708 710 B hasta el EOI | `runs/acept-sellada`, `runs/acept-menu`, golden `tests/emu/data/foto-cfw-428.jpg` |
+| Menú (función del CFW) | Se abre con `m`, navega con `right` (pestaña 3 → 4) y se cierra con `ret`; leído sin OCR | `runs/func-menu/func-menu.json`, paso `menu` de `scripts/emu/aceptar.py`, `runs/acept-menu` |
+| Estado sin OCR | Firma del framebuffer, fila resaltada, pestaña activa, diez ids del Backup de la RAM, contador de la SD, klog y PC | `scripts/emu/camara.py:estado()` |
+| `emu inject` | Deja el mismo contenido que el `.dat` (el miembro oficial 3.21 es prefijo byte a byte de la partición del volcado) | `tests/emu/test_inject.py`, `scripts/emu/emu.py inject` |
+| Líneas `L:` de Loader3 y mapa de memoria | Todas existen en capturas de la cámara; el invitado ve `Memory: 256MB 576MB = 832MB` y los mismos `memplug` | `tests/emu/test_lineas_loader3.py` |
+| SD | Con la NAND sellada la tarjeta no estorba y la foto aparece en `DCIM/`; sin sellar deja la pantalla negra (D-20) | `runs/sd-sellada`, `runs/acept-menu` |
+| Pila de parches | Aplica entera en orden y reconstruye desde cero; `orden.txt` incluye `111`, `113` y `170` | `tests/test_emu_wbi_25_integracion.py`, `scripts/audit/check_order.py` |
+
+### 16.2 Qué no es fiel (y se sabe por qué)
+
+- **Geometría del chip NAND**: el modelo es 2048 × 64 × 4096 B porque es lo que reparte el volcado; las
+  palabras de la cámara (4096 bloques/die) no caben ahí y por eso el actualizador no entra en modo
+  actualización. Probado `4096 × 32`: el *loader* no encuentra ni la etapa 2. Falta el dato real (C-17).
+- **Sensor/ISP**: no hay pipeline RAW→JPEG ni ARW; la foto sale del camino del CFW con la escena del
+  sensor emulado (`cxd90014-sa.still-source`), no de un sensor modelado (D-08).
+- **Vídeo**: no hay codificador; lo graba ffmpeg en el anfitrión (D-09).
+- **Display**: el controlador VDF (scan-out) no está modelado; lo que se ve es una vista del búfer
+  (`a6k_fbview`), suficiente para OSD pero no para el visor.
+- **MMIO sin decodificar, relojes sin `icount`** (D-06) y **errores de lente inalcanzables** (D-07).
+- **Temperatura del imager**: `GetImagerTemperature` falla una vez por segundo; la caja se modela con el
+  valor medido del juego D, no con un canal del ADC (C-18).
+
+### 16.3 Qué quedó bloqueado y por qué
+
+1. **Palabras 4/5 del `devinfo` con el valor de la cámara** — el invitado no entra en modo actualización.
+   Bloqueado por la geometría real del chip (C-17). El resto de la misión no depende de ello: la
+   escalera y la aceptación van con `A6K_DEVINFO=antiguo`.
+2. **`verifica` (bytes del paquete)** — falta `build/cfw425/firmware.tar`, que no está ni en el repo ni
+   en `a6000-archivo/build`; sin la base no se puede decir ni sí ni no. Es un paso `BLOQUEADO` con causa.
+3. **Snapshots** — la migración de QEMU **sí** guarda y restaura la RAM (164 MB, `Status: completed`,
+   vuelta en 0,2 s y `ulog` 343 conservado), pero tras restaurar la pantalla queda **negra** y el
+   disparador no escribe foto (`runs/snapshot/snapshot.json`, D-23): los dispositivos del modelo no
+   declaran `vmstate` y el estado del sub-micro/NAND no viaja. Arreglarlo pide `vmstate` en
+   `cxd90014_submicro`, el `mmap` de la NAND y el display, no un `savevm` de bloque.
+4. **`escalera --updater`** — no llega a la escalera: el núcleo del actualizador arranca y su Darwin se
+   queda en `state 4` esperando al PC (D-18). El camino comparable es `--usb`.
+5. **Fn** — sobre la pestaña de reproducción `f` no abre nada (mismo marco y misma pantalla): hay que
+   medirlo desde la vista en vivo, y eso aún no está hecho.
+
+### 16.4 Lo que no se puede probar sin la cámara
+
+Todo lo que necesita un volcado o una medida en la máquina real está en
+[`docs/emu/PENDIENTES-CAMARA.md`](../emu/PENDIENTES-CAMARA.md), ordenado por lo que desbloquea: la
+geometría del chip (C-17), el código de temperatura de caja (C-18), la batería/térmica (C-02), el
+visor y el sensor. Ninguna prueba del emulador se apoya en esos datos: van marcadas `NO_VERIFICADO`.
