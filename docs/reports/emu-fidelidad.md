@@ -737,20 +737,21 @@ puesta en marcha (`/setting/first_ssboot`, que escribe el instalador); se quita 
 perfil tras esa primera puesta en marcha (`completa.py perfil guardar`, NAND+SD) y arrancando de ahí,
 en vez de cerrar el modal con `despeja()` en cada corrida.
 
-### 17.4 Aceptación con todos los cambios (`runs/acept-0612`)
+### 17.4 Aceptación con todos los cambios (`runs/acept-183`)
 
-Corrida completa sobre la NAND sellada y con la tarjeta nueva: **10 pasos en verde** (`pila`, `devinfo`,
-`inject`, `arranque`, `ui`, `estado`, `foto`, **`cola`**, `fn`, `menu`, `funciones`, `apagado`) y **2
-bloqueados con causa**, que es lo que toca:
+Corrida del 06-12 (tarde) sobre la NAND sellada y con el defecto de la cámara puesto
+(`aceptar.py … --paquete build/cfw425/firmware.tar`): **12 verdes** —`pila`, `devinfo`, `inject`,
+`arranque`, `ui`, `estado`, `foto`, `cola`, `fn`, `menu`, `funciones`, `apagado`—, `arranque_frio`
+**bloqueado por opt-in** y `funcion_pp` **bloqueado con causa** (ISP sintético, D-08). El paso `verifica`
+sale en rojo **solo** si el paquete que se dice probar es el propio tar base 4.25 (no es un CFW: le
+faltan `libObj.serie` y `uxc`), que es lo que pasó al pasarlo como `--paquete`. La comprobación buena,
+con el paquete del 4.28 sobre esa base, da **todo verde salvo `avcam.bytes_en_el_paquete`**
+(`runs/verifica-listo2/verifica.json`), y esa única diferencia es la de D-22: el paquete del 4.28 no
+lleva el av-cam parcheado.
 
-* `arranque_frio`: opt-in (`A6000_FRIO=1`), no corre en la aceptación normal.
-* `funcion_pp`: **`BLOQUEADO` con la causa correcta** — «los píxeles no cambian al cambiar el PP: el ISP
-  emulado no lo aplica (D-08)». Escribió `pp1` (00) → `off` (09), leyó `09`, sacó la segunda foto
-  (`DSC04310`, 708 710 B con `EOI`) y comparó píxeles: iguales. Antes esto salía verde comparando el
-  `sha` del fichero, que era un falso positivo (EMU-FID-EFECTO-PP-FALSO).
-
-El paso `cola` midió lo que debía: `DSC04308.JPG` (la foto que trae la tarjeta de la cámara) no necesitó
-nada y la del emulador (`DSC04309`, `EOI` en 708 708) se saneó.
+Antes de esta corrida, `tests/emu`: **135 pasan, 14 omitidas**; los tests de las fichas que se citan
+(`test_pp_cola`, `test_sd_camara`, `test_serie_color`, `test_nand_geometria`, `test_nand_initparam`,
+`test_va_pa`): **19 pasan**.
 
 ### 17.5 Estado de las fichas de cámara
 
