@@ -81,3 +81,27 @@ def test_la_aceptacion_no_da_por_bueno_lo_que_no_puede_medir():
     assert "D-20" in texto and "no hay DCIM que mirar" in texto
     assert "pantalla se queda negra" in texto, "la causa medida de D-20"
     assert "K.Sesion(copia, carpeta / \"vm\")" in texto, "la máquina corre sin SD mientras D-20 siga abierta"
+
+
+def test_los_umbrales_termicos_son_los_del_modulo_de_la_camara():
+    """Golden con referencia real: los desplazamientos del juego D salen de `upm.ko`.
+
+    `a6k_termica_lo/hi` de `hw/arm/sony_a6000.c` son *desplazamientos* dentro del `.data` de upm
+    (0x244…0x24C y 0x260…0x268 para el juego D). Se comprueban contra el desensamblado del módulo
+    que trae la cámara: `upm_calc_heat_alert_box` (`0x6968` en `analysis/camera-extract/usr/kmod/
+    upm.ko`) los lee con `ldrb`. Sin el árbol de la cámara la prueba se salta.
+    """
+    import shutil
+    import subprocess
+
+    modulo = RAIZ.parents[1] / "sony-a6000-electronic-shutter/analysis/camera-extract/usr/kmod/upm.ko"
+    if not modulo.is_file():
+        pytest.skip(f"sin upm.ko de la cámara: {modulo}")
+    if not shutil.which("llvm-objdump"):
+        pytest.skip("sin llvm-objdump")
+    d = subprocess.run(["llvm-objdump", "-d", "--triple=armv7-linux-gnueabi",
+                        "--start-address=0x6968", "--stop-address=0x6c68", str(modulo)],
+                       capture_output=True, text=True, check=False).stdout
+    # los que upm_calc_heat_alert_box lee de verdad en el módulo de la cámara
+    for off in (0x240, 0x241, 0x244, 0x245, 0x248, 0x25C, 0x25D, 0x260, 0x261, 0x264, 0x268):
+        assert f"#0x{off:x}]" in d, f"upm.ko no lee +0x{off:x}: el juego D del modelo no cuadra"
