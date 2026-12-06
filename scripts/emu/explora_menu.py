@@ -32,6 +32,28 @@ def filas(png: Path) -> list[str]:
     return [r["texto"] for r in C.filas_ocr(png)]
 
 
+AVISOS = r"sony\.net/pm|playmemories|introducci|disponibilidad"
+
+
+def despeja(s, carpeta: Path, tope: int = 8) -> Path:
+    """Cierra los avisos de PlayMemories y los diálogos antes de leer el menú.
+
+    Medido el 06-12: con esta NAND el aviso «www.sony.net/pm» (un solo botón, «Aceptar») sale **en cada
+    arranque** y detrás viene la aplicación «Introducción al servicio»; `pestana_resaltada` daba un
+    número también en esas pantallas, así que el barrido creía estar en el menú y pulsaba `up`/`right`
+    sobre el aviso. Se cierran por texto: «Aceptar» → `ret`, la aplicación → `m`.
+    """
+    png = s.captura(carpeta / "despeja.png")
+    for _ in range(tope):
+        txt = C.texto(png)
+        if not re.search(AVISOS, txt, re.IGNORECASE):
+            return png
+        s.tecla("ret" if re.search(r"aceptar", txt, re.IGNORECASE) else "m")
+        time.sleep(2.5)
+        png = s.captura(carpeta / "despeja.png")
+    return png
+
+
 def abre_menu(s, carpeta: Path, intentos: int = 6) -> Path:
     """Pulsa MENÚ hasta que esté el menú de verdad.
 
@@ -41,8 +63,10 @@ def abre_menu(s, carpeta: Path, intentos: int = 6) -> Path:
     cerraba con `m`, pero el barrido seguía creyendo que estaba en el menú.
     """
     for _ in range(intentos):
+        png = despeja(s, carpeta)
         png = C.espera_pantalla(s, carpeta)
-        if C.pestana_resaltada(png) is not None and len(filas(png)) >= 2:
+        if (C.pestana_resaltada(png) is not None and len(filas(png)) >= 2
+                and not re.search(AVISOS, C.texto(png), re.IGNORECASE)):
             return png
         s.tecla("m")
         time.sleep(2.5)
@@ -77,6 +101,7 @@ def main() -> int:
                 s.tecla("up")
                 time.sleep(0.4)
             time.sleep(1.0)
+            png = despeja(s, carpeta)
             png = s.captura(carpeta / f"tab{tab}.png")
             pestana = C.pestana_resaltada(png)
             vista = {"n": tab, "pestana": pestana, "filas": [], "encontrado": None}

@@ -153,7 +153,8 @@ class Sesion:
     """Una cámara emulada en marcha (sin pantalla): monitor HMP por socket, log de QEMU en CARPETA/qemu.log."""
 
     def __init__(self, nand: Path, carpeta: Path, extra: tuple[str, ...] = (), sd: Path | None = None,
-                 sensor: Path | None = None, rtc_lost: bool = True, cmdline_extra: str = "") -> None:
+                 sensor: Path | None = None, rtc_lost: bool = True, cmdline_extra: str = "",
+                 nueva_sesion: bool = False) -> None:
         """`rtc_lost`: el reloj del sub-micro se perdió (arranque en frío con la pila fuera).
 
         Es el valor con el que la cámara arranca tras sacar la batería, y es lo que su propio
@@ -182,7 +183,10 @@ class Sesion:
         env = entorno(nand, sd)
         self.p = subprocess.Popen(["./run.sh", "-display", "none", "-monitor", f"unix:{self.sock},server,nowait",
                                    "-qmp", f"unix:{self.qmp},server,nowait", *extra], cwd=E, env=env, stdout=(carpeta / "qemu.log").open("wb"),
-                                  stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+                                  stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                  # `nueva_sesion`: el QEMU sobrevive a quien lo lanzó (cámaras prearrancadas
+                                  # de `caliente.py`, que se preparan en un proceso y se usan en otro).
+                                  start_new_session=nueva_sesion)
         for _ in range(100):
             if self.sock.exists():
                 break

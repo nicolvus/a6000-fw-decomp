@@ -625,8 +625,11 @@ Esta sección **sustituye** el estado de §15 (que es la foto del 05-12). Lo med
    tres lecturas separadas) y ninguna interrupción las saca; el reinicio del vigilante es lo único que
    anima la sesión. Lo que falta es el camino de IRQ tras el load (los 20 dispositivos de
    `hw/misc/cxd90014_*.c` tampoco declaran `vmstate`), no la RAM ni los temporizadores. El atajo que
-   sí da «cámara lista» en un segundo sin snapshot es prearrancar y reutilizar el proceso
-   (`stop`/`cont` por el monitor que ya usa `Sesion`).
+   sí da «cámara lista» en un segundo está **hecho y medido**: `scripts/emu/caliente.py` prearranca
+   cámaras, las pausa y las entrega a un cliente en **98 ms** con la misma firma de pantalla,
+   foto (`DCIM/10040101/DSC03046.JPG`) y apagado limpio (`runs/pool`); la imagen de partida la
+   fabrica `scripts/emu/prepara_arranque.py` (`runs/estado-listo/camara.nand`, sha256
+   `ae1a60b5…`), que sale de la app de PlayMemories y apaga limpia.
 4. **`escalera --updater`** — no llega a la escalera: el núcleo del actualizador arranca y su Darwin se
    queda en `state 4` esperando al PC (D-18). El camino comparable es `--usb`.
 5. **Las funciones del CFW una por una** (Film/LUT, Picture Profile, NR, grano, de-squeeze,

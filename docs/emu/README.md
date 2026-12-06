@@ -185,6 +185,26 @@ pestaña resaltadas por color, Backup de la RAM, contador de la SD, klog y PC. E
 Si la UI no llega a la pantalla de disparo, los pasos que dependen de ella salen `BLOQUEADO` con la
 causa, nunca en verde.
 
+### 3 bis ter. Cámara lista en un segundo: prearrancar y reutilizar
+
+El snapshot por migración de QEMU todavía no devuelve la cámara a la vida (D-23), pero el caso de uso
+—«probar en segundos»— sí está cubierto: se arranca **una vez**, se deja la cámara en la pantalla de
+disparo y se pausa; cada prueba la reanuda en milisegundos. Medido: **98 ms** de entrega, misma firma
+de pantalla, foto y apagado limpio (`runs/pool`).
+
+```bash
+# 1) imagen de partida: sale de la app de PlayMemories una vez y apaga limpio
+python scripts/emu/prepara_arranque.py ~/.cache/a6000-emu/emu-fidelidad/runs/estado-listo
+# 2) cámaras prearrancadas y pausadas (cada una con su copia reflink de NAND y su SD)
+python scripts/emu/caliente.py prepara ~/.cache/a6000-emu/emu-fidelidad/runs/estado-listo/camara.nand ~/.cache/a6000-emu/emu-fidelidad/runs/pool --cuantas 2
+# 3) un cliente se lleva una (ya reanudada) y suelta el hueco al terminar
+python scripts/emu/caliente.py toma   ~/.cache/a6000-emu/emu-fidelidad/runs/pool
+python scripts/emu/caliente.py suelta ~/.cache/a6000-emu/emu-fidelidad/runs/pool --indice 0
+```
+
+En Python, `caliente.toma(carpeta)` devuelve un `caliente.Externa`, que es un `Sesion` del arnés
+(mismos `tecla`, `captura`, `hmp`, `klog`) pero **sin lanzar QEMU**.
+
 ## 3 ter. API de control (JSON por socket)
 
 ```bash
