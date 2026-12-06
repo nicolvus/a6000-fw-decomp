@@ -35,7 +35,7 @@ def sh(host: str, *cmds: str) -> list[str]:
 
 
 def bk_r(host: str, ident: int) -> int:
-    out = sh(host, f"bk r {ident:x}")[0]
+    out = sh(host, f"bk.elf r {ident:x}")[0]
     hexes = [x for x in out.replace("\n", ",").split(",") if len(x.strip()) == 2]
     if not hexes:
         raise RuntimeError(f"bk r {ident:#x} sin dato: {out!r}")
@@ -43,7 +43,7 @@ def bk_r(host: str, ident: int) -> int:
 
 
 def bk_w(host: str, ident: int, v: int) -> None:
-    out = sh(host, f"bk w {ident:x} {v:02x}")[0]
+    out = sh(host, f"bk.elf w {ident:x} {v:02x}")[0]
     if "error" in out.lower():
         raise RuntimeError(f"bk w {ident:#x} {v}: {out!r}")
 
@@ -95,11 +95,11 @@ def datos(host: str, out: Path) -> None:
     for nombre, salida in zip(cmds, sh(host, *cmds.values())):
         (d / nombre).write_text(salida)
     # C-14: 4 MiB desde 0x83400000 (anillos de log del userland y del núcleo), por la SD y la app
-    sd = next((p for p in ("/mnt/sdcard", "/android/mnt/sdcard") if "ok" in sh(host, f"[ -d {p}/DCIM ] && echo ok")[0]), None)
+    sd = next((p for p in ("/mnt/sdcard", "/android/mnt/sdcard") if "SD_2" in sh(host, f"[ -d {p}/DCIM ] && echo SD_$((1+1))")[0]), None)
     if sd:
-        sh(host, f"dd if=/dev/mem of={sd}/serie_ram83400000.bin bs=65536 skip={0x83400000 // 65536} count=64 2>&1")
-        (d / "ram_0x83400000.bin").write_bytes(http(host, "/file?p=/mnt/sdcard/serie_ram83400000.bin", 300))
-        sh(host, f"rm -f {sd}/serie_ram83400000.bin")
+        sh(host, f"dd if=/dev/mem of={sd}/RAM834.BIN bs=65536 skip={0x83400000 // 65536} count=64 2>&1")
+        (d / "ram_0x83400000.bin").write_bytes(http(host, "/file?p=/mnt/sdcard/RAM834.BIN", 300))
+        sh(host, f"rm -f {sd}/RAM834.BIN")
     print(f"datos en {d} ({len(list(d.iterdir()))} ficheros)")
 
 
@@ -117,8 +117,8 @@ def main() -> int:
     out.mkdir(parents=True, exist_ok=True)
 
     print("app:", http(h, "/info").decode().strip())
-    if "bk" not in sh(h, "which bk bk.elf; ls /bin/bk*")[0]:
-        raise SystemExit("no encuentro bk en la cámara: no escribo nada")
+    if "BK_2" not in sh(h, "[ -x /usr/bin/bk.elf ] && echo BK_$((1+1))")[0]:
+        raise SystemExit("no encuentro bk.elf en la cámara: no escribo nada")
     if not a.sin_datos:
         datos(h, out)
 
