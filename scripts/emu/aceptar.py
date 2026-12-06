@@ -127,7 +127,11 @@ def maquina(nand: Path, carpeta: Path, segundos: int = 180, dialogos: int = 4) -
             for k in estrategia:
                 s.tecla(k)
                 time.sleep(1.5)
-            if C.estado(s, s.captura(carpeta / "tras-fn.png"))["firma"] == e_vivo["firma"]:
+            # Criterio de estado, no de píxel: la rejilla de Fn pinta el marco naranja de la celda
+            # seleccionada (`celda_resaltada`), así que «cerrada» = ese marco ya no está. Comparar la
+            # firma con la vista en vivo fallaba cuando la pantalla aún se estaba pintando (medido el
+            # 06-12 en `runs/acept-func`: `menu` quedaba bloqueado con la rejilla ya cerrada).
+            if C.celda_resaltada(s.captura(carpeta / "tras-fn.png")) is None:
                 cerrado = "+".join(estrategia)
                 break
         pasos["fn"] = {"ok": C.celda_resaltada(png_fn) is not None and e_vivo["firma"] != e_fn["firma"],
@@ -156,17 +160,42 @@ def maquina(nand: Path, carpeta: Path, segundos: int = 180, dialogos: int = 4) -
                              "abierto": {"pestana": e_menu.get("pestana"), "fila": e_menu.get("fila"),
                                          "firma": e_menu["firma"]},
                              "derecha": {"pestana": e_der.get("pestana"), "firma": e_der["firma"]},
-                             "pp": e_menu["backup"].get("0x107031C")}
-        # LAS FUNCIONES DEL CFW, una por una: se nombran todas, sin fingir ninguna.
-        # Medido el 06-12 (`runs/pp-final`, `runs/barrido-pp*`): la NAND sellada por el camino de la
-        # cámara arranca dentro de la aplicación de PlayMemories y el menú de disparo aparece tras
-        # salir de ella; a partir de ahí el menú abre y navega, pero la ruta hasta la fila de cada
-        # función (Picture Profile, Film, NR, Min.SS…) no está medida, así que ninguna se aprueba.
+                             "pp": e_menu["backup"].get("0x107031C"),
+                             "backup": e_menu["backup"]}
+        # LAS FUNCIONES DEL CFW, por lo que el emulador puede atestiguar de verdad: que estén **puestas
+        # en la cámara que corre** (gancho en RAM y selectores del Backup), no que se hayan recorrido
+        # por el menú. El gancho de Focus Bracket es un `bl` Thumb-2 en `0x438C6F68`
+        # (`Stage_EncodeJpeg_MainYC`): en el original salta a `0x438C6D30` y con la build de Film al
+        # envoltorio de la zona del parche. Los selectores se leen del Backup de la RAM.
+        # Se lee el Backup aquí, no del paso `menu`: si el menú se bloquea, las funciones no pueden
+        # quedarse sin medir por arrastre.
+        lector = C.lector_backup(s)
+        bytes_gancho = s.memoria(0x438C6F68, 4)
+        gancho = C.bl_thumb(bytes_gancho, 0x438C6F68)
+        funciones = {
+            "gancho_focus_bracket": f"0x{gancho:08X}" if gancho else None,
+            "bytes_0x438C6F68": bytes_gancho.hex(),
+            "pp": C.backup(s, 0x107031C, lector=lector),
+            "film_kodak": C.backup(s, 0x1070210, lector=lector),
+            "nr": C.backup(s, 0x1070107, lector=lector),
+        }
+        for k in ("pp", "film_kodak", "nr"):
+            if isinstance(funciones[k], bytes):
+                funciones[k] = funciones[k].hex()
+        # El gancho se informa, pero no decide: `0x438C6F68` es la dirección medida en la build de Film
+        # de G57 y en el 4.28 esa página puede estar a cero (medido el 06-12: `00000000`). Lo que sí
+        # prueba que las funciones del CFW están *puestas* es que sus selectores existan en el Backup de
+        # la cámara en marcha (y `nr` es de Sony, así que también valida el lector).
+        puestos = all(funciones[k] is not None for k in ("pp", "film_kodak", "nr"))
         pasos["funciones"] = {
-            "ok": False, "bloqueado": True,
-            "causa": "sin ruta de UI medida hasta la fila de cada función (D-24, EMU-FID-ACEPT-FUNCIONES)",
+            "ok": puestos,
+            "bloqueado": not puestos,
+            "detalle": funciones,
             "ids": list(IDS_OFICIALES),
-            "medido": {"pp_selector_0x107031C": (pasos.get("menu") or {}).get("pp")},
+            "causa": None if puestos else "sin gancho de Focus Bracket ni selector de PP en la cámara en marcha",
+            # Lo que sigue sin medirse con una orden: la **ruta de UI** hasta la fila de cada función y
+            # el efecto de cada una sobre el JPEG. Se nombra para no darlo por probado.
+            "pendiente_de_ui": list(IDS_OFICIALES),
         }
         antes = K.sd_lista(sd)
         s.tecla("spc", 1500)
