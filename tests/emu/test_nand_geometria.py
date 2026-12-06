@@ -65,3 +65,18 @@ def test_el_modelo_sirve_otro_chip_y_se_sabe():
     # lo que dice la cámara, para que se vea la diferencia en el mismo sitio:
     assert (_reg(0x170), _reg(0x150)) == (0x800, 0x40)      # 2048 B de página, 64 páginas/bloque
     assert _define("NBLK") * 2 == 4096                      # devinfo[4] de la cámara
+
+
+@falta
+@pytest.mark.skipif(not MODELO.is_file(), reason="falta el árbol del emulador")
+def test_la_placa_escribe_la_lista_medida():
+    """La lista que la placa deja en `0xC0000C00` (y su cuenta) son los bytes de la cámara (C-06)."""
+    placa = MODELO.parents[1] / "arm/sony_a6000.c"
+    fuente = placa.read_text()
+    m = re.search(r"static const uint16_t ibt\[16\] = \{(.*?)\};", fuente, re.S)
+    assert m, "no encuentro la lista en la placa"
+    palabras = [int(x, 0) for x in re.findall(r"0x[0-9a-fA-F]+|\b\d+\b", m.group(1))]
+    assert palabras == list(struct.unpack_from("<16H", ESRAM.read_bytes(), 0xC00))
+    cabecera = re.search(r"static const uint32_t ip\[5 \+ 50\] = \{\s*([^,]+),([^,]+),([^,]+),", fuente)
+    assert cabecera, "no encuentro la cabecera del init_param en la placa"
+    assert (int(cabecera.group(2), 0), int(cabecera.group(3), 0)) == (0xC0000C00, 6)

@@ -100,9 +100,10 @@ Son exactamente los **6 bloques reservados** `{0,1,2,3,4,5}` que `nand.ko` apart
 con `devinfo[2] = 6` como cuenta. **No hay ninguna marca de fábrica** en este ejemplar. Por eso
 desaparece el `[?] reconstructed` de §4.2 de la referencia.
 
-El modelo sigue con su lista vieja (`{0x10, 0..5}` y cuenta 7, del `IRAM.BIN` del 20-10): con ella el
-invitado arranca y sella con `antiguo`, y no se ha cambiado para no mezclar dos cambios en el mismo
-paso. Queda anotado como EMU-FID-NAND-LISTA en `docs/PENDIENTES.md`. La lista medida es la de arriba.
+La placa del modelo escribe esos mismos bytes desde el parche `183-nand-lista-bloques-malos.patch`
+(antes metía un `0x10` como «bloque malo de fábrica» y contaba 7, que no está en ningún volcado). Prueba:
+`tests/emu/test_nand_geometria.py::test_la_placa_escribe_la_lista_medida`, y el arranque con el defecto
+de la cámara sigue llegando a userland (`runs/verif-ibt`, 338 líneas de ulog).
 
 ---
 
