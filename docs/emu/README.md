@@ -23,6 +23,13 @@ bash scripts/emu/montar.sh          # aplica scripts/emu/maquina/*.patch en el o
   `A6000_ARRANQUE` (segundos hasta live view), `A6000_OLD=1` (anular la caché de compilación).
 * Provisionar una NAND tarda ~15 s; arrancarla hasta live view, ~2-3 min.
 
+**`montar.sh` es idempotente solo si los parches no se solapan.** Volver a montarlo sobre un árbol ya
+parcheado puede decir «no aplica» en un parche cuyos contextos cambiaron otros posteriores (visto con
+`116-pmic` el 06-12): el árbol compilado sigue siendo válido, pero para reaplicar en limpio hay que
+partir de cero (`rm -rf $A6000_COMPLETO/a6000-qemu` y `bash scripts/emu/montar.sh`). Y `escalera --usb`
+necesita el paquete `pmca/firmware` completo: `references/pmca` no lo trae, así que exporta
+`A6000_PMCA_SRC=<Sony-PMCA-RE completo>` antes de montar (si falta, `montar.sh` avisa).
+
 ## 2. Probar un cambio sin construir ni sellar un `.dat`
 
 ```bash
@@ -174,7 +181,32 @@ s = C.Sesion(nand, carpeta, cmdline_extra="no_console_suspend")
 print("\n".join(s.dmesg()))     # UDIF: suspend start/end: <dispositivo> … y el que falla
 ```
 
-Con eso se ve la cadena entera de ~40 dispositivos. Medido el 05-12 (D-17): **todas** terminan en
+**Cuidado: la suspensión no es la causa del apagado en frío (corregido el 06-12).** La cadena de
+dispositivos está limpia; el apagado lo decide **antes** el invitado por temperatura de caja: la trama
+del sub-micro llevaba `+0x3A = 0` («sin medida»), upm la leía como nivel 5 y escribía
+`[M_ROOT] setCautionOffFactor() OffFactor : OFF_BY_BOX_THERMAL`. Con
+`170-termistor-caja-medido.patch` (`+0x3A = 0x027D`) ni la NAND de fábrica ni la del CFW se apagan y
+las dos pintan el diálogo de primera vez. Para verlo en vivo:
+
+```bash
+# traza de la decisión térmica de upm (escribe en el anillo del invitado y en un fichero)
+python scripts/emu/completa.py arrancar NAND CARPETA --segundos 200   # con -M termica=si,ver abajo
+```
+
+```python
+s = C.Sesion(nand, carpeta, ("-M", f"sony-a6000,termica=si,trazas={carpeta}/trazas.txt"))
+```
+
+`caja=<código>` dentro de la banda `0x244..0x2B4` es sano (`nivel=2, motivo=normal`); `caja=0` es el
+aviso máximo. La palanca `-M sony-a6000,thermal-codes=BOX[,BATT]` y `A6K_TRAMA_POKE="0x3a=.."` sirven
+para bisecar sin recompilar.
+
+**La NAND maestra es de solo lectura (D-21).** El invitado la escribe en cada arranque (sella la WBI,
+deja marcas), así que el maestro se copia con `cp --reflink=auto` a `runs/<paso>/` y se arranca la
+copia; arrancar el maestro «para mirar» invalida las corridas siguientes (se quedan en ~107 líneas de
+`klog`).
+
+Con `no_console_suspend` se ve la cadena entera de ~40 dispositivos. Medido el 05-12: **todas** terminan en
 `UDIF: suspend end`, `PM: late suspend of devices complete` y `Disabling non-boot CPUs`, así que el
 fallo que deja `sus_error = 1` en `0x80021060` no es de ningún `.suspend()` de dispositivo: está en
 `udif_driver_suspend()`, que corre en `cxd90014_pm_prepare()` (`pm.c:249`) **antes** de congelar los

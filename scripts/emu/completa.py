@@ -551,7 +551,7 @@ def escalera(paquete: Path | None, carpeta: Path, *, setting: list[Path] = (), m
     # `rtc-lost=on` va por defecto en `Sesion`: la WBI de la cámara se sella con la palabra de traspaso
     # 0x800210E4 = 1 (reloj sin fijar; medido en la 4.11 sellada en cámara). Con 0, udate toma el reloj del
     # submicro emulado y la WBI difiere de la de la cámara.
-    extra = (("-M", f"sony-a6000,usb-socket=127.0.0.1:{puerto}"),) if usb else ()
+    extra = ("-M", f"sony-a6000,usb-socket=127.0.0.1:{puerto}") if usb else ()
     s = Sesion(n, carpeta / "vm", extra)
     fin, sellado = time.time() + minutos * 60, False
     try:
