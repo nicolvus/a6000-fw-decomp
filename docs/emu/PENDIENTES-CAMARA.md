@@ -108,6 +108,27 @@
   (`docs/emu/README.md` §5) y la comparación de `hand-off` que hoy solo se hace contra el volcado de
   `analysis/camera-dumps/20261128-411-wbi1`.
 
+### C-17. El `devinfo` de NAND que usa la cámara de verdad (palabras 4, 5, 7, 8 y 12)
+
+* **Qué falta:** el bloque `devinfo` que el firmware de la cámara lee al inicializar el NAND, tal cual,
+  y las líneas de klog con que el driver lo imprime (geometría, bloques por die, umbral ECC, bloques
+  malos iniciales). Hoy el parche `111-nand-devinfo-camara` afirma que sus valores (`0x1000, 0x56, …,
+  0x186a0, …, 1`) salen de `analysis/camera-dumps/20261128-411-wbi1`, y el 112 los sustituye por los
+  antiguos (`0x800, 0x2e, 5, 0xc350, 0, …, 4`) porque son los que sellan la WBI en la escalera BIS. No
+  está verificado **qué palabra** decide el comportamiento en el modelo (`hw/arm/sony_a6000_nand.c`,
+  `A6K_DEVINFO`): la 4 se usa como cota de bloques por die y las páginas del modelo son de 4096 B, así
+  que un valor de cámara mal escalado cambia la aritmética sin cambiar el dispositivo físico.
+* **Subsistema:** NAND (2) y arranque/actualizador (11).
+* **Cómo:** en el actualizador (o en un arranque normal), con la sonda puesta, romper justo después de
+  la inicialización del NAND (`mumin_devif_get_initial_bad_pblks` / `boss_lld_direct_get_ecc_thresh`,
+  direcciones en `analysis/rea-independent`) y volcar la `struct` devinfo completa (13 `u32`) y la tabla
+  de bloques malos. Si hay shell por telnet, basta `dmesg | grep -i -E "devinfo|nand|ecc"`.
+* **Riesgo:** bajo (lectura; no escribe NAND). No cortar la alimentación durante el volcado.
+* **Desbloquea:** decidir si `A6K_DEVINFO` debe ser el de la cámara o el antiguo. Mientras no haya dato,
+  el defecto de las pruebas de escalera es `A6K_DEVINFO=antiguo`
+  (`tests/emu/test_devinfo_escalera.py`) y **el efecto del valor real queda `NO_VERIFICADO`**; también
+  desbloquea D-17 si la escalera solo sella con una de las dos juegos de valores.
+
 ## Prioridad 2 — desbloquea vídeo y foto (lo que hoy fabrica el anfitrión)
 
 ### C-03. Un clip real y su audio

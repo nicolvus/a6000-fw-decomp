@@ -385,7 +385,17 @@ prefetch, 7 318 data). Es **D-12**, el bloqueante número uno de la aceptación:
 completa no llegue a la pantalla de disparo con una NAND del CFW, `scripts/emu/aceptar.py` marca `ui`
 en rojo y las funciones en `BLOQUEADO` en vez de dar un verde que no significa nada.
 
-**Corregido el 05-12-2026, con la pantalla delante: con la NAND de fábrica el frío llega a la UI y al menú.**
+**Matizado el 05-12-2026 (segunda lectura de los mismos logs): con la NAND de fábrica se llega a la UI y al
+menú, pero por la reanudación de la WBI, no por el frío.** Los tres runs que muestran pantalla
+(`runs/pantalla`, `runs/ui`, `runs/ui2`) arrancan con `LD3: Load Image WBI1 MODE#11 (RMEM lost)`
+(`runs/pantalla/qemu.log:8`), o sea el camino de reanudación del *loader*; `runs/base-hoy` —misma NAND de
+fábrica, **misma** línea `LD3 WBI1`— suspende a los 13,2 s y se apaga en frío (`next 0x21, sus_error 1`).
+Así que el mismo camino de arranque unas veces pinta y otras se apaga: **qué decide una cosa y la otra
+está `NO_VERIFICADO`** y es la pista más barata para D-17 (no es «frío contra caliente»). El frío de
+verdad, el `stage 2` del *loader* (`runs/dev-viejo/vm/qemu.log:12`), solo se ha visto con el núcleo del
+actualizador.
+
+**Lo medido antes sigue en pie para el contenido:**
 Una copia de `base.nand` con `rtc-lost=on` muestra a los 100 s el diálogo de primera vez
 **«Ajustar área/fecha/hora.»** (`runs/pantalla/pantalla.png`: 640×480, 134 colores, **no** negra), después
 el aviso de PlayMemories (`runs/ui/2-tras-cancelar.png`) y, con cuatro `ret`, el menú **«Ajuste fecha/hora»**
@@ -482,7 +492,7 @@ Lo que sigue sin poder probarse sin la cámara está en
 | Líneas `L:` de Loader3 | **Todas** las que escribe el emulador existen tal cual en alguna captura de la cámara (`KEY_L#201 RMEM#0 R_REQ#0 H/C#0`, `IC#7 VER.B#00.46 C#00.78`, `BACKUP[FILE#1 RST#0 ERR#0-0] DATE[1] DDR[0]`) | `tests/emu/test_lineas_loader3.py` (`A6000_FRIO=1`), verde |
 | OpenGate (bytes) | La pila del 4.28 con `og`, en el orden del constructor, conserva los dos ganchos y las dos cuevas | `tests/gui/test_og_pila_bytes.py`, verde |
 | Mapa de memoria | El invitado ve lo mismo que la cámara: `Memory: 256MB 576MB = 832MB total` y los mismos `memplug` en `0x90000000…` | `tests/emu/test_lineas_loader3.py::test_el_mapa_de_memoria_es_el_de_la_camara` (verde, mismo arranque que las líneas `L:`) |
-| Userland y UI en frío | Con NAND de fábrica el invitado pinta el diálogo de primera vez y navega el menú (`runs/pantalla/pantalla.png`, `runs/ui2/3-pantalla.png`); el ulog del userland va por `[00065.337] [CAMERA_MAIN_SYNC]…` | `tests/emu/test_arranque_frio.py::test_el_frio_con_nand_de_fabrica_llega_a_la_ui` (`A6000_FRIO=1`), `Sesion.ulog()` |
+| Userland y UI tras reanudar la WBI | Con NAND de fábrica (`LD3 WBI1 MODE#11`) el invitado pinta el diálogo de primera vez y navega el menú (`runs/pantalla/pantalla.png`, `runs/ui2/3-pantalla.png`); el ulog del userland va por `[00065.337] [CAMERA_MAIN_SYNC]…` | `tests/emu/test_arranque_frio.py::test_el_frio_llega_a_init_y_no_se_apaga_por_la_cadena_termica` (`A6000_FRIO=1`, mide `init (1)`), `Sesion.ulog()` |
 | Entrada de teclas | `down`+`ret` cierran el diálogo y `ret` navega el menú de ajuste, con la pantalla cambiando | `runs/ui/2-tras-cancelar.png`, `runs/ui2/3-pantalla.png` |
 | `SSBI Create Completed!` | El emulador **no** lo imprime en un arranque normal porque su WBI ya está sellada (vector `…_ssboot`), igual que la cámara | `docs/emu/DIVERGENCIAS.md` D-14, `pm.c:272-277`, `resume.S:51-70` |
 | Pila de parches | Aplica entera sobre `28455f9` en orden y reconstruye desde cero | `tests/test_emu_wbi_25_integracion.py::test_la_pila_aplica_entera_sobre_28455f9`, `scripts/audit/check_order.py` |
@@ -497,7 +507,7 @@ detector en [`docs/emu/DIVERGENCIAS.md`](../emu/DIVERGENCIAS.md).
 
 ### 15.3 Qué quedó bloqueado y por qué
 
-1. **D-12, acotada al paquete del CFW (05-12-2026).** El frío con la **NAND de fábrica** sí llega a la UI
+1. **D-12, acotada al paquete del CFW (05-12-2026).** La **NAND de fábrica** sí llega a la UI (por `LD3 WBI1`, ver §12)
    y a los menús (§12, `runs/ui2/3-pantalla.png`, prueba opt-in verde). Lo que no arranca es el frío con
    las NAND del CFW: no reanudan la WBI (`stage 2 — kernel+initrd from NAND`, `runs/cfw-ui`) y acaban en
    `init (1)` con el ulog vacío y la pantalla negra. El atajo «paquete 4.28 sobre la WBI 3.21» también se

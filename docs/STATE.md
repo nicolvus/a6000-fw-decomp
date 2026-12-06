@@ -70,6 +70,15 @@
 > `-d exec -dfilter 0x4004de00..0x4004df50` el invitado no llega a ese hook. Detalle y lista de lo que
 > falta de la cámara: [`docs/emu/DIVERGENCIAS.md`](emu/DIVERGENCIAS.md) (D-16, D-17) y
 > [`docs/emu/PENDIENTES-CAMARA.md`](emu/PENDIENTES-CAMARA.md) (C-15, C-16).
+>
+> **Control del 05-12 por la noche: el síndrome `sus_error 1` ya no sale y el bloqueo es otro.** Con
+> `escalera` sin `--updater`, palabras viejas: ni suspensión ni apagado, `init` a 16 s y userland vivo
+> (`klog` 403, `ulog` 331, `runs/dev2-viejo`); con las palabras de la cámara sobre la misma imagen: lee
+> otro bloque físico (`0x5a0` en vez de `0x50a`), `error unknown partition table` y el userland no
+> arranca (`runs/dev2-cam`, 358 líneas, `ulog` 0). Provisionar con esas mismas palabras **no cambia
+> nada** (`runs/dev3-cam`, `diff` vacío): la imagen no se reparte con el `devinfo`, solo se lee con él
+> → D-19, y el arreglo es la ficha del chip en el modelo. `--updater` no llega a la escalera: Darwin
+> se queda en `state 4` esperando el PC (D-18; el camino es `escalera <…>.dat --usb`).
 
 ## Descenso de versión al instalar un CFW: no directo; `--reflash`, `dat4` o VERSKIP (29-11-2026, estático)
 

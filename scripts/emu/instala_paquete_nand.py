@@ -9,6 +9,7 @@ Con `--setting FICHERO...` copia además esos ficheros en `/setting` (el estado 
 `DmmConfig.bin` corregido que no viaja en el paquete).
 Uso: .venv/bin/python scripts/emu/instala_paquete_nand.py <dev_nflasha.bin> <firmware.tar> <salida.bin> [--setting F...]
 """
+import os
 import re
 import shutil
 import subprocess
@@ -78,14 +79,16 @@ def instala(volcado: Path, tar: Path | None, salida: Path,
                 img = Path(t) / "setting.img"
                 img.write_bytes(fat)
                 for n, d in sorted(ajustes.items()):
-                    (Path(t) / n).parent.mkdir(parents=True, exist_ok=True)
-                    (Path(t) / n).write_bytes(d)
-                    if "/" in n:        # mtools no crea las carpetas: `updater/mode`, etc.
-                        subprocess.run(["mmd", "-i", str(img), f"::/{n.rsplit('/', 1)[0]}"],
-                                       check=False, capture_output=True)
-                    subprocess.run(["mcopy", "-o", "-i", str(img), str(Path(t) / n), f"::/{n}"], check=True,
-                                   capture_output=True)
+                    (Path(t) / "st" / n).parent.mkdir(parents=True, exist_ok=True)
+                    (Path(t) / "st" / n).write_bytes(d)
                     hecho.append(f"/setting/{n} {len(d)} B")
+                # Un solo `mcopy -s`: crea las carpetas él mismo y no usa `mmd` (que se quedó
+                # bloqueado para siempre en un `::/updater`, 05-12). DEVNULL + timeout para que
+                # mtools nunca pare una escalera; MTOOLS_SKIP_CHECK evita sus preguntas.
+                subprocess.run(["mcopy", "-o", "-s", "-i", str(img),
+                                *[str(p) for p in sorted((Path(t) / "st").iterdir())], "::/"], check=True,
+                               capture_output=True, stdin=subprocess.DEVNULL, timeout=120,
+                               env=os.environ | {"MTOOLS_SKIP_CHECK": "1"})
                 nuevo = img.read_bytes()
             assert len(nuevo) == tam
             f.seek(inicio)

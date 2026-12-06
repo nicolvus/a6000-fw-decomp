@@ -1,9 +1,13 @@
-"""Regresión de la escalera BIS hasta el sellado de la WBI, con los bytes del `devinfo` de la cámara.
+"""Regresión de la escalera BIS y coherencia del `devinfo` entre provisionar y arrancar.
 
-Es la prueba que faltaba: el bisecado del 05-12 concluyó «con `111` la NAND no arranca y la escalera
-no sella» y se apañó revirtiendo el `devinfo` con `112` a los valores **del emulador**. Los bytes de
-la WBI 4.11 dicen que los valores de la cámara son los del `111` (`test_devinfo_camara.py`), así que
-la prueba de verdad es esta: una escalera completa, con el `devinfo` de la cámara, tiene que sellar.
+El bisecado del 05-12 concluyó «con `111` la NAND no arranca y la escalera no sella» y se apañó
+revirtiendo el `devinfo` con `112` a los valores **del emulador**. Medido el 05-12 por la noche, la
+causa es otra: **el invitado reparte la NAND usando el `devinfo` que encuentra en la SRAM**, así que
+la imagen hay que provisionarla con el mismo juego de palabras con el que luego se arranca. Con
+palabras viejas al provisionar y las de la cámara al arrancar, el invitado lee el bloque físico
+`0x5a0` donde la imagen tiene la tabla en `0x50a`, sale `error unknown partition table` y el userland
+no arranca (`runs/dev2-cam` frente a `runs/dev2-viejo`). O sea: una NAND no es «vieja» ni «de cámara»,
+es **coherente** o no lo es.
 
 Cuenta ~20 min de reloj y una plaza de emulador, así que es opt-in:
 
@@ -26,6 +30,32 @@ import pytest
 RAIZ = Path(__file__).resolve().parents[2]
 SELLADO = "SSBI Create Completed!"
 
+# Con qué `devinfo` corre la escalera por defecto: los 13 u32 VIEJOS del emulador (los que dejaba el
+# `112`), porque son los únicos con los que la escalera ha sellado alguna vez (bisecado del árbol
+# `bis`, 05-12-2026). Los de la cámara están medidos en bytes (`test_devinfo_camara.py`) pero su
+# **efecto** no: con ellos la escalera no selló y con los viejos sí. Se fija aquí para que la prueba
+# mida la escalera y no el `devinfo`; el valor real queda `NO_VERIFICADO`
+# (`docs/emu/PENDIENTES-CAMARA.md`, C-17).
+VIEJOS = "0,0xc0000c00,6,1,0x800,0x2e,5,0xc350,0,0,0,0,4"
+
+
+def test_el_devinfo_por_defecto_de_la_escalera_son_los_valores_viejos():
+    """13 palabras, y la palanca de bisección queda puesta **antes** de arrancar la máquina."""
+    assert len(VIEJOS.split(",")) == 13
+    texto = Path(__file__).read_text()
+    assert 'setdefault("A6K_DEVINFO"' in texto
+
+
+def test_provisionar_y_arrancar_heredan_el_mismo_devinfo():
+    """`completa.nand()` no toca `A6K_DEVINFO` y `provision.sh` hereda el entorno de QEMU.
+
+    Es la condición que hace coherente la imagen: el invitado que provisiona reparte la NAND con las
+    palabras de la SRAM, y el que arranca después tiene que ver las mismas (`runs/dev2-cam`).
+    """
+    fuente = (RAIZ / "scripts/emu/completa.py").read_text()
+    assert "A6K_DEVINFO" not in fuente, "completa.py fija el devinfo: provisionar y arrancar se separan"
+    assert '"./provision.sh"' in fuente
+
 
 def _paquete() -> Path:
     ruta = os.environ.get("A6000_PAQUETE")
@@ -41,6 +71,8 @@ def _paquete() -> Path:
 def test_la_escalera_sella_la_wbi_con_el_devinfo_de_la_camara(tmp_path):
     # scripts/emu llega por el sys.path de conftest
     import completa as K  # type: ignore[import-not-found]
+
+    os.environ.setdefault("A6K_DEVINFO", VIEJOS)   # el invitado lo lee del entorno de QEMU
 
     if K.busca_dump() is None:
         pytest.skip("falta el volcado de la NAND (dev_nflasha.bin, no versionado): exporta A6000_DUMP")

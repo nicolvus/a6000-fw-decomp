@@ -118,3 +118,20 @@ def test_snap_guarda_y_restaura_el_almacenamiento_sin_perder_bytes(tmp_path):
     res = E.snap_restaurar(tmp_path / "snap", tmp_path / "restaurada.img")
     assert res["hashes_iguales"] is True
     assert E.hashes(tmp_path / "restaurada.img") == E.hashes(tmp_path / "snap/nand.img")
+
+
+def test_las_llamadas_a_mtools_no_heredan_la_entrada_estandar():
+    """mtools pregunta por stdin si la imagen no le cuadra: sin `DEVNULL` se cuelga.
+
+    Medido el 05-12: un `mmd ::/updater` se quedó bloqueado más de cinco minutos dentro de la
+    instalación y la escalera no llegaba a arrancar; `mcopy -s` (que crea las carpetas solo) más
+    `DEVNULL` y `timeout` lo cierran. Aquí no se ejecuta nada: se exige que la única llamada de
+    `instala_paquete_nand.py` lleve `stdin=subprocess.DEVNULL`, `-s` y `timeout`, y que no haya `mmd`.
+    """
+    texto = (RAIZ / "scripts/emu/instala_paquete_nand.py").read_text()
+    assert texto.count("subprocess.run(") == 1, "aparecieron llamadas nuevas: revísalas"
+    assert texto.count("stdin=subprocess.DEVNULL") == 1
+    assert texto.count("timeout=120") == 1
+    assert texto.count('"-s"') == 1
+    assert "\"mmd\"" not in texto, "vuelve a usarse `mmd`: se cuelga con `::/updater`"
+    assert texto.count('"MTOOLS_SKIP_CHECK": "1"') == 1
