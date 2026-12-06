@@ -30,9 +30,17 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "scripts/emu"), str(ROOT / "scripts/wbi")]
+
+import devinfo
+
 MAQ = Path(os.environ.get("A6000_COMPLETO") or
            Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "a6000-emu/completo")
 E = MAQ / "a6000-qemu"
+# La palanca `A6K_DEVINFO` admite nombre (`antiguo`/`camara`) y el modelo solo entiende enteros: se
+# expande aquí, una vez, para que lo hereden **todos** los QEMU (el de `provision.sh` incluido, que no
+# pasa por `Sesion` y se quejaba con `se esperan 13 enteros separados por comas`).
+if (resuelto_devinfo := devinfo.resuelve(os.environ.get("A6K_DEVINFO"))):
+    os.environ["A6K_DEVINFO"] = resuelto_devinfo
 DUMP = ROOT / "analysis/camera-dumps/nand-20261020/dev_nflasha.bin"
 # Los `.bin` del volcado no se versionan (916 MB de binarios Sony): en un worktree nuevo `DUMP` no
 # existe y la escalera moría con FileNotFoundError. El volcado puede estar en el repo principal.
@@ -132,8 +140,6 @@ def entorno(nand: Path, sd: Path | None = None, base: dict | None = None) -> dic
     `A6K_DEVINFO` acepta `antiguo`/`camara`; el modelo solo entiende los 13 enteros. Si la variable no
     está, no se pone: el defecto lo fija el parche `113`, no el arnés.
     """
-    import devinfo
-
     env = dict(os.environ if base is None else base) | {
         "A6K_NAND": str(nand.resolve()), "A6K_AUDIO": "none"}
     if sd:

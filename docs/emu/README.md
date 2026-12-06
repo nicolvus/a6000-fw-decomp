@@ -117,6 +117,24 @@ la celda (`pestana_resaltada`: 3 = aplicaciones, 4 = reproducción, `None` en la
 10 ids del Backup desde la RAM del invitado, el contador de JPEG de la SD y el último klog. Ojo: la
 barra naranja de debajo del número es la **página**, no la pestaña.
 
+### 3.0 ter. La palanca del `devinfo` NAND, con nombre
+
+`A6K_DEVINFO` acepta los 13 enteros o un nombre: `antiguo` (0x800/0x2e/5/0xc350, el defecto y el único
+juego con el que la escalera sella) y `camara` (los bytes de la WBI 4.11: 0x1000/0x56/5/0x186a0). El
+alias se expande al importar `completa` (lo hereda hasta el QEMU del provisionado) y `scripts/emu/devinfo.py`
+es la única copia de los dos juegos.
+
+```bash
+# ¿el actualizador entra en modo actualización con estas palabras? (~2 min, no instala)
+M/.venv/bin/python scripts/emu/sonda_devinfo.py              # las 7 variantes
+M/.venv/bin/python scripts/emu/sonda_devinfo.py camara       # solo las de la cámara
+```
+
+Medido el 06-12: `antiguo` entra en 4-20 s; `camara` **no entra nunca** y la escalera por USB muere con
+«No devices found». Palabra a palabra, la 4 sola (`n_pblks/die`) y la 5 sola (`max_bad`) rompen; la 7,
+la 8 y la 12 no. Es el síntoma de que la ficha del chip del modelo (2048 × 64 × 4096 B) no es la de esas
+palabras, y la geometría real es el dato pendiente (C-17).
+
 ## 3 bis. Aceptación con una sola orden
 
 ```bash

@@ -128,6 +128,22 @@
   el defecto de las pruebas de escalera es `A6K_DEVINFO=antiguo`
   (`tests/emu/test_devinfo_escalera.py`) y **el efecto del valor real queda `NO_VERIFICADO`**; también
   desbloquea D-17 si la escalera solo sella con una de las dos juegos de valores.
+* **Medido el 06-12-2026 (control pedido, `runs/ctrl-{viejo,cam,cam2}`, `runs/sonda-devinfo`):** con la
+  misma instalación por USB (`--usb`, `cfw428-listo2`, 4.11 → 4.28), las palabras `antiguo` **instalan
+  el 100 % y sellan** (1580 líneas de klog, 260 de ulog, 5 pasos del *loader*), y las de la cámara no:
+  el invitado **nunca** pide el modo actualización (`Darwin: state 4` = 0), Darwin dice «No devices
+  found» y la escalera muere (`ulog` 0). Reproducido dos veces, la segunda con la máquina vacía, así que
+  no es el puerto USB ni la carga. Bisecado palabra a palabra (`scripts/emu/sonda_devinfo.py`, ~2 min por
+  variante, sin instalar): **la 4 sola (`n_pblks/die` 0x800 → 0x1000) rompe**, **la 5 sola (`max_bad`
+  0x2e → 0x56) rompe**, y la 7, la 8 y la 12 **no** cambian nada. La traza NAND de las dos corridas
+  (`runs/traza-devinfo/*/nand.trace`) no lleva ni un error: el invitado lee los mismos bloques hasta
+  `blk 0x14…0x16` y con las de la cámara **se para en la primera página en blanco** (result 13), mientras
+  con las viejas sigue hasta `blk 0x3a`. Probado también `NBLK 4096 × PPB 32` en el modelo (mismo total,
+  513 MiB): el *loader* ya no encuentra ni la etapa 2, así que el reparto del volcado es **2048 × 64** y
+  el modelo no puede adoptar la geometría de esas palabras sin el dato de la cámara.
+  **Falta entonces:** la geometría física del chip (bloques/die, páginas/bloque, tamaño de página,
+  planos y dies) y el sitio exacto donde el bootloader escribe `0x3F00` (y con qué cifras). Con eso se
+  decide si la verdad es 2048×64 con otro significado para las palabras 4/5, o 4096×Ø con otro reparto.
 
 ### C-18. El código de temperatura de caja que publica av-cam (y el canal del termistor)
 

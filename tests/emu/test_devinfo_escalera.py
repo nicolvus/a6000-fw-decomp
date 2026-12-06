@@ -65,7 +65,23 @@ def test_el_alias_antiguo_se_expande_antes_de_arrancar_qemu():
     assert devinfo.resuelve("camara") == devinfo.texto(devinfo.CAMARA)
     assert devinfo.resuelve("1,2,3") == "1,2,3" and devinfo.resuelve(None) is None
     fuente = (RAIZ / "scripts/emu/completa.py").read_text()
-    assert "if resuelto := devinfo.resuelve(" in fuente
+    assert "if (resuelto_devinfo := devinfo.resuelve(" in fuente
+
+
+def test_el_alias_llega_expandido_al_qemu_de_provision(tmp_path):
+    """`provision.sh` no pasa por `Sesion`: el alias se expande al importar `completa` (regresión 06-12).
+
+    Con `A6K_DEVINFO=camara` tal cual, el QEMU del provisionado moría con
+    `A6K_DEVINFO: se esperan 13 enteros separados por comas` y la escalera seguía con una NAND a medias.
+    """
+    import subprocess
+
+    env = {**os.environ, "A6K_DEVINFO": "antiguo", "A6000_COMPLETO": str(tmp_path)}
+    guion = ("import sys; sys.path.insert(0, 'scripts/emu'); import completa, os;"
+             "print(os.environ['A6K_DEVINFO'])")
+    r = subprocess.run([sys.executable, "-c", guion],
+                       cwd=RAIZ, capture_output=True, text=True, env=env, check=True)
+    assert r.stdout.strip() == VIEJOS
 
 
 def test_el_entorno_de_qemu_no_lleva_ningun_None(tmp_path):
