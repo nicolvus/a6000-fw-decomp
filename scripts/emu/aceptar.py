@@ -161,7 +161,7 @@ def maquina(nand: Path, carpeta: Path, segundos: int = 180, dialogos: int = 4) -
         if fotos:
             lector = C.lector_backup(s)
             actual = C.backup(s, 0x107031C, lector=lector)
-            etiqueta, nuevo = pp.otro(actual)   # PP1…PP9 = 00…08, Off = 09, PP10 = 0A (medido en la cámara)
+            perfil, nuevo = pp.otro(actual)   # PP1…PP9 = 00…08, Off = 09, PP10 = 0A (medido en la cámara)
             antes2 = K.sd_lista(sd)
             puesto = C.pon_en_ram(s, 0x107031C, nuevo)
             leido = C.backup(s, 0x107031C)
@@ -187,7 +187,7 @@ def maquina(nand: Path, carpeta: Path, segundos: int = 180, dialogos: int = 4) -
             # sintético (D-08) y el ajuste solo llega al EXIF. Se dice BLOQUEADO, no verde.
             sin_efecto = bool(jpeg.get("base") and jpeg.get("tras")) and not distintas
             paso_pp = {"ok": bool(distintas), "bloqueado": actual is None or sin_efecto,
-                       "pp_etiqueta_antes": pp.nombre(actual), "pp_etiqueta_puesta": etiqueta,
+                       "pp_etiqueta_antes": pp.nombre(actual), "pp_etiqueta_puesta": perfil,
                        "pp_antes": actual.hex() if actual is not None else None,
                        "pp_puesto": nuevo.hex(), "pp_leido": leido.hex() if isinstance(leido, bytes) else leido,
                        "fotos": fotos2, "jpeg": jpeg, "distintas": distintas,

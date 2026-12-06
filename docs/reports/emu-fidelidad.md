@@ -718,7 +718,22 @@ causa. La tabla de arriba es lo que habrá que batir cuando el ISP aplique algo:
   `avcam.bytes_en_el_paquete`** (`runs/verifica-0612/verifica.json`) — ese paquete **no** lleva el av-cam
   parcheado, que es lo que ya decía D-22; el resto de comprobaciones (grano, `libObj`, `.uxc`) pasan.
 
-### 17.4 Estado de las fichas de cámara
+### 17.4 Aceptación con todos los cambios (`runs/acept-0612`)
+
+Corrida completa sobre la NAND sellada y con la tarjeta nueva: **10 pasos en verde** (`pila`, `devinfo`,
+`inject`, `arranque`, `ui`, `estado`, `foto`, **`cola`**, `fn`, `menu`, `funciones`, `apagado`) y **2
+bloqueados con causa**, que es lo que toca:
+
+* `arranque_frio`: opt-in (`A6000_FRIO=1`), no corre en la aceptación normal.
+* `funcion_pp`: **`BLOQUEADO` con la causa correcta** — «los píxeles no cambian al cambiar el PP: el ISP
+  emulado no lo aplica (D-08)». Escribió `pp1` (00) → `off` (09), leyó `09`, sacó la segunda foto
+  (`DSC04310`, 708 710 B con `EOI`) y comparó píxeles: iguales. Antes esto salía verde comparando el
+  `sha` del fichero, que era un falso positivo (EMU-FID-EFECTO-PP-FALSO).
+
+El paso `cola` midió lo que debía: `DSC04308.JPG` (la foto que trae la tarjeta de la cámara) no necesitó
+nada y la del emulador (`DSC04309`, `EOI` en 708 708) se saneó.
+
+### 17.5 Estado de las fichas de cámara
 
 Cerradas por estos datos: **C-03** (clip real), **C-06** (bloques malos), **C-08** (SD formateada),
 **C-19** (tamaño y cola de la foto) y **C-17 en sus valores**. Superadas: **C-01, C-15, C-16**.

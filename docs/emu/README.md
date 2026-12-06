@@ -191,6 +191,29 @@ pestaña resaltadas por color, Backup de la RAM, contador de la SD, klog y PC. E
 Si la UI no llega a la pantalla de disparo, los pasos que dependen de ella salen `BLOQUEADO` con la
 causa, nunca en verde.
 
+### 3 bis quinquies. Lo que la tarjeta y los ajustes copian de la cámara
+
+Cuatro cosas del emulador salen de datos medidos en la cámara el 06-12-2026 y no de una suposición:
+
+* **La tarjeta nace como la deja la cámara al formatear** (`completa.sd_crea`, C-08):
+  `analysis/camera-dumps/20261206-sd-formateada/contenido` — AVF_INFO con INP/BNP de 32 MiB, M4ROOT,
+  AVCHD/BDMV, SONYCARD.IND, DCIM/10040101 y MP_ROOT/100ANV01. El MBR es el suyo (una partición `0x0C`
+  no activa en el sector 8192). Si el volcado no está, la tarjeta se crea vacía y no se inventa nada.
+* **La cola del JPEG se pone a ceros** (`completa.sd_cola_ceros`/`sd_sana_colas`, C-19/D-27): las 82
+  fotos de la cámara tienen tamaño múltiplo de 32 768 B, el `EOI` antes y ceros detrás; el invitado del
+  emulador volcaba en la cola restos de su búfer. El paso `cola` de la aceptación exige que ya no quede
+  nada que sanear.
+* **El selector de Picture Profile** (`scripts/emu/pp.py`): PP1…PP9 = `00`…`08`, **Off = `09`**,
+  PP10 = `0A`. `pp.otro(v)` da otro perfil válido para medir el efecto en diferencial.
+* **El efecto se mide por píxeles** (`camara.huella_jpeg`): dos JPEG con distinto PP pueden diferir solo
+  en APP1/EXIF. Si los píxeles no cambian, el paso sale `BLOQUEADO` con la causa (el ISP es sintético),
+  nunca verde.
+
+Y la referencia para cuando el ISP aplique algo: `scripts/emu/serie_color.py` deja el ΔE de la serie de
+la cámara en `runs/serie-color/delta-e.json` — **ruido de luz 7,27**, los 41 looks de Film de 8,6 a 57,3,
+los PP de 7,1 a 16,2 y el grano (20/50) por debajo del ruido. El criterio será que el ΔE
+emulador-cámara de cada look quede por debajo de ese ruido.
+
 ### 3 bis quater. Ajustes del CFW en la NAND, fuera de la cámara
 
 `scripts/emu/ajustes_nand.py` lee y escribe ficheros de la FAT de `/setting` de una imagen de NAND y
