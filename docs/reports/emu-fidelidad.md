@@ -718,6 +718,25 @@ causa. La tabla de arriba es lo que habrá que batir cuando el ISP aplique algo:
   `avcam.bytes_en_el_paquete`** (`runs/verifica-0612/verifica.json`) — ese paquete **no** lleva el av-cam
   parcheado, que es lo que ya decía D-22; el resto de comprobaciones (grano, `libObj`, `.uxc`) pasan.
 
+### 17.3bis La foto rápida: medida, y por qué el tope de 3 s no se alcanza
+
+`scripts/emu/mide_foto.py` dispara y muestrea la CPU del QEMU **hijo** (el de `run.sh`) cada 2 s. En
+`runs/foto-med`: los primeros 15 s tras el disparo el anfitrión va a **203-273 % de un núcleo**, luego
+se queda en **~108 %** más de un minuto, y no hay reinicio (el contador de `power-on` del modelo no
+sube en toda la sesión; tampoco en las de referencia). Es decir: **no hay una espera del modelo que
+quitar**; es el codificador de JPEG de 24 MP del propio firmware corriendo a velocidad de TCG (cuatro
+vCPUs ARM emuladas en un x86, del orden de 30-100× más lentas).
+
+De ahí que el tope de 3 s de la ficha EMU-FID-FOTO-RAPIDA quede como **límite medido**, no como verde:
+cumplirlo exigiría bajar la resolución de la foto (infiel: la cámara hace 6000×4000) o acelerar el
+invitado, y no hay KVM de ARM en x86.
+
+El **aviso de fecha** es otra cosa y también está medida: con `rtc_lost=False` el diálogo **sigue
+saliendo** (`runs/rtc-set`), así que no es el reloj del sub-micro. La cámara está en estado de primera
+puesta en marcha (`/setting/first_ssboot`, que escribe el instalador); se quita de raíz guardando el
+perfil tras esa primera puesta en marcha (`completa.py perfil guardar`, NAND+SD) y arrancando de ahí,
+en vez de cerrar el modal con `despeja()` en cada corrida.
+
 ### 17.4 Aceptación con todos los cambios (`runs/acept-0612`)
 
 Corrida completa sobre la NAND sellada y con la tarjeta nueva: **10 pasos en verde** (`pila`, `devinfo`,
