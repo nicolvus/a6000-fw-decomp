@@ -11,6 +11,10 @@ que apaga la cámara. Esa cadena aparece si el arranque se hace con el reloj del
 * `rtc_lost=True`: 359-418 líneas de klog, `L: Kernel Jump[MODE#12]`, `init (1)`
   (`runs/BIS/{camara,viejos}/klog.txt`), y lo mismo con las dos variantes de `devinfo`.
 
+`A6000_NAND` tiene que ser una NAND **de fábrica** (o provisionada desde el volcado). Medido el 06-12:
+con la NAND ya sellada del CFW (`runs/estado-listo/camara.nand`) el frío no llega a `init` en 150 s
+(107 líneas de anillo), porque esa imagen arranca por el camino del BIS, no por el de un frío de fábrica.
+
 Es opt-in porque cada arranque son ~2-3 min de QEMU y una plaza:
 
 ```bash
