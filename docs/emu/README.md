@@ -60,6 +60,20 @@ Límites que hay que saber:
   Si tu prueba depende de la versión declarada, eso lo hace el `.dat` por USB (`completa.py escalera
   --usb`).
 
+### 2 bis. Los artefactos con los que se prueba (y su hash)
+
+La aceptación y las pruebas de función van sobre la **NAND sellada** que dejó la escalera por USB y
+sobre el `.dat` del SSD. Si su hash cambia, lo que se mide ya no es lo mismo:
+
+| Artefacto | Ruta | SHA-256 |
+|---|---|---|
+| NAND sellada (4.28 por USB, 5 pasos, `SSBI Create Completed!`) | `~/.cache/a6000-emu/emu-fidelidad/runs/esc-usb/escalera.nand` | `4388e32b16b7421cb7d32de1744a4fc4056bc81d223ffee8feed36ed8c3ea015` |
+| WBI sellada volcada de esa NAND (`nflasha5`) | `…/runs/esc-usb/nflasha5.bin` | `d01a81435a66d51912c28a532137eaa99887f4227116934151ac4a59c4b5dd26` |
+| Paquete que se instala | `/run/media/nicolas/<uuid>/a6000-archivo/build/cfw428-listo2/package-4.28/firmware_packed.dat` | (del SSD; se comprueba con `verifica`, hoy bloqueado por falta de la base 4.25) |
+
+Cada corrida copia la NAND (`cp --reflink=auto`) y arranca **la copia**: la de `runs/esc-usb` no se
+toca (D-21). Cuando una prueba dé un resultado raro, lo primero es comparar estos hashes.
+
 ## 3. Arrancar, pulsar teclas, leer estado
 
 ```bash
