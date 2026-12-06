@@ -173,6 +173,20 @@
 * **Riesgo:** nulo (solo lectura de la tarjeta).
 * **Desbloquea:** la prueba de contenedor de la aceptación y D-09.
 
+### C-19. El tamaño que la cámara escribe en la entrada de directorio de una foto
+
+* **Qué falta:** el tamaño declarado en la entrada de directorio (`mdir`) de un JPEG de la cámara
+  junto con el tamaño real del fichero y la posición de su `EOI`. Se espera que los tres coincidan
+  (declarado = real = `EOI`+2); hoy el emulador declara **819 200** B para un JPEG de **708 710**
+  (D-27).
+* **Subsistema:** SD/FAT y ruta de guardado del encoder (4 y 6).
+* **Cómo:** una foto con la tarjeta de la cámara, sacarla por lector y `mdir`/`ls -l` del fichero;
+  alternativamente `mdir -i sd.img@@4194304 ::/DCIM/...` sobre una imagen de la tarjeta.
+* **Riesgo:** nulo (lectura).
+* **Desbloquea:** cerrar D-27 en el sitio correcto: si la cámara también declara un tamaño redondeado,
+  el modelo ya es fiel y lo que hay que arreglar es la herramienta; si declara 708 710, el invitado del
+  emulador está escribiendo un tamaño que la cámara no escribe y hay que buscar el punto.
+
 ### C-04. Reparto DMM al empezar a grabar
 
 * **Qué falta:** el reparto real de memoria del mapa DMM cuando el firmware entra en grabación
