@@ -74,8 +74,9 @@ def dispara(host: str, destino: Path, etiqueta: str, registro: list) -> None:
     nuevos: dict[str, int] = {}
     for _ in range(40):                       # el ARW puede tardar más que el callback del JPEG
         time.sleep(0.5)
-        nuevos = {k: v for k, v in lista_dcim(host).items() if k not in antes}
-        if any(k.upper().endswith(".ARW") for k in nuevos) and all(v > 0 for v in nuevos.values()):
+        previo, nuevos = nuevos, {k: v for k, v in lista_dcim(host).items() if k not in antes}
+        listos = any(k.upper().endswith(".ARW") for k in nuevos) and all(v > 0 for v in nuevos.values())
+        if listos and nuevos == previo:       # tamaños estables en dos lecturas: la cámara terminó de escribir
             break
     destino.mkdir(parents=True, exist_ok=True)
     for ruta in sorted(nuevos):
