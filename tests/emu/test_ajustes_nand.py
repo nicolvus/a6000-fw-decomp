@@ -1,0 +1,64 @@
+"""Escritura de un ajuste del CFW en el `Backup.bin` (sin cámara, sin QEMU).
+
+Lo que se prueba es la parte que puede corromper un Backup: que se toque **solo** el byte del ajuste,
+que el tamaño cuadre y que `Data_CalChecksum` (0x20..0x23, suma de los bytes con ese campo a cero) quede
+recalculado. El fichero del modelo se lee y se escribe con mtools sobre la FAT de `/setting`
+(`ajustes_nand.lee`/`escribe`), pero eso necesita una NAND y va aparte.
+"""
+from __future__ import annotations
+
+import struct
+import sys
+from pathlib import Path
+
+import pytest
+
+RAIZ = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(RAIZ / "scripts/emu")]
+
+ajustes = pytest.importorskip("ajustes_nand")
+camara = pytest.importorskip("camara")
+
+PA = 0x82EC0000
+COOKIE = 0xAAAAAAAA
+
+
+def _backup(propiedades: list[tuple[int, bytes]]) -> bytes:
+    """BK4 mínimo: un subsistema con las propiedades dadas, en el mismo orden."""
+    ns, np_ = 1, len(propiedades)
+    doff = 0x100 + 6 * ns + 6 * np_
+    datos = bytearray(doff)
+    struct.pack_into("<3I", datos, 0, PA, COOKIE, 0)
+    datos[0xC:0x10] = b"BK4\x00"
+    struct.pack_into("<5I", datos, 0x10, ns, np_, doff, 0, 0)
+    struct.pack_into("<HI", datos, 0x100, np_, 0)          # subsistema 0: N propiedades desde la 0
+    cuerpo = bytearray()
+    for i, (pid, valor) in enumerate(propiedades):
+        assert i == pid                        # id = (0 << 16) | i
+        off = doff + len(cuerpo)
+        struct.pack_into("<HI", datos, 0x100 + 6 * ns + 6 * i, 0, (len(valor) << 24) | off)
+        cuerpo += valor
+    datos += cuerpo
+    struct.pack_into("<2I", datos, 0x18, doff, len(cuerpo))
+    struct.pack_into("<I", datos, 0x20, 0)
+    struct.pack_into("<I", datos, 0x20, sum(datos[:doff + len(cuerpo)]) & 0xFFFFFFFF)
+    return bytes(datos)
+
+
+def test_pon_cambia_solo_el_valor_y_recalcula_el_checksum() -> None:
+    antes = _backup([(0, b"\x00"), (1, b"\x02"), (2, b"\x07\x08")])
+    despues = ajustes.pon_backup(antes, 0, b"\x06")
+    b_antes, b_despues = camara.Backup(antes), camara.Backup(despues)
+    assert b_despues.get(0) == b"\x06"
+    assert b_despues.get(1) == b"\x02" and b_despues.get(2) == b"\x07\x08"
+    assert b_despues.suma() == struct.unpack_from("<I", despues, 0x20)[0] == b_antes.suma() + 6
+    distintos = [i for i in range(len(antes)) if antes[i] != despues[i]]
+    assert len(distintos) <= 5, distintos      # el valor + el campo del checksum
+
+
+def test_pon_rechaza_tamanos_que_no_cuadran_y_ids_inexistentes() -> None:
+    datos = _backup([(0, b"\x00"), (1, b"\x07\x08")])
+    with pytest.raises(ValueError, match="mide 1 B"):
+        ajustes.pon_backup(datos, 0, b"\x06\x06")
+    with pytest.raises(KeyError):
+        ajustes.pon_backup(datos, 9, b"\x00")
