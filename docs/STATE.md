@@ -71,6 +71,11 @@
 > falta de la cámara: [`docs/emu/DIVERGENCIAS.md`](emu/DIVERGENCIAS.md) (D-16, D-17) y
 > [`docs/emu/PENDIENTES-CAMARA.md`](emu/PENDIENTES-CAMARA.md) (C-15, C-16).
 >
+> **06-12, cierre de Fase 1:** con el termistor arreglado, `escalera <…>.dat --usb` instala el 4.28
+> por el cable virtual (5 %→100 % «Done»), el *loader* encadena cinco pasos y el invitado deja
+> `[ 3.805851] SSBI Create Completed!` → `{"sellada": true}` y `nflasha5.bin` volcado (`runs/esc-usb`).
+> La aceptación del CFW corre entera sobre un maestro limpio sin un solo fallo (`runs/acept-cfw4`).
+>
 > **El 06-12 se cerró la causa de todo lo anterior: era térmica.** La trama del sub-micro llevaba
 > `+0x3A = 0` («sin medida»), upm la lee como la única entrada que sube a nivel 5 y el invitado escribe
 > `OFF_BY_BOX_THERMAL` → suspensión → `stay off, next 0x21` → apagado en frío. Con

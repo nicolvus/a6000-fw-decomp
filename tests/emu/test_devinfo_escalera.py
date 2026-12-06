@@ -122,3 +122,29 @@ def test_el_defecto_del_modelo_son_las_palabras_viejas():
     assert "A6K_DEVINFO" in parche, "el comentario del parche explica la palanca"
     assert "0x00000800" in parche and "0x0000c350" in parche, "el defecto no son las palabras viejas"
     assert "0x00001000" not in parche.replace("-            0x00000000, 0xc0000c00, 0x00000006, 0x00000001, 0x00001000,", "")
+
+
+@pytest.mark.skipif(os.environ.get("A6000_ESCALERA_USB") != "1",
+                    reason="instalación por USB + escalera (~45 min): A6000_ESCALERA_USB=1")
+def test_la_escalera_sella_la_wbi_por_el_camino_de_la_camara(tmp_path):
+    """El `.dat` por el cable USB, Darwin escribiendo y la escalera BIS sellando la WBI.
+
+    Medido el 06-12 con `build/cfw428-listo2/package-4.28/firmware_packed.dat` (SSD): la
+    instalación escribe el 100 % («Done»), el *loader* encadena cinco pasos
+    (`power-on after OFF_BY_BIS` → `LD3 … prof MODE#12` → `WBI0 MODE#11`) y el invitado deja
+    `[ 3.805851] SSBI Create Completed!` con `escalera.json` = `{"sellada": true}` y
+    `nflasha5.bin` volcado (`runs/esc-usb`). Necesita el `.dat` en `A6000_PAQUETE` y el pmca
+    completo (`A6000_PMCA_SRC`, ver `docs/emu/README.md`).
+    """
+    paquete = os.environ.get("A6000_PAQUETE")
+    if not paquete or not Path(paquete).is_file():
+        pytest.skip("sin A6000_PAQUETE (.dat)")
+    import completa as K  # type: ignore[import-not-found]
+
+    os.environ.setdefault("A6K_DEVINFO", VIEJOS)
+    r = K.escalera(Path(paquete), tmp_path, minutos=15, usb=True)
+    assert r["sellada"], f"no selló: {r}"
+    assert (tmp_path / "nflasha5.bin").is_file()
+    assert any("SSBI Create Completed!" in ln for ln in (tmp_path / "klog.txt").read_text().splitlines())
+    assert sum(1 for ln in (tmp_path / "vm/qemu.log").read_text().splitlines() if "stage 1" in ln) > 1, \
+        "la escalera no encadenó pasos"
