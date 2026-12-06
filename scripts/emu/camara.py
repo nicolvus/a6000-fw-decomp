@@ -157,6 +157,73 @@ def backup(sesion, pid: int, *, base: int = BASE_BACKUP, lector: Backup | None =
 
 # --------------------------------------------------------------------------- contador de capturas
 
+def pon_en_ram(sesion, pid: int, valor: bytes, *, base: int = BASE_BACKUP, puerto: int = 12345) -> dict:
+    """Escribe un ajuste `pid` = `valor` en la **copia de RAM** del Backup, con el gdbstub del QEMU.
+
+    Es la tabla que el userland lee (la misma que escribe la interfaz cuando se cambia un ajuste), así
+    que sirve para probar el efecto de una función sin recorrer el menú. Se escribe en modo **físico**
+    (`Qqemu.PhyMemMode`) en `base + offset` del dato, y se comprueba leyendo con `pmemsave`: si la
+    escritura no llega, se dice, no se da por hecha. Requiere que el QEMU se haya lanzado con
+    `-gdb tcp::<puerto>` y la máquina arrancada (el gdbstub para la VM al conectar; se reanuda al
+    terminar con `cont`).
+    """
+    import socket
+    import struct as _struct
+
+    b = lector_backup(sesion, base)
+    entrada = b.entrada(pid)
+    if entrada is None:
+        return {"ok": False, "error": f"el Backup no tiene 0x{pid:X}"}
+    _, ptr = _struct.unpack_from("<HI", b.d, entrada)
+    tam, off = ptr >> 24, ptr & 0xFFFFFF
+    if tam in (0x00, 0xFF):
+        return {"ok": False, "error": f"0x{pid:X} es de longitud variable"}
+    if tam != len(valor):
+        return {"ok": False, "error": f"0x{pid:X} mide {tam} B y se intenta escribir {len(valor)} B"}
+
+    def orden(s, cuerpo: str, respuesta: bool = True) -> str:
+        datos = cuerpo.encode()
+        s.sendall(b"$" + datos + b"#" + f"{sum(datos) & 0xFF:02x}".encode())
+        if not respuesta:
+            return ""
+        buf = b""
+        fin = time.monotonic() + 5
+        while time.monotonic() < fin:
+            try:
+                trozo = s.recv(256)
+            except TimeoutError:
+                break
+            if not trozo:
+                break
+            buf += trozo
+            limpio = buf.replace(b"+", b"")
+            if b"OK" in limpio or limpio.startswith(b"E"):
+                break
+        return buf.decode("latin1", "replace")
+
+    fin = time.monotonic() + 20
+    while True:
+        try:
+            s = socket.create_connection(("127.0.0.1", puerto), timeout=5)
+            break
+        except OSError:
+            if time.monotonic() > fin:
+                return {"ok": False, "error": f"no hay gdbstub en :{puerto}"}
+            time.sleep(0.5)
+    s.settimeout(2)
+    antes = b.get(pid)
+    fisico = orden(s, "Qqemu.PhyMemMode:1")
+    ack = orden(s, f"M{base + off:x},{len(valor):x}:{valor.hex()}")
+    orden(s, "c", respuesta=False)
+    orden(s, "D", respuesta=False)
+    s.close()
+    sesion.hmp("cont")                       # el gdbstub puede dejar la VM parada al desconectar
+    time.sleep(1)
+    despues = backup(sesion, pid, base=base)
+    return {"ok": despues == valor, "antes": antes.hex(), "despues": despues.hex() if despues else None,
+            "offset": hex(off), "fisico": fisico.strip(), "ack": ack.strip()}
+
+
 def fotos(ficheros: list[str]) -> list[str]:
     """De una lista de rutas de la SD (`sd_lista`), las capturas: `DCIM/**/*.JPG|*.JPEG|*.ARW`."""
     return [f for f in ficheros

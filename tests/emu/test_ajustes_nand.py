@@ -62,3 +62,32 @@ def test_pon_rechaza_tamanos_que_no_cuadran_y_ids_inexistentes() -> None:
         ajustes.pon_backup(datos, 0, b"\x06\x06")
     with pytest.raises(KeyError):
         ajustes.pon_backup(datos, 9, b"\x00")
+
+
+def test_pon_en_ram_rechaza_lo_que_no_cuadra_sin_tocar_la_camara(monkeypatch) -> None:
+    """`camara.pon_en_ram` valida id y tamaño contra el Backup **antes** de abrir el gdbstub.
+
+    Así, un id que no existe o un valor del tamaño equivocado no llega a escribir nada en la cámara: se
+    devuelve `ok: False` con el motivo. Lo que no se prueba aquí es la escritura real (necesita QEMU con
+    `-gdb`): medido el 06-12, `Qqemu.PhyMemMode:1` + `M` dejan el byte en la copia de RAM (se lee `06`
+    con `pmemsave`), pero la cámara **no sobrevive** al desenganche del gdbstub (D-26).
+    """
+    datos = _backup([(0, b"\x00"), (1, b"\x07\x08")])
+
+    class Falsa:
+        dir = Path("/tmp")
+
+        def __init__(self) -> None:
+            self.cont = 0
+
+        def memoria(self, pa, n):
+            return datos[0:n] if pa == PA else datos[0x100:0x100 + n]
+
+        def hmp(self, *_a):
+            self.cont += 1
+            return ""
+
+    f = Falsa()
+    assert camara.pon_en_ram(f, 9, b"\x00")["ok"] is False                # id inexistente
+    assert camara.pon_en_ram(f, 0, b"\x06\x06")["ok"] is False            # tamaño distinto
+    assert f.cont == 0, "no se tocó la cámara"

@@ -65,6 +65,10 @@ def despacha(ses, peticion: dict, *, carpeta: Path | None = None) -> dict:
         lector = C.lector_backup(ses)
         valor = C.backup(ses, int(peticion["id"]), lector=lector)
         return {"ok": valor is not None, "hex": valor.hex() if valor else None}
+    if cmd == "ajuste":                      # escribir un ajuste del CFW en la cámara en marcha
+        valor = bytes.fromhex(str(peticion["valor"]))
+        r = C.pon_en_ram(ses, int(peticion["id"]), valor, puerto=int(peticion.get("puerto", 12345)))
+        return r
     if cmd == "sd":
         import completa as K
 

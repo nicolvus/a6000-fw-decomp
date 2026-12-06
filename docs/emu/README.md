@@ -200,6 +200,19 @@ La FAT de `/setting` del **modelo** está en `0x12D00000` (no en el `0x640000` d
 lo que ve el invitado. Para el efecto de una función sobre el JPEG, hoy manda el Backup de la RAM
 (`camara.lector_backup`), no el fichero.
 
+Con la cámara **en marcha** y su QEMU lanzado con `-gdb tcp::12345`, también se puede escribir un ajuste
+en esa copia de RAM (`camara.pon_en_ram`, orden `ajuste` de la API):
+
+```bash
+python scripts/emu/api.py --socket ~/.cache/a6000-emu/emu-fidelidad/api.sock \
+    '{"cmd": "ajuste", "id": "0x107031C", "valor": "06"}'
+python scripts/emu/prueba_efecto_pp.py CARPETA      # dispara, cambia el ajuste y vuelve a disparar
+```
+
+Medido el 06-12: el byte entra y se lee de vuelta (`00` → `06`), pero la cámara **no sobrevive** al
+desenganche del gdbstub (D-26): después no dispara ni se apaga. Sirve para leer el estado, no todavía
+para medir el efecto sobre la foto.
+
 ### 3 bis ter. Cámara lista en un segundo: prearrancar y reutilizar
 
 El snapshot por migración de QEMU todavía no devuelve la cámara a la vida (D-23), pero el caso de uso
