@@ -85,3 +85,26 @@ def test_la_escalera_sella_la_wbi_con_el_devinfo_de_la_camara(tmp_path):
     wbi = Path(res["nflasha5"]).read_bytes()[:0x40000]
     assert wbi[:4] == b"WBI1"
     assert int.from_bytes(wbi[12:16], "little") == 0x800523BC, hex(int.from_bytes(wbi[12:16], "little"))
+
+
+def test_las_dos_lecturas_de_la_tabla_de_particiones_con_el_devinfo_de_la_camara():
+    """Golden de la divergencia D-19, sin arrancar QEMU: se guardan los klog de las dos corridas.
+
+    Con el mismo `escalera.nand` y solo cambiando `A6K_DEVINFO`, **las dos variantes leen bien la
+    tabla la primera vez** (0,83-0,85 s); la diferencia está en la **segunda** lectura (0,88 s): con
+    las palabras viejas vuelve a salir `nflasha0: p1 …` y con las de la cámara salen dos
+    `error unknown partition table` y el userland ya no arranca (`runs/dev2-cam`: `ulog` 0).
+    Ficheros: `tests/emu/data/nand_tabla_{viejo,cam}.txt`, copiados de
+    `runs/dev2-{viejo,cam}/klog.txt`.
+    """
+    datos = Path(__file__).parent / "data"
+    viejo = (datos / "nand_tabla_viejo.txt").read_text().splitlines()
+    cam = (datos / "nand_tabla_cam.txt").read_text().splitlines()
+    for nombre, lineas in (("viejo", viejo), ("cam", cam)):
+        assert sum("nflasha0: p1" in ln for ln in lineas) >= 1, f"{nombre}: ni la primera lectura"
+        assert any("WBI partition[5]" in ln for ln in lineas), f"{nombre}: falta la partición de la WBI"
+    assert sum("nflasha0: p1" in ln for ln in viejo) == 2, "las palabras viejas leen la tabla dos veces"
+    assert sum("nflasha0: p1" in ln for ln in cam) == 1, "con las de la cámara la segunda lectura falla"
+    assert sum("MMD_MUMINBLK" in ln and "unknown partition table" in ln for ln in cam) == 2
+    assert sum("nflasha0: unknown partition table" in ln for ln in cam) == 1
+    assert not any("unknown partition table" in ln for ln in viejo)
