@@ -323,7 +323,8 @@ def test_listo_no_pulsa_nada_antes_de_que_el_dialogo_exista(tmp_path: Path) -> N
     assert len(vistos) == 1                    # el OCR de la pantalla pintada no da texto: lo que importa
     # mientras la pantalla estaba en negro no se pulsó ninguna tecla; al ver el diálogo, «abajo» y «Intro»
     assert s.despertares >= 2
-    assert s.teclas == ["down", "ret"], s.teclas
+    # sin «Cancelar» en el texto no se pulsa «abajo»: en un aviso de un solo botón movía el foco
+    assert s.teclas == ["ret"], s.teclas
 
 
 def test_listo_acepta_los_cuatro_dialogos_de_la_nand_sellada(tmp_path: Path) -> None:
@@ -335,7 +336,7 @@ def test_listo_acepta_los_cuatro_dialogos_de_la_nand_sellada(tmp_path: Path) -> 
     s = SesionGuionada(secuencia)
     vistos = C.listo(s, tmp_path, dialogos=4, espera=0, espera_dialogo=0, espera_tecla=0)
     assert len(vistos) == 4
-    assert s.teclas == ["down", "ret", "ret", "ret", "ret"], s.teclas
+    assert s.teclas == ["ret", "ret", "ret", "ret"], s.teclas
 
 
 def test_aviso_fecha_se_reconoce_por_el_texto() -> None:
@@ -394,7 +395,7 @@ def test_listo_varia_la_tecla_si_el_mismo_dialogo_se_repite(tmp_path: Path) -> N
                  *["viva"] * 5]
     s = SesionGuionada(secuencia)
     C.listo(s, tmp_path, dialogos=1, espera=0, espera_dialogo=0, espera_tecla=0)
-    assert s.teclas[:8] == ["down", "ret", "down", "ret", "up", "ret", "left", "ret"], s.teclas
+    assert s.teclas[:7] == ["ret", "down", "ret", "up", "ret", "left", "ret"], s.teclas
 
 
 # --------------------------------------------------------------------------- navegación por OCR
@@ -773,3 +774,38 @@ def test_listo_corta_por_reloj_y_lo_dice(tmp_path, monkeypatch):
     C.listo(f, tmp_path, tope_s=0.4, espera=0.05, espera_dialogo=0.05, espera_tecla=0.01)
     assert f.dialogos_incompletos is True
     assert time.monotonic() - t0 < 20, "el tope de reloj no corta"
+
+
+def test_espera_pantalla_para_cuando_la_pantalla_se_queda_quieta(tmp_path):
+    """`listo()` vuelve antes de que el userland acabe de pintar: pulsar entonces pierde la tecla.
+
+    Medido el 06-12 (`runs/probe-menu`): la vista en vivo salía a medias y `m` no abría el MENÚ. Se
+    espera a tres capturas idénticas seguidas, sin OCR, para no depender de lo que diga el texto.
+    """
+    import camara as C
+
+    class Falsa:
+        def __init__(self, dibujos):
+            self.dibujos = list(dibujos)
+            self.n = 0
+
+        def captura(self, ruta):
+            ruta.write_bytes(self.dibujos[min(self.n, len(self.dibujos) - 1)])
+            self.n += 1
+            return ruta
+
+    f = Falsa([b"a", b"b", b"c", b"c", b"c", b"d"])
+    C.espera_pantalla(f, tmp_path, quietas=3, tope=5, cada=0.01)
+    assert f.n == 5, f"paramos en la tercera «c» (capturas: {f.n})"
+
+
+def test_listo_baja_a_cancelar_solo_si_el_dialogo_lo_tiene(tmp_path: Path, monkeypatch) -> None:
+    """Un diálogo con «Cancelar» sí necesita el «abajo» previo; uno de un solo botón, no.
+
+    Medido el 06-12: el aviso «PlayMemories Home / www.sony.net/pm» trae solo «Aceptar» y el «abajo»
+    dejaba el botón sin foco, con lo que ningún «Intro» lo cerraba (`runs/barrido-pp2`).
+    """
+    s = SesionGuionada(["viva", "Aviso con Cancelar", "viva", "viva", "viva", "viva"])
+    monkeypatch.setattr(C, "texto", lambda *a, **k: "Aviso con Cancelar")
+    C.listo(s, tmp_path, dialogos=1, espera=0, espera_dialogo=0, espera_tecla=0)
+    assert s.teclas[:2] == ["down", "ret"], s.teclas

@@ -157,6 +157,17 @@ def maquina(nand: Path, carpeta: Path, segundos: int = 180, dialogos: int = 4) -
                                          "firma": e_menu["firma"]},
                              "derecha": {"pestana": e_der.get("pestana"), "firma": e_der["firma"]},
                              "pp": e_menu["backup"].get("0x107031C")}
+        # LAS FUNCIONES DEL CFW, una por una: se nombran todas, sin fingir ninguna.
+        # Medido el 06-12 (`runs/pp-final`, `runs/barrido-pp*`): la NAND sellada por el camino de la
+        # cámara arranca dentro de la aplicación de PlayMemories y el menú de disparo aparece tras
+        # salir de ella; a partir de ahí el menú abre y navega, pero la ruta hasta la fila de cada
+        # función (Picture Profile, Film, NR, Min.SS…) no está medida, así que ninguna se aprueba.
+        pasos["funciones"] = {
+            "ok": False, "bloqueado": True,
+            "causa": "sin ruta de UI medida hasta la fila de cada función (D-24, EMU-FID-ACEPT-FUNCIONES)",
+            "ids": list(IDS_OFICIALES),
+            "medido": {"pp_selector_0x107031C": (pasos.get("menu") or {}).get("pp")},
+        }
         antes = K.sd_lista(sd)
         s.tecla("spc", 1500)
         fotos: list[str] = []

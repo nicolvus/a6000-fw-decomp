@@ -428,6 +428,28 @@ def teclas_dialogo(txt: str = "", repeticiones: int = 0) -> tuple[str, ...]:
     return ORDEN_DIALOGO[repeticiones % len(ORDEN_DIALOGO)]
 
 
+def espera_pantalla(sesion, carpeta: Path, *, quietas: int = 3, tope: float = 60.0,
+                    cada: float = 2.0, nombre: str = "espera.png") -> Path:
+    """Espera a que la pantalla deje de cambiar (`quietas` capturas iguales seguidas).
+
+    `listo()` vuelve en cuanto el último diálogo desaparece, pero el userland sigue pintando la vista
+    en vivo unos segundos: pulsar justo entonces pierde la tecla (medido el 06-12 con dos QEMU en
+    marcha: la captura salía a medias y `m` no abría el MENÚ). Se mira el PNG byte a byte, sin OCR.
+    """
+    fin = time.monotonic() + tope
+    previo, iguales = None, 0
+    png = sesion.captura(carpeta / nombre)
+    while time.monotonic() < fin:
+        datos = png.read_bytes()
+        iguales = iguales + 1 if datos == previo else 1
+        if iguales >= quietas:
+            return png
+        previo = datos
+        time.sleep(cada)
+        png = sesion.captura(carpeta / nombre)
+    return png
+
+
 def listo(sesion, carpeta: Path, dialogos: int = 4, *, tope: int = 90, espera: float = 8,
           espera_dialogo: float = 12, espera_tecla: float = 1.5,
           tope_s: float = 300.0) -> list[str]:
@@ -469,10 +491,13 @@ def listo(sesion, carpeta: Path, dialogos: int = 4, *, tope: int = 90, espera: f
             firma = hashlib.sha1(png.read_bytes()).hexdigest()   # la misma pantalla, mismo PNG
             repes = repes + 1 if firma == anterior else 0
             anterior = firma
-            if primero:                     # el diálogo ya está delante: ahora sí, «abajo» = Cancelar
+            # «abajo» solo sirve para llegar a un botón de Cancelar; en un aviso de un solo botón
+            # («PlayMemories Home / www.sony.net/pm», medido el 06-12) mueve el foco fuera del botón y
+            # los «Intro» siguientes no hacen nada: el aviso no se cerraba nunca.
+            if primero and "cancelar" in txt.lower():
                 sesion.tecla("down")
                 time.sleep(espera_tecla)
-                primero = False
+            primero = False
             for k in teclas_dialogo(txt, repes):
                 sesion.tecla(k)
                 time.sleep(espera_tecla)
@@ -485,6 +510,17 @@ def listo(sesion, carpeta: Path, dialogos: int = 4, *, tope: int = 90, espera: f
             # mueve la hora y la región y de la que solo se sale con «m»: de ahí las sesiones raras.
             # Si ya estamos dentro de esa página, también se sale con «m».
             txt = texto(png)
+            # La NAND sellada por el camino de la cámara arranca dentro de la aplicación de
+            # PlayMemories (aviso «www.sony.net/pm» y luego «Introducción al servicio»): no es un
+            # diálogo naranja sino dos pantallas con las que hay que salir para llegar a la vista en
+            # vivo. Medido el 06-12: el aviso se cierra con «Intro» y la aplicación con MENU.
+            if re.search(r"sony\.net/pm|playmemories|introducci", txt, re.IGNORECASE):
+                libres = 0
+                pulsadas += 1
+                vistos.append(txt)
+                sesion.tecla("ret" if "aceptar" in txt.lower() else "m")
+                time.sleep(espera_dialogo)
+                continue
             if aviso_fecha(txt) or pagina_fecha(txt):
                 libres = 0
                 pulsadas += 1

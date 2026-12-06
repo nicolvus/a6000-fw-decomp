@@ -66,6 +66,19 @@ def main() -> int:
         fuera["firma_restaurado"] = C.estado(s2, png2)["firma"]
         fuera["igual"] = fuera["firma_listo"] == fuera["firma_restaurado"]
         fuera["ulog"] = len(s2.ulog())
+        # ¿Es solo que el visor no se ha repintado? El `a6k-fbview` es una ventana al framebuffer del
+        # invitado (RAM, migrada) y solo se redibuja cuando el invitado marca la superficie sucia: tras
+        # restaurar no hay ningún evento, así que la primera captura puede ser negra aunque la cámara
+        # esté perfectamente despierta. Abrir y cerrar la rejilla de Fn obliga a repintar.
+        s2.tecla("f")
+        time.sleep(3)
+        s2.captura(SALIDA / "3-tras-f.png")
+        s2.tecla("f")
+        time.sleep(3)
+        png3 = s2.captura(SALIDA / "4-repintado.png")
+        fuera["firma_repintado"] = C.estado(s2, png3)["firma"]
+        fuera["igual_tras_repintar"] = fuera["firma_listo"] == fuera["firma_repintado"]
+        fuera["vivo_tras_repintar"] = len(s2.ulog())
     finally:
         s2.para()
     (SALIDA / "snapshot.json").write_text(json.dumps(fuera, indent=1, ensure_ascii=False))

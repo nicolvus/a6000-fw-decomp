@@ -616,13 +616,25 @@ Esta sección **sustituye** el estado de §15 (que es la foto del 05-12). Lo med
 2. **`verifica` (bytes del paquete)** — falta `build/cfw425/firmware.tar`, que no está ni en el repo ni
    en `a6000-archivo/build`; sin la base no se puede decir ni sí ni no. Es un paso `BLOQUEADO` con causa.
 3. **Snapshots** — la migración de QEMU **sí** guarda y restaura la RAM (164 MB, `Status: completed`,
-   vuelta en 0,2 s y `ulog` 343 conservado), pero tras restaurar la pantalla queda **negra** y el
-   disparador no escribe foto (`runs/snapshot/snapshot.json`, D-23): los dispositivos del modelo no
-   declaran `vmstate` y el estado del sub-micro/NAND no viaja. Arreglarlo pide `vmstate` en
-   `cxd90014_submicro`, el `mmap` de la NAND y el display, no un `savevm` de bloque.
+   vuelta en 0,2 s), pero tras restaurar la pantalla queda **negra** y el disparador no escribe foto
+   (`runs/snapshot/snapshot.json`, D-23). **Medido el 06-12 con `180-snapshot-congelado.patch`**
+   (`VMStateDescription` para la máquina y para los 16 canales de `cxd4115-timer`): el reloj ya viaja
+   —el vigilante del invitado dispara a los 500 ms del load, `cxd4115-wdt: watchdog expired at
+   99422 ms, 500 ms after the last restart ... CPU0 pc 0xffff000c, resetting system`
+   (`runs/snapshot/vm2/qemu.log`)— pero **las cuatro CPU siguen paradas en `WFI`** (`pc=0xffff000c` en
+   tres lecturas separadas) y ninguna interrupción las saca; el reinicio del vigilante es lo único que
+   anima la sesión. Lo que falta es el camino de IRQ tras el load (los 20 dispositivos de
+   `hw/misc/cxd90014_*.c` tampoco declaran `vmstate`), no la RAM ni los temporizadores. El atajo que
+   sí da «cámara lista» en un segundo sin snapshot es prearrancar y reutilizar el proceso
+   (`stop`/`cont` por el monitor que ya usa `Sesion`).
 4. **`escalera --updater`** — no llega a la escalera: el núcleo del actualizador arranca y su Darwin se
    queda en `state 4` esperando al PC (D-18). El camino comparable es `--usb`.
-5. **Fn** — ~~sin medir~~ **medido el 06-12**: desde la vista en vivo `f` **sí** abre la rejilla de Fn
+5. **Las funciones del CFW una por una** (Film/LUT, Picture Profile, NR, grano, de-squeeze,
+   OpenGate, Min.SS, Focus Bracket, vídeo): la aceptación las **nombra** en el paso `funciones` y lo
+   deja `BLOQUEADO` con causa — el menú 4.28 abre y navega, pero no hay ruta medida hasta la fila de
+   cada función y el arranque de la NAND sellada entra en la aplicación de PlayMemories (D-24). Lo
+   único medido de Picture Profile es su selector (`0x107031C` = `00`, PP1) leído del Backup.
+6. **Fn** — ~~sin medir~~ **medido el 06-12**: desde la vista en vivo `f` **sí** abre la rejilla de Fn
    (`runs/fn-vivo`: firma `00282f4c…` → `9a5ae485…`, navegación con `down`/`right` y vuelta con `ret`), la
    celda seleccionada se lee por el naranja de la rejilla (`camara.celda_resaltada` = 1, golden
    `tests/emu/data/ui-fn-428.png`) y el Picture Profile sigue en `00` (PP1). Lo que **no** abre nada es

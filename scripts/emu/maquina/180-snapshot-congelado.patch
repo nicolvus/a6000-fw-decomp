@@ -1,0 +1,149 @@
+Snapshot por migración: el estado de la máquina y de su temporizador viajan (D-23).
+--- a/qemu/hw/arm/sony_a6000.c
++++ b/qemu/hw/arm/sony_a6000.c
+@@ -53,6 +53,7 @@
+ #include "hw/misc/a6k_nfc.h"
+ #include "hw/qdev-properties.h"
+ #include "hw/qdev-properties-system.h"
++#include "migration/vmstate.h"
+ #include "net/net.h"
+ #include "system/blockdev.h"
+ #include "system/block-backend.h"
+@@ -4388,6 +4389,54 @@
+     timer_mod(a6k_ti_t, qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL) + A6K_TI_PERIODO_MS);
+ }
+ 
++/*
++ * 180 — estado de la máquina para «congelar» la cámara (D-23).
++ *
++ * Medido el 06-12: `migrate` completa y `-incoming` devuelve la RAM y los registros de las CPU en
++ * menos de un segundo, pero los temporizadores del modelo viven en el estado de la máquina y no
++ * estaban en la corriente: al volver, las cuatro CPU quedaban en `pc=0xffff000c` (WFI) sin que nada
++ * las despertase y la pantalla salía negra. `post_load` rearma los latidos periódicos que el
++ * invitado usa para avanzar (sub-micro cada 50 ms, enlace CAIF, sonda térmica y el reloj de arranque)
++ * y devuelve el estado del PMIC, que el bootloader lee para saber cómo se apagó.
++ */
++static int a6k_snapshot_post_load(void *opaque, int version_id)
++{
++    A6KMachineState *s = opaque;
++    int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++
++    if (s->submicro_t && s->submicro) {
++        timer_mod(s->submicro_t, now + 8 * NANOSECONDS_PER_SECOND);
++    }
++    if (s->caif_t) {
++        timer_mod(s->caif_t, now + SCALE_MS);
++    }
++    if (s->termica_on && s->termica_t) {
++        timer_mod(s->termica_t, qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL) + 1000);
++    }
++    if (a6k_ti_t) {
++        timer_mod(a6k_ti_t, qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL) + A6K_TI_PERIODO_MS);
++    }
++    if (a6k_boottime_t) {
++        timer_mod(a6k_boottime_t, qemu_clock_get_ms(QEMU_CLOCK_REALTIME) + 200);
++    }
++    return 0;
++}
++
++static const VMStateDescription vmstate_a6k_maquina = {
++    .name = "a6k/maquina",
++    .version_id = 1,
++    .minimum_version_id = 1,
++    .post_load = a6k_snapshot_post_load,
++    .fields = (VMStateField[]) {
++        VMSTATE_INT32(submicro_step, A6KMachineState),
++        VMSTATE_UINT8_ARRAY(pmic_reg, A6KMachineState, 0x48),
++        VMSTATE_BOOL(pmic_r_req, A6KMachineState),
++        VMSTATE_INT32(pmic_rmem_factor, A6KMachineState),
++        VMSTATE_BOOL(pmic_cold, A6KMachineState),
++        VMSTATE_END_OF_LIST()
++    },
++};
++
+ static void a6k_init(MachineState *ms)
+ {
+     A6KMachineState *s = A6K_MACHINE(ms);
+@@ -5215,6 +5264,7 @@
+     qemu_add_machine_init_done_notifier(&s->init_done);
+     a6k_write_stub();
+     a6k_write_smp_stub();
++    vmstate_register(NULL, 0, &vmstate_a6k_maquina, s);
+ }
+ 
+ static char *a6k_get_ddrdump(Object *o, Error **errp)
+--- a/qemu/hw/timer/cxd4115_timer.c
++++ b/qemu/hw/timer/cxd4115_timer.c
+@@ -254,6 +254,64 @@
+     }
+ }
+ 
++/*
++ * 180 — estado del temporizador para «congelar» la cámara (D-23).
++ *
++ * El reloj de eventos del núcleo de la cámara es este bloque («hwtimer cpuN OK» en su arranque): sin
++ * sus canales en la corriente, al restaurar la migración las cuatro CPU se quedaban en `pc=0xffff000c`
++ * (WFI) para siempre — no había ninguna fuente que las despertase. Se guardan los registros de cada
++ * canal y, al cargar, se rearma su temporizador y se vuelve a pedir la interrupción que tocaba.
++ *
++ * Límite conocido (medido, no inventado): `base_ns` es el reloj virtual del *anfitrión*, que empieza en
++ * cero en el proceso restaurado, así que se rebasa a «ahora» y el contador se congela durante el
++ * trasiego (unas décimas de segundo). El invitado ve un salto de reloj, no un desfase permanente.
++ */
++static int cxd_chan_post_load(void *opaque, int version_id)
++{
++    CXDChan *c = opaque;
++
++    c->base_ns = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++    return 0;
++}
++
++static const VMStateDescription vmstate_cxd_chan = {
++    .name = "cxd4115-timer/chan",
++    .version_id = 1,
++    .minimum_version_id = 1,
++    .post_load = cxd_chan_post_load,
++    .fields = (VMStateField[]) {
++        VMSTATE_UINT32(ctrl, CXDChan),
++        VMSTATE_UINT32(cmp, CXDChan),
++        VMSTATE_UINT32(base_count, CXDChan),
++        VMSTATE_BOOL(running, CXDChan),
++        VMSTATE_BOOL(pending, CXDChan),
++        VMSTATE_END_OF_LIST()
++    },
++};
++
++static int cxd_post_load(void *opaque, int version_id)
++{
++    CXD4115TimerState *s = opaque;
++
++    for (int i = 0; i < CXD_NCH; i++) {
++        chan_update_irq(&s->ch[i]);
++        chan_rearm(&s->ch[i]);
++    }
++    return 0;
++}
++
++static const VMStateDescription vmstate_cxd4115 = {
++    .name = "cxd4115-timer",
++    .version_id = 1,
++    .minimum_version_id = 1,
++    .post_load = cxd_post_load,
++    .fields = (VMStateField[]) {
++        VMSTATE_STRUCT_ARRAY(ch, CXD4115TimerState, CXD_NCH, 1,
++                             vmstate_cxd_chan, CXDChan),
++        VMSTATE_END_OF_LIST()
++    },
++};
++
+ static void cxd_init(Object *obj)
+ {
+     CXD4115TimerState *s = CXD4115_TIMER(obj);
+@@ -277,6 +335,7 @@
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+     device_class_set_legacy_reset(dc, cxd_reset);
++    dc->vmsd = &vmstate_cxd4115;
+     device_class_set_props(dc, cxd_props);
+ }
+ 

@@ -108,4 +108,8 @@ def test_el_parche_de_provision_no_comparte_el_log(tmp_path: Path) -> None:
     assert ": > \"$LOG\"" in texto                           # y no queda el OK de una corrida anterior
     lineas = [ln.strip() for ln in (maquina / "orden.txt").read_text().splitlines()]
     assert "160-provision-log-por-nand.patch" in lineas, "el parche no está en la pila"
-    assert lineas[-1] == "160-provision-log-por-nand.patch", "va al final: no cambia contextos de otros"
+    # El 180 (snapshots) solo toca `hw/` de QEMU, así que puede ir detrás sin pisar contextos; lo que no
+    # puede quedar detrás es otro parche que escriba `provision.sh`.
+    despues = lineas[lineas.index("160-provision-log-por-nand.patch") + 1:]
+    for nombre in despues:
+        assert "provision.sh" not in (maquina / nombre).read_text(), f"{nombre} pisa provision.sh"
