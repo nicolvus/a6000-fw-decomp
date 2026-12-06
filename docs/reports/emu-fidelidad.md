@@ -740,3 +740,52 @@ Cerradas por estos datos: **C-03** (clip real), **C-06** (bloques malos), **C-08
 Avanzadas: **C-05** (serie en vez de carta), **C-14** (volcado de userland con Tweak abierto) y **C-07**
 (registros de octubre). Nueva: **C-20** (`/sys/module/*/sections/*`), que desbloquea C-18 y C-02. Siguen
 pidiendo cámara: C-04, C-09, C-10, C-11, C-12, C-13 y la traza del bloque de color.
+
+### 17.6 NAND: el modelo sirve un chip que no es el de la cámara (06-12-2026, tarde)
+
+La ficha C-07 tenía una pista que se siguió hasta el final: los 47 registros del controlador que el
+modelo fija en `nand_reset` contra los 47 del volcado vivo de la cámara daban **32 iguales y 15
+distintos**, y entre ellos estaban justo los de geometría (`0x170`, `0x180`, `0x6D0`), los planos
+(`0x140`, `0x270`) y el fabricante del chip (`0x300`). No eran parámetros: **era otro chip**.
+
+Lo que se midió y con qué:
+
+| Medida | Cámara | Modelo | Evidencia |
+|---|---|---|---|
+| Página (datos) | 2048 B | 4096 B | `reg 0x170 = 0x800` vivo **y** en el `init_param` del cargador |
+| Repuesto | 64 B | 256 B | `reg 0x180 = 0x40` |
+| Sectores/página | 4 | 8 | `reg 0x6D0 = 0x170 >> 9` |
+| Bloques por die | 4096 | 2048 | `devinfo[4] = 0x1000` (SRAM `+0x3F00`, RAM `0x8cff9f40`) |
+| Planos | 2 | 1 | `reg 0x140 = 1`, `reg 0x270 = 1` |
+| Fabricante | Hynix `0xAD` | Samsung `0xEC` | `reg 0x300` |
+
+De paso quedó cerrada la duda de los registros: el juego de 50 words que llevaba el modelo **no está en
+ningún volcado de la cámara**. El `init_param` medido en el eSRAM (`20261108-swd-344a/esram-0xc0000000.bin`
++`0x1500`: cabecera `{0,0xC0000C00,6,1,0xC0001514}` y 50 words) aplicado como `nand_reset` reproduce
+**43 de los 45** registros vivos; los otros dos (`0x070`, `0x3C0`) los mueve el driver. Prueba:
+`tests/emu/test_nand_initparam.py`.
+
+Se probó a alinear el modelo con el chip de la cámara, en tres pasos, y los tres están medidos:
+
+1. `PSZ = 2048`, `NBLK = 4096`, `PPB = 64` + el `init_param` medido ⇒ el modelo expone
+   `nflasha0 = 484 352 KiB`, **exacto al de la cámara** (`datos/partitions.txt`; el modelo viejo daba
+   494 592). Pero `mumin_mount()` falla con **-65543** y no aparece `/dev/nflasha`.
+2. La causa está localizada: MUMIN pide escribir **grupos de 128 páginas de 2048 B** (256 KiB, su
+   «sector») con `write_pages_in_pblkgroup`, y la implementación hace una operación por bloque de 64.
+3. Partiendo el grupo en los dos bloques (`do_read_n`/`do_write_n`, página lineal 0..127) y añadiendo
+   el entretejido de planos (`bloque = pblk × planos + plane × arranque`, que con `0x270 = 1` deja los
+   dos bloques del grupo consecutivos), el dispositivo **ni se crea**: el reparto exacto de un grupo de
+   dos planos (qué bloque va con cada mitad y qué es `GINFO.n` frente a `PAGEGROUP.plane`) no está
+   averiguado, y adivinarlo no vale.
+
+Estado: el modelo se queda con el chip que sabe servir (4096 B de página, 2048 bloques, un plano,
+Samsung `0xEC`) y **D-30 queda BLOQUEADA con bytes**; el defecto del devinfo sigue siendo el de la
+cámara, así que **ningún veredicto de sellado con el defecto puesto es fiel** (`A6K_DEVINFO=antiguo` es
+la palanca, y `escalera.json` lo dice en cada corrida). Todo el detalle, con la tabla de los 15
+registros y los 50 words medidos, en `docs/emu/NAND_PROTOCOL.md`. Para cerrarlo hace falta REA del
+reparto de grupos en `nand.ko` o un volcado crudo del chip (ficha **C-21**).
+
+Pruebas: `tests/emu/test_nand_geometria.py` (clava las dos geometrías para que el cambio no se haga a
+escondidas), `tests/emu/test_nand_initparam.py` (los 43/45) y `tests/emu` entero: **134 pasan, 14
+omitidas**. Comprobación de que el árbol sigue sano tras revertir el intento: arranque con el defecto de
+la cámara (`runs/verif-geo`) hasta userland, 297 líneas de ulog.

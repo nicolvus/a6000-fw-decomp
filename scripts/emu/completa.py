@@ -646,6 +646,8 @@ def escalera(paquete: Path | None, carpeta: Path, *, setting: list[Path] = (), m
     # 0x800210E4 = 1 (reloj sin fijar; medido en la 4.11 sellada en cámara). Con 0, udate toma el reloj del
     # submicro emulado y la WBI difiere de la de la cámara.
     extra = ("-M", f"sony-a6000,usb-socket=127.0.0.1:{puerto}") if usb else ()
+    if traza := os.environ.get("A6K_TRACE"):     # p. ej. `cxd_nand_*`: la traza va a CARPETA/vm/qemu.log
+        extra = (*extra, "-trace", f"enable={traza}")
     s = Sesion(n, carpeta / "vm", extra)
     fin, sellado = time.time() + minutos * 60, False
     try:
@@ -680,7 +682,16 @@ def escalera(paquete: Path | None, carpeta: Path, *, setting: list[Path] = (), m
         (carpeta / "ulog.txt").write_text("\n".join(s.ulog()))
         s.para()
     pasos = [ln.split("info: ")[-1] for ln in s.qemu_log().splitlines() if "LD3" in ln or "OFF_BY_BIS" in ln]
-    res = {"sellada": sellado, "pasos": pasos, "nand": str(n)}
+    # Fidelidad del devinfo: con el de la cámara (defecto del modelo, parche 182) la escalera **no**
+    # sella (medido: reinicia a 1,67 s, D-30), así que estas corridas van con `antiguo`, que no es el
+    # valor de la cámara. Se dice en el JSON para que ningún veredicto de sellado se lea como fiel.
+    devinfo_usado = os.environ.get("A6K_DEVINFO", "camara")
+    fiel = devinfo_usado.strip().lower() in ("camara", "cámara", "real")
+    res = {"sellada": sellado, "pasos": pasos, "nand": str(n),
+           "devinfo": devinfo_usado, "devinfo_fiel": fiel,
+           "nota_fidelidad": None if fiel else
+           "el devinfo NO es el de la cámara: la escalera se corre con `antiguo` porque con el real no "
+           "sella (D-30, C-17); el sellado no predice la cámara en este punto"}
     if sellado:
         res["nflasha5"] = str(vuelca(n, carpeta / "nflasha5.bin"))
     (carpeta / "escalera.json").write_text(json.dumps(res, indent=1, ensure_ascii=False))

@@ -5,7 +5,12 @@
 > y en la copia de `lld.ko` de la RAM (PA `0x8cff9f40`), y con ellas el frío y la NAND sellada llegan a userland
 > (`runs/c17-camara`, `runs/sellada-camara`). La **escalera de instalación** sigue necesitando `A6K_DEVINFO=antiguo`: con las
 > palabras reales el invitado reinicia a 1,67 s (`runs/esc-camara`) porque la palabra 4 son bloques por die (4096) y el modelo
-> tiene 2048; el registro `0x170` del controlador de la cámara dice `0x800`, así que la geometría queda como D-30/C-17.
+> tiene 2048. **La geometría está resuelta en bytes y bloqueada en el modelo** (06-12, tarde): la cámara es 2048 B de página
+> (`reg 0x170`), 64 de repuesto, 4096 bloques/die, **dos planos** e Hynix `0xAD`, y el modelo sirve 4096 B, 2048 bloques, un
+> plano y Samsung `0xEC`. Alinearlo (`PSZ` 2048, `NBLK` 4096, `init_param` medido) da el `nflasha0` exacto de la cámara
+> (484 352 KiB) pero `mumin_mount()` falla con `-65543` porque MUMIN pide grupos de 128 páginas que el modelo no parte; con
+> eso D-30 queda **BLOQUEADA con bytes** (D-32: el juego de 50 words del modelo no era de esta cámara; el medido reproduce
+> 43/45 registros). Todo en `docs/emu/NAND_PROTOCOL.md`, §17.6 del informe y ficha C-21 para el volcado crudo del chip.
 > El **selector de Picture Profile** es PP1…PP9 = `00`…`08`, **Off = `09`**, PP10 = `0A` (`pp.py`) — antes se ponía `06`
 > creyendo «Off». El **efecto de una función se mide por píxeles** (`camara.huella_jpeg`) y, como el ISP es sintético, sale
 > `BLOQUEADO` con causa en vez de verde. La **tarjeta** emulada parte de lo que la cámara deja al formatear (C-08) y la cola

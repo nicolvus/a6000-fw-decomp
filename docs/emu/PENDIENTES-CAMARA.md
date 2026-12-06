@@ -333,3 +333,21 @@ Estos datos ya están en el repo y no hay que volver a medirlos:
   y `20261130-420-instalacion`.
 * El mapa de teclas físico y la tabla de traducción: `docs/gui/g22-t7-mapa-teclas.md`.
 * Los formatos de partición y la geometría de `/setting`: `reports/emu-wbi-100/tema-14-nand.md`.
+
+### C-21. Un volcado crudo del chip de NAND (con las páginas de repuesto)
+
+* **Qué falta:** leer la NAND **física**, no el dispositivo lógico: los primeros MiB bastan, con la
+  página entera (datos + repuesto). En la cámara no hay herramienta para eso (`/dev/mem` solo deja la
+  System RAM, y `nandc` a `0x10000000` no se puede leer: da error de bus y en octubre una tanda que lo
+  incluía reinició la cámara), así que pide un lector de chip o una sesión con el programador de
+  fábrica. Alternativa de bajo riesgo: el log del arranque del **cargador** si imprime la geometría
+  que sondea (ONFI: tamaño de página, planos, bloques por die, id del fabricante).
+* **Por qué:** los registros del controlador dicen 2048 B de página, 64 B de repuesto y dos planos
+  (`reg 0x170/0x180/0x140/0x270`, ficha C-07), mientras `nand.ko` monta con 4096 B de página y no
+  monta con 2048 (`mumin_mount() failed...[-65543]`), y el modelo solo funciona con 4096. Sin mirar el
+  chip no se puede zanjar cuál de las dos lecturas es la buena ni el reparto de un grupo de dos planos.
+* **Qué desbloquea:** D-30 y D-32, y con ellos el criterio de que la escalera BIS selle con el devinfo
+  de la cámara (hoy solo sella con `A6K_DEVINFO=antiguo`, que no es el suyo). Ver
+  `docs/emu/NAND_PROTOCOL.md` §1.
+* **Riesgo:** bajo si es un lector externo sobre el chip desmontado; alto si se hace con la cámara en
+  marcha. No se pide: queda anotado.
