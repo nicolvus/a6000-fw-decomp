@@ -620,7 +620,7 @@ Esta sección **sustituye** el estado de §15 (que es la foto del 05-12). Lo med
    (`runs/snapshot/snapshot.json`, D-23). **Medido el 06-12 con `180-snapshot-congelado.patch`**
    (`VMStateDescription` para la máquina y para los 16 canales de `cxd4115-timer`): el reloj ya viaja
    —el vigilante del invitado dispara a los 500 ms del load, `cxd4115-wdt: watchdog expired at
-   99422 ms, 500 ms after the last restart ... CPU0 pc 0xffff000c, resetting system`
+   99487 ms, 500 ms after the last restart ... CPU0 pc 0xffff000c, resetting system`
    (`runs/snapshot/vm2/qemu.log`)— pero **las cuatro CPU siguen paradas en `WFI`** (`pc=0xffff000c` en
    tres lecturas separadas) y ninguna interrupción las saca; el reinicio del vigilante es lo único que
    anima la sesión. Lo que falta es el camino de IRQ tras el load (los 20 dispositivos de

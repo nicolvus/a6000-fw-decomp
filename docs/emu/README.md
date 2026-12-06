@@ -127,6 +127,18 @@ abre nada: el mismo marco y la misma pantalla. **Fn se prueba desde la vista en 
 `runs/fn-vivo`): `f` abre la rejilla, la celda seleccionada se lee por el naranja de la rejilla
 (`camara.celda_resaltada` = 1, la del flash) y `ret` vuelve.
 
+Dos avisos medidos el 06-12 (`D-24`) que hay que traer al arnés: esa NAND arranca **dentro de la
+aplicación de PlayMemories** (aviso «www.sony.net/pm», se cierra con `ret`, y luego «Introducción al
+servicio», se sale con `m`) y el monitor se apaga solo si nadie toca la cámara (captura de 973 B).
+`camara.listo()` ya cierra las dos pantallas y `camara.espera_pantalla()` espera a que la pantalla se
+quede quieta antes de pulsar: sin eso la tecla se pierde y el menú no abre. Para recorrer el menú y
+buscar una fila por su rótulo:
+
+```bash
+python scripts/emu/explora_menu.py ~/.cache/a6000-emu/emu-fidelidad/runs/barrido --busca "erfil"
+python scripts/emu/probe_menu.py  ~/.cache/a6000-emu/emu-fidelidad/runs/sonda --teclas up,up,right,down
+```
+
 Lo que `camara.estado()` lee sin OCR: firma SHA-1 del framebuffer, **fila resaltada** por su banda
 naranja (`fila_resaltada`, p. ej. `(120, 133)` en el menú), **pestaña activa** por el marco claro de
 la celda (`pestana_resaltada`: 3 = aplicaciones, 4 = reproducción, `None` en la vista en vivo), los
