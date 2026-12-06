@@ -32,7 +32,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
     private volatile int openRetries;
     private volatile int lastShotR5;
     private final StringBuilder shotLog = new StringBuilder();  // CSV: n,t_inicio_ms,ms_hasta_jpeg,bytes
-    private static final String VERSION = "v9b";
+    private static final String VERSION = "v10";
     private TextView info;
     private String keyLog = "-";
 
@@ -455,6 +455,16 @@ public class Main extends Activity implements SurfaceHolder.Callback {
         } catch (Throwable t) { Log.e(TAG, "ss", t); return "ss-error " + cause(t); }
     }
 
+    /** GET /wb?v=daylight|cloudy-daylight|incandescent|fluorescent|auto : balance de blancos (Camera.Parameters); sin v devuelve el actual. */
+    private synchronized String wb(String v) {
+        try {
+            if (cameraEx == null) open();
+            Camera.Parameters prm = camera.getParameters();
+            if (v != null) { prm.setWhiteBalance(v); camera.setParameters(prm); }
+            return "wb " + camera.getParameters().getWhiteBalance();
+        } catch (Throwable t) { Log.e(TAG, "wb", t); return "wb-error " + cause(t); }
+    }
+
     /** GET /nr?v=0|1 : reducción de ruido de exposición larga. */
     private synchronized String nr(boolean on) {
         try {
@@ -514,6 +524,27 @@ public class Main extends Activity implements SurfaceHolder.Callback {
                         o.write(("HTTP/1.0 200 OK\r\nContent-Type: image/jpeg\r\nContent-Length: " + j.length + "\r\n\r\n").getBytes());
                         o.write(j); o.close(); s.close(); continue;
                     }
+                    if (req.startsWith("GET /file") || req.startsWith("GET /ls")) {   // v10: serie de color, trae JPEG/ARW de DCIM
+                        int a = req.indexOf("p=");
+                        String p = a < 0 ? "/mnt/sdcard/DCIM" : java.net.URLDecoder.decode(req.substring(a + 2).split("[ &]")[0]);
+                        if (!p.startsWith("/mnt/sdcard/") || p.contains("..")) throw new Exception("ruta fuera de la SD");
+                        java.io.File f = new java.io.File(p);
+                        OutputStream o = s.getOutputStream();
+                        if (req.startsWith("GET /ls")) {
+                            StringBuilder sb = new StringBuilder();
+                            java.io.File[] l = f.listFiles();
+                            if (l != null) for (java.io.File x : l) sb.append(x.getName() + (x.isDirectory() ? "/" : "") + "\t" + x.length() + "\t" + x.lastModified() + "\n");
+                            o.write(("HTTP/1.0 200 OK\r\n\r\n" + sb).getBytes());
+                        } else {
+                            o.write(("HTTP/1.0 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: " + f.length() + "\r\n\r\n").getBytes());
+                            java.io.FileInputStream in = new java.io.FileInputStream(f);
+                            byte[] b = new byte[65536];
+                            int r;
+                            while ((r = in.read(b)) > 0) o.write(b, 0, r);
+                            in.close();
+                        }
+                        o.close(); s.close(); continue;
+                    }
                     if (req.startsWith("GET /log")) {
                         String l;
                         synchronized (shotLog) { l = shotLog.toString(); if (q(req, "clear", 0) == 1) shotLog.setLength(0); }
@@ -537,6 +568,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
                     else if (req.startsWith("GET /burst")) burst(q(req, "n", 5), q(req, "gap", 0));
                     else if (req.startsWith("GET /ss")) last = ss(q(req, "n", 1), q(req, "d", 60));
                     else if (req.startsWith("GET /nr")) last = nr(q(req, "v", 0) == 1);
+                    else if (req.startsWith("GET /wb")) { int a = req.indexOf("v="); last = wb(a < 0 ? null : req.substring(a + 2).split("[ &]")[0]); }
                     else if (req.startsWith("GET /shoot")) shoot();
                     else if (req.startsWith("GET /seq")) seq(q(req, "w", 1280), q(req, "h", 720), q(req, "f", 17), q(req, "n", 1), q(req, "p", 0) == 1, q(req, "t", 0) == 1);
                     OutputStream o = s.getOutputStream();
