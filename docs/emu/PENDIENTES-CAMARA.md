@@ -129,6 +129,23 @@
   (`tests/emu/test_devinfo_escalera.py`) y **el efecto del valor real queda `NO_VERIFICADO`**; también
   desbloquea D-17 si la escalera solo sella con una de las dos juegos de valores.
 
+### C-18. El código de temperatura de caja que publica av-cam (y el canal del termistor)
+
+* **Qué falta:** el valor que publica av-cam en el bloque de 4 B del servicio `0x2802DF/0x2802E0`
+  (upm lo copia a `.data+0x346` como `{validez, 00, codigo u16 LE}`) con la cámara a temperatura
+  ambiente, y de dónde lo saca: la API del imager (`GetImagerTemperature`/`GetImagerTemperatureAD`,
+  que en el emulador falla una vez por segundo) o un canal del ADC. En el emulador ese código sale
+  **0** y por eso upm calcula `nivel=5` y el invitado escribe `OFF_BY_BOX_THERMAL` → suspensión →
+  apagado en frío (D-17). Los umbrales del juego D están medidos en bytes (`0x244…0x2b4`).
+* **Subsistema:** térmica/periféricos (9) y arranque (11).
+* **Cómo:** con la cámara arrancada y la sonda puesta, a ~20 °C y tras 5 min: (a) volcar `upm.ko` en
+  ejecución y leer `.data+0x346` (4 B) y `.data+0x124/0x120` (nivel y `kind`); (b) volcar los 12
+  resultados del ADC (`+0x14 + 4*ch`) para identificar el canal del termistor; (c) capturar
+  `setCautionOffFactor()` en el anillo. Con eso se compara con `runs/termica-traza/trazas.txt`.
+* **Riesgo:** bajo (lectura). No inducir calor ni frío extremos.
+* **Desbloquea:** D-17 (el apagado en frío) y el arranque hasta la pantalla de disparo (D-12), o sea
+  toda la aceptación del CFW; también fija el valor por defecto del termistor en el modelo.
+
 ## Prioridad 2 — desbloquea vídeo y foto (lo que hoy fabrica el anfitrión)
 
 ### C-03. Un clip real y su audio

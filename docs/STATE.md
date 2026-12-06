@@ -71,6 +71,14 @@
 > falta de la cámara: [`docs/emu/DIVERGENCIAS.md`](emu/DIVERGENCIAS.md) (D-16, D-17) y
 > [`docs/emu/PENDIENTES-CAMARA.md`](emu/PENDIENTES-CAMARA.md) (C-15, C-16).
 >
+> **El 06-12 se cerró la causa de todo lo anterior: era térmica.** La trama del sub-micro llevaba
+> `+0x3A = 0` («sin medida»), upm la lee como la única entrada que sube a nivel 5 y el invitado escribe
+> `OFF_BY_BOX_THERMAL` → suspensión → `stay off, next 0x21` → apagado en frío. Con
+> `170-termistor-caja-medido.patch` (`+0x3A = 0x027D`, el código medido que nunca produce `0x13`) la
+> **NAND de fábrica y la del CFW dejan de apagarse y las dos pintan el diálogo «Ajustar área/fecha/hora.»**
+> (640×480, 134 colores; `runs/box-{fabrica,cfw}`, golden en `tests/emu/test_ui_pinta.py`). Queda vivo
+> solo el error del imager (`GetImagerTemperature`), que no impide pintar.
+>
 > **Control del 05-12 por la noche: el síndrome `sus_error 1` ya no sale y el bloqueo es otro.** Con
 > `escalera` sin `--updater`, palabras viejas: ni suspensión ni apagado, `init` a 16 s y userland vivo
 > (`klog` 403, `ulog` 331, `runs/dev2-viejo`); con las palabras de la cámara sobre la misma imagen: lee

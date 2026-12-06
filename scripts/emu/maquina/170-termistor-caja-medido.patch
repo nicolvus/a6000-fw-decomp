@@ -1,0 +1,19 @@
+--- a/qemu/hw/arm/sony_a6000.c
++++ b/qemu/hw/arm/sony_a6000.c
+@@ -2724,8 +2724,14 @@
+         }
+         return;
+     }
+-    out[0x3a] = 0;              /* slot A +0x3A/+0x3B: box thermistor, u16 LE */
+-    out[0x3b] = 0;
++    /* 06-12: la trama capturada trae 0x3A = 0, que es «sin medida»; upm lo lee
++     * como la unica entrada que llega a nivel 5 y el invitado escribe
++     * OFF_BY_BOX_THERMAL -> suspension -> apagado en frio (D-17). El termistor
++     * es dato del modelo: 637 (0x027D) es el codigo medido que nunca produce
++     * 0x13 (tema-50 3) y cae dentro de la banda del juego D (0x244..0x2B4).
++     * `thermal-codes=BOX[,BATT]` sigue mandando cuando se pasa. */
++    out[0x3a] = 0x7d;           /* slot A +0x3A/+0x3B: box thermistor, u16 LE */
++    out[0x3b] = 0x02;
+     out[0x3e] = 0;              /* slot A +0x3E: InfoLithium thermistor */
+ }
+ 
