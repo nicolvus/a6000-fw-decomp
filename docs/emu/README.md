@@ -145,10 +145,13 @@ M/.venv/bin/python scripts/emu/aceptar.py --solo-offline CARPETA      # 1 min, s
 ```
 
 Corre los pasos y deja `CARPETA/aceptacion.json` con un veredicto por paso (`pila`, `devinfo`,
-`inject`, `verifica`, `arranque`, `estado`, `ui`, `menu`, `foto`, `apagado`) y el veredicto final
+`inject`, `verifica`, `arranque`, `estado`, `ui`, `fn`, `menu`, `foto`, `apagado`) y el veredicto final
 `LISTO`/`NO LISTO` con la causa. El paso `menu` (06-12) abre el menú con `m`, comprueba que hay un
 renglón resaltado y que `right` pasa a la pestaña siguiente (3 → 4), y lo cierra con `ret`: es la
-primera función del CFW medida de punta a punta, sin OCR. `CARPETA` se resuelve a absoluta (QEMU
+primera función del CFW medida de punta a punta, sin OCR. El paso `fn` (06-12) abre la rejilla desde
+la vista en vivo, exige que `celda_resaltada` diga qué celda está seleccionada y la cierra **con `f`**
+(medido: `ret` no la cierra; si ninguna de las tres salidas vuelve a la vista en vivo, el paso `menu`
+sale `BLOQUEADO` con la causa en vez de medir dentro de Fn). `CARPETA` se resuelve a absoluta (QEMU
 arranca con el cwd del árbol del emulador). **El estado se lee, no se interpreta**: firma del framebuffer, fila y
 pestaña resaltadas por color, Backup de la RAM, contador de la SD, klog y PC. El OCR no decide nada.
 Si la UI no llega a la pantalla de disparo, los pasos que dependen de ella salen `BLOQUEADO` con la

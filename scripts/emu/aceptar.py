@@ -12,6 +12,7 @@ Uso (raíz del repo):
 Pasos: `pila` (orden de los parches), `devinfo` (bytes de la cámara), `inject` (equivalencia con el
 `.dat`), `verifica` (bytes del paquete), `arranque` (frío hasta `init`), `estado` (lectura sin OCR),
 `ui` (pantalla de disparo no negra), `menu` (el menú se abre y navega; se lee la pestaña activa),
+`fn` (la rejilla de Fn se abre y se lee la celda seleccionada),
 `foto` (JPEG en la SD), `apagado` (apagado limpio).
 """
 from __future__ import annotations
@@ -105,26 +106,51 @@ def maquina(nand: Path, carpeta: Path, segundos: int = 180, dialogos: int = 4) -
         png = s.captura(carpeta / "pantalla.png")
         pasos["ui"] = {"ok": not K.negra(png), "pantalla": str(png), "bytes": png.stat().st_size}
         pasos["estado"] = {"ok": True, "leido": C.estado(s, png)}      # lectura, no interpretación
-        # MENÚ: primera función del CFW que se puede medir en la pantalla. Con la NAND sellada del
-        # 4.28 (`runs/func-menu`, 06-12): `m` abre el menú con la celda de aplicaciones enmarcada
-        # (pestaña 3) y un renglón resaltado, `right` pasa a reproducción (4) y `ret` cierra.
-        s.tecla("m")
+        # Fn: desde la vista en vivo `f` abre la rejilla (medido el 06-12, `runs/fn-vivo`): la celda
+        # seleccionada se lee por el naranja de la rejilla (`celda_resaltada`, la del flash = 1) y `ret` cierra.
+        png_vivo = s.captura(carpeta / "vivo.png")
+        e_vivo = C.estado(s, png_vivo)
+        s.tecla("f")
         time.sleep(3)
-        e_menu = C.estado(s, s.captura(carpeta / "menu.png"))
-        s.tecla("right")
-        time.sleep(2)
-        e_der = C.estado(s, s.captura(carpeta / "menu-derecha.png"))
-        s.tecla("ret")
-        time.sleep(2)
-        # criterio: el menú pinta un renglón resaltado, `right` pasa a la pestaña siguiente (la que
-        # sea: la primera pestaña puede cambiar con el Backup) y la pantalla cambia. Medido: 3 → 4.
-        siguiente = None if e_menu.get("pestana") is None else e_menu["pestana"] + 1
-        pasos["menu"] = {"ok": bool(e_menu.get("fila")) and e_der.get("pestana") == siguiente
-                         and e_menu["firma"] != e_der["firma"],
-                         "abierto": {"pestana": e_menu.get("pestana"), "fila": e_menu.get("fila"),
-                                     "firma": e_menu["firma"]},
-                         "derecha": {"pestana": e_der.get("pestana"), "firma": e_der["firma"]},
-                         "pp": e_menu["backup"].get("0x107031C")}
+        png_fn = s.captura(carpeta / "fn.png")
+        e_fn = C.estado(s, png_fn)
+        # Cerrar la rejilla no es `ret` (medido: `ret` no la cierra y el menú siguiente se queda dentro).
+        # Se prueban las tres salidas plausibles y se anota cuál devuelve la pantalla de disparo.
+        cerrado = None
+        for estrategia in (("f",), ("ret", "f"), ("m",)):
+            for k in estrategia:
+                s.tecla(k)
+                time.sleep(1.5)
+            if C.estado(s, s.captura(carpeta / "tras-fn.png"))["firma"] == e_vivo["firma"]:
+                cerrado = "+".join(estrategia)
+                break
+        pasos["fn"] = {"ok": C.celda_resaltada(png_fn) is not None and e_vivo["firma"] != e_fn["firma"],
+                       "celda": C.celda_resaltada(png_fn), "firma_vivo": e_vivo["firma"],
+                       "firma_fn": e_fn["firma"], "cerrado_con": cerrado}
+        if cerrado is None:      # sin vista en vivo el menú mediría otra cosa: se dice, no se falsea
+            pasos["menu"] = {"ok": False, "bloqueado": True,
+                             "causa": "la rejilla de Fn no se cerró con f / ret+f / m: el menú se mediría dentro de Fn"}
+        if cerrado is not None:      # sin vista en vivo, el menú mediría otra cosa (paso bloqueado arriba)
+            # MENÚ: primera función del CFW que se puede medir en la pantalla. Con la NAND sellada del
+            # 4.28 (`runs/func-menu`, 06-12): `m` abre el menú con la celda de aplicaciones enmarcada
+            # (pestaña 3) y un renglón resaltado, `right` pasa a reproducción (4) y `ret` cierra.
+            s.tecla("m")
+            time.sleep(3)
+            e_menu = C.estado(s, s.captura(carpeta / "menu.png"))
+            s.tecla("right")
+            time.sleep(2)
+            e_der = C.estado(s, s.captura(carpeta / "menu-derecha.png"))
+            s.tecla("ret")
+            time.sleep(2)
+            # criterio: el menú pinta un renglón resaltado, `right` pasa a la pestaña siguiente (la que
+            # sea: la primera pestaña puede cambiar con el Backup) y la pantalla cambia. Medido: 3 → 4.
+            siguiente = None if e_menu.get("pestana") is None else e_menu["pestana"] + 1
+            pasos["menu"] = {"ok": bool(e_menu.get("fila")) and e_der.get("pestana") == siguiente
+                             and e_menu["firma"] != e_der["firma"],
+                             "abierto": {"pestana": e_menu.get("pestana"), "fila": e_menu.get("fila"),
+                                         "firma": e_menu["firma"]},
+                             "derecha": {"pestana": e_der.get("pestana"), "firma": e_der["firma"]},
+                             "pp": e_menu["backup"].get("0x107031C")}
         antes = K.sd_lista(sd)
         s.tecla("spc", 1500)
         fotos: list[str] = []
