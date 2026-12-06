@@ -1,5 +1,16 @@
 # Estado actual — léeme primero
 
+> **Sellado, menú y Fn medidos (06-12-2026).** La escalera BIS **sella** por el camino de la cámara
+> (`escalera <…>.dat --usb`: Darwin escribe el 100 %, cinco pasos del loader y `SSBI Create Completed!`,
+> `runs/esc-usb`), y sobre esa NAND la aceptación da `pila`, `devinfo`, `inject`, `arranque`, `ui`,
+> `estado`, `menu`, `foto` y `apagado` en verde (`runs/acept-menu`, JPEG 6 000×4 000). El **menú** se
+> abre y navega con `m`/`right`/`ret` y el **Fn** desde la vista en vivo con `f`; los dos se leen sin OCR
+> (pestaña por el marco claro de su celda, celda de Fn por el naranja de la rejilla). El control del
+> `devinfo` que faltaba está hecho: con `A6K_DEVINFO=antiguo` la escalera sella y con el de la cámara el
+> invitado no entra en modo actualización; el bisectado dice que son la **palabra 4** (`n_pblks/die`) y
+> la **5** (`max_bad`), no `udif_driver_suspend` (`scripts/emu/sonda_devinfo.py`). Falta la geometría real
+> del chip (C-17). Snapshots: la migración guarda la RAM pero la cámara queda muerta y en negro (D-23).
+
 > **Emulador byte a byte (05-12-2026).** Auditoría por subsistema en `docs/reports/emu-fidelidad.md`: de once subsistemas ninguno
 > completo; solo predicen la cámara el arranque/sellado de la WBI, el Backup/NVRAM, la trama de lente y el formato de la NAND
 > (foto, vídeo, Film y grano los fabrica el anfitrión). El `devinfo` NAND queda cerrado **por bytes**: los 13 u32 de la WBI 4.11

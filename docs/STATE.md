@@ -1,5 +1,15 @@
 # Estado vigente — Sony A6000 reverse engineering
 
+## Emulador: sella, dispara, menú y Fn (06-12-2026, medido)
+
+> La escalera BIS sella por USB (`runs/esc-usb`, `[ 3.805851] SSBI Create Completed!`) y sobre esa NAND la
+> aceptación de una orden da todo en verde salvo `arranque_frio` (opt-in) y `verifica` (falta la base 4.25):
+> `runs/acept-menu`, con el menú abierto y navegado y un JPEG de 6 000×4 000. Fn se mide desde la vista en
+> vivo (`runs/fn-vivo`). El `devinfo` está bisecado: la palabra 4 y la 5 son las que rompen el paso a modo
+> actualización (`runs/sonda-devinfo/biseccion.json`); con `antiguo` sella, con el de la cámara no, y es
+> lo que apunta a la geometría del chip (C-17) y no a la cadena de suspensión. Los snapshots por migración
+> guardan la RAM pero dejan la cámara en negro (D-23). Informe: [emu-fidelidad](reports/emu-fidelidad.md) §16.
+
 ## El grano, sin PC: el arranque lanza el vigilante de las fotos (04-12-2026, medido)
 
 > `s_start_android.sh` del paquete lleva **dos** ganchos (de-squeeze y grano), cada uno una línea
