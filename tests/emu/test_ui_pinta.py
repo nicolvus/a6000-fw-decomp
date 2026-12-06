@@ -79,4 +79,5 @@ def test_la_aceptacion_no_da_por_bueno_lo_que_no_puede_medir():
     assert "bloqueado\": True" in texto
     assert "falta el paquete base para verificar" in texto
     assert "D-20" in texto and "no hay DCIM que mirar" in texto
+    assert "pantalla se queda negra" in texto, "la causa medida de D-20"
     assert "K.Sesion(copia, carpeta / \"vm\")" in texto, "la máquina corre sin SD mientras D-20 siga abierta"

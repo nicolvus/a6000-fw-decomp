@@ -78,9 +78,9 @@ def maquina(nand: Path, carpeta: Path, segundos: int = 180, dialogos: int = 4) -
     copia, sd = carpeta / "acept.nand", carpeta / "sd.img"
     subprocess.run(["cp", "--reflink=auto", str(nand), str(copia)], check=True)
     K.sd_crea(sd)
-    # D-20: con tarjeta SD el arranque se queda en 114 líneas de klog (el kernel enumera
-    # `mmca10` y no sigue); sin SD llega al diálogo y pinta. Mientras el modelo MMC no se
-    # arregle, la máquina se arranca sin tarjeta y el paso `foto` se declara BLOQUEADO.
+    # D-20: con tarjeta SD el invitado llega a init pero no pinta (pantalla negra); sin SD
+    # pinta el diálogo. Mientras el modelo SDHCI no se arregle, la máquina se arranca sin
+    # tarjeta y el paso `foto` se declara BLOQUEADO.
     s = K.Sesion(copia, carpeta / "vm")
     pasos: dict = {}
     try:
@@ -99,7 +99,7 @@ def maquina(nand: Path, carpeta: Path, segundos: int = 180, dialogos: int = 4) -
         pasos["ui"] = {"ok": not K.negra(png), "pantalla": str(png), "bytes": png.stat().st_size}
         pasos["estado"] = {"ok": True, "leido": C.estado(s, png)}      # lectura, no interpretación
         pasos["foto"] = {"ok": False, "bloqueado": True,
-                         "causa": "D-20: con SD el arranque se atasca (114 líneas, sin init) y la "
+                         "causa": "D-20: con SD el invitado llega a init pero la pantalla se queda negra; la "
                                   "máquina corre sin tarjeta, así que no hay DCIM que mirar"}
         pasos["apagado"] = {"ok": bool(s.apaga())}
     finally:
