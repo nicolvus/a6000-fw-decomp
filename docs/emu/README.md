@@ -185,6 +185,21 @@ pestaña resaltadas por color, Backup de la RAM, contador de la SD, klog y PC. E
 Si la UI no llega a la pantalla de disparo, los pasos que dependen de ella salen `BLOQUEADO` con la
 causa, nunca en verde.
 
+### 3 bis quater. Ajustes del CFW en la NAND, fuera de la cámara
+
+`scripts/emu/ajustes_nand.py` lee y escribe ficheros de la FAT de `/setting` de una imagen de NAND y
+sabe reescribir una propiedad del `Backup.bin` con el checksum `Data_CalChecksum` recalculado:
+
+```bash
+python scripts/emu/ajustes_nand.py get NAND 0x107031C          # selector de Picture Profile
+python scripts/emu/ajustes_nand.py pon NAND 0x107031C 06       # deja una copia NAND-ajustes.nand
+```
+
+La FAT de `/setting` del **modelo** está en `0x12D00000` (no en el `0x640000` de la cámara, D-25) y su
+`Backup.bin` todavía no se puede leer entero desde el anfitrión: la vista cruda del FAT no coincide con
+lo que ve el invitado. Para el efecto de una función sobre el JPEG, hoy manda el Backup de la RAM
+(`camara.lector_backup`), no el fichero.
+
 ### 3 bis ter. Cámara lista en un segundo: prearrancar y reutilizar
 
 El snapshot por migración de QEMU todavía no devuelve la cámara a la vida (D-23), pero el caso de uso
