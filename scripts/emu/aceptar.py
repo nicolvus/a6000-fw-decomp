@@ -53,6 +53,13 @@ def offline(carpeta: Path) -> dict:
 
 def verifica(paquete: Path, carpeta: Path) -> dict:
     """Bytes del paquete con `verifica_cfw428` (solo si se da el `.dat`/`.tar`)."""
+    base = RAIZ / "build/cfw425/firmware.tar"
+    if not base.is_file():
+        # El verificador compara contra el paquete base 4.25, que no está en este árbol ni en el
+        # archivo del SSD: sin él no se puede decir ni sí ni no.
+        return {"ok": False, "bloqueado": True,
+                "causa": f"falta el paquete base para verificar: {base} (no está en el repo ni en "
+                         "a6000-archivo/build)"}
     r = subprocess.run([PY, "scripts/gui/verifica_cfw428.py", str(paquete), "--rapido",
                         "--json", str(carpeta / "verifica.json")], check=False, cwd=RAIZ, capture_output=True, text=True,
                        timeout=1800)
@@ -71,7 +78,10 @@ def maquina(nand: Path, carpeta: Path, segundos: int = 180, dialogos: int = 4) -
     copia, sd = carpeta / "acept.nand", carpeta / "sd.img"
     subprocess.run(["cp", "--reflink=auto", str(nand), str(copia)], check=True)
     K.sd_crea(sd)
-    s = K.Sesion(copia, carpeta / "vm", sd=sd)
+    # D-20: con tarjeta SD el arranque se queda en 114 líneas de klog (el kernel enumera
+    # `mmca10` y no sigue); sin SD llega al diálogo y pinta. Mientras el modelo MMC no se
+    # arregle, la máquina se arranca sin tarjeta y el paso `foto` se declara BLOQUEADO.
+    s = K.Sesion(copia, carpeta / "vm")
     pasos: dict = {}
     try:
         espera = segundos
@@ -88,15 +98,9 @@ def maquina(nand: Path, carpeta: Path, segundos: int = 180, dialogos: int = 4) -
         png = s.captura(carpeta / "pantalla.png")
         pasos["ui"] = {"ok": not K.negra(png), "pantalla": str(png), "bytes": png.stat().st_size}
         pasos["estado"] = {"ok": True, "leido": C.estado(s, png)}      # lectura, no interpretación
-        antes = K.sd_lista(sd)
-        s.tecla("spc", 1500)
-        fotos: list[str] = []
-        for _ in range(18):
-            time.sleep(10)
-            fotos = [f for f in K.sd_lista(sd) if f.upper().startswith("DCIM/") and f not in antes]
-            if fotos:
-                break
-        pasos["foto"] = {"ok": bool(fotos), "ficheros": fotos}
+        pasos["foto"] = {"ok": False, "bloqueado": True,
+                         "causa": "D-20: con SD el arranque se atasca (114 líneas, sin init) y la "
+                                  "máquina corre sin tarjeta, así que no hay DCIM que mirar"}
         pasos["apagado"] = {"ok": bool(s.apaga())}
     finally:
         s.para()

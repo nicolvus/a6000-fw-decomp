@@ -71,3 +71,12 @@ def test_el_cfw_no_se_apaga_y_pinta(tmp_path):
     assert "stay off" not in log, "se apagó: la cadena térmica sigue viva"
     colores = len(Image.open(tmp_path / "pantalla.png").convert("RGB").getcolors(1 << 20) or [])
     assert colores >= 100, f"pantalla negra ({colores} colores)"
+
+
+def test_la_aceptacion_no_da_por_bueno_lo_que_no_puede_medir():
+    """`verifica` sin el paquete base y `foto` sin SD salen BLOQUEADOS con causa, no en verde."""
+    texto = (RAIZ / "scripts/emu/aceptar.py").read_text()
+    assert "bloqueado\": True" in texto
+    assert "falta el paquete base para verificar" in texto
+    assert "D-20" in texto and "no hay DCIM que mirar" in texto
+    assert "K.Sesion(copia, carpeta / \"vm\")" in texto, "la máquina corre sin SD mientras D-20 siga abierta"
