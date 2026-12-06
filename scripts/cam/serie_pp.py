@@ -5,10 +5,10 @@ import sys
 import time
 from pathlib import Path
 
-sys.path.insert(0, '/home/nicolas/Documents/a6000/work/camara-integrado/scripts/cam')
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import serie_color as S
 
-h='192.168.1.30'; et=sys.argv[1]
+h = sys.argv[2] if len(sys.argv) > 2 else '192.168.1.30'; et = sys.argv[1]
 out=Path('/home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/analysis/camera-dumps/20261206-serie-color/serie')
 for _ in range(60):
     try: S.http(h,'/info',3); break
