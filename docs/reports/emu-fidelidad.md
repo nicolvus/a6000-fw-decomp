@@ -809,10 +809,18 @@ Y dos medidas más, las últimas de la noche:
   recupera las cuatro regiones de `sm_mem` —la pila del propio micro las mantiene en la cámara—. En el
   arranque que acepta el aviso **el fichero no llega a crearse** (`runs/d33-smem`: `micro.bin = no`): el
   invitado no escribe ni un byte en esa memoria al aceptar, así que el estado no está ahí.
-* **La NAND sí cambia.** `cmp -l` entre la NAND de partida y la del arranque que aceptó el aviso y se apagó
-  con la palanca da **9 122 392 bytes distintos**: el invitado escribe. Lo que no se puede es leerlo de
-  vuelta con la vista de `/setting` que tenemos, porque la que se ve por `mtools` es la **duplicada**
-  (D-25). O sea que el aviso de fecha queda **detrás de D-25**, no del reloj.
+* **La NAND sí cambia, y se sabe dónde (y qué no es).** `cmp -l` entre la NAND de partida y la del arranque
+  que aceptó el aviso y se apagó con la palanca: **180 rangos, 10 485 760 B** distintos (0x00880000 ..
+  0x20103000), **63 rangos por encima de `0x10000000`** y los mayores en la zona de `/setting`
+  (`0x12e58000..0x12e73000`, 110 592 B; `0x1366b000..0x13671000`, 24 576 B). Pero el ajuste **no está ahí**:
+  el `Backup.bin` de las **tres** copias de `/setting` (`0x12D00000`, `0x13640000`, `0x13641000`, sacadas
+  con `mcopy`) sale con el **mismo sha256** antes y después del arranque que aceptó el aviso. Es decir: el
+  invitado escribe en la NAND (logs y demás) pero **el «área/fecha/hora puesto» no se persiste en nada que
+  el modelo conserve** — ni el reloj, ni la NAND, ni el Backup BK4 de la RAM, ni la memoria del sub-micro.
+
+Lo que queda por mirar, sin cámara: los periféricos que el invitado usa para guardar estado y que el modelo
+no respalda (la NVRAM/I²C del micro y el bloque `idt`, `0xF2A00000`), con la misma técnica que ya funcionó
+para el Backup: volcar antes y después de aceptar el aviso y comparar.
 
 Mientras tanto, la aceptación cierra el aviso con una tecla y la foto sale en 2,1 s de mediana (§17.3bis),
 así que el aviso no bloquea ninguna prueba.

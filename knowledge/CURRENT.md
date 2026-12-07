@@ -10,10 +10,10 @@
 > `stay off` (`runs/term655`). (3) **D-33**: `-M rtc-persist=FILE` guarda la hora del sub-micro por NAND (parche
 > `185`). **Corrección de la misma noche:** el reloj es necesario y **no basta** — tres arranques con la hora
 > plausible siguen pidiendo área/fecha/hora, y se descartaron la NAND, el apagado sucio y el Backup BK4 de la RAM
-> (0 bytes distintos al aceptar el aviso); la memoria del sub-micro tampoco se escribe (parche `187`, el fichero
-> no llega a crearse, `runs/d33-smem`) y la NAND **sí** cambia (9 122 392 bytes distintos), pero lo escrito no se lee
-> de vuelta porque la vista de `/setting` por `mtools` es la duplicada (D-25): el aviso queda **detrás de D-25**
-> (`runs/d33-reboot`, `runs/d33-apagado`, `runs/d33-bk4`, `runs/d33-smem`). (4) **Aceptación**: 11 pasos en verde, `arranque_frio` por opt-in y
+> (0 bytes distintos al aceptar el aviso); la memoria del sub-micro tampoco se escribe (parche `187`: el fichero no
+> llega a crearse, `runs/d33-smem`) y la NAND sí cambia (10 485 760 B en 180 rangos), pero el `Backup.bin` de las
+> **tres** copias de `/setting` sale con el mismo sha256: el ajuste **no se persiste en nada que el modelo conserve**
+> (`runs/d33-reboot`, `runs/d33-apagado`, `runs/d33-bk4`, `runs/d33-smem`). El aviso queda ABIERTO. (4) **Aceptación**: 11 pasos en verde, `arranque_frio` por opt-in y
 > `funcion_pp` bloqueado con causa (D-08); el tar base 4.25 ya no se da por rojo, se dice que es la base
 > (`build/emu/acept-186`, `acept-186b`, `acept-186c`). `tests/emu` 139 verdes, `tests/knowledge` 79, `ruff` limpio
 > en lo tocado.
