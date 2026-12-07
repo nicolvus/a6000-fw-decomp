@@ -20,7 +20,7 @@
 | C-06 | **CERRADA** | Los 4 volcados del 08-11 (`esram-0xc0000000.bin`, `+0xC00`) dan `00 00 01 00 02 00 03 00 04 00 05 00 ff ff`: seis bloques reservados, **sin** malos de fábrica. El modelo ya los tiene (`bad_pblks_fabrica`). |
 | C-08 | **CERRADA** | `20261206-sd-formateada` (MBR, árbol y clúster): la SD emulada parte de ese estado (`completa.sd_crea`). |
 | C-19 | **CERRADA** | Las 82 fotos de `20261206-sd-usb`: tamaño múltiplo de 32 768 B, `EOI` antes y **cola a ceros**. D-27 corregido en el emulador (`sd_sana_colas`). |
-| C-17 | **CERRADA en sus valores; abierta en geometría** | Tres fuentes coinciden en las 13 palabras (SRAM `+0x3F00`, service mode del 20-10 y PA `0x8cff9f40` de la RAM). Es el defecto del modelo (parche `182`). Lo que falta ya no es un dato: es **ajustar la geometría del modelo NAND** (`NBLK`/`PPB` y el reparto de la provisión) para que la escalera selle con esas palabras. |
+| C-17 | **CERRADA** | Tres fuentes coinciden en las 13 palabras (SRAM `+0x3F00`, service mode del 20-10 y PA `0x8cff9f40` de la RAM). Es el defecto del modelo (parche `182`) y sus códigos térmicos ya están aplicados (`186`: caja 655, batería 103, `.data` de `upm` en PA `0x8d0d4940`). Lo que quedaba abierto, la geometría, **no es un dato de la cámara que falte**: el chip medido (2048 B de página, 64 de repuesto, 4096 bloques/die, dos planos) ya está en el parche experimental `184`, monta y provisiona; el frío se para después de `WBI partition[5]` por el **contenido** de las 128 páginas que lee, y esa es la ficha C-21. |
 | C-05 | **AVANZADA** | La serie de color (41 looks + 10 PP + grano, RAW+JPEG de cada toma) sustituye a la carta: `serie_color.py` deja la referencia de ΔE (ruido de luz 7,27; look30 57,3; PP de 7,1 a 16,2; grano por debajo del ruido). |
 | C-14 | **AVANZADA** | `ram_0x83400000.bin` (4 MiB) existe, pero se volcó con **Tweak abierto, no en la pantalla de disparo**: sirve para el formato del log, no para el estado de disparo. |
 | C-07 | **AVANZADA** | `regiones-20261020/nandreg_0x20000_0x10000.bin` da los registros del controlador con la cámara en marcha; comparados con `init_reg_param` del modelo (ver la ficha). |
@@ -332,11 +332,17 @@ Estos datos ya están en el repo y no hay que volver a medirlos:
   fábrica. Alternativa de bajo riesgo: el log del arranque del **cargador** si imprime la geometría
   que sondea (ONFI: tamaño de página, planos, bloques por die, id del fabricante).
 * **Por qué:** los registros del controlador dicen 2048 B de página, 64 B de repuesto y dos planos
-  (`reg 0x170/0x180/0x140/0x270`, ficha C-07), mientras `nand.ko` monta con 4096 B de página y no
-  monta con 2048 (`mumin_mount() failed...[-65543]`), y el modelo solo funciona con 4096. Sin mirar el
-  chip no se puede zanjar cuál de las dos lecturas es la buena ni el reparto de un grupo de dos planos.
-* **Qué desbloquea:** D-30 y D-32, y con ellos el criterio de que la escalera BIS selle con el devinfo
-  de la cámara (hoy solo sella con `A6K_DEVINFO=antiguo`, que no es el suyo). Ver
-  `docs/emu/NAND_PROTOCOL.md` §1.
+  (`reg 0x170/0x180/0x140/0x270`, ficha C-07). Con eso ya está hecho el parche experimental `184`
+  (geometría de la cámara, `init_param` medido, reparto del grupo de 128 páginas en dos planos sacado
+  de `nand.ko`): `a6k-provision: OK`, tabla `nflasha0: p1 … p23` y el frío **se para** tras
+  `WBI partition[5]`, con la CPU en el reposo del kernel, `info irq`/`info pic` vacíos y las últimas
+  órdenes NAND sin un solo fallo (`grp rd plane 0 page 0 n 128 nb 2 b0 0x3b6 b1 0x3b7`) — o sea que
+  **no falta ninguna interrupción ni finalización del modelo**: lo que no cuadra es el **contenido**
+  de esas 128 páginas comparado con lo que el invitado escribió al provisionar. Ver
+  `docs/reports/emu-fidelidad.md` §17.8 y §17.8bis.
+* **Qué desbloquea:** D-30 y D-32 — la escalera BIS sellando con el `devinfo` de la cámara, que es
+  el único camino que queda abierto para eso (`A6K_DEVINFO=antiguo` no es el suyo y ya no es el
+  defecto). Es la **única** salida que queda de la geometría: todo lo demás de esa cadena está medido
+  y descartado. Ver `docs/emu/NAND_PROTOCOL.md` §1 y §4.
 * **Riesgo:** bajo si es un lector externo sobre el chip desmontado; alto si se hace con la cámara en
   marcha. No se pide: queda anotado.

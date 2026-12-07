@@ -741,9 +741,23 @@ el resto se reparte entre el kernel (`0x4003d9f8`, `0x40052744`), `liro` (`0x3f4
 `0x3f416000` de `modules.txt`) y un lazo de userland en `0x4398f8f4-0x43990ce6`. No hay ningún sondeo
 a un registro del modelo: si el invitado espera, espera a algo que el modelo ya sirve.
 
-Lo que queda del tope de 3 s es el **paso del sondeo** con el que se comprueba la SD, no el invitado:
-con 0,3 s sale 3,02 s. La ficha EMU-FID-FOTO-RAPIDA se cierra como **medida** (3,0-4,1 s según el
-sondeo, sin pantalla negra, sin aviso y sin reinicio), no como «imposible por TCG».
+Lo que quedaba del tope de 3 s era el **paso del sondeo** con el que se comprobaba la SD. Para
+quitarlo del medio no vale mirar el tamaño —la entrada de directorio está preasignada a 819 200 B
+desde el primer instante, así que «tamaño estable» no dice nada (medido con `mdir`)— ni el `mtime`,
+que el invitado fija al crear el fichero. El criterio que sí funciona es **que el JPEG decodifique**:
+`Image.open(BytesIO(d)); im.draft('RGB',(64,64)); im.load()` tarda 36 ms y lanza `OSError` mientras
+el fichero está a medias. Con él, cinco tomas seguidas y el reloj del anfitrión (`runs/foto7`):
+
+| Toma | 1 | 2 | 3 | 4 | 5 | Mediana | Máximo |
+|---|---|---|---|---|---|---|---|
+| Disparo → JPEG completo (s) | 2,814 | 2,081 | 2,029 | 2,094 | 2,037 | **2,081** | **2,814** |
+
+Las cinco con `DSC04309`…`DSC04313`, la pantalla de disparo delante (45 colores, la misma firma que en
+las corridas anteriores) y sin un solo `stay off`. La primera es la más lenta por el arranque del
+codificador; el resto se queda en 2,03-2,09 s. **Ninguna pasa de 3 s**, así que la ficha
+EMU-FID-FOTO-RAPIDA se cierra como **medida**: la foto se guarda en 2,1 s de mediana (2,8 s la peor),
+sin pantalla negra, sin aviso de fecha y sin reinicio. Lo que se veía antes no era el codificador: era
+el modal de fecha delante del obturador.
 
 ### 17.3quater El reloj del sub-micro, persistido por NAND (parche `185`, medido 06-12)
 
@@ -783,13 +797,28 @@ Antes de esta corrida, `tests/emu`: **135 pasan, 14 omitidas**; los tests de las
 (`test_pp_cola`, `test_sd_camara`, `test_serie_color`, `test_nand_geometria`, `test_nand_initparam`,
 `test_va_pa`): **19 pasan**.
 
+**Y la corrida de cierre del 06-12 (noche), con el modelo del termistor de la cámara (`186`),
+`build/emu/acept-186`:** **11 pasos en verde** —`pila`, `devinfo`, `inject`, `arranque`, `ui`, `estado`,
+`foto`, `cola`, `fn`, `menu`, `funciones`, `apagado` (doce con `arranque`)—, `arranque_frio`
+**bloqueado por opt-in** (necesita `A6000_FRIO=1` y 2,5 min de arranque) y `funcion_pp` **bloqueado con
+causa** (D-08: el ISP del emulador no aplica el PP). `verifica` salía en rojo por el mismo motivo que
+§17.4 describe —se le pasaba la **base** 4.25 como paquete— y ahora ese caso se dice en vez de
+suspenderlo: `aceptar.py` devuelve **BLOQUEADO con causa** («es el paquete base 4.25 (la referencia de
+`verifica`), no un CFW instalado») y la corrida con el paquete del 4.28 (`build/emu/acept-186c`, de
+`cfw428-listo2` en el SSD) deja **una sola** comprobación en rojo, `avcam.bytes_en_el_paquete`, que es
+D-22. `tests/emu`: **139 pasan, 14 omitidas**. `tests/knowledge`: 79 pasan tras la reindexación.
+`ruff` sobre los ficheros tocados: limpio (el árbol arrastra 927 avisos de estilo previos al no tener
+configuración de `ruff` en el worktree, y ninguno cae en los ficheros de este cambio).
+
 ### 17.5 Estado de las fichas de cámara
 
 Cerradas por estos datos: **C-03** (clip real), **C-06** (bloques malos), **C-08** (SD formateada),
-**C-19** (tamaño y cola de la foto) y **C-17 en sus valores**. Superadas: **C-01, C-15, C-16**.
-Avanzadas: **C-05** (serie en vez de carta), **C-14** (volcado de userland con Tweak abierto) y **C-07**
-(registros de octubre). Nueva: **C-20** (`/sys/module/*/sections/*`), que desbloquea C-18 y C-02. Siguen
-pidiendo cámara: C-04, C-09, C-10, C-11, C-12, C-13 y la traza del bloque de color.
+**C-19** (tamaño y cola de la foto) y **C-17** (las 13 palabras, ya aplicadas al modelo en su efecto
+térmico). Superadas: **C-01, C-15, C-16**. Avanzadas: **C-05** (serie en vez de carta), **C-14** (volcado
+de userland con Tweak abierto) y **C-07** (registros de octubre). **C-20 se retira**: no hace falta
+pedir `/sys/module/*/sections/*`, porque la traducción VA→PA sale del propio volcado (§17.7). La única
+que sigue abierta de la NAND es **C-21** (volcado crudo del chip). Siguen pidiendo cámara: C-04, C-09,
+C-10, C-11, C-12, C-13 y la traza del bloque de color.
 
 ### 17.6 NAND: el modelo sirve un chip que no es el de la cámara (06-12-2026, tarde)
 
@@ -920,6 +949,27 @@ entre apagados** como el reloj de respaldo de la cámara: hoy el modelo nace con
 corrida y por eso cada arranque es «primera vez». Queda como ficha (D-33), con la salvedad ya medida
 de que `rtc_lost=False` sobre una NAND de fábrica acaba en `SUS_ERROR` (D-01), así que el cambio pide
 persistir el RTC del sub-micro, no forzar la propiedad.
+
+### 17.8ter Los códigos de `upm.data` en el modelo: caja 655, batería 103 (D-31, parche `186`)
+
+Con el layout de `upm` resuelto por la vía de `struct module`, los dos códigos que la cámara tiene
+vivos se pueden **poner en el modelo** en vez de esperar a que su propia sonda los lea:
+
+| Campo de `upm.data` (PA `0x8d0d4940`) | Cámara (06-12) | Modelo antes | Modelo ahora (`186`) |
+|---|---|---|---|
+| `+0x390`, código de caja | `0x028F` = **655** | 637 (`0x027D`, la trama capturada) | **655** |
+| `+0x370`, InfoLithium | `0x67` = **103** | 0 durante los primeros 500 ms | **103** |
+| `+0x38e`, compuerta | 1 | 1 | 1 |
+| `+0x124`, nivel de aviso | 2 | 2 | 2 |
+
+Los dos códigos caen en la misma banda del juego D (`0x244..0x2B4`), así que el nivel y la decisión
+térmica no cambian: lo que cambia es el byte que el invitado guarda en su `.data`, que ahora es el
+que tiene la cámara. Medido con el modelo recompilado (`runs/term655`): el arranque escribe
+`sony-a6000: sub-micro: caja 0x28f, bateria 0x67 (upm.data de la camara, 06-12)`, **no sale el
+diálogo**, no hay `stay off` y la primera foto se guarda en 3,08 s. `thermal-codes=-1,-1` sigue
+devolviendo el reenvío literal de la trama capturada. Las pruebas que lo vigilan:
+`tests/emu/test_va_pa.py::test_el_modelo_arranca_con_los_codigos_de_la_camara` (ata el modelo al
+volcado) y `tests/emu/test_ui_pinta.py` (el `186` va el último de la pila).
 
 ### 17.8bis Qué espera el invitado de `184`: nada del modelo (medido con gdbstub y con la traza)
 

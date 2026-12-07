@@ -58,6 +58,13 @@ def offline(carpeta: Path) -> dict:
 def verifica(paquete: Path, carpeta: Path) -> dict:
     """Bytes del paquete con `verifica_cfw428` (solo si se da el `.dat`/`.tar`)."""
     base = RAIZ / "build/cfw425/firmware.tar"
+    if paquete.resolve() == base.resolve():
+        # El tar 4.25 es la BASE del CFW, no un CFW: no lleva `libObj.serie` ni el `.uxc` con iconos,
+        # así que las comprobaciones que comparan contra un paquete instalado no se pueden dar por
+        # buenas ni por malas.  Se dice y se sigue: el paso queda BLOQUEADO, no en rojo.
+        return {"ok": False, "bloqueado": True,
+                "causa": f"{paquete} es el paquete base 4.25 (la referencia de `verifica`), no un CFW "
+                         "instalado: no tiene `libObj.serie` ni el `.uxc` de los iconos"}
     if not base.is_file():
         # El verificador compara contra el paquete base 4.25, que no está en este árbol ni en el
         # archivo del SSD: sin él no se puede decir ni sí ni no.

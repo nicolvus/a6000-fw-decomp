@@ -1,5 +1,19 @@
 # Estado actual — léeme primero
 
+> **Cierre de la noche del 06-12-2026: la foto, el termistor y el reloj, medidos.** (1) **EMU-FID-FOTO-RAPIDA
+> cerrada**: con la cámara en la pantalla de disparo, contando el instante en que el JPEG queda **completo**
+> (decodifica con `draft`+`load`; el tamaño no vale, la entrada está preasignada a 819 200 B), cinco tomas dan
+> **mediana 2,081 s y máximo 2,814 s** (`runs/foto7`), sin pantalla negra, sin aviso y sin reinicio; lo que se
+> veía antes era el **modal de fecha delante del obturador**. (2) **D-31 cerrada con los valores aplicados**: la
+> `struct module` de `upm` (PA `0x8d0d4940`) da caja `0x028F` (655) y batería `0x67` (103), y el parche `186` los
+> pone en el modelo; el arranque deja `sub-micro: caja 0x28f, bateria 0x67`, no sale el diálogo y no hay
+> `stay off` (`runs/term655`). (3) **D-33**: `-M rtc-persist=FILE` guarda la hora del sub-micro por NAND (parche
+> `185`); el aviso de fecha no lo quita `first_ssboot` sino un reloj plausible, y con un perfil ya arrancado y el
+> reloj conservado **no sale** (`runs/d33c`). (4) **Aceptación**: 11 pasos en verde, `arranque_frio` por opt-in y
+> `funcion_pp` bloqueado con causa (D-08); el tar base 4.25 ya no se da por rojo, se dice que es la base
+> (`build/emu/acept-186`, `acept-186b`, `acept-186c`). `tests/emu` 139 verdes, `tests/knowledge` 79, `ruff` limpio
+> en lo tocado.
+
 > **Datos de la cámara 4.27 integrados (06-12-2026, tarde).** El **devinfo por defecto del modelo es el de la cámara**
 > (`182-devinfo-camara-por-defecto.patch`): sus 13 palabras están medidas en la SRAM del ARM7, en el service mode de octubre
 > y en la copia de `lld.ko` de la RAM (PA `0x8cff9f40`), y con ellas el frío y la NAND sellada llegan a userland

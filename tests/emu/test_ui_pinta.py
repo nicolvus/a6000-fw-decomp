@@ -98,6 +98,8 @@ def test_la_aceptacion_no_da_por_bueno_lo_que_no_puede_medir():
     texto = (RAIZ / "scripts/emu/aceptar.py").read_text()
     assert 'bloqueado": True' in texto or "bloqueado\": True" in texto
     assert "falta el paquete base para verificar" in texto
+    # el tar 4.25 es la base del verificador, no un CFW: no se puede dar por bueno ni por malo
+    assert "es el paquete base 4.25" in texto
     assert 'any("init (1)" in ln for ln in klog) or bool(s.ulog())' in texto
 
 

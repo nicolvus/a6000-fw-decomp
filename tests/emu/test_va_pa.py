@@ -22,11 +22,10 @@ Valores medidos en el volcado (`datos/ram_0x80000000.bin`):
 from __future__ import annotations
 
 import struct
+import sys
 from pathlib import Path
 
 import pytest
-
-import sys
 
 RAIZ = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(RAIZ / "scripts/emu")]
@@ -92,8 +91,8 @@ def test_los_otros_modulos_tambien(volcado):
         assert mapa[".gnu.linkonce.this_module"][0] == tm, nombre
         # el `.text` cargado es el del `.ko`: primeros 16 B sin reubicar
         ko = (KMOD / f"{nombre}.ko").read_bytes()
-        off = volcado._elf(KMOD / f"{nombre}.ko")[1][5]
-        assert volcado.lee(base, 16) == ko[off:off + 16]
+        off = next(s[5] for s in volcado._elf(KMOD / f"{nombre}.ko") if s[0] == ".text")
+        assert volcado.lee(base, 16) == ko[off:off + 16], nombre
 
 
 @falta
