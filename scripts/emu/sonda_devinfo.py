@@ -35,8 +35,7 @@ import devinfo
 CACHE = Path(os.environ.get("A6000_SONDA_DIR")
              or Path.home() / ".cache/a6000-emu/emu-fidelidad/runs/sonda-devinfo")
 DAT = Path(os.environ.get("A6000_PAQUETE")
-           or "/run/media/nicolas/c1998180-703a-4e8b-82d1-c30bb1738b1c1/a6000-archivo/"
-              "build/cfw428-listo2/package-4.28/firmware_packed.dat")
+           or Path.home() / "Documents/a6000/work/camara-integrado/build/cfw428-listo2/package-4.28/firmware_packed.dat")
 TOPE = float(os.environ.get("A6K_SONDA_TOPE") or 120)
 
 
