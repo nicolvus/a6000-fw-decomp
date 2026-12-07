@@ -391,6 +391,6 @@ Estos datos ya están en el repo y no hay que volver a medirlos:
 * **Por qué:** la cadena térmica del invitado depende de esta lectura; hoy el error ya no sale y el valor
   es plausible, pero la fidelidad exacta del número está sin confirmar.
 * **Riesgo:** bajo, es una lectura.
-* **Qué desbloquea:** EMU-FID-TEMP-IMAGER (cerrada con el valor de `upm.data`, pendiente solo del número
-  exacto) y una foto fiel del estado térmico del sensor.
+* **Qué desbloquea:** la ficha **`EMU-FID-TEMP-IMAGER-VALOR`** (el modelo usa hoy 655, el código de la caja,
+  como valor **provisional**) y una foto fiel del estado térmico del sensor.
 

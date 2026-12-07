@@ -48,9 +48,18 @@ def test_el_modelo_pone_el_termistor_del_imager():
     assert orden[-1] == PARCHE.name and orden.index("189-sd-capacidad-de-la-camara.patch") < orden.index(PARCHE.name)
 
 
-def test_655_cuentas_dan_la_temperatura_de_la_camara():
-    """655 es el código vivo del termistor en upm.data (PA 0x8d0d4940 +0x390, 06-12)."""
+def test_655_cuentas_son_provisionales_y_dan_una_temperatura_plausible():
+    """655 (0x028F) es el código del termistor **de caja** en upm.data (PA 0x8d0d4940 +0x390, 06-12).
+
+    Es PROVISIONAL: sirve para que el ADC 1.11 no esté a fondo de escala y la función devuelva una
+    temperatura, pero no es la lectura del sensor del imager. Lo sustituirá la ficha
+    `EMU-FID-TEMP-IMAGER-VALOR` en cuanto la cámara diga qué trae PA 0xF2407040 (C-23).
+    """
+    ficha = "EMU-FID-TEMP-IMAGER-VALOR"
     assert int("028F", 16) == 655          # el código de upm.data, en hexadecimal
+    pendientes = (MAQ.parents[2] / "docs/PENDIENTES.md").read_text()
+    assert f"| {ficha} |" in pendientes and "ABIERTO" in pendientes.split(f"| {ficha} |")[1].split("\n")[0]
+    assert ficha in PARCHE.read_text(), "el parche dice qué ficha sustituirá el valor"
     t = temperatura(0x028F)
     assert 29.0 < t < 30.5, t
     # la banda del juego D de la térmica de upm (0x244..0x2B4) sigue siendo térmicamente inocua

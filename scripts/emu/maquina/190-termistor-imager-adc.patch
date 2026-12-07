@@ -15,7 +15,7 @@
 # para la caja) salen 1.985 V, 8.36 kohm y 29.8 C.
 --- a/qemu/hw/arm/sony_a6000.c
 +++ b/qemu/hw/arm/sony_a6000.c
-@@ -4846,6 +4846,21 @@
+@@ -4846,6 +4846,22 @@
                                           0xF2406000 + u * 0x1000,
                                           pic[GIC_ID(215 + u)]);
      }
@@ -32,7 +32,8 @@
 +     * (analysis/camera-dumps/20261206-serie-color, PA 0x8d0d4940 +0x390, el
 +     * mismo que toma 186 para la caja): 1.985 V, 8.36 kohm, 29.8 C.  Que la
 +     * lectura exacta de la camara en 0xF2407040 sea esta solo se puede medir en
-+     * hardware (C-23). */
++     * hardware (C-23).  Valor PROVISIONAL: lo sustituira la ficha
++     * EMU-FID-TEMP-IMAGER-VALOR en cuanto la camara diga que trae 0xF2407040. */
 +    cxd90014_adc_set_idle(s->adc[1], 11, 0x28f);
      a6k_apply_mode_dial(s);
  
