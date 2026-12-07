@@ -60,6 +60,32 @@ que el bloque `0x16` estaba a ceros. `dev_nflasha.bin` es el dispositivo **lógi
 
 ---
 
+### 1.3 Reparto de un grupo de dos planos (REA en `nand.ko`, medido) — 06-12-2026
+
+El modelo ya sirve el chip de la cámara: `PSZ 2048`, `NBLK 4096`, `PPB 64`, dos planos, el
+`init_param` medido y el entretejido de planos a nivel de bloque. Lo que costó averiguar fue **cómo
+se reparte una operación de 128 páginas entre los dos bloques de un `PBLKGROUP`**; está medido así:
+
+| Dato | Valor medido | De dónde sale |
+|---|---|---|
+| El bloque lo elige el **plano**, no la entrada de la lista | con `A6K_NAND_LOG=1` el grupo sale `b0 0x7aa b1 0x7aa`: la lista de `GINFO` repite el mismo par | traza del modelo, `runs/dbg184/vm/qemu.log` |
+| `pblk` de las estructuras es el índice de **par**, y el bloque físico es `2·pblk + plano` | `reg[0x270] = 1` («el plano 1 empieza en el bloque 1»); con eso la cuenta de `read_extra_of_top_pages` cuadra | `regiones-20261020/nandreg_0x20000_0x10000.bin` `+0x270` |
+| `n` de `read_extra_of_top_pages` cuenta **pares** | la cámara pide `blk 0xc n 2042` = 2048 − 6 reservados | `runs/dbg184/vm/qemu.log` |
+| Una tirada puede **cruzar de bloque** | `mumin_read_pages` (`nand.ko@0x3c18`) sólo exige `page + n <= dev->[0x14]`, el total de páginas del dispositivo | `llvm-objdump -d --triple=armv7 nand.ko` |
+| El plano de arranque viaja en `PAGEGROUP+4` y se turna uno a uno | con `n = 1` el invitado pide `plane 1 page 3` (y el modelo sirve el bloque del plano 1 en la página 3); con `n = 128` caben justo 64 pasos × 2 planos | traza del modelo + `mumin_convert_into_pblkgroup` (`nand.ko@0x3d7c`, valida que los dos planos declaren el mismo número de bloques) |
+
+Implementado en el parche `184-nand-chip-de-la-camara.patch`: `blk_fis(par, plano) = 2·par + plano`,
+página `page + i/planos`, plano `(plano0 + i) % planos`, y `read_extra_of_top_pages` avanzando de par
+en par. **Resultado medido:** con eso `mumin_mount()` **monta** y el kernel lee la tabla de
+particiones entera —`nflasha0: p1 p2 p3 p4 p5 p6 p7 p10 p11 p15 p16 p17 p18 p23`— en un arranque en
+frío sobre una NAND provisionada con esa misma geometría (`runs/diag184c`, 173 líneas de `klog`).
+Antes de este reparto el montaje fallaba con `-65541` y el dispositivo ni aparecía.
+
+Lo que **todavía no** llega es el userland: la traza se corta justo después de
+`WBI partition[5]: id=2, start_secor=0, num_sectors=121344` y la pantalla queda negra, así que algo
+del camino de lectura del sistema (no del montaje) sigue sin cuadrar. Se sigue por ahí; mientras no
+se cierre, el defecto del devinfo de la cámara queda **NO fiel en su efecto** y cada veredicto lo dice.
+
 ## 2. `dev_info` (13 palabras, SRAM del ARM7 en `+0x3F00`)
 
 Medido en tres fuentes que coinciden palabra por palabra: la SRAM del ARM7 que deja el cargador
