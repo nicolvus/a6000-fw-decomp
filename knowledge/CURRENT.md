@@ -18,6 +18,14 @@
 > hora; el que la pierde es el CFW). D-33 **cerrada**. (3) Dos averías del arnés arregladas de paso: el paso `verifica`
 > de `aceptar.py` le daba el `.dat` al verificador (que come un `firmware.tar`) y el primer disparo tras una pausa se lo
 > comía el invitado.
+> (4) **D-33 con la cadena entera y la pila final (07-12).** `prueba_d33_intro.py` sin `--solo-dos` sobre la NAND
+> sellada con `184` (`runs/d33-final`): arranque 1 con aviso, asistente, apagado limpio (`OFF_BY_KEY`), caliente con
+> `DATE[2]` y segundo apagado; arranque 2 en frío a **45,1 s** con `dialogo False`, `negra False`, `ulog` 350, `apo []`
+> y foto 6000×4000 con la fecha del arranque 1. Control de CFW nuevo (`runs/d33-control`): la NAND que selló la escalera
+> con `184`, sin `rtc-persist`, **vuelve a pedir la fecha** a los 20,1 s. La NAND de referencia de las pruebas es una
+> sola y vive en `completa.SELLADA_NAND` (`runs/esc184/escalera.nand`), con `tests/emu/test_nand_sellada_unica.py`
+> vigilando que no vuelva escrita a mano; `Sesion.apaga` mantiene la palanca 600 ms y reintenta (en suspensión la
+> pulsación de 300 ms se perdía, `runs/d33-final-1`) y la espera del frío es adaptativa hasta 80 s.
 
 > **Revisión del 07-12-2026 (§17.9).** (1) **D-33 cerrada en caliente (parche `188`)**: el aviso volvía porque las
 > corridas lo **cancelaban** (la fecha quedaba «No ajustado») y porque el modelo seguía en `DATE[1]` tras poner la hora;

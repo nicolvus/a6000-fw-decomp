@@ -83,15 +83,28 @@ def completo(nombre: str) -> bool:
 
 # a los ~1 min sin teclas el invitado hace su autoapagado (APO1) y la pantalla queda negra: el frío se
 # mide antes. El arranque del asistente sí necesita el minuto largo (kernel + WBI + userland).
-ESPERA_FRIO, ESPERA_ASISTENTE = 45, 140
+ESPERA_FRIO, ESPERA_FRIO_MAX, ESPERA_ASISTENTE = 45, 80, 140
 
 
 def arranque(tag: str, completar: bool) -> dict:
     s = K.Sesion(nand, carpeta / f"vm-{tag}", sd=sd, extra=("-M", f"sony-a6000,rtc-persist={rtc},submicro-mem={smem}"))
     try:
-        time.sleep(ESPERA_ASISTENTE if completar else ESPERA_FRIO)
-        png = s.captura(carpeta / f"{tag}-0.png")
-        r = {"tag": tag, "dialogo": K.dialogo(png), "negra": oscura(png), "ulog": len(s.ulog())}
+        png, t_ini = None, time.time()
+        if completar:
+            time.sleep(ESPERA_ASISTENTE)
+        else:
+            # A los 45 s se mide, salvo que la pantalla siga negra: tras un ciclo en caliente el arranque
+            # en frío puede tardar más (mantenimiento de la NAND) y esperar de más es peor (APO a ~90 s).
+            while True:
+                time.sleep(5)
+                png = s.captura(carpeta / f"{tag}-0.png")
+                if (time.time() - t_ini >= ESPERA_FRIO and not oscura(png)) \
+                        or time.time() - t_ini >= ESPERA_FRIO_MAX:
+                    break
+        if png is None:
+            png = s.captura(carpeta / f"{tag}-0.png")
+        r = {"tag": tag, "dialogo": K.dialogo(png), "negra": oscura(png), "ulog": len(s.ulog()),
+             "medido_a_los_s": round(time.time() - t_ini, 1)}
         if completar:
             for i, k in enumerate(ASISTENTE, 1):
                 s.tecla(k)
@@ -103,7 +116,7 @@ def arranque(tag: str, completar: bool) -> dict:
             # la cámara con la batería puesta: palanca a ON otra vez, reanudación en caliente
             desde = s.marca()
             time.sleep(5)
-            s.tecla("o")
+            s.tecla("o", 600)
             r["encendido"] = bool(s.espera("power-on|hot|resume|Kernel Jump", tope=60, desde=desde))
             time.sleep(60)
             png = s.captura(carpeta / f"{tag}-caliente.png")
@@ -125,7 +138,7 @@ def arranque(tag: str, completar: bool) -> dict:
         log = s.qemu_log()
         r["rtc"] = [x.split("sony-a6000: ")[-1] for x in log.splitlines() if "RTC" in x]
         # el autoapagado del invitado: si sale, la corrida se midió después del APO y no vale
-        r["apo"] = [x for x in s.ulog() if "OffFactor" in x or "OFF_BY_APO" in x]
+        r["apo"] = [x for x in s.ulog() if "OFF_BY_APO" in x or "factor 8" in x]
         return r
     finally:
         s.para()

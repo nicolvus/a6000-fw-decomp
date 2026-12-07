@@ -35,6 +35,7 @@ def test_los_scripts_piden_la_nand_a_completa():
     """Cada script que toma la NAND sellada por defecto la pide con `K.nand_sellada()`."""
     who = ["prueba_snapshot.py", "probe_menu.py", "explora_menu.py", "prueba_reanudar.py",
            "caliente.py", "prepara_arranque.py", "prueba_d33_rearranque.py", "prueba_d33_bk4.py",
-           "prueba_d33_apagado.py", "prueba_d33_smem.py", "prueba_d33_ram.py", "prueba_d33_intro.py"]
+           "prueba_d33_apagado.py", "prueba_d33_smem.py", "prueba_d33_ram.py", "prueba_d33_intro.py",
+           "prueba_cfw_nuevo_pide_fecha.py"]
     faltan = [f for f in who if "nand_sellada()" not in (SCRIPTS / "emu" / f).read_text(encoding="utf-8")]
     assert not faltan, faltan

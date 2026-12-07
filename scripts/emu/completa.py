@@ -313,11 +313,19 @@ class Sesion:
         """Longitud actual del log de QEMU, para pasársela a `espera(..., desde=marca())`."""
         return len(self.qemu_log())
 
-    def apaga(self, espera: int = 90) -> bool:
-        """Apagado normal (palanca ON/OFF): la cámara guarda sus ajustes y su imagen de reposo en la NAND."""
-        desde = self.marca()
-        self.tecla("o")
-        return self.espera("sub-micro power off", tope=espera, desde=desde) is not None
+    def apaga(self, espera: int = 30, intentos: int = 3) -> bool:
+        """Apagado normal (palanca ON/OFF): la cámara guarda sus ajustes y su imagen de reposo en la NAND.
+
+        Se mantiene la palanca 600 ms y se reintenta: si el invitado está entrando en suspensión
+        (`PM: Suspending console(s)`), la pulsación de 300 ms se pierde y el apagado no llega (medido
+        el 07-12 tras el asistente de fecha, con el chip de la cámara).
+        """
+        for _ in range(intentos):
+            desde = self.marca()
+            self.tecla("o", 600)
+            if self.espera("sub-micro power off", tope=espera, desde=desde) is not None:
+                return True
+        return False
 
     def para(self) -> None:
         if self.vivo():

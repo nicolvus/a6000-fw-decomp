@@ -1656,3 +1656,17 @@ Las corridas de D-33 cancelaban el asistente de fecha; las «sin diálogo» eran
 `0x800210E4` tras cada restauración); palanca off/on con `DATE[2]` y sin aviso (`runs/d33-fix`, `d33-fix2`). En frío
 con `rtc-persist` el invitado pide apagarse → C-22. `184`: `do_ldec` con el reparto de planos; la parada es la etapa 1,
 que no abre `av-cam.bin` de `dnflasha3` (1 `ldec` frente a 801-835) → EMU-FID-NAND184-LDEC. §17.9.
+
+### 07-12-2026 — D-33 en frío con la cadena entera, la pila final y una NAND de referencia
+
+La NAND de referencia de las pruebas estaba en `runs/esc-usb/escalera.nand`, la sellada **antes** de `184`:
+el modelo ya no la abre y doce scripts la seguían tomando por defecto. La ruta vive ahora en
+`completa.SELLADA_NAND` (`runs/esc184/escalera.nand`) con `completa.nand_sellada()`, que falla diciendo qué
+falta y cómo regenerarla; `tests/emu/test_nand_sellada_unica.py` impide que vuelva escrita a mano.
+`prueba_d33_intro.py` sin `--solo-dos` sobre esa NAND (`runs/d33-final`) hace los cuatro tiempos —aviso,
+asistente, apagado limpio (`OFF_BY_KEY`), caliente con `DATE[2]` y segundo apagado— y el frío a 45,1 s sale
+sin aviso, sin pantalla negra, `apo []` y foto 6000×4000 con la fecha del arranque 1. Control de CFW nuevo:
+`runs/d33-control` (NAND sellada con `184`, sin `rtc-persist`) pide la fecha a los 20,1 s. Dos trampas del
+arnés quedaron medidas y arregladas: tras «PlayMemories» el invitado se suspende y la palanca de 300 ms se
+pierde (`Sesion.apaga` mantiene 600 ms y reintenta) y el frío tras un ciclo en caliente tarda más de 45 s en
+pintar (la espera es adaptativa hasta 80 s). §17.10.

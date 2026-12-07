@@ -1217,3 +1217,27 @@ se reinicia. La cámara real lo confirma (dato del usuario, 07-12: con la pila i
 batería conserva la hora y no hay aviso; el que la pierde es el CFW). El arnés sigue arrancando la
 instalación con `rtc-lost=on`, así que un CFW nuevo vuelve a pedir la fecha como la cámara. C-22 queda
 **respondida por el usuario** y D-33 **cerrada**.
+
+**(e) El frío con la cadena entera y la pila final (07-12, `runs/d33-final`).** `prueba_d33_intro.py` sin
+`--solo-dos`, sobre una copia de la NAND sellada con `184`, hace los cuatro tiempos: el arranque 1 pide
+el aviso (`dialogo True`, `ulog` 335), recorre el asistente, **apaga limpio** (`apagado_limpio: True`,
+`OFF_BY_KEY` = factor 7), **enciende en caliente** (`power-on, HOT resume (DDR kept) -> 0x800523cc`,
+`DATE[2]`) y **apaga otra vez** (`apagado_final: True`). El arranque 2 —en frío, mismo `rtc-persist` y
+misma memoria del sub-micro— se mide a los **45,1 s**: `dialogo False`, `negra False`, `ulog` 350,
+`apo []` (ni `OFF_BY_APO` ni `factor 8`) y foto `DCIM/10140102/DSC03046.JPG` de **6000×4000** con
+`DateTime 2014:01:02 00:02:06` en **3,2 s**: la hora que se puso en el arranque 1.
+
+**Control: un CFW nuevo vuelve a pedir la fecha** (`runs/d33-control`, `scripts/emu/prueba_cfw_nuevo_pide_fecha.py`).
+Una copia de la NAND que selló la escalera con `184` —sellada el 07-12 con el devinfo de la cámara y con
+`rtc-lost=on`, que es como queda una cámara recién actualizada— arranca **sin** `rtc-persist` y el aviso
+sale a los **20,1 s** (`dialogo True`, `negra False`, `ulog` 260, factor `OFF_BY_BIS`): `188` no le
+regala la hora a un CFW que no la tenía.
+
+**Dos cosas del arnés, medidas y arregladas por el camino.** (1) Tras aceptar «PlayMemories» el invitado
+**se suspende** (`PM: Syncing filesystems ... done`, `Suspending console(s)` en el anillo) y una pulsación
+de palanca de 300 ms se pierde: `runs/d33-final-1` se quedó sin apagado, sin caliente y sin apagado final,
+con la pantalla negra y el `P` de la transición. `Sesion.apaga` mantiene ahora la palanca 600 ms y
+reintenta tres veces (`tests/emu/test_palanca_reintenta.py`). (2) El frío **después de un ciclo en
+caliente tarda más de 45 s** en pintar (mantenimiento de la NAND: en `runs/d33-final-2` a los 45 s seguía
+negra), así que la espera es adaptativa: mide a los 45 s y solo alarga hasta 80 s mientras la pantalla
+siga negra (`medido_a_los_s` va en el resultado).
