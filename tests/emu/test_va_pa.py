@@ -33,7 +33,9 @@ sys.path[:0] = [str(RAIZ / "scripts/emu")]
 
 CAMPOS = RAIZ.parents[1] / "sony-a6000-electronic-shutter/analysis/camera-dumps"
 RAM = CAMPOS / "20261206-serie-color/datos/ram_0x80000000.bin"
-KO = RAIZ.parents[1] / "sony-a6000-electronic-shutter/analysis/camera-extract/usr/kmod/upm.ko"
+EXTRACTO = RAIZ.parents[1] / "sony-a6000-electronic-shutter/analysis/camera-extract"
+KO = EXTRACTO / "usr/kmod/upm.ko"
+KMOD = EXTRACTO / "rootfs/kmod"
 
 falta = pytest.mark.skipif(not RAM.is_file(), reason="falta el volcado de 1 GiB de la cámara")
 
@@ -63,6 +65,35 @@ def test_las_secciones_del_modulo(volcado):
     # el .text cargado es el del .ko (16 primeros bytes, que no llevan reubicación)
     ko = KO.read_bytes()
     assert volcado.lee(sec["texto"], 16) == ko[0x34:0x44]
+
+
+@falta
+@pytest.mark.skipif(not KO.is_file(), reason="falta upm.ko")
+def test_las_secciones_por_tres_vias(volcado):
+    """El layout entero de `upm`, con la vía por la que se sabe cada sección."""
+    mapa = volcado.layout("upm", KO, 0x3F326000)
+    assert mapa[".text"] == (0x3F326000, 78056, "base")
+    assert mapa[".exit.text"][0] == 0x3F3390E8
+    assert mapa[".rodata.str1.1"][0] == 0x3F339580
+    assert mapa[".data"] == (0x3F33A940, 2248, "modulo")
+    assert mapa[".gnu.linkonce.this_module"][0] == 0x3F33B208
+    assert mapa[".bss"][0] == 0x3F33B334
+
+
+@falta
+@pytest.mark.skipif(not (KMOD / "lld.ko").is_file(), reason="falta lld.ko")
+def test_los_otros_modulos_tambien(volcado):
+    """`lld` y `nand`: `.text` en su base y `.data` anclada en `struct module`."""
+    for nombre, base, data, tm in (("lld", 0x3F00F000, 0x3F018C88, 0x3F018D6C),
+                                   ("nand", 0x3F01F000, 0x3F03AC00, 0x3F03AD50)):
+        mapa = volcado.layout(nombre, KMOD / f"{nombre}.ko", base)
+        assert mapa[".text"][:3] == (base, mapa[".text"][1], "base")
+        assert mapa[".data"][0] == data, nombre
+        assert mapa[".gnu.linkonce.this_module"][0] == tm, nombre
+        # el `.text` cargado es el del `.ko`: primeros 16 B sin reubicar
+        ko = (KMOD / f"{nombre}.ko").read_bytes()
+        off = volcado._elf(KMOD / f"{nombre}.ko")[1][5]
+        assert volcado.lee(base, 16) == ko[off:off + 16]
 
 
 @falta
