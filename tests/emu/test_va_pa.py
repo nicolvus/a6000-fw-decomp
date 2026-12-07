@@ -1,51 +1,85 @@
-"""El `devinfo` vivo de la cámara, leído del volcado de RAM por su dirección física (C-17).
+"""Traducir VA→PA en el volcado de 1 GiB de la cámara y leer los módulos cargados (C-18 y C-02).
 
-Volcado: `analysis/camera-dumps/20261206-serie-color/datos/ram_0x80000000.bin` (1 GiB desde
-0x80000000). En PA **0x8cff9f40** está la copia que `lld.ko` hace de la SRAM del ARM7 —el mismo
-desplazamiento, `+0x9f40`, que el `0x4cff9f40` de la WBI 4.11— y sus 13 palabras son las del parche
-111, que es lo que usa la cámara en marcha.
+El 06-12-2026 se dio por imposible la traducción («no hay tablas de páginas en el volcado») y se pidió
+a la cámara leer `/sys/module/*/sections/*` (ficha C-20). Era falso: `swapper_pg_dir` está en PA
+**0x80034000** dentro del propio volcado, con L1 de descriptores cortos y tablas L2 coarse en la zona
+de módulos.
+
+Prueba de oro que lo ata todo: `traduce(0x3f339588) == 0x8d0d3588`, que es la cadena de `upm` que
+se había localizado por **contenido** (no por traducción), así que las dos vías independientes
+coinciden.
+
+Con eso, `.text` de `upm` empieza en la base de `/proc/modules` (`0x3f326000`, bytes iguales al `.ko`)
+y `.data` cae justo antes de `struct module` (`this_module = 0x3f33b208` → `.data = 0x3f33a940`).
+Valores medidos en el volcado (`datos/ram_0x80000000.bin`):
+
+* C-18, bloque de temperatura de caja en `.data+0x346` = `01 00 8f 02` → `{validez 1, 00, código
+  0x028F}`; y con ese código `upm` deja `nivel = 2` (`.data+0x124`) y `kind = 1` (`.data+0x120`).
+  En el emulador el código sale 0 y el nivel 5 (D-17).
+* C-02, batería/térmico: `.data+0x130 = 3`, `.data+0x370 = 103`, `.data+0x390 = 8f 02 01 00` (otra
+  copia del bloque de temperatura, con el código primero).
 """
 from __future__ import annotations
 
-import sys
+import struct
 from pathlib import Path
 
 import pytest
 
+import sys
+
 RAIZ = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(RAIZ / "scripts/emu")]
 
-import devinfo
-import va_pa
+CAMPOS = RAIZ.parents[1] / "sony-a6000-electronic-shutter/analysis/camera-dumps"
+RAM = CAMPOS / "20261206-serie-color/datos/ram_0x80000000.bin"
+KO = RAIZ.parents[1] / "sony-a6000-electronic-shutter/analysis/camera-extract/usr/kmod/upm.ko"
 
-DATOS = RAIZ.parents[1] / "sony-a6000-electronic-shutter/analysis/camera-dumps/20261206-serie-color/datos"
-RAM = DATOS / "ram_0x80000000.bin"
+falta = pytest.mark.skipif(not RAM.is_file(), reason="falta el volcado de 1 GiB de la cámara")
 
 
 @pytest.fixture(scope="module")
 def volcado():
-    if not RAM.is_file():
-        pytest.skip("falta el volcado de RAM de la cámara")
-    v = va_pa.Volcado(RAM)
-    yield v
-    v.cierra()
+    from va_pa import Volcado
+
+    return Volcado(RAM)
 
 
-def test_devinfo_vivo_en_la_ram_es_el_de_la_camara(volcado):
-    """PA 0x8cff9f40: las 13 palabras del parche 111, no las viejas del emulador."""
-    palabras = volcado.palabras_pa(0x8CFF9F40, 13)
-    assert tuple(palabras) == devinfo.CAMARA
-    assert tuple(palabras) != devinfo.ANTIGUO
+@falta
+def test_la_tabla_de_paginas_esta_en_el_volcado(volcado):
+    """`swapper_pg_dir` en 0x80034000 y las dos traducciones que fijan el mapa."""
+    assert volcado.u32(0x80034000) is not None
+    assert volcado.traduce(0x3F339588) == 0x8D0D3588     # cadena de upm, hallada por contenido
+    assert volcado.traduce(0x80038000) == 0x80038000     # Kernel text: mapeo lineal
+    assert volcado.traduce(0x3F8FFFFF) is None           # más allá de la zona de módulos, sin traducir
 
 
-def test_la_cadena_de_lld_esta_donde_se_calcula(volcado):
-    """La caché de páginas del módulo (`lld.ko`) también está en el volcado; sirve de ancla de contenido."""
-    aguja = b"mumin_devif_get_initial_bad_pblks"
-    pa = volcado.busca(aguja)
-    assert pa, "no aparece la cadena del módulo"
-    assert any(volcado.lee_pa(p, len(aguja)) == aguja for p in pa)
+@falta
+@pytest.mark.skipif(not KO.is_file(), reason="falta upm.ko")
+def test_las_secciones_del_modulo(volcado):
+    sec = volcado.secciones("upm", KO, 0x3F326000)
+    assert sec["this_module"] == 0x3F33B208
+    assert sec["data"] == 0x3F33A940
+    # el .text cargado es el del .ko (16 primeros bytes, que no llevan reubicación)
+    ko = KO.read_bytes()
+    assert volcado.lee(sec["texto"], 16) == ko[0x34:0x44]
 
 
-def test_fuera_del_volcado_no_se_inventa_nada(volcado):
-    assert volcado.lee_pa(0x7FFF_FFFF, 4) is None
-    assert volcado.lee_pa(0xC000_0000, 4) is None
+@falta
+@pytest.mark.skipif(not KO.is_file(), reason="falta upm.ko")
+def test_c18_la_temperatura_de_caja(volcado):
+    """El bloque que publica av-cam: `{validez, 00, código u16}` y el nivel que calcula upm."""
+    ram = volcado.lee(volcado.secciones("upm", KO, 0x3F326000)["data"], 0x8C8)
+    assert ram[0x346:0x34A] == bytes((0x01, 0x00, 0x8F, 0x02))
+    assert struct.unpack_from("<H", ram, 0x348)[0] == 0x028F
+    assert struct.unpack_from("<I", ram, 0x120)[0] == 1      # kind
+    assert struct.unpack_from("<I", ram, 0x124)[0] == 2      # nivel (en el emulador sale 5)
+
+
+@falta
+@pytest.mark.skipif(not KO.is_file(), reason="falta upm.ko")
+def test_c02_bateria_y_termico(volcado):
+    ram = volcado.lee(volcado.secciones("upm", KO, 0x3F326000)["data"], 0x8C8)
+    assert struct.unpack_from("<I", ram, 0x130)[0] == 3
+    assert struct.unpack_from("<I", ram, 0x370)[0] == 103
+    assert ram[0x390:0x394] == bytes((0x8F, 0x02, 0x01, 0x00))

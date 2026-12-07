@@ -809,3 +809,33 @@ Pruebas: `tests/emu/test_nand_geometria.py` (clava las dos geometrías para que 
 escondidas), `tests/emu/test_nand_initparam.py` (los 43/45) y `tests/emu` entero: **134 pasan, 14
 omitidas**. Comprobación de que el árbol sigue sano tras revertir el intento: arranque con el defecto de
 la cámara (`runs/verif-geo`) hasta userland, 297 líneas de ulog.
+
+### 17.7 VA→PA en el volcado de 1 GiB: D-31 cerrada, C-20 retirada, C-18 y C-02 leídas
+
+Lo que el 06-12 se dio por imposible era falso. `swapper_pg_dir` está **dentro** del volcado, en PA
+`0x80034000`: una L1 de descriptores cortos con tablas L2 *coarse* para la zona de módulos
+(`0x3f000000`–`0x3fffffff`). Con ella, `0x3f339588 → 0x8d0d3588`, que es **la misma** cadena de `upm`
+que se había localizado por contenido — dos vías independientes que coinciden. El fallo anterior era
+buscar descriptores en los primeros 512 MiB y suponer el layout genérico del cargador de módulos.
+
+`scripts/emu/va_pa.py` traduce VA→PA (sección de 1 MiB, coarse → página de 4 KiB o 64 KiB) y lee
+cualquier VA. Para las secciones de un módulo usa dos anclas verificables: `.text` en la base de
+`/proc/modules` (`upm` = `0x3f326000`, con los primeros bytes iguales al `.ko`) y `.data` justo antes
+de `struct module` (`this_module` = `0x3f33b208`, hallado por su `name = "upm"` → `.data` =
+`0x3f33a940`; el 83 % de sus bytes coinciden con el `.ko`).
+
+Valores medidos (cámara con Tweak abierto, no en la pantalla de disparo):
+
+| Ficha | Dirección | Valor | Lectura |
+|---|---|---|---|
+| C-18 | `upm.data+0x346` | `01 00 8f 02` | `{validez 1, 00, código u16 0x028F}` |
+| C-18 | `upm.data+0x120` / `+0x124` | `1` / `2` | `kind` / `nivel` (en el emulador: 0 y 5, D-17) |
+| C-02 | `upm.data+0x130` | `3` | contador de estado |
+| C-02 | `upm.data+0x370` | `103` | porcentaje/contador |
+| C-02 | `upm.data+0x390` | `8f 02 01 00` | otra copia del bloque de temperatura, código primero |
+
+Con eso C-18 queda **avanzada** (falta de dónde sale el código y el canal del ADC) y C-02 **leída**;
+la ficha C-20 (`/sys/module/*/sections/*`) **se retira** porque ya no hace falta pedirla a la cámara.
+
+Pruebas: `tests/emu/test_va_pa.py` (4) — traducción, secciones del módulo, C-18 y C-02 — y
+`tests/emu` entero: **136 pasan, 14 omitidas**.

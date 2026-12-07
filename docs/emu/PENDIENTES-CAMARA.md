@@ -161,12 +161,14 @@
 
 ### C-18. El código de temperatura de caja que publica av-cam (y el canal del termistor)
 
-* **Qué falta:** el valor que publica av-cam en el bloque de 4 B del servicio `0x2802DF/0x2802E0`
-  (upm lo copia a `.data+0x346` como `{validez, 00, codigo u16 LE}`) con la cámara a temperatura
-  ambiente, y de dónde lo saca: la API del imager (`GetImagerTemperature`/`GetImagerTemperatureAD`,
-  que en el emulador falla una vez por segundo) o un canal del ADC. En el emulador ese código sale
-  **0** y por eso upm calcula `nivel=5` y el invitado escribe `OFF_BY_BOX_THERMAL` → suspensión →
-  apagado en frío (D-17). Los umbrales del juego D están medidos en bytes (`0x244…0x2b4`).
+* **Valor ya medido (06-12, tarde, sin cámara):** con el volcado de 1 GiB y las tablas de páginas del
+  propio volcado (`va_pa.py`), `upm.data+0x346` = `01 00 8f 02` → `{validez 1, 00, código 0x028F}`, y
+  con ese código `upm` deja `nivel = 2` (`.data+0x124`) y `kind = 1` (`.data+0x120`). En el emulador el
+  código sale **0** y el nivel **5**, de ahí `OFF_BY_BOX_THERMAL` (D-17). Prueba:
+  `tests/emu/test_va_pa.py::test_c18_la_temperatura_de_caja`.
+* **Qué falta todavía:** de dónde saca ese código (`GetImagerTemperature` del imager o un canal del
+  ADC) y cuál es el canal del termistor: los 12 resultados del ADC (`+0x14 + 4*ch`) y una captura de
+  `setCautionOffFactor()` en el anillo, con la cámara a temperatura ambiente.
 * **Subsistema:** térmica/periféricos (9) y arranque (11).
 * **Cómo:** con la cámara arrancada y la sonda puesta, a ~20 °C y tras 5 min: (a) volcar `upm.ko` en
   ejecución y leer `.data+0x346` (4 B) y `.data+0x124/0x120` (nivel y `kind`); (b) volcar los 12
@@ -177,19 +179,6 @@
   toda la aceptación del CFW; también fija el valor por defecto del termistor en el modelo.
 
 ## Prioridad 2 — desbloquea vídeo y foto (lo que hoy fabrica el anfitrión)
-
-### C-20. Las secciones de los módulos cargados (`/sys/module/*/sections/*`)
-
-* **Qué falta:** una línea por sección con su dirección virtual: `for m in lld nand upm; do for s in
-  /sys/module/$m/sections/*; do echo "$m $(basename $s) $(cat $s)"; done; done` por telnet.
-* **Subsistema:** lectura de los volcados de RAM (C-18 y C-02, que hoy están bloqueadas por esto).
-* **Por qué:** en un `.ko` todas las `sh_addr` valen 0 y el cargador de Sony no coloca las secciones
-  como el genérico — medido: la cadena de `upm` está en PA `0x8d0d3588` y ningún layout calculado
-  cuadra, así que no se puede pasar de «offset en el `.ko`» a «offset en el módulo cargado» sin este
-  mapa. Con él se leen `upm.data+0x346` (C-18) y `+0x390/+0x370/+0x130` (C-02) del volcado de 1 GiB.
-* **Riesgo:** nulo (lectura de `/sys`, no toca nada).
-* **Desbloquea:** C-18 (temperatura de caja publicada por av-cam) y C-02 (batería y térmico en
-  `upm.data`); con ellas, el modelo del sub-micro y el termistor dejan de ir a ciegas.
 
 ### C-03. Un clip real y su audio
 
