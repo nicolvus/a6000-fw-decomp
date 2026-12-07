@@ -36,7 +36,9 @@ def test_el_termistor_de_caja_no_vale_cero_y_lleva_el_codigo_medido():
     # 186 pone los dos códigos que la cámara tiene vivos en upm.data (D-31)
     ultimo = (RAIZ / "scripts/emu/maquina/186-termistor-de-la-camara.patch").read_text()
     assert "out[0x3a] = 0x8f;" in ultimo and "out[0x3e] = 0x67;" in ultimo
-    assert orden.rstrip().splitlines()[-1] == "186-termistor-de-la-camara.patch"
+    pila = [ln for ln in orden.splitlines() if ln and not ln.startswith("#")]
+    assert pila.index("186-termistor-de-la-camara.patch") == len(pila) - 2, "186 va antes de 187"
+    assert pila[-1] == "187-submicro-memoria.patch"
 
 
 @pytest.mark.parametrize("png", ["ui-fabrica-134.png", "ui-cfw-134.png"])

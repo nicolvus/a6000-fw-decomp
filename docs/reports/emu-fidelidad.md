@@ -759,6 +759,23 @@ EMU-FID-FOTO-RAPIDA se cierra como **medida**: la foto se guarda en 2,1 s de med
 sin pantalla negra, sin aviso de fecha y sin reinicio. Lo que se veía antes no era el codificador: era
 el modal de fecha delante del obturador.
 
+**Y no es el modelo: la ventana medida con la traza.** `trazas=` no sirve aquí (solo anota eventos de
+decisión), así que la ventana se midió con la traza de los periféricos (`-trace enable=cxd_* -D
+trace.log`, `runs/foto8`) tomando los bytes escritos entre el disparo y el JPEG completo (**3,232 s**):
+
+| Qué se ve en la ventana | Cuenta | Lectura |
+|---|---|---|
+| `cxd_aif_start` (grupos del *still pipeline*) | 1 214: `0xf3800000` 382, `0xf30a1000` 260, `0xf3811000` 254, `0xf3891000` 250 | cada arranque de DMA es una franja real de la foto |
+| `cxd_aif_done` | 549 en la ventana, con la cuenta casada por grupo (`0xf30a1000` 131/130, `0xf3811000` 127/127) | **todas** las transferencias terminan: no hay ninguna esperando al modelo |
+| `cxd_sa_reg` (SA DSP, modelo «null SA») | 2 788 accesos; el registro más leído, `SA0+0x104`, **228** veces (71/s) | no es un sondeo: son los estados de las tres fuentes |
+| `cxd_sio_*` | ~30 000 | el canal serie del log del invitado, no la foto |
+
+El retardo modelado más largo es **100 µs** por transferencia VFX/SRC: 1 214 × 100 µs = **0,12 s**
+(3,7 % de la ventana) incluso si se serializaran. Ningún registro con miles de lecturas, ninguna
+transferencia sin `done`: el tiempo es el *pipeline* de foto del firmware corriendo en TCG, no una
+espera al modelo. El PC de reposo del invitado (`0x40049e9c`) es además el mismo que dejó la cámara en
+su propio volcado por SWD (`analysis/camera-dumps/20261107-swd-339-pantalla-negra/estado-cpu.txt:1`).
+
 ### 17.3quater El reloj del sub-micro, persistido por NAND (parche `185`, medido 06-12)
 
 Implementado lo que pedía D-33: `-M sony-a6000,rtc-persist=FILE` guarda el desfase de reloj que fija
@@ -773,6 +790,32 @@ primera puesta en marcha. Sin la propiedad no se lee ni se escribe nada, así qu
 | **Cargar** con NAND de fábrica y desfase 0 | «RTC conservado» en el log, pero el diálogo **sigue saliendo**: el invitado está en «fecha no ajustada» (`runs/d33b`) |
 | **Cargar** con un perfil ya arrancado (`first_ssboot` borrado) y desfase 0 | **no sale el diálogo** (`runs/d33c`, `dialogo False`) |
 | Control con `rtc-lost=off` sobre el mismo perfil | **no sale**, y el userland corre (`runs/perfil-rtc`, `ulog 241`) |
+
+**Y el aviso sigue saliendo: el reloj era necesario, no suficiente (medido la noche del 06-12).** Tres
+arranques seguidos de la misma NAND con `rtc-persist` y desfase 0 —o sea la hora del anfitrión,
+2026-12-07, que es la que tiene una cámara con la pila puesta— dan «RTC conservado» y **el aviso otra
+vez** (`runs/d33-reboot`: `b2` y `b3` con `dialogo = True`). Se descartaron midiendo cuatro causas:
+
+| Causa | Medida | Resultado |
+|---|---|---|
+| El reloj | `rtc-persist` con desfase 0, hand-off `0x800210E4 = 0` | el aviso sale igual |
+| La NAND | `b2` **acepta** el aviso (Intro) y `b3` vuelve a pedirlo, con el perfil que escribió el invitado | no está en la NAND |
+| El apagado sucio | arranque que acepta y **apaga con la palanca** (`Sesion.apaga` → «sub-micro power off») | el siguiente arranque vuelve a pedirlo (`runs/d33-apagado`) |
+| El Backup BK4 (RAM, `0x82EC0000`) | 852 647 B por `pmemsave` antes y después de aceptar el aviso; cabecera BK4 válida (ns=403, np=17167) | **0 bytes distintos** (`runs/d33-bk4`) |
+
+Y dos medidas más, las últimas de la noche:
+
+* **La memoria del sub-micro no se toca.** Se añadió `-M submicro-mem=FILE` (parche `187`), que guarda y
+  recupera las cuatro regiones de `sm_mem` —la pila del propio micro las mantiene en la cámara—. En el
+  arranque que acepta el aviso **el fichero no llega a crearse** (`runs/d33-smem`: `micro.bin = no`): el
+  invitado no escribe ni un byte en esa memoria al aceptar, así que el estado no está ahí.
+* **La NAND sí cambia.** `cmp -l` entre la NAND de partida y la del arranque que aceptó el aviso y se apagó
+  con la palanca da **9 122 392 bytes distintos**: el invitado escribe. Lo que no se puede es leerlo de
+  vuelta con la vista de `/setting` que tenemos, porque la que se ve por `mtools` es la **duplicada**
+  (D-25). O sea que el aviso de fecha queda **detrás de D-25**, no del reloj.
+
+Mientras tanto, la aceptación cierra el aviso con una tecla y la foto sale en 2,1 s de mediana (§17.3bis),
+así que el aviso no bloquea ninguna prueba.
 
 O sea: la persistencia funciona y es el mecanismo correcto (el aviso no lo quita `first_ssboot`), pero
 el invitado solo deja de preguntar cuando el reloj guardado es **plausible**: con el reloj de reserva
@@ -809,6 +852,10 @@ suspenderlo: `aceptar.py` devuelve **BLOQUEADO con causa** («es el paquete base
 D-22. `tests/emu`: **139 pasan, 14 omitidas**. `tests/knowledge`: 79 pasan tras la reindexación.
 `ruff` sobre los ficheros tocados: limpio (el árbol arrastra 927 avisos de estilo previos al no tener
 configuración de `ruff` en el worktree, y ninguno cae en los ficheros de este cambio).
+
+**Corrida final con el código de cierre (`build/emu/acept-final`):** **11 verdes, 0 rojos y 3 bloqueados
+con causa** — `arranque_frio` (opt-in), `verifica` (se le pasa el tar base 4.25, que no es un CFW) y
+`funcion_pp` (D-08). Es la misma foto que `acept-186` con el `verifica` ya honesto.
 
 ### 17.5 Estado de las fichas de cámara
 
