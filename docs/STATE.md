@@ -1,5 +1,19 @@
 # Estado vigente — Sony A6000 reverse engineering
 
+## Emulador: sirve el chip de la cámara y sella con su devinfo (07-12-2026, medido)
+
+> El modelo NAND **es** el chip de la cámara (parche `184`, última de `orden.txt` y defecto): 2048 B de
+> página, 4096 bloques, dos planos, `init_param` medido. La parada del frío era el reparto de una tirada
+> que **arranca en el plano 1** (`page·planos + plano + i`; con `page + i/planos` el bloque de 64 KiB de
+> `dnflasha3` descomprimía 1 251 B y la etapa 1 moría con `FAILED: image stage`). Con el arreglo el frío
+> llega al userland (`runs/arr184`), la escalera por USB **sella con el devinfo de la cámara** hasta
+> `SSBI Create Completed!` (`runs/esc184`) y la aceptación da 12 pasos en verde y 0 rojos
+> (`build-acept184c`): ya no hace falta `A6K_DEVINFO=antiguo`. Las NAND de antes (4096 B de página) hay
+> que reprovisionarlas. El aviso de fecha queda cerrado en frío y en caliente: lo que parecía «pide
+> apagarse» es el autoapagado de la cámara por inactividad (`OFF_BY_APO1`, ~90 s sin teclas). Informe:
+> [emu-fidelidad](reports/emu-fidelidad.md) §17.10 · [divergencias](emu/DIVERGENCIAS.md) (D-30, D-32 y D-33
+> cerradas).
+
 ## Emulador: sella, dispara, menú y Fn (06-12-2026, medido)
 
 > La escalera BIS sella por USB (`runs/esc-usb`, `[ 3.805851] SSBI Create Completed!`) y sobre esa NAND la
