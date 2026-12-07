@@ -45,12 +45,17 @@ def muestrea(nand: Path, carpeta: Path, *, cada: float = 0.5, espera: int = 180,
         time.sleep(segundos)
         # El diálogo de primera vez («Ajuste fecha/hora») no se cierra con Intro —que entra en el
         # renglón resaltado— sino con MENÚ (`m`), como en `explora_menu.despeja`.
-        for _ in range(6):
+        for i in range(10):
             png = s.captura(carpeta / "antes.png")
             if not dialogo(png):
                 break
-            s.tecla("m")
-            time.sleep(4)
+            # Dos formas de diálogo: el de «Ajuste fecha/hora» (renglones, se sale con MENÚ) y el
+            # de «Ajustar área/fecha/hora.» (dos botones: Abajo + Intro sobre Cancelar). Se prueban
+            # las dos sin mirar el texto, una vuelta cada una.
+            for k in (("m",) if i % 2 == 0 else ("down", "ret")):
+                s.tecla(k)
+                time.sleep(1.5)
+            time.sleep(3)
         listo(s, carpeta, 0)
         png = s.captura(carpeta / "antes.png")
         if negra(png):
