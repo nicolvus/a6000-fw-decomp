@@ -551,6 +551,32 @@ def negra(png: Path) -> bool:
     return ImageStat.Stat(Image.open(png).convert("L")).mean[0] < 8
 
 
+def brillo(png: Path) -> float:
+    """Brillo medio 0..255 de la captura: distingue el monitor apagado (0) del atenuado (~9)."""
+    from PIL import Image, ImageStat
+    return round(ImageStat.Stat(Image.open(png).convert("L")).mean[0], 1)
+
+
+def sd_fotos(imagen: Path) -> dict[str, int]:
+    """`{ruta: bytes}` de las fotos de `DCIM/` de la SD.
+
+    La tarjeta con la que arranca la cámara ya trae `DCIM/10040101/DSC04308.JPG` (la del formateo
+    del 06-12, C-08) y el invitado escribe su primera foto **con ese mismo nombre**, así que «foto
+    nueva» no se puede medir solo por el nombre: se compara el tamaño declarado en la FAT.
+    """
+    fuera = {}
+    for f in sd_lista(imagen):
+        if f.upper().startswith("DCIM/") and f.upper().endswith((".JPG", ".JPEG")):
+            fuera[f] = len(subprocess.run(["mtype", "-i", f"{imagen}@@{SD_OFFSET}", f"::/{f}"],
+                                          capture_output=True, check=False).stdout)
+    return fuera
+
+
+def sd_nuevas(antes: dict[str, int], despues: dict[str, int]) -> list[str]:
+    """Fotos que aparecieron o cambiaron de tamaño entre los dos inventarios de `sd_fotos`."""
+    return [f for f, n in despues.items() if antes.get(f) != n]
+
+
 def listo(s: Sesion, carpeta: Path, dialogos: int = 0) -> int:
     """Deja la cámara en la pantalla de disparo: acepta diálogos de primera vez (botón naranja), despierta la cámara
     si el ahorro de energía la apagó (pantalla negra) y espera cuatro vistas seguidas estables."""
@@ -600,13 +626,21 @@ def prueba(nand: Path, carpeta: Path, *, sensor: Path | None = None, segundos: i
         res["menu_abre"] = cambia(base, menu) > 0.02
         s.tecla("m"); time.sleep(12)
         listo(s, carpeta)
-        res["menu_cierra"] = cambia(base, s.captura(carpeta / "2-cerrado.png")) < 0.02
+        # D-24: sin teclas el monitor se apaga solo y la captura sale negra. Se guarda la de antes de
+        # despertar (la prueba de que era eso) y se mide el menú cerrado con la pantalla ya encendida.
+        apagada = s.captura(carpeta / "2-cerrado-apagada.png")
+        s.hmp("system_wakeup"); time.sleep(4)
+        cerrado = s.captura(carpeta / "2-cerrado.png")
+        res["menu_cierra"] = cambia(base, cerrado) < 0.02
+        res["menu_cierra_detalle"] = {"brillo_antes_de_despertar": brillo(apagada),
+                                      "brillo_despues": brillo(cerrado), "ulog": len(s.ulog())}
         listo(s, carpeta)
         s.tecla("spc", 1500)   # disparador a fondo (mantener: av-cam muestrea cada ~43 ms y el pipeline retrasa una tecla)
         res["fotos_sd"] = []
+        antes_fotos = sd_fotos(sd)
         for _ in range(18):   # el JPEG se codifica en el modelo: la foto llega a la SD a los 20-150 s
             time.sleep(10)
-            res["fotos_sd"] = [f for f in sd_lista(sd) if f.upper().startswith("DCIM/")]
+            res["fotos_sd"] = sd_nuevas(antes_fotos, sd_fotos(sd))
             if res["fotos_sd"]:
                 break
         s.captura(carpeta / "3-disparo.png")
@@ -666,6 +700,69 @@ def perfil_prueba(destino: Path, carpeta: Path, *, segundos: int = 150) -> dict:
         s.para()
     res["PASS"] = res["dialogos"] == 0 and not res["pantalla_negra"] and not res["dialogo_al_final"]
     return res
+
+
+def arranques_frios(n: int = 8, tope: float = 180, hilos: int = 1, raiz: Path | None = None) -> dict:
+    """`n` arranques **en frío** sobre copias de la NAND sellada; cuenta los que no llegan a `stage 2`.
+
+    D-35: de cuatro encendidos en frío después de instalar por USB, uno se quedó en `stage 1 (loader)`
+    sin escribir nada más. Se mide con `A6K_DEBUG_CONSOLE=1` y la traza `cxd_nand_*`, y cuando uno se
+    atasca se guarda el **PC de las cuatro CPU** por el monitor (`cpu N` + `info registers`) y la cola
+    de la traza: con eso se ve en qué espera el cargador (registro, IRQ o NAND).
+    """
+    import concurrent.futures
+    import re
+
+    raiz = raiz or (E / "runs" / f"loop-frio-{time.strftime('%Y%m%d-%H%M%S')}")
+    raiz.mkdir(parents=True, exist_ok=True)
+    os.environ.setdefault("A6K_DEBUG_CONSOLE", "1")
+    os.environ.setdefault("A6K_TRACE", "cxd_nand_*")
+    sel = nand_sellada()
+
+    def cpus(s: Sesion) -> dict:
+        fuera = {}
+        for k in range(4):
+            try:
+                s.hmp(f"cpu {k}")
+                m = re.search(r"PC=([0-9a-f]{8})", s.hmp("info registers"))
+            except Exception:                       # noqa: BLE001 - el invitado puede haberse ido
+                fuera[k] = "?"
+                continue
+            fuera[k] = m.group(1) if m else "?"
+        return fuera
+
+    def uno(i: int) -> dict:
+        carpeta = raiz / f"b{i}"
+        carpeta.mkdir(parents=True, exist_ok=True)
+        nand = carpeta / "n.nand"
+        subprocess.run(["cp", "--reflink=auto", str(sel), str(nand)], check=True)
+        s = Sesion(nand, carpeta / "vm")
+        t0, etapa1, etapa2 = time.time(), None, None
+        try:
+            while time.time() - t0 < tope and s.vivo():
+                log = s.qemu_log()
+                if etapa1 is None and "stage 1 (loader)" in log:
+                    etapa1 = round(time.time() - t0, 1)
+                # la NAND sellada reanuda por LD3 (no imprime «stage 2»): vale cualquiera de las dos
+                if "LD3: Load Image" in log or "stage 2 — kernel" in log:
+                    etapa2 = round(time.time() - t0, 1)
+                    break
+                time.sleep(2)
+            vivo = s.vivo()
+            r = {"i": i, "etapa1_s": etapa1, "etapa2_s": etapa2, "atascado": etapa2 is None,
+                 "ulog": len(s.ulog()) if vivo else 0, "klog": len(s.klog()) if vivo else 0}
+            if r["atascado"] and vivo:
+                r["cpus"], r["traza"] = cpus(s), s.qemu_log().splitlines()[-6:]
+        finally:
+            s.para()
+        (carpeta / "res.json").write_text(json.dumps(r, indent=1, ensure_ascii=False))
+        return r
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=hilos) as ex:
+        res = list(ex.map(uno, range(n)))
+    salida = {"total": n, "atascos": [r["i"] for r in res if r["atascado"]], "res": res, "raiz": str(raiz)}
+    (raiz / "loop.json").write_text(json.dumps(salida, indent=1, ensure_ascii=False))
+    return salida
 
 
 def vuelca(nand: Path, salida: Path) -> Path:

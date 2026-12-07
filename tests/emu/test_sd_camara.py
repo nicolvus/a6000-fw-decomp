@@ -101,3 +101,28 @@ def test_la_tarjeta_es_la_de_la_camara_y_es_dispera(tmp_path):
     # dispersa: solo cabeceras, FAT y (aquí) nada más
     import os
     assert os.stat(sd).st_blocks * 512 < 100 * 1024 * 1024
+
+
+def test_la_foto_se_detecta_por_tamano_y_no_solo_por_nombre(tmp_path):
+    """La tarjeta de la cámara trae ya `DCIM/10040101/DSC04308.JPG` y el invitado la sobrescribe.
+
+    Con la detección por nombre (`sd_lista`) el arnés no veía la foto nueva y la aceptación daba
+    `foto` en rojo aunque el invitado la hubiera escrito (`runs/acept-190`). `sd_fotos` mide el
+    tamaño declarado en la FAT y `sd_nuevas` compara los dos inventarios.
+    """
+    import subprocess
+
+    sd = tmp_path / "sd.img"
+    K.sd_crea(sd)
+    antes = K.sd_fotos(sd)
+    assert "DCIM/10040101/DSC04308.JPG" in antes, antes          # la de la plantilla del 06-12
+    assert K.sd_nuevas(antes, K.sd_fotos(sd)) == []              # sin tocar nada, ninguna nueva
+
+    # el invitado escribe su foto con el MISMO nombre: solo cambia el tamaño
+    jpg = tmp_path / "nueva.jpg"
+    jpg.write_bytes(b"\xff\xd8" + b"\x00" * 4094 + b"\xff\xd9")
+    subprocess.run(["mcopy", "-o", "-i", f"{sd}@@{K.SD_OFFSET}", str(jpg),
+                    "::/DCIM/10040101/DSC04308.JPG"], check=True)
+    despues = K.sd_fotos(sd)
+    assert despues["DCIM/10040101/DSC04308.JPG"] != antes["DCIM/10040101/DSC04308.JPG"]
+    assert K.sd_nuevas(antes, despues) == ["DCIM/10040101/DSC04308.JPG"]

@@ -1706,3 +1706,15 @@ el arnés lo terminó → **D-35 (ABIERTA)**, 1 de cada 4 encendidos, sin causa 
 `esc-h1` se cayó con `Device detached` y lo salvó `instala_usb_reintentos`. De paso **D-12 cerrada**: la NAND
 del CFW 4.28 provisionada desde el PC arranca con esta pila (`stage 2`, `klog` 1 577, `init: sí`, `ulog` 321
 con `[CAMERA_MAIN_SYNC]` a los 109 s, `runs/d12-cfw428/arranque.log`).
+
+### 07-12-2026 (noche) — §17.12: valor provisional, mapa del ADC, aceptación y D-35/D-36
+
+D-34 pasa a «causa cerrada, valor provisional» (655 es el código del termistor de caja; lo sustituirá
+`EMU-FID-TEMP-IMAGER-VALOR`) y el test lo exige. Barrido de constantes sobre 63 `.ko`, `vmlinux.bin` y
+`av-cam.bin`: solo `av-cam.bin` toca el ADC; unidad 1 canal 11 = temperatura del imager, unidad 0 canales
+6-7 = postura, teclas en unidad 1 canales 0-4 y unidad 0 canal 0, dial 1.2/1.3; 655 no cae en banda de
+tecla. La aceptación completa con `190` (dos pasadas) sigue en `NO LISTO` por un motivo ajeno al modelo:
+el disparador no escribe JPEG ni con ni sin `190`, ni con la tarjeta de la cámara ni con una vacía
+(invitado en reposo `0x40049e9c`, `ulog` 250-324) → **D-36 (ABIERTA)**; de paso, dos averías del arnés
+(foto por nombre+tamaño y `despierta()` con brillo/PC/klog). D-35: **8 arranques en frío, 0 atascos** con
+el detector corregido (LD3, no `stage 2`).

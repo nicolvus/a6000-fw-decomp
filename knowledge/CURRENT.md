@@ -46,6 +46,14 @@
 > un caso aislado: su encendido en frío después de instalar se quedó en `stage 1 (loader)` durante 5 min y el arnés lo
 > terminó — 1 de 4 encendidos, sin causa medida → **D-35 (ABIERTA)**. De paso, **D-12 cerrada**: una NAND del CFW 4.28
 > provisionada desde el PC arranca con la pila de hoy (`ulog` 321, `[CAMERA_MAIN_SYNC]`, `runs/d12-cfw428`).
+> (8) **Los cuatro cierres del 07-12 (§17.12).** D-34 queda **causa cerrada y valor provisional** (655 es el código del
+> termistor de caja; lo sustituirá `EMU-FID-TEMP-IMAGER-VALOR`). Mapa del ADC medido en bytes: solo `av-cam.bin` lo toca
+> (`input.ko` no); unidad 1 canal 11 = temperatura del imager, unidad 0 canales 6-7 = postura, teclas en unidad 1 canales
+> 0-4 y unidad 0 canal 0, dial en 1.2/1.3, y **655 no cae en ninguna banda de tecla**. La aceptación con `190` sigue en
+> `NO LISTO`, pero por **D-36**: el disparador no escribe JPEG ni con ni sin `190` (invitado en reposo `WFI`, `ulog`
+> 250-324) — antes se arreglaron dos averías del arnés (foto por nombre+tamaño y `despierta()` con evidencia). Y D-35:
+> **8 arranques en frío, 0 atascos** (`arranques_frios`, opt-in `A6K_LOOP_FRIO`), con el detector corregido (una NAND
+> sellada reanuda por `LD3`, no por `stage 2`).
 
 > **Revisión del 07-12-2026 (§17.9).** (1) **D-33 cerrada en caliente (parche `188`)**: el aviso volvía porque las
 > corridas lo **cancelaban** (la fecha quedaba «No ajustado») y porque el modelo seguía en `DATE[1]` tras poner la hora;

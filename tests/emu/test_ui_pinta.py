@@ -115,5 +115,6 @@ def test_la_aceptacion_vuelve_a_montar_la_tarjeta():
     """Con la NAND sellada la SD no estorba (D-20 medido con el maestro sin sellar); `foto` se mide."""
     texto = (RAIZ / "scripts/emu/aceptar.py").read_text()
     assert 'K.Sesion(copia, carpeta / "vm", sd=sd)' in texto
-    assert "sd_lista" in texto and 'pasos["foto"]' in texto
+    # la foto se detecta por nombre **y** tamaño: la tarjeta trae ya la del formateo (C-08, D-36)
+    assert "sd_fotos" in texto and "sd_nuevas" in texto and 'pasos["foto"]' in texto
     assert "NAND ya\n    # sellada" in texto or "sellada" in texto

@@ -1356,3 +1356,85 @@ provisionada desde el PC): con la pila de hoy ese mismo escenario arranca —`st
 NAND`, `klog` 1 577 líneas, `init: sí` y **`ulog` 321 trozos** con `[CAMERA_MAIN_SYNC]` a los 109 s— en
 `runs/d12-cfw428/arranque.log`. Lo que cambió desde la medida del 05-12 es la geometría del chip (`184`)
 y el reloj (`185`/`188`).
+
+### 17.12 Los cuatro cierres del 07-12 (tarde): valor provisional, mapa del ADC, aceptación y el atasco de `stage 1`
+
+**(a) D-34 pasa a «causa cerrada, valor provisional».** Lo que quedó arreglado el 07-12 es la **causa**
+(el ADC de la unidad 1, canal 11, ya no está a fondo de escala y `GetImagerTemperature` devuelve 0 con una
+temperatura); el **número** es provisional: 655 (0x028F) es el código del termistor **de caja** medido en
+`upm.data`, no la lectura del sensor del imager. Se queda porque cae en la banda térmicamente inocua
+(1.985 V, 8.36 kΩ, 29.8 °C) y quita el error de una vez por segundo, y lo sustituirá la ficha nueva
+**`EMU-FID-TEMP-IMAGER-VALOR`** (ABIERTA, `NO_VERIFICADO`) en cuanto la cámara diga qué trae PA
+`0xF2407040`. El parche `190` lo dice en su comentario y `tests/emu/test_temperatura_imager.py` lo exige:
+la ficha tiene que existir, estar ABIERTA y estar nombrada en el parche.
+
+**(b) Qué lee el ADC, medido en bytes.** Barrido de las constantes `0xF2406000/6010/6014` y
+`0xF2407000/7014/7018` sobre los **63 `.ko`** de `nflasha15`, `vmlinux.bin` y `av-cam.bin`: **solo
+`av-cam.bin`** toca el ADC — `input.ko` no tiene ni una, y decodifica las teclas con su tabla `key_tbl`
+(cadenas `*** ADC KeyConfig ***`, `kbd: select adc`, `proc getkey mode`), valores que le llegan del
+driver. El accesor de un canal es `0x4398EE14(a,b)` = `u16` en `0xF2406010 + ((a<<10)+b)*4 + 4`, y hay:
+
+| quién | qué lee | para qué |
+|---|---|---|
+| `0x4398E470` | unidad 1, canales **0..11** | barrido a un array de 12 `u16` + `bl 0x435611D4` |
+| `0x4398E4A0` | unidad 0, canales **0..11** | lo mismo con `movs r0,#0` |
+| `0x435434A8`, `0x436D64xx`, `0x43721974`, `0x437D5204` | **unidad 1, canal 11** | temperatura del imager (cargan el par `0xF900E0`/`0xF900D9`) |
+| `0x43A0B9C0` | unidad 0, canales **6 y 7** | sensor de postura (umbrales `0x1D1`/`0x210`) |
+| escaleras de tecla (modelo, tabla de `Backup.bin`) | unidad 1, **0..4** (RET 45, UP 182, LEFT 356, DOWN 520, RIGHT 686) y unidad 0 **canal 0** (AEL 182, Fn 356, C1 520); dial en unidad 1 **2 y 3** | teclas y dial |
+| batería | no va por el ADC | upm/InfoLithium (`upm.data +0x370`, parche `186`) |
+
+**655 no cae en ninguna banda de tecla**: el canal 11 no es canal de tecla, solo lo leen las cuatro
+envolturas de temperatura y lo copia el barrido de los 12; medido, 120 s en la pantalla de disparo con
+foto no produjeron ni una pulsación (`runs/temp-verifica`, `runs/prueba-190`).
+
+**(c) Aceptación completa con `190` y dos averías del arnés.** La primera pasada (`runs/acept-190`) salió
+`NO LISTO` con `foto`, `cola`, `fn`, `menu` y `apagado` en rojo y dos causas del **arnés**, no del modelo:
+
+* **La foto existía y no se veía.** La tarjeta de la cámara del 06-12 trae `DCIM/10040101/DSC04308.JPG`
+  (C-08) y el invitado escribe su primera foto **con ese mismo nombre** (`mdir` de la tarjeta al acabar:
+  3 506 176 B, 15:49), así que el arnés —que comparaba **nombres** con `sd_lista`— no veía ninguna foto
+  nueva. Arreglado con `sd_fotos`/`sd_nuevas` (nombre **y** tamaño declarado en la FAT) y con
+  `tests/emu/test_sd_camara.py::test_la_foto_se_detecta_por_tamano_y_no_solo_por_nombre`.
+* **`despierta()` no despertaba.** Cortaba en `negra()` (<8 de brillo) y la pantalla apagada/atenuada de
+  esta cámara mide ~9 con 45 colores: pasaba el filtro sin despertar y las teclas se perdían. Ahora el
+  umbral es de **brillo** (<20 → `system_wakeup`), y de cada espera se guarda en el JSON la serie de
+  brillos, el **PC de la CPU 0** y la última línea del klog (`pasos.pantallas.despertares`), que es lo
+  que hacía falta para distinguir «monitor apagado» de «invitado colgado».
+
+**(d) La aceptación, medida a fondo: los rojos no son del modelo térmico.** Con los dos arreglos del
+arnés, la aceptación se repitió dos veces (`runs/acept-190c`) y siguió en `NO LISTO` con `foto`, `cola`,
+`fn`, `menu` y `apagado` en rojo. Lo medido, que descarta a `190`:
+
+| corrida | tarjeta | binario | disparo | pantalla tras el disparo |
+|---|---|---|---|---|
+| `runs/acept-190c` | la de la cámara (trae `DSC04308.JPG`) | con `190` | **ninguna foto** | negro (brillo 0.2) |
+| `runs/prueba-corto` | la de la cámara | con `190` | **ninguna foto** | negro (brillo 0.2) |
+| `runs/sd-vacia` | formateada **sin** fotos | con `190` | **ninguna foto** | 16.7 → 11.9 |
+| `runs/sd-vacia-sin190` | formateada **sin** fotos | **sin `190`** | **ninguna foto** | 16.7 → **0.3** |
+
+Es decir: **el disparo no escribe JPEG ni con ni sin `190`, ni con la tarjeta de la cámara ni con una
+vacía**, así que no es el ADC ni un choque de nombres. Lo que sí queda medido del estado del invitado es
+que **no está colgado**: en `runs/acept-190c` el `pc` de la CPU 0 es `0x40049e9c` (el reposo `WFI` que el
+modelo ya documenta) y el último `klog` es de los 18 s, con `ulog` 250-320: el userland vive y el
+invitado está esperando. Queda como **D-36** (ABIERTA) con la sospecha anotada: la NAND sellada
+`runs/esc184/escalera.nand` se ha arrancado ~30 veces hoy y la cámara la escribe en cada arranque (D-21),
+así que el estado puede haber derivado; comprobarlo pide una escalera nueva (30 min) y volver a medir el
+disparo sobre esa copia.
+
+**`menu_cierra` no era el monitor apagado.** Con el arnés arreglado, la medida es
+`brillo_antes_de_despertar: 10.0` → `brillo_despues: 9.3` con `ulog: 321` (`runs/prueba-corto`): la
+pantalla **estaba encendida** antes de despertar (10.0, no 0), así que el `menu_cierra: false` es una
+diferencia real de la UI (el menú no vuelve a la pantalla de disparo en 12 s con esta NAND), no D-24. En
+`runs/acept-190` sí había pantallas de 973 B y brillo 0.0: ésas sí eran monitor apagado.
+
+**(e) D-35: ocho arranques en frío, ninguno atascado — y el criterio del contador estaba mal.** El
+contador nuevo (`completa.arranques_frios`, `tests/emu/test_arranque_frio_rep.py`, opt-in con
+`A6K_LOOP_FRIO=1`) hizo **8 arranques en frío sobre copias de la NAND sellada** con `A6K_DEBUG_CONSOLE=1`
+y `A6K_TRACE=cxd_nand_*` (`~/.cache/a6000-emu/emu-fidelidad/a6000-qemu/runs/loop-frio-20261207-165014`,
+`loop.json`): **8 de 8 llegaron al userland** en 4-8 s de etapa 1 (`LD3: Load Image` en el `qemu.log` de
+las ocho, `ulog` 305-319, `klog` 107-398). Cero atascos. El «atascado: true» que salió en `loop.json` era
+del **detector**, no del invitado: buscaba «stage 2 — kernel» y una NAND sellada reanuda por **LD3**, no
+por `stage 2`; queda corregido (vale cualquiera de las dos marcas) y el test lo vigila. Con eso, el
+atasco de `runs/esc-sin113` (1 de 4, justo después de instalar por USB) **no se reproduce** en arranques
+de proceso nuevo: si vuelve, hay que cazarlo en el encendido que sigue a la instalación, y el contador ya
+guarda el `PC` de las cuatro CPU y la cola de la traza para ese caso.

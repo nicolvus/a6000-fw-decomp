@@ -146,14 +146,22 @@ def maquina(nand: Path, carpeta: Path, segundos: int = 180, dialogos: int = 4) -
             pantalla en negro ~2 min** y en ese rato las teclas no hacen nada (el segundo disparo no
             deja fichero y `f`/`m` tampoco responden; el `apagado` sí es limpio). Con la pantalla en
             negro se pierde todo lo que se pulse, así que se espera aquí, con tope de reloj, en vez de
-            pulsar a ciegas.
+            pulsar a ciegas. El monitor apagado (D-24) es una imagen **uniforme** (973 B, brillo 0), no
+            la pantalla de disparo de escena oscura (~19 KB, brillo ~10): por eso se corta con
+            `negra()` y se anota el brillo de cada espera.
             """
-            fin = time.time() + tope
+            fin, brillos = time.time() + tope, []
             while time.time() < fin:
-                if not K.negra(s.captura(carpeta / "espera.png")):
+                png = s.captura(carpeta / "espera.png")
+                b = K.brillo(png)
+                brillos.append(b)
+                if not K.negra(png):
                     break
                 s.hmp("system_wakeup")
                 time.sleep(3)
+            pantallas = pasos.setdefault("pantallas", {"ok": True, "despertares": []})
+            pantallas["despertares"].append({"brillos": brillos[-6:], "pc": s.pc(0),
+                                             "klog": (s.klog() or [""])[-1][:80]})
             if K.dialogo(s.captura(carpeta / "aviso.png")):
                 C.listo(s, carpeta, dialogos=0, tope=10, espera=2)
                 return "aviso"
@@ -162,7 +170,7 @@ def maquina(nand: Path, carpeta: Path, segundos: int = 180, dialogos: int = 4) -
         png = s.captura(carpeta / "pantalla.png")
         pasos["ui"] = {"ok": not K.negra(png), "pantalla": str(png), "bytes": png.stat().st_size}
         pasos["estado"] = {"ok": True, "leido": C.estado(s, png)}      # lectura, no interpretación
-        antes = K.sd_lista(sd)
+        antes = K.sd_fotos(sd)      # nombre **y** tamaño: la tarjeta trae ya la foto del formateo (C-08)
         fotos: list[str] = []
         # El primer disparo tras un rato de inactividad se lo come el invitado (medido el 07-12 en
         # `build-acept184b`: la tecla no deja fichero y la siguiente sí), así que se reintenta antes de
@@ -173,7 +181,7 @@ def maquina(nand: Path, carpeta: Path, segundos: int = 180, dialogos: int = 4) -
             s.tecla("spc", 1500)
             for _ in range(6):
                 time.sleep(10)
-                fotos = [f for f in K.sd_lista(sd) if f.upper().startswith("DCIM/") and f not in antes]
+                fotos = K.sd_nuevas(antes, K.sd_fotos(sd))
                 if fotos:
                     break
             if fotos:
@@ -197,7 +205,7 @@ def maquina(nand: Path, carpeta: Path, segundos: int = 180, dialogos: int = 4) -
             lector = C.lector_backup(s)
             actual = C.backup(s, 0x107031C, lector=lector)
             perfil, nuevo = pp.otro(actual)   # PP1…PP9 = 00…08, Off = 09, PP10 = 0A (medido en la cámara)
-            antes2 = K.sd_lista(sd)
+            antes2 = K.sd_fotos(sd)
             puesto = C.pon_en_ram(s, 0x107031C, nuevo)
             leido = C.backup(s, 0x107031C)
             fotos2: list[str] = []
@@ -205,7 +213,7 @@ def maquina(nand: Path, carpeta: Path, segundos: int = 180, dialogos: int = 4) -
                 s.tecla("spc", 1500)      # el disparo, con el ajuste ya puesto
                 for _ in range(18):
                     time.sleep(10)
-                    fotos2 = [f for f in K.sd_lista(sd) if f not in antes2 and f.upper().startswith("DCIM/")]
+                    fotos2 = K.sd_nuevas(antes2, K.sd_fotos(sd))
                     if fotos2:
                         break
             jpeg = {}
