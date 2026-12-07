@@ -1,5 +1,14 @@
 # Estado actual — léeme primero
 
+> **Revisión del 07-12-2026 (§17.9).** (1) **D-33 cerrada en caliente (parche `188`)**: el aviso volvía porque las
+> corridas lo **cancelaban** (la fecha quedaba «No ajustado») y porque el modelo seguía en `DATE[1]` tras poner la hora;
+> con el asistente completo (`scripts/emu/prueba_d33_intro.py`) y `188`, palanca off/on sale `DATE[2]` y **sin aviso**
+> (`runs/d33-fix`, `d33-fix2`). Retirado lo de la noche anterior: las corridas «sin diálogo» eran pantallas negras y
+> las `SSBOOT` de la NAND cruda están dentro de las WBI comprimidas (no es D-25). En frío con `rtc-persist` el invitado
+> pide apagarse (familia D-01): ficha de cámara **C-22**. (2) **`184`**: la parada tras `WBI partition[5]` es la etapa 1,
+> que copia la WBI pero **no abre `av-cam.bin` del dispositivo comprimido `dnflasha3`** (1 `ldec` frente a 801-835;
+> `runs/diag184o`); `do_ldec` ya usa el reparto de planos. Ficha **EMU-FID-NAND184-LDEC**; C-21 queda de respaldo.
+
 > **Cierre de la noche del 06-12-2026: la foto, el termistor y el reloj, medidos.** (1) **EMU-FID-FOTO-RAPIDA
 > cerrada**: con la cámara en la pantalla de disparo, contando el instante en que el JPEG queda **completo**
 > (decodifica con `draft`+`load`; el tamaño no vale, la entrada está preasignada a 819 200 B), cinco tomas dan

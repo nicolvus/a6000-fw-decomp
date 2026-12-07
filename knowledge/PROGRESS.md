@@ -1622,3 +1622,12 @@ la opción `ultima` no procesaba nada; ahora usa `sed`, con guardián estático 
 Paquete reconstruido `7a63f6974873507112622f7a9c0abab1401c669da7b1a2213849ef0f2c1b6118`, cambian solo
 `nflasha15` (+195 B de ext2, un solo fichero) y `part_image.sum`; `verifica_cfw428.py --reconstruye --dat` da
 `todo_ok`. Sin `ps` del invitado en el emulador: el vigilante se comprueba por PID desde el host.
+
+### 07-12-2026 — revisión del cierre de emu-fidelidad (D-33, `184`)
+
+Las corridas de D-33 cancelaban el asistente de fecha; las «sin diálogo» eran pantallas negras y el conteo de
+`SSBOOT` en la NAND cruda caía dentro de las WBI comprimidas. Con el asistente completo el modelo seguía en
+`DATE[1]` tras poner la hora: parche `188-rtc-hora-puesta.patch` (baja `rtc_lost` al escribir la hora y reescribe
+`0x800210E4` tras cada restauración); palanca off/on con `DATE[2]` y sin aviso (`runs/d33-fix`, `d33-fix2`). En frío
+con `rtc-persist` el invitado pide apagarse → C-22. `184`: `do_ldec` con el reparto de planos; la parada es la etapa 1,
+que no abre `av-cam.bin` de `dnflasha3` (1 `ldec` frente a 801-835) → EMU-FID-NAND184-LDEC. §17.9.

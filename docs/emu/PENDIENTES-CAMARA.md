@@ -20,7 +20,8 @@
 | C-06 | **CERRADA** | Los 4 volcados del 08-11 (`esram-0xc0000000.bin`, `+0xC00`) dan `00 00 01 00 02 00 03 00 04 00 05 00 ff ff`: seis bloques reservados, **sin** malos de fábrica. El modelo ya los tiene (`bad_pblks_fabrica`). |
 | C-08 | **CERRADA** | `20261206-sd-formateada` (MBR, árbol y clúster): la SD emulada parte de ese estado (`completa.sd_crea`). |
 | C-19 | **CERRADA** | Las 82 fotos de `20261206-sd-usb`: tamaño múltiplo de 32 768 B, `EOI` antes y **cola a ceros**. D-27 corregido en el emulador (`sd_sana_colas`). |
-| C-17 | **CERRADA** | Tres fuentes coinciden en las 13 palabras (SRAM `+0x3F00`, service mode del 20-10 y PA `0x8cff9f40` de la RAM). Es el defecto del modelo (parche `182`) y sus códigos térmicos ya están aplicados (`186`: caja 655, batería 103, `.data` de `upm` en PA `0x8d0d4940`). Lo que quedaba abierto, la geometría, **no es un dato de la cámara que falte**: el chip medido (2048 B de página, 64 de repuesto, 4096 bloques/die, dos planos) ya está en el parche experimental `184`, monta y provisiona; el frío se para después de `WBI partition[5]` por el **contenido** de las 128 páginas que lee, y esa es la ficha C-21. |
+| C-17 | **CERRADA** | Tres fuentes coinciden en las 13 palabras (SRAM `+0x3F00`, service mode del 20-10 y PA `0x8cff9f40` de la RAM). Es el defecto del modelo (parche `182`) y sus códigos térmicos ya están aplicados (`186`: caja 655, batería 103, `.data` de `upm` en PA `0x8d0d4940`). Lo que quedaba abierto, la geometría, **no es un dato de la cámara que falte**: el chip medido (2048 B de página, 64 de repuesto, 4096 bloques/die, dos planos) ya está en el parche experimental `184`, monta y provisiona; el frío se para después de `WBI partition[5]` porque la etapa 1 no abre `av-cam.bin` del dispositivo comprimido `dnflasha3` (07-12, EMU-FID-NAND184-LDEC: trabajo sin cámara); C-21 queda como respaldo. |
+| — | **C-22 (nueva)** | El aviso de fecha está cerrado en caliente (parche `188`); falta saber qué hace la cámara en **frío** con la hora puesta (batería fuera y dentro). |
 | C-05 | **AVANZADA** | La serie de color (41 looks + 10 PP + grano, RAW+JPEG de cada toma) sustituye a la carta: `serie_color.py` deja la referencia de ΔE (ruido de luz 7,27; look30 57,3; PP de 7,1 a 16,2; grano por debajo del ruido). |
 | C-14 | **AVANZADA** | `ram_0x83400000.bin` (4 MiB) existe, pero se volcó con **Tweak abierto, no en la pantalla de disparo**: sirve para el formato del log, no para el estado de disparo. |
 | C-07 | **AVANZADA** | `regiones-20261020/nandreg_0x20000_0x10000.bin` da los registros del controlador con la cámara en marcha; comparados con `init_reg_param` del modelo (ver la ficha). |
@@ -342,7 +343,20 @@ Estos datos ya están en el repo y no hay que volver a medirlos:
   `docs/reports/emu-fidelidad.md` §17.8 y §17.8bis.
 * **Qué desbloquea:** D-30 y D-32 — la escalera BIS sellando con el `devinfo` de la cámara, que es
   el único camino que queda abierto para eso (`A6K_DEVINFO=antiguo` no es el suyo y ya no es el
-  defecto). Es la **única** salida que queda de la geometría: todo lo demás de esa cadena está medido
+  defecto). **Desde el 07-12 ya no es la única salida**: la parada se localizó en la lectura comprimida de `dnflasha3` (EMU-FID-NAND184-LDEC), que se ataca sin cámara; esto queda de respaldo para la geometría: todo lo demás de esa cadena está medido
   y descartado. Ver `docs/emu/NAND_PROTOCOL.md` §1 y §4.
 * **Riesgo:** bajo si es un lector externo sobre el chip desmontado; alto si se hace con la cámara en
   marcha. No se pide: queda anotado.
+
+### C-22. Encender en frío con la hora puesta (batería fuera unos segundos)
+
+* **Qué falta:** con la cámara ya configurada (fecha puesta), apagar con la palanca, **sacar la batería**
+  10 s, ponerla y encender. Anotar si pide área/fecha/hora, si llega a la pantalla de disparo o si se
+  apaga sola, y guardar el `bt.txt`/`klog` del arranque (Tweak por telnet: `dmesg`, y el anillo del
+  cargador si está a mano). Solo lectura; no escribe nada.
+* **Por qué:** con el parche `188` el emulador hace bien el caso diario (palanca off/on con la batería
+  puesta: `DATE[2]`, sin aviso). En frío con el reloj conservado el invitado **pide apagarse**
+  (`off data: factor 8`, `runs/d33-fix2`), igual familia que D-01 y que la 4.20 en CAM-418. Si la
+  cámara real arranca normal en ese caso, el modelo diverge y hay que buscar qué más presenta el micro
+  en ese encendido; si también se apaga o pide la fecha, el modelo ya es fiel.
+* **Qué desbloquea:** cerrar D-33 también en frío.

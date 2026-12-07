@@ -1057,3 +1057,80 @@ trabajo ejecutable; el kernel se quedó sin nada que hacer justo después de lee
 para seguir (no registró el sistema ni arrancó `init`), y se fue al reposo. El siguiente paso es
 comparar esos 256 KiB leídos con lo que el propio invitado escribió al provisionar (mismo par de
 bloques, mismos páginas), no mirar más interrupciones.
+
+### 17.9 Revisión del cierre del 07-12: el aviso de fecha y la parada de `184`, medidos de nuevo
+
+La revisión del cierre anterior encontró tres medidas que no sostenían sus conclusiones. Se
+rehicieron con el binario actual.
+
+**(a) Las corridas «sin diálogo» eran pantallas negras.** `runs/perfil-rtc` (`dialogo False negra
+True`, `klog init: False`) y `runs/d33c` (`ulog 0`, `pantalla.png` toda negra) no mostraban el aviso
+porque la cámara no había llegado a la imagen: el detector de diálogo daba falso negativo sobre negro.
+Por eso «perfil + reloj válido → sin aviso» (§17.3ter) y «reloj conservado → sigue saliendo»
+(`runs/d33-reboot`) no se contradicen: la primera nunca fue una medida del aviso.
+
+**(b) Contar `SSBOOT` en la NAND cruda no prueba nada.** Las cuatro apariciones
+(`+0x1fdccb7`, `+0x46b97c1`, `+0xee60ab7`, `+0x14da74b2`) están dentro de **datos comprimidos** (las
+WBI: la caché de dentries de la RAM sellada), no en entradas FAT, y son idénticas byte a byte en la
+NAND de partida, en la que aceptó el aviso y en `runs/perfil-rtc`. La conclusión «el borrado no llega
+a la imagen» (D-25) quedó sin base y se retira.
+
+**(c) El asistente se cancelaba.** Todas las corridas de D-33 cerraban el aviso con `m` o con
+Abajo+Intro, que cae en **Cancelar**; la propia pantalla «Ajuste fecha/hora» dice entonces
+`Fecha/Hora: No ajustado` (`runs/d33-intro/uno-4.png`). `scripts/emu/prueba_d33_intro.py` recorre el
+asistente como un usuario (Intro → área → Fecha/Hora → día → Intro → botón Intro → PlayMemories
+Aceptar) y llega a la pantalla de disparo (`runs/d33-intro/shot_i.png`).
+
+**El fallo del modelo (D-33, parche `188`).** Con el asistente completo, apagado con la palanca y vuelto
+a encender **en caliente** (DDR conservada: la cámara con la batería puesta), el modelo seguía
+presentando `DATE[1]` y la palabra de traspaso `0x800210E4 = 1` de la página de fábrica, así que el
+invitado veía otra primera puesta en marcha (`runs/d33-caliente`: aviso de nuevo). El micro real, con la
+hora puesta, presenta `DATE[2]` (MODE#1/#2/#11 en 60+ capturas). `188-rtc-hora-puesta.patch` baja
+`rtc_lost` cuando el invitado escribe la hora y reescribe la palabra en la página de traspaso (y en su
+copia de fábrica) tras cada restauración.
+
+| Corrida | Arranque | Resultado |
+|---|---|---|
+| `runs/d33-intro2` (sin `188`) | asistente completo, palanca off, frío con `rtc-persist` | aviso otra vez; el invitado reinicia la hora a 2014-01-01 05:00 |
+| `runs/d33-caliente` (sin `188`) | asistente completo, palanca off, palanca on | `HOT resume`, `DATE[1]`, **aviso** |
+| `runs/d33-fix`, `runs/d33-fix2` (con `188`) | asistente completo, palanca off, palanca on | `HOT resume`, **`DATE[2]`, sin aviso** (dos corridas) |
+| `runs/d33-fix2` (con `188`) | lo anterior + palanca off limpia, frío con `rtc-persist` | `DATE[2]`, el invitado **no** reinicia la hora y **pide apagarse** (`off data: factor 8`, `power-off request` repetido); pantalla negra |
+
+Lo que explica la última fila: sin `188` la restauración de la página de traspaso devolvía el `1` de
+fábrica también en frío, así que `rtc-persist` nunca llegaba al invitado (por eso `d33-intro2` pedía la
+fecha y disparaba). Con `188` el invitado ve por fin «reloj conservado» al reanudar la WBI1 sellada con
+reloj perdido, y responde apagándose, que es la familia de D-01 (cadena de apagado con el reloj del
+sub-micro; la cámara 4.20 hizo la misma en CAM-418). Si la cámara real, con la hora puesta, sobrevive a
+quitar la batería y encender, el modelo diverge en ese caso; eso solo lo dice la cámara (C-22). La
+aceptación no lo usa (`Sesion` arranca con `rtc-lost=on` y sin `rtc-persist`).
+
+**`184`: la parada no es un contenido roto en un sitio fijo, es la etapa 1 que no encuentra `av-cam.bin`.**
+Medidas con el binario de `184`, sobre la NAND que él mismo provisionó (`runs/nand184c.nand`):
+
+| Medida | Resultado |
+|---|---|
+| `do_ldec` sin el reparto de planos (las lecturas y escrituras de grupo sí lo tenían) | corregido en `184` (usa `pg_de_grupo`); **no cambia** la parada (`runs/diag184h`) |
+| Fin de orden del ARM7 diferido 50 µs (`A6K_ARM7_US=50`, binario de prueba) | **no cambia** la parada (`runs/diag184l`); no se guarda |
+| LDEC de hardware (`0xF2903000`) en la parada | todos sus registros a 0: no interviene (`runs/diag184j`) |
+| DMAC 0 canal 0 en la parada | última copia de 512 B hecha y acusada (estado 0) |
+| Las cuatro CPU (`info registers -a`) | las cuatro en el reposo `0x40049e9c` (`runs/diag184m`) |
+| Órdenes del ARM7 (`-trace cxd_nand*`) | **1** `ldec` (cmd 0), **542** lecturas de grupo (cmd 5); se para tras el bloque físico `0x41a`, igual en dos corridas (`runs/diag184k`, `runs/diag184m`): es determinista |
+| Modelo por defecto, NAND sellada (`runs/diag-def`, `runs/diag-def2`) | `LD3: Load Image WBI1 MODE#11`, **801-835** `ldec`, 692 `read_pages_in_pblk`, userland |
+| Consola de la etapa 1 con `184` (`A6K_DEBUG_CONSOLE=1`, cargador con eco, `runs/diag184n`, `runs/diag184o`) | encuentra `nflasha5 'WBI1'`, el Backup BK4 bueno y `MODE#0b`; copia la WBI (`WL=0x03c00000`), pero **`/mnt/system/av-cam.bin` e `idt_cam.bin` no se abren** (`a6kcopy: cannot open input file`) → `a6k-loader: FAILED: image stage` |
+
+Sin el descriptor de la etapa 1, el modelo no hace la etapa 2 (no sale `stage 2 — kernel … from NAND`
+y la línea de comandos es la de la placa, `wbi_memclr=0x8029fdc8`, no la de `/setting/kemco.txt`,
+`0x800210e8`): el kernel arranca sin reanudar la WBI y se queda en reposo tras leer las particiones.
+La comparación con el modelo por defecto confirma el sitio: allí `/system` se lee con cientos de `ldec`,
+con `184` hay **uno**. O sea, lo que falla es la lectura del **dispositivo comprimido** `dnflasha3`
+(lecturas `ldec` de `nand.ko` con la geometría nueva), no la WBI ni una interrupción. El siguiente paso,
+sin cámara: comparar las peticiones `ldec` (PAGEGROUP, `soff`, `nsec`) de los dos modelos para el mismo
+fichero y hacer la REA de `muminlzp_request` en `nand.ko`, que las construye. C-21 deja de ser la única
+salida.
+
+**Aceptación con el binario final (`188` en la pila, `build/emu/acept-188`):** 12 pasos en verde, 0 rojos y 3
+bloqueados con causa (`arranque_frio` por opt-in, `verifica` porque `build/cfw425/firmware.tar` es la base 4.25 y no
+un CFW —el «verde salvo avcam» del 06-12 comparaba la base consigo misma—, `funcion_pp` por D-08). `tests/emu` 142
+verdes y 13 omitidas. `tests/knowledge`: el fallo por las 40 filas nuevas del índice sin triaje lo trajo esta rama y
+queda resuelto con `extend_triage.py`; el otro (`manual_review.json` con el sha viejo de
+`docs/capture/s164-camera-is.md`) falla igual en `main` y no es de este cambio.
