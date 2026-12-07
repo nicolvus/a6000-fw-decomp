@@ -1296,3 +1296,34 @@ La imagen ocupa **73 MiB reales** (de 30 GiB nominales) y se borra al acabar cad
 clase y tamaño: `libObj+0x942156` inhibe el formato de película para cualquier FS ≠ exFAT y para exFAT
 solo con clase en `{0x8004,0x8005,0x8402}`; con `0x8401` el comportamiento es el de una SDHC real, así
 que no cambia ninguna ruta (medido en el arnés de UI, §5.38 de `docs/gui/g22-avcam-puente.md`).
+
+**(c) Correcciones del 07-12: la temperatura del imager, medida en vivo (D-34, C-23).** El error
+`[CAMERA_MAIN_IM]: Error : GetImagerTemperature` no era un dispositivo que faltara ni el serializador
+P2S: era **el valor**. La implementación está en `0x435434A8` (Thumb), colgada del slot `0x6C` de la
+vtable `0x43FCC090`, y hace tres cosas:
+
+1. Pide dos punteros a `0x43561508` (`man->vtbl[0xb8](0xF900E0)` y `(0xF900D9)`) y con ellos llama a
+   `0x43B5E098`, que si el primero es ≤ 1 salta a `0x4398EE14`: `base + ((a<<10) + b)*4 + 4`, un `ldrh`.
+   `base` es el literal `0xF2406010`, o sea **el ADC del CXD90014**: unidad `a`, canal `b`,
+   `0xF2406014 + 4*b` — el registro de resultados del modelo (`hw/misc/cxd90014_adc.c`).
+2. Convierte la cuenta a temperatura con la NTC del literal pool: `3.1` V (`0x43543550`), `1023.0`
+   (`0x43543554`), `4700.0` (`0x43543558`), `10000.0` (`0x4354355C`), `298.15` (`0x43543560`), `273.15`
+   (`0x43543564`) y β = `3380.0` en `0x43543518` (`0x40AA680000000000`); el logaritmo es `0x439BE38C`.
+3. Si `3.1 - x*3.1/1023 == 0` devuelve **código 5** con `*out = 0`. Eso solo pasa con `x = 1023`.
+
+Medido con gdb sobre la máquina en marcha (`-s`, NAND sellada, `runs/temp-gdb3/gdb.txt`): en
+`0x435434C6`, justo después de la llamada al ADC, **`x = 1023`, `a = 1`, `b = 11`** y la lectura en
+`0xF2407040` vale `0x03FF` — el defecto del canal (nadie lo tocaba). Es decir: el imager reporta su
+termistor en **ADC 1.11** y el modelo lo tenía a fondo de escala. `-d unimp` con 0 líneas y la traza
+`cxd_p2s_*` con 0 transferencias ya lo habían descartado como dispositivo ausente.
+
+Arreglo: parche **`190-termistor-imager-adc.patch`**, `cxd90014_adc_set_idle(s->adc[1], 11, 0x28F)`.
+655 cuentas son 1.985 V, 8.36 kΩ y **29.8 °C**, y el número viene de un dato de la cámara: el código
+vivo del termistor en `upm.data` del 06-12 (PA `0x8d0d4940 +0x390 = 0x028F`, el mismo que usa `186`
+para la caja). Que el canal del imager traiga exactamente ese número solo se puede leer en hardware,
+así que queda como lo único pendiente de C-23.
+
+Verificación (`runs/temp-verifica`): pantalla de disparo, **120 s seguidos con 0 errores**
+(`medida.json`: `errores_2min: 0`, `ulog: 314`), pantalla **no negra** y sin diálogo, y la foto
+`DCIM/10040101/DSC04308.JPG` en **0.51 s**. Regresión: `tests/emu/test_temperatura_imager.py` (la
+fórmula, que 1023 divide por cero, el valor del parche y la dirección `0xF2407040`).

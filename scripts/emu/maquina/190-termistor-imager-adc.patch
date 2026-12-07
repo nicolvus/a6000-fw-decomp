@@ -1,0 +1,39 @@
+# 190 — El termistor del imager, en el ADC de la unidad 1 canal 11 (D-12)
+#
+# Medido con gdb sobre la maquina en marcha (runs/temp-gdb3/gdb.txt): la
+# implementacion de GetImagerTemperature (slot 0x6C de la vtable 0x43FCC090 ->
+# 0x435434A8, Thumb) lee el ADC de la unidad 1, canal 11, o sea el u16 de PA
+# 0xF2407040 (0xF2406014 + 4*11).  Con el valor a fondo de escala (1023) el
+# calculo de la NTC divide por cero (3.1 - 1023*3.1/1023 = 0) y la funcion
+# devuelve el codigo 5 con *out = 0: av-cam lo escribe una vez por segundo como
+# "[CAMERA_MAIN_IM]: Error : GetImagerTemperature".
+#
+# Las constantes de la NTC estan en el literal pool de la propia funcion:
+# 3.1 V, 1023 cuentas, 4700 ohm en serie, 10 kohm a 25 C, beta 3380 K y
+# 298.15/273.15 K.  Con 655 cuentas (0x028F, el codigo vivo del termistor en
+# upm.data de la camara, 06-12, PA 0x8d0d4940 +0x390, el mismo que toma 186
+# para la caja) salen 1.985 V, 8.36 kohm y 29.8 C.
+--- a/qemu/hw/arm/sony_a6000.c
++++ b/qemu/hw/arm/sony_a6000.c
+@@ -4846,6 +4846,21 @@
+                                          0xF2406000 + u * 0x1000,
+                                          pic[GIC_ID(215 + u)]);
+     }
++    /*
++     * Termistor del imager: la implementacion de GetImagerTemperature
++     * (slot 0x6C de la vtable 0x43FCC090 -> 0x435434A8) lee el ADC de la
++     * unidad 1, canal 11 (PA 0xF2407040, u16 de 10 bits) e invierte la NTC con
++     * las constantes de su literal pool: 3.1 V, 1023 cuentas, 4700 ohm en serie,
++     * 10 kohm a 25 C y beta 3380 K.  A fondo de escala el denominador se anula
++     * y devuelve el codigo 5 (*out = 0), que av-cam registra una vez por segundo
++     * como "[CAMERA_MAIN_IM]: Error : GetImagerTemperature".
++     *
++     * 655 (0x028F) es el codigo vivo del termistor en upm.data de la camara
++     * (analysis/camera-dumps/20261206-serie-color, PA 0x8d0d4940 +0x390, el
++     * mismo que toma 186 para la caja): 1.985 V, 8.36 kohm, 29.8 C.  Que la
++     * lectura exacta de la camara en 0xF2407040 sea esta solo se puede medir en
++     * hardware (C-23). */
++    cxd90014_adc_set_idle(s->adc[1], 11, 0x28f);
+     a6k_apply_mode_dial(s);
+ 
+     /*

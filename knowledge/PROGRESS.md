@@ -1681,3 +1681,16 @@ control `runs/esc-sin113` instaló por USB pero no encadenó la escalera). La SD
 aceptación de 12 verdes y 0 rojos (`runs/sd-camara`, `build-acept-sd`). La temperatura del imager queda
 medida pero sin causa: 60 errores/min, 0 `unimp` y 0 transferencias P2S (`runs/imp-temp`, `runs/imp-p2s`);
 ficha `EMU-FID-TEMP-IMAGER` (`NO_VERIFICADO`) y dato de cámara C-23.
+
+### 07-12-2026 (tarde) — la temperatura del imager: causa medida en vivo y arreglo
+
+§17.11 (c). La implementación de `GetImagerTemperature` es `0x435434A8` (slot `0x6C` de la vtable
+`0x43FCC090`) y lee el **ADC de la unidad 1, canal 11** (`u16` de PA `0xF2407040`) para invertir una NTC
+con las constantes de su literal pool (3.1 V, 1023 cuentas, 4700 Ω, 10 kΩ, β = 3380 K). Medido con gdb
+sobre la máquina en marcha (`runs/temp-gdb3/gdb.txt`): `x = 1023`, `a = 1`, `b = 11` y `0xF2407040 = 0x03FF`;
+con 1023 cuentas el divisor `3.1 - x*3.1/1023` se anula y la función devuelve el código 5 con `*out = 0`
+— de ahí el error de una vez por segundo. El parche `190-termistor-imager-adc` pone 655 cuentas (0x028F,
+el código vivo del termistor en `upm.data` del 06-12, el mismo que usa `186` para la caja) = 29.8 °C:
+**0 errores en 120 s** con la pantalla de disparo y foto en **0.51 s** (`runs/temp-verifica`), con
+regresión en `tests/emu/test_temperatura_imager.py`. D-34 cerrada; de C-23 solo queda el número exacto,
+que solo puede leer la cámara (`u16` en PA `0xF2407040`).

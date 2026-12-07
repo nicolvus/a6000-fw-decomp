@@ -32,9 +32,14 @@
 > de la pila** (su hunk lo pisaba `182`; la pila sin él compila el mismo `sony_a6000.c`). **La SD emulada es la de la cámara**
 > (D-04 cerrada): 31 374 336 KiB, `mmca10p1` de 31 370 240, FAT32 y clase 0x8401 por capacidad, con imagen dispersa de 73 MiB;
 > QEMU exigía potencia de 2 y lo arregla `189-sd-capacidad-de-la-camara.patch`. Aceptación con esa tarjeta: 12 verdes, 0 rojos
-> (`build-acept-sd`). **La temperatura del imager queda `NO_VERIFICADO`**: 60 errores/min medidos, 0 accesos sin decodificar y
-> 0 transferencias P2S, así que av-cam recibe un valor que rechaza; sin REA (base 0 en la sesión) no se sabe qué registro es, y
-> el dato del IMX210 va a la cámara (C-23, `EMU-FID-TEMP-IMAGER`).
+> (`build-acept-sd`). (6) **La temperatura del imager, medida en vivo y arreglada (D-34, parche `190`).** El error
+> `Error : GetImagerTemperature` no era un dispositivo ausente: la implementación `0x435434A8` (slot `0x6C` de la vtable
+> `0x43FCC090`) lee el **ADC de la unidad 1, canal 11** (u16 de PA `0xF2407040`) y con el canal a fondo de escala el divisor de
+> su NTC (`3.1 - x*3.1/1023`) se anula y devuelve el código 5. Medido con gdb sobre la máquina en marcha
+> (`runs/temp-gdb3/gdb.txt`: `x = 1023`, `a = 1`, `b = 11`, `0xF2407040 = 0x03FF`), sin REA y sin dispositivo nuevo. `190` pone
+> 655 cuentas (0x028F, el código vivo del termistor en `upm.data` del 06-12) = 29.8 °C: **0 errores en 120 s** en la pantalla de
+> disparo y foto en 0.51 s (`runs/temp-verifica`); regresión en `tests/emu/test_temperatura_imager.py`. Solo queda el número
+> exacto del imager, que únicamente puede dar la cámara (C-23).
 
 > **Revisión del 07-12-2026 (§17.9).** (1) **D-33 cerrada en caliente (parche `188`)**: el aviso volvía porque las
 > corridas lo **cancelaban** (la fecha quedaba «No ajustado») y porque el modelo seguía en `DATE[1]` tras poner la hora;

@@ -23,6 +23,7 @@
 | C-17 | **CERRADA** | Tres fuentes coinciden en las 13 palabras (SRAM `+0x3F00`, service mode del 20-10 y PA `0x8cff9f40` de la RAM). Es el defecto del modelo (parche `182`) y sus códigos térmicos ya están aplicados (`186`: caja 655, batería 103, `.data` de `upm` en PA `0x8d0d4940`). Lo que quedaba abierto, la geometría, **no es un dato de la cámara que falte**: el chip medido (2048 B de página, 64 de repuesto, 4096 bloques/die, dos planos) ya está en el parche `184` (en la pila desde el 07-12), monta, provisiona, el frío llega al userland y la escalera sella (`runs/esc184`); C-21 **no hizo falta** (ver su fila). |
 | C-21 | **NO HACE FALTA (07-12-2026)** | La geometría del chip que pedía un lector físico salió de los datos que ya había: los registros del controlador (`regiones-20261020/nandreg_*`: `0x170 = 0x800`, `0x180 = 0x40`, `0x140/0x270` dos planos) y el `init_param` de 45 palabras del eSRAM (`20261108-swd-344a/esram-0xc0000000.bin` +`0x1514`, maker `0xAD`). Con eso el parche `184` sirve el chip de la cámara, la NAND se provisiona y el frío llega al userland (`runs/arr184`); el reparto de planos salió de `nand.ko` y de los bytes de `dnflasha3`. |
 | — | **C-22 (cerrada, respondida por el usuario)** | El aviso de fecha está cerrado en caliente (parche `188`) y en frío: con la pila interna buena, sacar la batería **conserva la hora** y la cámara arranca normal, sin aviso; el que la pierde es el CFW. El modelo ya lo reproduce (`runs/d33-frio`). |
+| C-23 | **IDENTIFICADA (07-12-2026)** | La lectura es el ADC de la unidad 1, canal 11 (PA `0xF2407040`, `u16` de 10 bits) y el fallo era el fondo de escala: con 1023 cuentas la NTC divide por cero y devuelve el código 5. El modelo pone 655 cuentas (0x028F, `upm.data` del 06-12) = 29.8 °C y el error desaparece (0 en 120 s, `runs/temp-verifica`). Solo falta el número exacto del imager en hardware |
 | C-05 | **AVANZADA** | La serie de color (41 looks + 10 PP + grano, RAW+JPEG de cada toma) sustituye a la carta: `serie_color.py` deja la referencia de ΔE (ruido de luz 7,27; look30 57,3; PP de 7,1 a 16,2; grano por debajo del ruido). |
 | C-14 | **AVANZADA** | `ram_0x83400000.bin` (4 MiB) existe, pero se volcó con **Tweak abierto, no en la pantalla de disparo**: sirve para el formato del log, no para el estado de disparo. |
 | C-07 | **AVANZADA** | `regiones-20261020/nandreg_0x20000_0x10000.bin` da los registros del controlador con la cámara en marcha; comparados con `init_reg_param` del modelo (ver la ficha). |
@@ -366,23 +367,30 @@ Estos datos ya están en el repo y no hay que volver a medirlos:
   como la cámara.
 * **Qué desbloquea:** cierra D-33 en frío y en caliente.
 
-### C-23. La temperatura del IMX210 tal como la lee `av-cam` 3.21 (`NO_VERIFICADO`)
+### C-23. La temperatura del IMX210 tal como la lee `av-cam` 3.21 — **IDENTIFICADA EN EL MODELO (07-12-2026)**
 
-* **Qué falta:** el valor que devuelve el sensor en reposo y el **formato** con el que el driver lo
-  entrega a `CAMERA_MAIN_IM` (registro, tamaño y escala; la cadena estática llega hasta el slot `0x6c`
-  del objeto imager, `analysis/s129_camera_main_im/camera_main_im.md` §5). En el emulador la lectura se
-  rechaza una vez por segundo (`Error : GetImagerTemperature`, 60/min en la pantalla de disparo,
-  `runs/imp-temp`) sin que falte ningún dispositivo (`-d unimp`: 0 líneas; P2S: 0 transferencias), o
-  sea que el valor está y no gusta.
-* **Cómo:** en la cámara, con el firmware que se quiera probar, abrir la pantalla de disparo con la
-  cámara a temperatura ambiente y **volcar el objeto imager** (el global `0x44026878` → `0x43e7f858` y
-  su vtable, slot `0x6c`) y la estructura del contexto térmico (`0x44026884` → `0x43f72b82`); si el
-  volcado de RAM se hace con la cámara en el menú de servicio, mejor, que no toca el estado. Alternativa
-  sin volcar memoria: leer el registro del sensor por el serializador P2S con la cámara en marcha
-  (`0xF3C00000`, comandos del driver) y anotar la respuesta.
-* **Por qué:** mientras no se sepa, el emulador no puede devolver una temperatura y el log del invitado
-  se llena de errores que parecen térmicos y no lo son (D-12 los contaba como candidato a la pantalla
-  negra).
+* **Lo que ya está medido (no hace falta la cámara):** la implementación de `GetImagerTemperature` es
+  `0x435434A8` (Thumb; slot `0x6C` de la vtable `0x43FCC090`; fichero `0x24A8` de `av-cam.bin`, base
+  `0x43541000`) y lee el **ADC de la unidad 1, canal 11**, o sea el `u16` de **PA `0xF2407040`**
+  (`0xF2406014 + 4*11`, `hw/misc/cxd90014_adc.c`), en cuentas de 10 bits. Con eso invierte la NTC de su
+  literal pool: `v = x*3.1/1023`, `R = 4700*v/(3.1-v)`, `T = 298.15/(1 + ln(R/10000)*298.15/3380) - 273.15`.
+  A fondo de escala (`x = 1023`) el divisor `3.1 - x*3.1/1023` se anula y la función devuelve el código
+  **5** con `*out = 0` — de ahí el `Error : GetImagerTemperature` de una vez por segundo. Verificado con
+  gdb sobre la máquina en marcha (`runs/temp-gdb3/gdb.txt`: `x = 1023`, `a = 1`, `b = 11`,
+  `0xF2407040 = 0x03FF`).
+* **Qué falta y solo puede dar la cámara:** el **número** que trae ese canal en reposo. El modelo usa
+  **655 cuentas (0x028F) = 29.8 °C**, el código vivo del termistor en `upm.data` del 06-12
+  (`analysis/camera-dumps/20261206-serie-color/datos/ram_0x80000000.bin`, PA `0x8d0d4940 +0x390`, el mismo
+  que toma el parche `186` para la caja) — es un dato de la cámara, pero de **otro** sensor, así que el
+  valor del imager sigue `NO_VERIFICADO`.
+* **Cómo, en la cámara:** con la pantalla de disparo y a temperatura ambiente, leer **`u16` en PA
+  `0xF2407040`** (registro de resultado del ADC, unidad 1 canal 11) y anotar también la temperatura
+  ambiente. Alternativa sin depender del SoC: volcar el objeto imager (`0x44026878` → `0x43e7f858`) o el
+  contexto térmico (`0x44026884` → `0x43f72b82`). Con ese número se cambia una constante en el parche
+  `190`.
+* **Por qué:** la cadena térmica del invitado depende de esta lectura; hoy el error ya no sale y el valor
+  es plausible, pero la fidelidad exacta del número está sin confirmar.
 * **Riesgo:** bajo, es una lectura.
-* **Qué desbloquea:** EMU-FID-TEMP-IMAGER y una foto más fiel del estado térmico del sensor.
+* **Qué desbloquea:** EMU-FID-TEMP-IMAGER (cerrada con el valor de `upm.data`, pendiente solo del número
+  exacto) y una foto fiel del estado térmico del sensor.
 
