@@ -1241,3 +1241,58 @@ reintenta tres veces (`tests/emu/test_palanca_reintenta.py`). (2) El frío **des
 caliente tarda más de 45 s** en pintar (mantenimiento de la NAND: en `runs/d33-final-2` a los 45 s seguía
 negra), así que la espera es adaptativa: mide a los 45 s y solo alarga hasta 80 s mientras la pantalla
 siga negra (`medido_a_los_s` va en el resultado).
+
+### 17.11 Limpieza del registro, la SD de la cámara y el error de temperatura del imager (07-12-2026)
+
+Tres bloques, cada uno con lo que se midió y lo que quedó abierto.
+
+**(a) El registro, al día.** Cinco fichas se cierran con la evidencia que ya existía y una sale de la
+pila:
+
+| Ficha | Qué la cierra |
+|---|---|
+| **D-15** (tabla SDM y `ldec`) | el termistor de caja: con `170` (caja `0x027D`) y `186` (caja 655, batería 103) el CFW arranca hasta la UI (`runs/box-cfw`: `klog` 1576, `ulog` 335, pantalla con contenido); la tabla y el `ldec` ya estaban medidos fieles (`test_ldec_fidelidad.py`, 65 536/65 536 B) |
+| **D-17** (suspensión → apagado en frío) | `runs/box-cfw` y `runs/esc184` no vuelven a dar `sus_error 1`: la cadena era térmica (`OFF_BY_BOX_THERMAL`) |
+| **D-16** (reinicio del SoC) | `runs/esc184/vm/qemu.log` trae `R_REQ#1` y tres `power-on after OFF_BY_BIS (DDR kept)` encadenados hasta `SSBI Create Completed!` (5 pasos, `sellada: true`) |
+| **D-18** (`escalera --updater` no instala) | **ACOTADA**: eso es el actualizador esperando al PC, no la escalera; el camino comparable (`escalera … --usb`) sella (`runs/esc184`) |
+| **D-19** (`devinfo` de provisión y de arranque) | el defecto es el de la cámara (`182`) y lo usan las dos mitades (ninguna pone `A6K_DEVINFO`); `runs/esc184/escalera.json`: `devinfo: camara`, `devinfo_fiel: true` |
+| **D-28** (el aviso vuelve tras la primera foto) | era D-33: con el asistente completo y `188`, `runs/d33-final` da `dialogo False` **y `dialogo_tras_foto` False** y la foto sale en 3,2 s |
+| **C-21** (volcado físico del chip) | **no hizo falta**: la geometría salió de los registros del controlador y del `init_param` del eSRAM; `184` sirve el chip y el frío llega al userland |
+
+**`113-nand-devinfo-defecto-escalera` sale de la pila** (a `experimental/`, con nota en su README). Medido,
+no supuesto: su hunk lo pisaba entero `182`, y una copia nueva del árbol de referencia con la pila
+**sin** `113` produce el **mismo** `sony_a6000.c` que el árbol montado —el `diff` es un comentario— y
+ningún otro fichero cambia (`diff -rq` excluyendo `build/`: solo `.orig`). La corrida de control con ese
+binario (`runs/esc-sin113`) instaló el firmware por USB al 100 % pero **no llegó a encadenar la
+escalera**: a los 5 min seguía en `stage 1`, con `klog`/`ulog` a cero; se cortó a los 25 min y no se usa
+como prueba de sellado (el sellado es `runs/esc184`, y la equivalencia de fuentes es lo que sostiene que
+sea el mismo modelo). `A6K_QEMU=<ese binario>` sobre la NAND sellada arranca igual (`runs/boot-sin113`).
+
+**(b) La temperatura del imager: medido el síntoma, no la causa (queda `NO_VERIFICADO`).** En la pantalla
+de disparo el invitado escribe `[CAMERA_MAIN_IM]: Error : GetImagerTemperature` **una vez por segundo**
+(`runs/imp-temp`: 58 en 58 s de `ulog`; `runs/arr184`: 91 en 91 s). Se descartaron midiendo las dos
+causas fáciles: con `-d unimp` hay **0** accesos sin decodificar y con `-trace enable=cxd_p2s_*` hay **0**
+transferencias del serializador del imager en 40 s con 30 errores (`runs/imp-p2s`) → no falta ningún
+dispositivo: av-cam **lee un valor de un registro modelado y lo rechaza**. La cadena estática llega hasta
+el slot `0x6c` del objeto imager (`analysis/s129_camera_main_im/camera_main_im.md` §5); la sesión REA de
+esta máquina cargó `av-cam.bin` (sha256 `b60c845c…`) con **base 0** y no resuelve ni `0x43c936a3` ni su
+desplazamiento `0x7536a3`, así que el registro y el formato quedan sin identificar. **No se toca el
+modelo**: inventar un valor en un registro que no se sabe leer es peor que el error. Ficha
+`EMU-FID-TEMP-IMAGER` (ABIERTA, `NO_VERIFICADO`) y dato de cámara **C-23** (el valor del IMX210 en reposo
+y cómo lo empaqueta el driver).
+
+**(c) La SD es la de la cámara (D-04 cerrada).** `completa.sd_crea` crea ahora una imagen **dispersa** de
+62 748 672 sectores —31 374 336 KiB, exactamente el `250 10 31374336 mmca10` de la cámara— con MBR tipo
+`0x0C` en el 8192, `mmca10p1` de 62 740 480 sectores (31 370 240 KiB, `250 11 31370240`), FAT32 de 32 KiB
+de clúster y el árbol de C-08 (`sd_mksd`, espejo de `tools/mksd.py` porque el de referencia solo acepta
+GiB enteros). Son 32 127 320 064 B: el invitado la clasifica **SDHC** (`libInfraMediaCommon+0x10770` →
+`0x8201`; `libInfraFsys+0x24d14` → clase **0x8401**), no SDSC ni SDXC. Lo que hubo que arreglar en el
+modelo: QEMU exigía que la tarjeta fuera **potencia de 2** (`hw/sd/sd.c`, regla del CSD v1) y rechazaba
+la de la cámara con `Invalid SD card size: 29.9 GiB`; `189-sd-capacidad-de-la-camara.patch` la admite
+cuando es SDHC/SDXC y múltiplo de 512 KiB, que es lo único que el CSD v2 necesita. Medido: arranque con
+la tarjeta, `mmca10: p1` en el anillo, pantalla de disparo y foto **6000×4000 completa** (708 710 B) en
+`runs/sd-camara`; la aceptación completa con esa tarjeta da **12 verdes y 0 rojos** (`build-acept-sd`).
+La imagen ocupa **73 MiB reales** (de 30 GiB nominales) y se borra al acabar cada corrida. Rutas por
+clase y tamaño: `libObj+0x942156` inhibe el formato de película para cualquier FS ≠ exFAT y para exFAT
+solo con clase en `{0x8004,0x8005,0x8402}`; con `0x8401` el comportamiento es el de una SDHC real, así
+que no cambia ninguna ruta (medido en el arnés de UI, §5.38 de `docs/gui/g22-avcam-puente.md`).

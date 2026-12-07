@@ -342,6 +342,15 @@ class Sesion:
 
 SD_OFFSET = 8192 * 512   # la partición FAT32 que crea tools/mksd.py empieza a 4 MiB
 
+# La tarjeta de la cámara, tal como la ve su `/proc/partitions`
+# (`analysis/camera-dumps/**`: `250 10 31374336 mmca10` y `250 11 31370240 mmca10p1`, en KiB): la
+# tarjeta entera son 31 374 336 KiB = **62 748 672 sectores** de 512 B y la partición FAT32 empieza en
+# el 8192 (la unidad de frontera de 4 MiB de las SDHC), o sea 62 740 480 sectores. Son ~29,92 GiB:
+# **SDHC**, no SDSC ni SDXC (`libInfraMediaCommon+0x10770` clasifica por capacidad —> 0x80000000 B →
+# 0x8201— y `libInfraFsys+0x24d14` la pasa a clase 0x8401).
+SD_CAMARA_SECTORES = 62_748_672
+SD_CAMARA_PART_SECTORES = SD_CAMARA_SECTORES - 8192
+
 
 def sensor_pgm(origen: Path, salida: Path, ancho: int = 1024, alto: int = 683, *, foto: Path | None = None) -> Path:
     """Prepara el mismo fotograma para la vista en vivo (PGM) y la captura (PPM)."""
@@ -387,16 +396,83 @@ def sd_estado_camara() -> Path | None:
     return None
 
 
-def sd_crea(imagen: Path, carpeta: Path | None = None, gb: int = 4, *, estado_camara: bool = True) -> Path:
-    """Imagen de SD de a6k (MBR + FAT32, tools/mksd.py) con el contenido de CARPETA copiado por mtools.
+def sd_mksd(imagen: Path, sectores: int, etiqueta: str = "NO NAME") -> dict:
+    """MBR + FAT32 de una SDHC, con el tamaño **exacto** en sectores (espejo de `tools/mksd.py`).
 
-    Por defecto se parte de **lo que la cámara deja al formatear** (`sd_estado_camara`): AVF_INFO con
-    INP/BNP de 32 MiB, M4ROOT, AVCHD/BDMV, SONYCARD.IND, DCIM/10040101 y MP_ROOT/100ANV01. Medido el
-    06-12-2026 (C-08): formatear en la cámara no cambia el sector 0 y el resto de ficheros es este
-    árbol. Si el volcado no está, la tarjeta se crea vacía y no se inventa nada.
+    `tools/mksd.py` es del árbol de referencia y solo acepta GiB enteros; la tarjeta de la cámara no
+    es un GiB entero (62 756 864 sectores), así que aquí va la misma geometría —unidad de frontera de
+    4 MiB, 64 sectores por clúster (32 KiB), FAT y área de datos alineadas— con el total por dentro.
+    Escribe solo la cabecera, las dos FAT (su primera entrada), el BPB y el directorio raíz: el resto
+    queda como hueco disperso.
     """
-    import runpy
-    runpy.run_path(str(E / "tools/mksd.py"))["mksd"](str(imagen), gb)
+    import struct
+
+    bu, sc = 8192, 64
+    sf = 1
+    while True:
+        rsc = bu - (2 * sf) % bu
+        if rsc < 9:
+            rsc += bu
+        clusters = (sectores - bu - rsc - 2 * sf) // sc
+        sf2 = -(-((clusters + 2) * 4) // 512)
+        if sf2 > sf:
+            sf = sf2
+            continue
+        break
+    with imagen.open("wb") as f:
+        f.truncate(sectores * 512)
+        mbr = bytearray(512)
+        # tipo 0x0c = FAT32 LBA, como la tarjeta formateada en la cámara (C-08)
+        mbr[446:462] = (b"\x00" + b"\xfe\xff\xff" + b"\x0c" + b"\xfe\xff\xff" +
+                        struct.pack("<II", bu, sectores - bu))
+        mbr[510:512] = b"\x55\xaa"
+        f.seek(0)
+        f.write(mbr)
+        bs = bytearray(512)
+        bs[0:3] = b"\xeb\x58\x90"
+        bs[3:11] = b"MSDOS5.0"
+        struct.pack_into("<HBHBHHBHHHII", bs, 11, 512, sc, rsc, 2, 0, 0, 0xF8, 0, 63, 255, bu,
+                         sectores - bu)
+        struct.pack_into("<IHHIHH", bs, 36, sf, 0, 0, 2, 1, 6)
+        bs[64] = 0x80
+        bs[66] = 0x29
+        struct.pack_into("<I", bs, 67, 0x12345678)
+        bs[71:82] = etiqueta.encode().ljust(11)[:11]
+        bs[82:90] = b"FAT32   "
+        bs[510:512] = b"\x55\xaa"
+        fsi = bytearray(512)
+        struct.pack_into("<I", fsi, 0, 0x41615252)
+        struct.pack_into("<III", fsi, 484, 0x61417272, clusters - 1, 3)
+        fsi[510:512] = b"\x55\xaa"
+        for base in (bu, bu + 6):
+            f.seek(base * 512)
+            f.write(bs)
+            f.write(fsi)
+        fat0 = struct.pack("<III", 0x0FFFFFF8, 0x0FFFFFFF, 0x0FFFFFFF)
+        for k in range(2):
+            f.seek((bu + rsc + k * sf) * 512)
+            f.write(fat0)
+        f.seek((bu + rsc + 2 * sf) * 512)      # raíz (clúster 2): etiqueta de volumen
+        f.write(etiqueta.encode().ljust(11)[:11] + b"\x08" + bytes(20))
+    return {"total": sectores, "nom": bu, "rsc": rsc, "sf": sf, "clusters": clusters,
+            "data": bu + rsc + 2 * sf}
+
+
+def sd_crea(imagen: Path, carpeta: Path | None = None, gb: int | None = None, *,
+            estado_camara: bool = True) -> Path:
+    """Imagen de SD de a6k (MBR + FAT32) con el contenido de CARPETA copiado por mtools.
+
+    Por defecto la tarjeta es **la de la cámara** (C-08): 31 374 336 KiB de partición, SDHC de
+    ~29,93 GiB (`SD_CAMARA_SECTORES`), y se parte de **lo que la cámara deja al formatear**
+    (`sd_estado_camara`): AVF_INFO con INP/BNP de 32 MiB, M4ROOT, AVCHD/BDMV, SONYCARD.IND,
+    DCIM/10040101 y MP_ROOT/100ANV01. `gb=N` sigue haciendo una tarjeta de N GiB para las pruebas que
+    quieren una SD pequeña. La imagen es **dispersa**: solo se escriben cabeceras, FAT y ficheros.
+    """
+    if gb is None:
+        sd_mksd(imagen, SD_CAMARA_SECTORES)
+    else:
+        import runpy
+        runpy.run_path(str(E / "tools/mksd.py"))["mksd"](str(imagen), gb)
     origen = carpeta if carpeta is not None else (sd_estado_camara() if estado_camara else None)
     if origen:
         for it in sorted(origen.iterdir()):

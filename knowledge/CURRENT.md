@@ -26,6 +26,15 @@
 > sola y vive en `completa.SELLADA_NAND` (`runs/esc184/escalera.nand`), con `tests/emu/test_nand_sellada_unica.py`
 > vigilando que no vuelva escrita a mano; `Sesion.apaga` mantiene la palanca 600 ms y reintenta (en suspensión la
 > pulsación de 300 ms se perdía, `runs/d33-final-1`) y la espera del frío es adaptativa hasta 80 s.
+> (5) **Registro, SD y temperatura del imager (07-12, §17.11).** Cerradas D-15, D-16, D-17, D-19 y D-28 con lo ya
+> medido (termistor de caja `170`/`186`, `runs/esc184` con `R_REQ#1` y cinco pasos, `runs/d33-final`), D-18 acotada a que
+> `escalera --updater` sin USB no instala (es el actualizador, no la escalera) y **`113-nand-devinfo-defecto-escalera` fuera
+> de la pila** (su hunk lo pisaba `182`; la pila sin él compila el mismo `sony_a6000.c`). **La SD emulada es la de la cámara**
+> (D-04 cerrada): 31 374 336 KiB, `mmca10p1` de 31 370 240, FAT32 y clase 0x8401 por capacidad, con imagen dispersa de 73 MiB;
+> QEMU exigía potencia de 2 y lo arregla `189-sd-capacidad-de-la-camara.patch`. Aceptación con esa tarjeta: 12 verdes, 0 rojos
+> (`build-acept-sd`). **La temperatura del imager queda `NO_VERIFICADO`**: 60 errores/min medidos, 0 accesos sin decodificar y
+> 0 transferencias P2S, así que av-cam recibe un valor que rechaza; sin REA (base 0 en la sesión) no se sabe qué registro es, y
+> el dato del IMX210 va a la cámara (C-23, `EMU-FID-TEMP-IMAGER`).
 
 > **Revisión del 07-12-2026 (§17.9).** (1) **D-33 cerrada en caliente (parche `188`)**: el aviso volvía porque las
 > corridas lo **cancelaban** (la fecha quedaba «No ajustado») y porque el modelo seguía en `DATE[1]` tras poner la hora;

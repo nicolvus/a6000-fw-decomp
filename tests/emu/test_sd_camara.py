@@ -40,8 +40,9 @@ def test_el_mbr_del_modelo_es_el_de_la_camara():
     modelo = _mbr(tmp)
     for clave in ("firma", "tipo", "activa", "lba"):
         assert modelo[clave] == camara[clave], clave
-    # el tamaño es el de la tarjeta emulada (4 GiB por defecto), no el de la de la cámara (32 GB)
-    assert modelo["sectores"] == 4 * 1024 * 1024 * 2 - 8192
+    # el tamaño es **el de la tarjeta de la cámara**, no 4 GiB (D-04)
+    assert modelo["sectores"] == camara["sectores"] == K.SD_CAMARA_PART_SECTORES
+    assert tmp.stat().st_size == K.SD_CAMARA_SECTORES * 512
     # el resto del primer MiB, a cero salvo el MBR y el sector de arranque de la FAT (8192)
     primero = tmp.open("rb").read(1 << 20)
     assert primero[512:8192] == b"\x00" * (8192 - 512)
@@ -67,3 +68,36 @@ def test_la_tarjeta_parte_del_arbol_de_la_camara(tmp_path):
         assert len(d) == tam, ruta
     # clúster de 32 KiB: el primer directorio ocupa exactamente eso
     assert (DUMP / "arbol.txt").read_text().splitlines()[0].split()[:2] == ["d", "32768"]
+
+
+def test_la_tarjeta_es_la_de_la_camara_y_es_dispera(tmp_path):
+    """31 374 336 KiB de tarjeta y 31 370 240 de partición, como `/proc/partitions` de la cámara.
+
+    Y el modelo la sirve como **SDHC** (`libInfraMediaCommon+0x10770` clasifica por capacidad: más de
+    0x80000000 B → 0x8201, que `libInfraFsys+0x24d14` pasa a **0x8401**), no como SDXC: son 32 127 320 064 B,
+    por debajo de 0x800000001. La imagen tiene que quedar dispersa (se borra al acabar cada corrida).
+    """
+    sd = tmp_path / "sd.img"
+    K.sd_crea(sd, estado_camara=False)
+
+    assert sd.stat().st_size == K.SD_CAMARA_SECTORES * 512 == 32_127_320_064
+    assert K.SD_CAMARA_SECTORES // 2 == 31_374_336          # mmca10, en KiB
+    assert K.SD_CAMARA_PART_SECTORES // 2 == 31_370_240     # mmca10p1, en KiB
+
+    mbr = _mbr(sd)
+    assert mbr["tipo"] == 0x0C and mbr["lba"] == 8192
+    assert mbr["sectores"] == K.SD_CAMARA_PART_SECTORES
+
+    bpbs = sd.open("rb").read(8192 * 512 + 512)[8192 * 512:]
+    assert bpbs[82:90] == b"FAT32   "
+    assert struct.unpack_from("<I", bpbs, 32)[0] == K.SD_CAMARA_PART_SECTORES
+
+    # la clase que calcula el invitado con la capacidad medida
+    capacidad = sd.stat().st_size
+    assert capacidad > 0x8000_0000
+    clase = 0x8401 if capacidad <= 0x8_0000_0000 else 0x8402
+    assert clase == 0x8401
+
+    # dispersa: solo cabeceras, FAT y (aquí) nada más
+    import os
+    assert os.stat(sd).st_blocks * 512 < 100 * 1024 * 1024

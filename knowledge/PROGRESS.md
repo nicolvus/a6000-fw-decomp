@@ -1670,3 +1670,14 @@ sin aviso, sin pantalla negra, `apo []` y foto 6000×4000 con la fecha del arran
 arnés quedaron medidas y arregladas: tras «PlayMemories» el invitado se suspende y la palanca de 300 ms se
 pierde (`Sesion.apaga` mantiene 600 ms y reintenta) y el frío tras un ciclo en caliente tarda más de 45 s en
 pintar (la espera es adaptativa hasta 80 s). §17.10.
+
+### 07-12-2026 — registro al día, SD de la cámara y el error de temperatura del imager
+
+§17.11. Cinco fichas cerradas con evidencia que ya estaba (D-15, D-16, D-17, D-19, D-28), D-18 acotada y
+`113-nand-devinfo-defecto-escalera` fuera de la pila (medido: la pila sin él da el mismo `sony_a6000.c`; el
+control `runs/esc-sin113` instaló por USB pero no encadenó la escalera). La SD pasa a ser la de la cámara
+(31 374 336 KiB, SDHC, clase 0x8401 por capacidad) con imagen dispersa de 73 MiB y el parche
+`189-sd-capacidad-de-la-camara` (QEMU exigía potencia de 2); verificado con arranque, foto 6000×4000 y
+aceptación de 12 verdes y 0 rojos (`runs/sd-camara`, `build-acept-sd`). La temperatura del imager queda
+medida pero sin causa: 60 errores/min, 0 `unimp` y 0 transferencias P2S (`runs/imp-temp`, `runs/imp-p2s`);
+ficha `EMU-FID-TEMP-IMAGER` (`NO_VERIFICADO`) y dato de cámara C-23.
