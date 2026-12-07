@@ -818,9 +818,21 @@ Y dos medidas más, las últimas de la noche:
   invitado escribe en la NAND (logs y demás) pero **el «área/fecha/hora puesto» no se persiste en nada que
   el modelo conserve** — ni el reloj, ni la NAND, ni el Backup BK4 de la RAM, ni la memoria del sub-micro.
 
-Lo que queda por mirar, sin cámara: los periféricos que el invitado usa para guardar estado y que el modelo
-no respalda (la NVRAM/I²C del micro y el bloque `idt`, `0xF2A00000`), con la misma técnica que ya funcionó
-para el Backup: volcar antes y después de aceptar el aviso y comparar.
+Y dos medidas más, que dejan la causa localizada:
+
+* **El Backup no guarda nada de esto.** El BK4 de la cámara del 06-12 (`ram_0x80000000.bin`, PA `0x82EC0000`)
+  y el del emulador después de aceptar el aviso (`runs/d33-bk4/bk4-despues.bin`) tienen **las mismas 83
+  propiedades, con los mismos valores**: 0 diferencias. La copia de la cámara sirve de control y descarta el
+  Backup como sitio del «ya está puesta la fecha».
+* **El fichero que dispara el aviso sobrevive al borrado del invitado.** `SSBOOT` aparece **4 veces** en la
+  NAND de partida y **4 veces** en la del arranque que aceptó el aviso y se apagó con la palanca: el invitado
+  borra `/setting/first_ssboot` en *su* `/setting`, pero el borrado **no llega a la imagen** que lee el
+  arranque siguiente. Eso es la escritura de `/setting` del modelo —página+repuesto—, que es justo **D-25**.
+
+Así que el aviso de fecha **no es un problema del reloj ni del estado de la cámara: es el mismo agujero que
+D-25**, y se cerrará cuando el modelo refleje en la imagen lo que el invitado escribe en `/setting`. Un volcado
+de RAM de 1 GiB antes y después de aceptar el aviso (`runs/d33-ram`: 2 382 rangos, 38 518 784 B) no sirve para
+señalar el byte: el invitado está vivo y escribe por todas partes.
 
 Mientras tanto, la aceptación cierra el aviso con una tecla y la foto sale en 2,1 s de mediana (§17.3bis),
 así que el aviso no bloquea ninguna prueba.

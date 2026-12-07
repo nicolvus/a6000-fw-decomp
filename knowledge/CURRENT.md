@@ -12,8 +12,10 @@
 > plausible siguen pidiendo área/fecha/hora, y se descartaron la NAND, el apagado sucio y el Backup BK4 de la RAM
 > (0 bytes distintos al aceptar el aviso); la memoria del sub-micro tampoco se escribe (parche `187`: el fichero no
 > llega a crearse, `runs/d33-smem`) y la NAND sí cambia (10 485 760 B en 180 rangos), pero el `Backup.bin` de las
-> **tres** copias de `/setting` sale con el mismo sha256: el ajuste **no se persiste en nada que el modelo conserve**
-> (`runs/d33-reboot`, `runs/d33-apagado`, `runs/d33-bk4`, `runs/d33-smem`). El aviso queda ABIERTO. (4) **Aceptación**: 11 pasos en verde, `arranque_frio` por opt-in y
+> **tres** copias de `/setting` sale con el mismo sha256, y `SSBOOT` sigue apareciendo 4 veces en la NAND después de
+> un arranque que aceptó el aviso: **el invitado borra `/setting/first_ssboot` y el borrado no llega a la imagen** — es
+> la escritura de `/setting` del modelo (D-25). El Backup queda descartado con la copia de la cámara como control
+> (mismas 83 propiedades, 0 diferencias) (`runs/d33-{reboot,apagado,bk4,smem,ram}`). (4) **Aceptación**: 11 pasos en verde, `arranque_frio` por opt-in y
 > `funcion_pp` bloqueado con causa (D-08); el tar base 4.25 ya no se da por rojo, se dice que es la base
 > (`build/emu/acept-186`, `acept-186b`, `acept-186c`). `tests/emu` 139 verdes, `tests/knowledge` 79, `ruff` limpio
 > en lo tocado.
