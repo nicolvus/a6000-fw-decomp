@@ -1327,3 +1327,29 @@ Verificación (`runs/temp-verifica`): pantalla de disparo, **120 s seguidos con 
 (`medida.json`: `errores_2min: 0`, `ulog: 314`), pantalla **no negra** y sin diálogo, y la foto
 `DCIM/10040101/DSC04308.JPG` en **0.51 s**. Regresión: `tests/emu/test_temperatura_imager.py` (la
 fórmula, que 1023 divide por cero, el valor del parche y la dirección `0xF2407040`).
+
+**(d) La escalera por USB, dos veces desde cero con el binario de HEAD (D-18b, D-35).** Quedaba una duda
+abierta: la corrida de control del 07-12 sin `113-nand-devinfo-defecto-escalera` (`runs/esc-sin113`)
+instaló al 100 % por USB y **no encadenó**. Antes de dar el parche por bueno se repitió la escalera dos
+veces desde cero con el binario de HEAD, el mismo que ya no lleva `113`:
+
+| corrida | instalación | sellado | evidencia |
+|---|---|---|---|
+| `runs/esc-h1` | 100 % «Done» (el primer intento se cayó con `Device detached` y el reintento del arnés lo completó) | **sí** — `sellada: true`, devinfo `camara`, cinco pasos | `escalera.json`, `klog.txt` con `SSBI Create Completed!` |
+| `runs/esc-h2` | 100 % «Done» | **sí** — `sellada: true`, devinfo `camara`, cinco pasos | `escalera.json`, `klog.txt` con `SSBI Create Completed!` |
+
+Las dos sellan con el **devinfo de la cámara** (`devinfo_fiel: true`), así que la ausencia de `113` no
+cambia nada y `runs/esc-sin113` fue un caso aislado. Qué le pasó, con sus marcas: el `usb-1.log` llega a
+«Done» (13:44:18), el invitado hace el `power-on (DDR and IRAM cleared)` de después de instalar —con
+`KEY_L#201`, que es el valor **normal**, también en las corridas buenas— y su `vm/qemu.log` se queda en
+`stage 1 (loader)` sin escribir una línea más hasta que el arnés lo termina (13:49:18). Un `stage 1`
+normal tarda ~1 s, así que **el encendido en frío se atascó**: una de cada cuatro instalaciones. No es
+del binario (la pila sin `113` compila el mismo `sony_a6000.c`, medido con `diff`), y queda como **D-35
+(ABIERTA, sin causa medida)**, con la forma de detectarlo: `avance.json` en una sola fila con `klog: 0`
+y el `qemu.log` parado en `stage 1 (loader)` más de 2 min.
+
+De paso quedó cerrada **D-12** (el userland que se quedaba en `init (1)` en una NAND del CFW
+provisionada desde el PC): con la pila de hoy ese mismo escenario arranca —`stage 2 — kernel … from
+NAND`, `klog` 1 577 líneas, `init: sí` y **`ulog` 321 trozos** con `[CAMERA_MAIN_SYNC]` a los 109 s— en
+`runs/d12-cfw428/arranque.log`. Lo que cambió desde la medida del 05-12 es la geometría del chip (`184`)
+y el reloj (`185`/`188`).

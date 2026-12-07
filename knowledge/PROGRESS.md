@@ -1694,3 +1694,15 @@ el código vivo del termistor en `upm.data` del 06-12, el mismo que usa `186` pa
 **0 errores en 120 s** con la pantalla de disparo y foto en **0.51 s** (`runs/temp-verifica`), con
 regresión en `tests/emu/test_temperatura_imager.py`. D-34 cerrada; de C-23 solo queda el número exacto,
 que solo puede leer la cámara (`u16` en PA `0xF2407040`).
+
+### 07-12-2026 (tarde, 2) — la escalera por USB, dos veces desde cero; D-12 cerrada
+
+§17.11 (d). `runs/esc-h1` y `runs/esc-h2` repiten la escalera por USB desde cero con el binario de HEAD (el
+que ya no lleva `113-nand-devinfo-defecto-escalera`): las dos instalan al 100 % y sellan con el devinfo de
+la cámara (`sellada: true`, cinco pasos, `SSBI Create Completed!`), con lo que el parche queda fuera de la
+pila sin coste y `runs/esc-sin113` pasa a caso aislado: su encendido en frío tras instalar se quedó en
+`stage 1 (loader)` sin escribir nada en 5 min (`vm/qemu.log`, `avance.json` con una sola fila y `klog: 0`) y
+el arnés lo terminó → **D-35 (ABIERTA)**, 1 de cada 4 encendidos, sin causa medida. El primer intento de
+`esc-h1` se cayó con `Device detached` y lo salvó `instala_usb_reintentos`. De paso **D-12 cerrada**: la NAND
+del CFW 4.28 provisionada desde el PC arranca con esta pila (`stage 2`, `klog` 1 577, `init: sí`, `ulog` 321
+con `[CAMERA_MAIN_SYNC]` a los 109 s, `runs/d12-cfw428/arranque.log`).

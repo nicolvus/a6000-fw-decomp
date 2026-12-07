@@ -40,6 +40,12 @@
 > 655 cuentas (0x028F, el código vivo del termistor en `upm.data` del 06-12) = 29.8 °C: **0 errores en 120 s** en la pantalla de
 > disparo y foto en 0.51 s (`runs/temp-verifica`); regresión en `tests/emu/test_temperatura_imager.py`. Solo queda el número
 > exacto del imager, que únicamente puede dar la cámara (C-23).
+> (7) **La escalera por USB, dos veces desde cero con el binario de HEAD (07-12).** `runs/esc-h1` y `runs/esc-h2`
+> instalan al 100 % y sellan con el devinfo de la cámara (`sellada: true`, cinco pasos, `SSBI Create Completed!`), así
+> que la ausencia de `113-nand-devinfo-defecto-escalera` no cambia nada y `runs/esc-sin113` (instaló y no encadenó) fue
+> un caso aislado: su encendido en frío después de instalar se quedó en `stage 1 (loader)` durante 5 min y el arnés lo
+> terminó — 1 de 4 encendidos, sin causa medida → **D-35 (ABIERTA)**. De paso, **D-12 cerrada**: una NAND del CFW 4.28
+> provisionada desde el PC arranca con la pila de hoy (`ulog` 321, `[CAMERA_MAIN_SYNC]`, `runs/d12-cfw428`).
 
 > **Revisión del 07-12-2026 (§17.9).** (1) **D-33 cerrada en caliente (parche `188`)**: el aviso volvía porque las
 > corridas lo **cancelaban** (la fecha quedaba «No ajustado») y porque el modelo seguía en `DATE[1]` tras poner la hora;

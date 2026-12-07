@@ -38,8 +38,10 @@ def test_el_termistor_de_caja_no_vale_cero_y_lleva_el_codigo_medido():
     assert "out[0x3a] = 0x8f;" in ultimo and "out[0x3e] = 0x67;" in ultimo
     pila = [ln for ln in orden.splitlines() if ln and not ln.startswith("#")]
     assert pila.index("186-termistor-de-la-camara.patch") < pila.index("187-submicro-memoria.patch"), "186 va antes de 187"
-    # la geometría del chip va detrás de 114 y 127 (reescribe su reparto); 189 (SD) va después
-    assert pila[-1] == "189-sd-capacidad-de-la-camara.patch"
+    # la geometría del chip va detrás de 114 y 127 (reescribe su reparto); 189 (SD) y 190 (ADC del
+    # termistor del imager) van después
+    assert pila.index("189-sd-capacidad-de-la-camara.patch") > pila.index("184-nand-chip-de-la-camara.patch")
+    assert pila[-1] == "190-termistor-imager-adc.patch"
     assert pila.index("184-nand-chip-de-la-camara.patch") < pila.index("189-sd-capacidad-de-la-camara.patch")
     assert pila.index("127-nand-huecos.patch") < pila.index("184-nand-chip-de-la-camara.patch")
     assert "188-rtc-hora-puesta.patch" in pila and pila.index("187-submicro-memoria.patch") < pila.index("188-rtc-hora-puesta.patch")
