@@ -877,3 +877,24 @@ Por eso el parche vive en `scripts/emu/maquina/experimental/184-nand-chip-de-la-
 de `orden.txt`**: el modelo que se usa sigue sirviendo su chip (4096 B de página, 2048 bloques) y las
 pruebas de escalera siguen con `A6K_DEVINFO=antiguo`, con el efecto del devinfo real marcado
 `NO_VERIFICADO`. D-30 queda **abierta y avanzada**; D-32 (registros) queda cerrada dentro de `184`.
+
+### 17.3ter El aviso de fecha: **no** es `first_ssboot`, es el reloj del sub-micro (medido 06-12)
+
+Lo que decía §17.3bis («se quita de raíz guardando el perfil tras la primera puesta en marcha, porque
+la cámara está en estado de primera puesta en marcha por `/setting/first_ssboot`») **está medido y es
+falso**. Tres corridas sobre el mismo NAND:
+
+| NAND | `/setting/first_ssboot` | `rtc-lost` | Diálogo de fecha | Evidencia |
+|---|---|---|---|---|
+| `runs/esc-usb/escalera.nand` (de fábrica) | **sí** (entrada VFAT `…SSBOOT~1` en `+0x199ccb7`) | on | **sí** | `runs/pc-foto3`, `runs/pc-foto4` |
+| `runs/perfil-0612b/perfil.nand` (tras un arranque, el invitado lo borra) | **no** (ni `SSBOOT` en todo el fichero) | on | **sí, dos** | `runs/perfil-verif` (`dialogos vistos 2`) |
+| el mismo perfil | **no** | **off** | **no** | `runs/perfil-rtc` (`dialogo False`, `ulog 241`) |
+
+O sea: el invitado **sí** borra `first_ssboot` en el primer arranque (está comprobado por bytes), pero
+el modal de fecha **sigue saliendo** mientras el reloj del sub-micro llegue perdido; con reloj válido
+no sale. La causa es el **reloj**, no la bandera de primera puesta en marcha. El arreglo fiel no es
+pues guardar el perfil (que ya está guardado y probado), sino que el **sub-micro conserve la hora
+entre apagados** como el reloj de respaldo de la cámara: hoy el modelo nace con `rtc-lost=on` en cada
+corrida y por eso cada arranque es «primera vez». Queda como ficha (D-33), con la salvedad ya medida
+de que `rtc_lost=False` sobre una NAND de fábrica acaba en `SUS_ERROR` (D-01), así que el cambio pide
+persistir el RTC del sub-micro, no forzar la propiedad.
