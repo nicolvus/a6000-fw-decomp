@@ -1326,7 +1326,10 @@ así que queda como lo único pendiente de C-23.
 Verificación (`runs/temp-verifica`): pantalla de disparo, **120 s seguidos con 0 errores**
 (`medida.json`: `errores_2min: 0`, `ulog: 314`), pantalla **no negra** y sin diálogo, y la foto
 `DCIM/10040101/DSC04308.JPG` en **0.51 s**. Regresión: `tests/emu/test_temperatura_imager.py` (la
-fórmula, que 1023 divide por cero, el valor del parche y la dirección `0xF2407040`).
+fórmula, que 1023 divide por cero, el valor del parche y la dirección `0xF2407040`). Y la autoprueba con
+`190` (`runs/prueba-190/prueba.json`) abre el menú y deja la foto en la SD; su `menu_cierra: false` es el
+autoapagado del monitor con la cámara sin tocar (D-24, mitigado en el arnés), no el ADC: la captura
+`2-cerrado.png` tiene 45 colores y brillo 9,3, la firma del monitor apagado.
 
 **(d) La escalera por USB, dos veces desde cero con el binario de HEAD (D-18b, D-35).** Quedaba una duda
 abierta: la corrida de control del 07-12 sin `113-nand-devinfo-defecto-escalera` (`runs/esc-sin113`)
