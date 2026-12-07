@@ -114,3 +114,16 @@ def test_c02_bateria_y_termico(volcado):
     assert struct.unpack_from("<I", ram, 0x130)[0] == 3
     assert struct.unpack_from("<I", ram, 0x370)[0] == 103
     assert ram[0x390:0x394] == bytes((0x8F, 0x02, 0x01, 0x00))
+
+
+@falta
+@pytest.mark.skipif(not KO.is_file(), reason="falta upm.ko")
+def test_el_modelo_arranca_con_los_codigos_de_la_camara(volcado):
+    """D-31: los códigos por defecto del modelo son los dos vivos de `upm.data` (patch 186)."""
+    ram = volcado.lee(volcado.secciones("upm", KO, 0x3F326000)["data"], 0x8C8)
+    caja, bateria = struct.unpack_from("<H", ram, 0x348)[0], ram[0x370]
+    parche = (RAIZ / "scripts/emu/maquina/186-termistor-de-la-camara.patch").read_text()
+    assert f"submicro_box_temp = 0x{caja:03x};" in parche
+    assert f"submicro_batt_temp = 0x{bateria:02x};" in parche
+    assert f"out[0x3a] = 0x{caja & 0xFF:02x};" in parche       # el relleno de los primeros 500 ms
+    assert f"out[0x3e] = 0x{bateria:02x};" in parche

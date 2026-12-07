@@ -26,13 +26,17 @@ DATOS = Path(__file__).parent / "data"
 PARCHE = "170-termistor-caja-medido.patch"
 
 
-def test_el_parche_del_termistor_esta_en_la_pila_y_pone_637():
-    """637 = 0x027D, dentro de la banda del juego D (0x244..0x2B4) que lee upm."""
+def test_el_termistor_de_caja_no_vale_cero_y_lleva_el_codigo_medido():
+    """637 = 0x027D (parche 170) y 655 = 0x028F (186), los dos en la banda del juego D."""
     orden = (RAIZ / "scripts/emu/maquina/orden.txt").read_text()
-    assert PARCHE in orden
+    assert PARCHE in orden and "186-termistor-de-la-camara.patch" in orden
     texto = (RAIZ / "scripts/emu/maquina" / PARCHE).read_text()
     assert "out[0x3a] = 0x7d;" in texto and "out[0x3b] = 0x02;" in texto
     assert "OFF_BY_BOX_THERMAL" in texto, "el comentario dice qué cadena cierra"
+    # 186 pone los dos códigos que la cámara tiene vivos en upm.data (D-31)
+    ultimo = (RAIZ / "scripts/emu/maquina/186-termistor-de-la-camara.patch").read_text()
+    assert "out[0x3a] = 0x8f;" in ultimo and "out[0x3e] = 0x67;" in ultimo
+    assert orden.rstrip().splitlines()[-1] == "186-termistor-de-la-camara.patch"
 
 
 @pytest.mark.parametrize("png", ["ui-fabrica-134.png", "ui-cfw-134.png"])
