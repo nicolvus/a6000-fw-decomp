@@ -172,7 +172,25 @@
      }
      *done = n;
      return AR_OK;
-@@ -549,7 +588,7 @@
+@@ -489,11 +528,14 @@
+         hwaddr pgp = g32(it);           /* PAGEGROUP{die,plane,page,grp*} */
+         uint32_t soff = g32(it + 4), nsec = g32(it + 8);
+         uint32_t plane = g32(pgp + 4), page = g32(pgp + 8);
+-        uint32_t blk = grp_blk(g32(pgp + 12), plane, NULL);
++        hwaddr grp = g32(pgp + 12);
+         uint64_t sec = (uint64_t)page * (PSZ / 512) + soff;
+         for (uint32_t k = 0; k < nsec; k++, sec++) {
+-            uint32_t pp = sec / (PSZ / 512);
+-            if (blk >= NBLK || pp >= PPB || clen + 512 > sizeof(s->scratch)) {
++            /* el mismo reparto que read/write_pages_in_pblkgroup: página lineal sobre el grupo y
++             * planos turnándose (pg_de_grupo); sin él se leían las páginas del plano 0 seguidas */
++            uint32_t blk, pp;
++            if (!pg_de_grupo(grp, 0, plane, page, sec / (PSZ / 512) - page, &blk, &pp) ||
++                clen + 512 > sizeof(s->scratch)) {
+                 res = AR_PARAM;
+                 break;
+             }
+@@ -549,7 +591,7 @@
          blk = pblk_of(g32(pp));
          page = g32(pp + 4);
          n = g32(a + 4);
@@ -181,7 +199,7 @@
                                                g32(a + 16), &out1);
          break;
      case 5:     /* read_pages_in_pblkgroup(PAGEGROUP, n, -, SG, extra) */
-@@ -558,8 +597,18 @@
+@@ -558,8 +600,18 @@
          blk = grp_blk(g32(pp + 12), g32(pp + 4), NULL);
          page = g32(pp + 8);
          n = g32(a + 4);
@@ -202,7 +220,7 @@
          break;
      case 7:     /* read_extra_of_page(PPAGE, extra8) */
      case 10:    /* write_extra_of_page */
-@@ -583,19 +632,27 @@
+@@ -583,19 +635,27 @@
      case 4: {   /* read_extra_of_top_pages(PBLK, n, extra, stat):
                   * extra of page 0 of n consecutive blocks starting at PBLK
                   * (V: MUMIN asks blk 0xc n 2036 = every user block) */
@@ -233,7 +251,7 @@
          break;
      }
      case 15: {  /* read_extra_pagegroup(PBLKGROUP, page, extra16, stat) */
-@@ -685,6 +742,15 @@
+@@ -685,6 +745,15 @@
          res = AR_PARAM;
      }
      trace_cxd_nand_arm7_cmd(cmd, res, out1);
@@ -249,7 +267,7 @@
      p32(SRAM_POUT1, out1);
      p32(SRAM_POUT2, out2);
      p32(SRAM_RESULT, res);
-@@ -834,14 +900,14 @@
+@@ -834,14 +903,14 @@
   */
  static const uint32_t init_reg_param[50] = {
      0x00000000, 0x000001f4, 0x000001f4, 0x000001f4, 0x000001f4, 0x00000001,
@@ -272,7 +290,7 @@
  };
  
  static void nand_reset(DeviceState *dev)
-@@ -858,8 +924,8 @@
+@@ -858,8 +927,8 @@
      s->reg[0x300 / 4] = init_reg_param[168 / 4];
      s->reg[0x3C0 / 4] = init_reg_param[172 / 4];
      s->reg[0x780 / 4] = init_reg_param[176 / 4];
@@ -285,7 +303,7 @@
  }
 --- a/qemu/hw/arm/sony_a6000.c
 +++ b/qemu/hw/arm/sony_a6000.c
-@@ -4546,16 +4546,16 @@
+@@ -4651,16 +4651,16 @@
          rom_add_blob_fixed("a6k.nand-ibt", ibt, sizeof(ibt), 0xC0000C00);
          static const uint32_t ip[5 + 50] = {
              0x00000000, 0xC0000C00, 0x00000006, 0x00000001, 0xC0001514,
