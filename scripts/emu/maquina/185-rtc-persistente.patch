@@ -1,0 +1,133 @@
+# 185 — La hora del sub-micro sobrevive al apagado (D-33)
+#
+# `-M sony-a6000,rtc-persist=FILE`: el modelo guarda en FILE el desfase de reloj que fijó el invitado
+# (el mismo `rtc_offset` con el que responde a la lectura de la hora) y lo recupera al arrancar; con
+# un reloj guardado el arranque deja de ser una primera puesta en marcha (`0x800210E4 = 0`) y el aviso
+# de fecha no sale.  Sin la propiedad no se lee ni se escribe nada: el camino de D-01 queda igual.
+#
+# Medido (06-12-2026): con `rtc-persist` el invitado escribe la hora y el modelo deja el fichero
+# `A6KRTC01` + int64 (`runs/d33f`, tras Abajo+Intro en el diálogo, con el reloj de reserva 2014);
+# con un fichero de desfase 0 y un perfil ya arrancado **no sale el diálogo** (`runs/d33c`), y con la
+# NAND de fábrica sí sale aunque el reloj esté conservado (`runs/d33b`, el invitado sigue en «fecha no
+# ajustada»).  Ver `docs/reports/emu-fidelidad.md` §17.3ter.
+--- a/qemu/hw/arm/sony_a6000.c
++++ b/qemu/hw/arm/sony_a6000.c
+@@ -294,6 +294,7 @@
+     int rtc_ack;                    /* replies that still echo rtc_set */
+     bool rtc_ack_arm;               /* ack owed to the NEXT exchange (A6K_SUBMICRO_ACK) */
+     bool rtc_lost;
++    char *rtc_persist;              /* -M rtc-persist=FILE: la hora sobrevive al apagado */
+     bool wifi_off;                  /* wifi=off: mmc1 bus left empty */
+     /* E-mount lens (docs/reference/RE_LENS_EMOUNT.md section 5) */
+     char *lens;
+@@ -921,6 +922,60 @@
+     return next;
+ }
+ 
++/*
++ * RTC del sub-micro que sobrevive al apagado (`-M rtc-persist=FILE`).
++ *
++ * La cámara lleva pila de respaldo: entre apagados la hora se conserva, y por eso el arranque
++ * siguiente NO es una primera puesta en marcha (D-33: el aviso de fecha no lo quita
++ * `/setting/first_ssboot`, lo quita un reloj válido; medido en runs/perfil-{verif,rtc}).  El modelo
++ * guarda aquí el desfase que fijó el invitado —el mismo `rtc_offset` que usa para responder a la
++ * lectura de la hora— y lo recupera al arrancar.  Sin la propiedad no se lee ni se escribe nada:
++ * el camino de D-01 (`rtc-lost=on` con la pila perdida) queda igual.
++ *
++ * Formato: 8 B `A6KRTC01` + 8 B de desfase en segundos (int64 LE).  Fichero corto o con otra firma
++ * = se ignora (y se reescribe en cuanto el invitado vuelva a poner la hora).
++ */
++#define A6K_RTC_MAGIA "A6KRTC01"
++
++static void a6k_rtc_persist_guarda(A6KMachineState *s)
++{
++    g_autofree char *ruta = NULL;
++    g_autoptr(GByteArray) b = g_byte_array_new();
++    int64_t off = s->rtc_offset;
++
++    if (!s->rtc_persist || !*s->rtc_persist) {
++        return;
++    }
++    g_byte_array_append(b, (const guint8 *)A6K_RTC_MAGIA, 8);
++    g_byte_array_append(b, (const guint8 *)&off, 8);
++    ruta = g_strdup(s->rtc_persist);
++    if (!g_file_set_contents(ruta, (const char *)b->data, b->len, NULL)) {
++        error_report("sony-a6000: rtc-persist=%s: no se pudo escribir", ruta);
++    }
++}
++
++static bool a6k_rtc_persist_carga(A6KMachineState *s)
++{
++    g_autofree char *ruta = NULL;
++    gsize n = 0;
++    g_autofree char *datos = NULL;
++    int64_t off;
++
++    if (!s->rtc_persist || !*s->rtc_persist) {
++        return false;
++    }
++    ruta = g_strdup(s->rtc_persist);
++    if (!g_file_get_contents(ruta, &datos, &n, NULL) || n != 16 ||
++        memcmp(datos, A6K_RTC_MAGIA, 8)) {
++        return false;
++    }
++    memcpy(&off, datos + 8, 8);
++    s->rtc_offset = (time_t)off;
++    s->rtc_set_valid = true;
++    info_report("sony-a6000: RTC conservado en %s (desfase %" PRId64 " s)", ruta, off);
++    return true;
++}
++
+ static void a6k_rtc_tx(A6KMachineState *s, const uint8_t *tx)
+ {
+     const uint8_t *w = tx + 5;
+@@ -956,6 +1011,7 @@
+     want.tm_sec = w[5];
+     qemu_get_timedate(&now, 0);
+     s->rtc_offset = mktimegm(&want) - mktimegm(&now);
++    a6k_rtc_persist_guarda(s);
+     memcpy(s->rtc_set, w, 6);
+     s->rtc_set_valid = true;
+     s->rtc_ack_arm = a6k_ack_next();
+@@ -5198,6 +5254,9 @@
+      * status]; rtc-lost=on keeps 1 (backup battery lost).  The preloaded
+      * ROM blob is patched, so every reset presents the same value.
+      */
++    if (a6k_rtc_persist_carga(s)) {
++        s->rtc_lost = false;        /* el reloj de respaldo no se perdió: no es primera puesta */
++    }
+     {
+         uint32_t *w = rom_ptr(A6K_HANDOFF_RTC_LOST, 4);
+         if (w) {
+@@ -5638,6 +5697,17 @@
+     A6K_MACHINE(o)->termica = g_strdup(v);
+ }
+ 
++static char *a6k_get_rtcpersist(Object *o, Error **errp)
++{
++    return g_strdup(A6K_MACHINE(o)->rtc_persist);
++}
++
++static void a6k_set_rtcpersist(Object *o, const char *v, Error **errp)
++{
++    g_free(A6K_MACHINE(o)->rtc_persist);
++    A6K_MACHINE(o)->rtc_persist = g_strdup(v ? v : "");
++}
++
+ static char *a6k_get_trazas(Object *o, Error **errp)
+ {
+     return g_strdup(A6K_MACHINE(o)->trazas);
+@@ -5746,6 +5816,13 @@
+         "off factor it yields) reading the guest's own upm.ko .data; "
+         "read-only, the guest behaviour does not change "
+         "(reports/emu-wbi-100/tema-30-off19.md)");
++    object_class_property_add_str(oc, "rtc-persist", a6k_get_rtcpersist,
++                                  a6k_set_rtcpersist);
++    object_class_property_set_description(oc, "rtc-persist",
++        "FILE: keep the sub-micro clock across power-offs in FILE (8 B magic + int64 seconds "
++        "offset); with a saved clock the boot is not a first power-on any more and the "
++        "area/date/time dialog does not appear (D-33). Empty (default): nothing is read or "
++        "written and `rtc-lost` behaves as before (D-01)");
+     object_class_property_add_str(oc, "trazas", a6k_get_trazas,
+                                   a6k_set_trazas);
+     object_class_property_set_description(oc, "trazas",

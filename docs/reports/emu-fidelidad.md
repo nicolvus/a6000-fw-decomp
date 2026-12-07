@@ -745,6 +745,28 @@ Lo que queda del tope de 3 s es el **paso del sondeo** con el que se comprueba l
 con 0,3 s sale 3,02 s. La ficha EMU-FID-FOTO-RAPIDA se cierra como **medida** (3,0-4,1 s según el
 sondeo, sin pantalla negra, sin aviso y sin reinicio), no como «imposible por TCG».
 
+### 17.3quater El reloj del sub-micro, persistido por NAND (parche `185`, medido 06-12)
+
+Implementado lo que pedía D-33: `-M sony-a6000,rtc-persist=FILE` guarda el desfase de reloj que fija
+el invitado (el mismo `rtc_offset` con el que el modelo responde a la lectura de la hora) y lo
+recupera al arrancar; con un reloj guardado, el arranque presenta `0x800210E4 = 0` y deja de ser una
+primera puesta en marcha. Sin la propiedad no se lee ni se escribe nada, así que el camino de D-01
+(`rtc-lost=on` con la pila perdida) queda igual. Fichero: 8 B `A6KRTC01` + int64 LE de desfase.
+
+| Caso | Medida |
+|---|---|
+| **Guardar**: el invitado pone la hora (Abajo+Intro sobre *Cancelar*, que deja el reloj de reserva 2014-01-01) | el modelo escribe el fichero: `41364b5254433031 e578ade7ffffffff` (`runs/d33f`) |
+| **Cargar** con NAND de fábrica y desfase 0 | «RTC conservado» en el log, pero el diálogo **sigue saliendo**: el invitado está en «fecha no ajustada» (`runs/d33b`) |
+| **Cargar** con un perfil ya arrancado (`first_ssboot` borrado) y desfase 0 | **no sale el diálogo** (`runs/d33c`, `dialogo False`) |
+| Control con `rtc-lost=off` sobre el mismo perfil | **no sale**, y el userland corre (`runs/perfil-rtc`, `ulog 241`) |
+
+O sea: la persistencia funciona y es el mecanismo correcto (el aviso no lo quita `first_ssboot`), pero
+el invitado solo deja de preguntar cuando el reloj guardado es **plausible**: con el reloj de reserva
+2014 sigue preguntando, igual que la cámara con la pila gastada. Lo que falta para que no pregunte
+*por defecto* en cada corrida es que alguna vez se ajuste la fecha de verdad en el diálogo (navegarlo
+hasta «Fecha/Hora» y escribir un valor); hoy el arnés solo pulsa Intro/Abajo, así que el reloj que se
+guarda es el de reserva.
+
 ### 17.4 Aceptación con todos los cambios (`runs/acept-183`)
 
 Corrida del 06-12 (tarde) sobre la NAND sellada y con el defecto de la cámara puesto
@@ -898,3 +920,23 @@ entre apagados** como el reloj de respaldo de la cámara: hoy el modelo nace con
 corrida y por eso cada arranque es «primera vez». Queda como ficha (D-33), con la salvedad ya medida
 de que `rtc_lost=False` sobre una NAND de fábrica acaba en `SUS_ERROR` (D-01), así que el cambio pide
 persistir el RTC del sub-micro, no forzar la propiedad.
+
+### 17.8bis Qué espera el invitado de `184`: nada del modelo (medido con gdbstub y con la traza)
+
+La pregunta era si el kernel se queda esperando una interrupción o una finalización que el modelo no
+da. Con `184` puesto, sobre la NAND que él mismo provisionó:
+
+| Medida | Valor |
+|---|---|
+| PC de la CPU 0 a los 20, 40, 60, 80, 100 y 120 s | `0x40049e9c` en todas (el reposo del kernel), `LR` `0x4003ebc8`, `PSR` `0x60000093` = SVC con IRQ y FIQ **enmascaradas** (el estado normal de `cpu_do_idle`) |
+| `info irq` e `info pic` del monitor | **vacíos**: no hay ninguna línea pendiente en el GIC |
+| Últimos accesos MMIO no decodificados (`estricto=trampa`) | 10 en total, todos a `0xf2800000`/`0xf2a30064`/`0xf2a300a4` durante el arranque; **ninguno después** |
+| Últimas órdenes NAND (`A6K_NAND_LOG=1`) | `top blk 0xc n 1956`, un `ldec` y `grp rd plane 0 page 0 n 128 nb 2 b0 0x3b6 b1 0x3b7`; **ninguna falla** (`cmd … res` = 0 líneas) |
+| `klog` del invitado | 173 líneas, la última `WBI partition[5]: id=2, start_secor=0, num_sectors=121344`, congelada |
+
+Conclusión medida: **no falta ninguna interrupción del modelo** — no hay nada pendiente y no hay
+trabajo ejecutable; el kernel se quedó sin nada que hacer justo después de leer 128 páginas del grupo
+`0x3b6/0x3b7`. El fallo no es de finalización sino de **contenido**: lo que el kernel leyó no le sirvió
+para seguir (no registró el sistema ni arrancó `init`), y se fue al reposo. El siguiente paso es
+comparar esos 256 KiB leídos con lo que el propio invitado escribió al provisionar (mismo par de
+bloques, mismos páginas), no mirar más interrupciones.
