@@ -20,7 +20,7 @@ sys.path[:0] = [str(RAIZ / "scripts/emu"), str(RAIZ / "build/emu425")]
 import camara as C
 import completa as K
 
-SELLADA = Path.home() / ".cache/a6000-emu/emu-fidelidad/runs/esc-usb/escalera.nand"
+SELLADA = K.nand_sellada()      # runs/esc184/escalera.nand (184, chip de la cámara)
 SALIDA = Path.home() / ".cache/a6000-emu/emu-fidelidad/runs/snapshot"
 
 

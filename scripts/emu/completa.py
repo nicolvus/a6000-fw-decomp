@@ -48,6 +48,18 @@ DUMP_VECINO = (Path.home() / "Documents/a6000/sony-a6000-electronic-shutter"
                / "analysis/camera-dumps/nand-20261020/dev_nflasha.bin")
 PMCA = MAQ / "pmca"         # Sony-PMCA-RE del proyecto + backend socket (montar.sh)
 SELLADO = b"SSBI Create Completed!"
+# La NAND de referencia de las pruebas: la sellada por la escalera por USB con el chip de la cámara
+# (`184`, la última de `orden.txt`) y con el devinfo de la cámara. Las NAND de antes de `184` (4096 B
+# de página) no se abren con este modelo, así que la referencia es una y vive aquí.
+SELLADA_NAND = MAQ / "runs/esc184/escalera.nand"
+
+
+def nand_sellada() -> Path:
+    """`SELLADA_NAND`, o un `SystemExit` que dice cuál falta y cómo regenerarla."""
+    if not SELLADA_NAND.exists():
+        raise SystemExit(f"falta la NAND sellada de referencia: {SELLADA_NAND}\n"
+                         "regenérala con: scripts/emu/completa.py escalera <firmware.tar|.dat> runs/esc184")
+    return SELLADA_NAND
 
 
 def busca_dump(candidatos: list[Path | None] | None = None) -> Path | None:

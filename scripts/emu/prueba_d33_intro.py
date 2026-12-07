@@ -33,7 +33,7 @@ carpeta.mkdir(parents=True, exist_ok=True)
 nand, sd, rtc, smem = (carpeta / "perfil.nand", carpeta / "sd.img", carpeta / "reloj.bin",
                        carpeta / "micro.bin")
 if not nand.exists():
-    shutil.copyfile(RAIZ / "runs/esc-usb/escalera.nand", nand)
+    shutil.copyfile(K.nand_sellada(), nand)
 if not sd.exists():
     K.sd_crea(sd)
 

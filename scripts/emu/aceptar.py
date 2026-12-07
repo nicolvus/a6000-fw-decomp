@@ -111,7 +111,7 @@ def maquina(nand: Path, carpeta: Path, segundos: int = 180, dialogos: int = 4) -
     subprocess.run(["cp", "--reflink=auto", str(nand), str(copia)], check=True)
     K.sd_crea(sd)
     # Con la NAND sellada la tarjeta SD no estorba: se midió el 06-12 que una copia sellada
-    # (`runs/esc-usb/escalera.nand`) con SD pinta el diálogo (134 colores). Sin sellar (el
+    # (`runs/esc184/escalera.nand`) con SD pinta el diálogo (134 colores). Sin sellar (el
     # maestro) la SD deja la pantalla negra (D-20); por eso la aceptación va sobre una NAND ya
     # sellada y el paso `foto` se mide.
     s = K.Sesion(copia, carpeta / "vm", sd=sd)

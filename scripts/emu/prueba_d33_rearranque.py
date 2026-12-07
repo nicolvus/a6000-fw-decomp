@@ -21,7 +21,7 @@ carpeta = RAIZ / "runs" / "d33-reboot"
 carpeta.mkdir(parents=True, exist_ok=True)
 nand = carpeta / "perfil.nand"
 if not nand.exists():
-    shutil.copyfile(RAIZ / "runs/esc-usb/escalera.nand", nand)
+    shutil.copyfile(K.nand_sellada(), nand)
 sd = carpeta / "sd.img"
 if not sd.exists():
     K.sd_crea(sd)

@@ -12,7 +12,7 @@ carpeta = RAIZ / "runs" / "d33-bk4"
 carpeta.mkdir(parents=True, exist_ok=True)
 nand = carpeta / "perfil.nand"
 if not nand.is_file():
-    subprocess.run(["cp", "--reflink=auto", str(RAIZ / "runs/esc-usb/escalera.nand"), str(nand)], check=True)
+    subprocess.run(["cp", "--reflink=auto", str(K.nand_sellada()), str(nand)], check=True)
 sd = carpeta / "sd.img"
 if not sd.is_file():
     K.sd_crea(sd)

@@ -37,7 +37,7 @@ sys.path[:0] = [str(Path(__file__).parent)]
 import camara as C
 import completa as K
 
-SELLADA = Path.home() / ".cache/a6000-emu/emu-fidelidad/runs/esc-usb/escalera.nand"
+SELLADA = K.SELLADA_NAND        # runs/esc184/escalera.nand (184, chip de la cámara)
 
 
 class _Pid:
@@ -191,7 +191,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="orden", required=True)
     p = sub.add_parser("prepara")
-    p.add_argument("nand", type=Path, nargs="?", default=SELLADA)
+    p.add_argument("nand", type=Path, nargs="?", default=K.nand_sellada())
     p.add_argument("carpeta", type=Path)
     p.add_argument("--cuantas", type=int, default=1)
     p.add_argument("--segundos", type=int, default=240)

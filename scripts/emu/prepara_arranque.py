@@ -23,7 +23,7 @@ sys.path[:0] = [str(Path(__file__).parent)]
 import camara as C
 import completa as K
 
-SELLADA = Path.home() / ".cache/a6000-emu/emu-fidelidad/runs/esc-usb/escalera.nand"
+SELLADA = K.nand_sellada()      # runs/esc184/escalera.nand (184, chip de la cámara)
 VIVO = re.compile(r"\bISO\b|FINE|AWB|24M", re.IGNORECASE)
 
 

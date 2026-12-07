@@ -25,7 +25,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 import camara as C
 import completa as K
 
-NAND = Path.home() / ".cache/a6000-emu/emu-fidelidad/runs/esc-usb/escalera.nand"
+NAND = K.nand_sellada()      # runs/esc184/escalera.nand (184, chip de la cámara)
 
 
 def filas(png: Path) -> list[str]:
