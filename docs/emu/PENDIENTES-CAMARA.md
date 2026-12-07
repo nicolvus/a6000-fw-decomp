@@ -11,7 +11,7 @@
 >
 > Referencia de fidelidad: [`docs/reports/emu-fidelidad.md`](../reports/emu-fidelidad.md).
 
-## Estado a 06-12-2026 (datos de la cámara 4.27)
+## Estado a 07-12-2026 (datos de la cámara 4.27)
 
 | Antes | Ahora | Qué lo cambió |
 |---|---|---|
@@ -20,7 +20,8 @@
 | C-06 | **CERRADA** | Los 4 volcados del 08-11 (`esram-0xc0000000.bin`, `+0xC00`) dan `00 00 01 00 02 00 03 00 04 00 05 00 ff ff`: seis bloques reservados, **sin** malos de fábrica. El modelo ya los tiene (`bad_pblks_fabrica`). |
 | C-08 | **CERRADA** | `20261206-sd-formateada` (MBR, árbol y clúster): la SD emulada parte de ese estado (`completa.sd_crea`). |
 | C-19 | **CERRADA** | Las 82 fotos de `20261206-sd-usb`: tamaño múltiplo de 32 768 B, `EOI` antes y **cola a ceros**. D-27 corregido en el emulador (`sd_sana_colas`). |
-| C-17 | **CERRADA** | Tres fuentes coinciden en las 13 palabras (SRAM `+0x3F00`, service mode del 20-10 y PA `0x8cff9f40` de la RAM). Es el defecto del modelo (parche `182`) y sus códigos térmicos ya están aplicados (`186`: caja 655, batería 103, `.data` de `upm` en PA `0x8d0d4940`). Lo que quedaba abierto, la geometría, **no es un dato de la cámara que falte**: el chip medido (2048 B de página, 64 de repuesto, 4096 bloques/die, dos planos) ya está en el parche experimental `184`, monta y provisiona; el frío se para después de `WBI partition[5]` porque la etapa 1 no abre `av-cam.bin` del dispositivo comprimido `dnflasha3` (07-12, EMU-FID-NAND184-LDEC: trabajo sin cámara); C-21 queda como respaldo. |
+| C-17 | **CERRADA** | Tres fuentes coinciden en las 13 palabras (SRAM `+0x3F00`, service mode del 20-10 y PA `0x8cff9f40` de la RAM). Es el defecto del modelo (parche `182`) y sus códigos térmicos ya están aplicados (`186`: caja 655, batería 103, `.data` de `upm` en PA `0x8d0d4940`). Lo que quedaba abierto, la geometría, **no es un dato de la cámara que falte**: el chip medido (2048 B de página, 64 de repuesto, 4096 bloques/die, dos planos) ya está en el parche `184` (en la pila desde el 07-12), monta, provisiona, el frío llega al userland y la escalera sella (`runs/esc184`); C-21 **no hizo falta** (ver su fila). |
+| C-21 | **NO HACE FALTA (07-12-2026)** | La geometría del chip que pedía un lector físico salió de los datos que ya había: los registros del controlador (`regiones-20261020/nandreg_*`: `0x170 = 0x800`, `0x180 = 0x40`, `0x140/0x270` dos planos) y el `init_param` de 45 palabras del eSRAM (`20261108-swd-344a/esram-0xc0000000.bin` +`0x1514`, maker `0xAD`). Con eso el parche `184` sirve el chip de la cámara, la NAND se provisiona y el frío llega al userland (`runs/arr184`); el reparto de planos salió de `nand.ko` y de los bytes de `dnflasha3`. |
 | — | **C-22 (cerrada, respondida por el usuario)** | El aviso de fecha está cerrado en caliente (parche `188`) y en frío: con la pila interna buena, sacar la batería **conserva la hora** y la cámara arranca normal, sin aviso; el que la pierde es el CFW. El modelo ya lo reproduce (`runs/d33-frio`). |
 | C-05 | **AVANZADA** | La serie de color (41 looks + 10 PP + grano, RAW+JPEG de cada toma) sustituye a la carta: `serie_color.py` deja la referencia de ΔE (ruido de luz 7,27; look30 57,3; PP de 7,1 a 16,2; grano por debajo del ruido). |
 | C-14 | **AVANZADA** | `ram_0x83400000.bin` (4 MiB) existe, pero se volcó con **Tweak abierto, no en la pantalla de disparo**: sirve para el formato del log, no para el estado de disparo. |
@@ -364,3 +365,24 @@ Estos datos ya están en el repo y no hay que volver a medirlos:
   instalación de un CFW sigue arrancando con `rtc-lost=on`, así que un CFW nuevo vuelve a pedir la fecha,
   como la cámara.
 * **Qué desbloquea:** cierra D-33 en frío y en caliente.
+
+### C-23. La temperatura del IMX210 tal como la lee `av-cam` 3.21 (`NO_VERIFICADO`)
+
+* **Qué falta:** el valor que devuelve el sensor en reposo y el **formato** con el que el driver lo
+  entrega a `CAMERA_MAIN_IM` (registro, tamaño y escala; la cadena estática llega hasta el slot `0x6c`
+  del objeto imager, `analysis/s129_camera_main_im/camera_main_im.md` §5). En el emulador la lectura se
+  rechaza una vez por segundo (`Error : GetImagerTemperature`, 60/min en la pantalla de disparo,
+  `runs/imp-temp`) sin que falte ningún dispositivo (`-d unimp`: 0 líneas; P2S: 0 transferencias), o
+  sea que el valor está y no gusta.
+* **Cómo:** en la cámara, con el firmware que se quiera probar, abrir la pantalla de disparo con la
+  cámara a temperatura ambiente y **volcar el objeto imager** (el global `0x44026878` → `0x43e7f858` y
+  su vtable, slot `0x6c`) y la estructura del contexto térmico (`0x44026884` → `0x43f72b82`); si el
+  volcado de RAM se hace con la cámara en el menú de servicio, mejor, que no toca el estado. Alternativa
+  sin volcar memoria: leer el registro del sensor por el serializador P2S con la cámara en marcha
+  (`0xF3C00000`, comandos del driver) y anotar la respuesta.
+* **Por qué:** mientras no se sepa, el emulador no puede devolver una temperatura y el log del invitado
+  se llena de errores que parecen térmicos y no lo son (D-12 los contaba como candidato a la pantalla
+  negra).
+* **Riesgo:** bajo, es una lectura.
+* **Qué desbloquea:** EMU-FID-TEMP-IMAGER y una foto más fiel del estado térmico del sensor.
+

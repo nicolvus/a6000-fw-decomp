@@ -19,7 +19,9 @@
 #      así que solo aplica detrás de ella.
 #   7. 118-darwin-sio-real: CRC y estado Upd de Darwin (el otro parche grande).
 #   8. 117-cec-standby, 13-termicos, 11-submicro-vivo: periféricos y micro.
-#   9. 111, 113, 114, 127, 115: NAND, L2X0 y escalera/compresor (ficheros propios);
+#   9. 111, 114, 127, 115: NAND, L2X0 y escalera/compresor (ficheros propios);
+#      (`113-nand-devinfo-defecto-escalera` salió el 07-12 a `experimental/`: su defecto
+#      lo pisaba entero `182` y la geometría la arregló `184`; ver experimental/README.md)
 #      127-nand-huecos depende de 114 (mismo cxd90014_nand.c).
 #  10. 16-backup-modelo: ficheros de provision/ (a6kcopy.c, loader.sh).
 #  11. 184-nand-chip-de-la-camara: va la ÚLTIMA aunque su número sea el más bajo de la
@@ -47,7 +49,6 @@
 13-termicos.patch
 11-submicro-vivo.patch
 111-nand-devinfo-camara.patch
-113-nand-devinfo-defecto-escalera.patch
 113-contexto-cpu.patch
 114-nand-fiel.patch
 127-nand-huecos.patch

@@ -175,18 +175,27 @@ def test_las_dos_lecturas_de_la_tabla_de_particiones_con_el_devinfo_de_la_camara
     assert not any("unknown partition table" in ln for ln in viejo)
 
 
-def test_el_defecto_del_modelo_son_las_palabras_viejas():
-    """`113-nand-devinfo-defecto-escalera.patch` fija el defecto en `VIEJOS` y va en `orden.txt`.
+def test_el_juego_viejo_salio_de_la_pila_y_el_defecto_es_el_de_la_camara():
+    """`113-nand-devinfo-defecto-escalera.patch` se retiró el 07-12-2026 a `experimental/`.
 
-    Con las palabras de la cámara el invitado no arranca el CFW (D-19) y la imagen que sabemos
-    provisionar es coherente con las viejas; hasta que la ficha del chip cuadre, el defecto tiene que
-    ser el que arranca. Si alguien cambia una cosa y no la otra, esta prueba lo dice sin QEMU.
+    Devolvía el defecto a las palabras viejas (`0x800 / 0x2e / 0xc350`) para que arrancara la NAND
+    de 4096 B de página; `182` pisaba su hunk entero y lo que faltaba era la geometría del chip
+    (`184`). Medido: la pila sin él compila el **mismo** `sony_a6000.c` (solo cambia el comentario)
+    y la escalera por USB sella igual (`runs/esc184`). Ya no puede volver a la pila en silencio.
     """
-    parche = (RAIZ / "scripts/emu/maquina/113-nand-devinfo-defecto-escalera.patch").read_text()
-    assert "113-nand-devinfo-defecto-escalera.patch" in (RAIZ / "scripts/emu/maquina/orden.txt").read_text()
-    assert "A6K_DEVINFO" in parche, "el comentario del parche explica la palanca"
-    assert "0x00000800" in parche and "0x0000c350" in parche, "el defecto no son las palabras viejas"
-    assert "0x00001000" not in parche.replace("-            0x00000000, 0xc0000c00, 0x00000006, 0x00000001, 0x00001000,", "")
+    maquina = RAIZ / "scripts/emu/maquina"
+    orden = (maquina / "orden.txt").read_text()
+    assert "113-nand-devinfo-defecto-escalera.patch" not in orden
+    assert (maquina / "experimental/113-nand-devinfo-defecto-escalera.patch").is_file()
+    assert "113-nand-devinfo-defecto-escalera" in (maquina / "experimental/README.md").read_text()
+    # el defecto que queda es el de la cámara: lo pone `182` y no lo revierte nadie
+    for nombre in orden.splitlines():
+        if not nombre or nombre.startswith("#"):
+            continue
+        anadidas = [ln for ln in (maquina / nombre).read_text(errors="replace").splitlines()
+                    if ln.startswith("+")]
+        assert not any("0x0000c350" in ln for ln in anadidas), \
+            f"{nombre} devuelve el devinfo a las palabras viejas"
 
 
 @pytest.mark.skipif(os.environ.get("A6000_ESCALERA_USB") != "1",
