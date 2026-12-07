@@ -21,7 +21,7 @@
 | C-08 | **CERRADA** | `20261206-sd-formateada` (MBR, árbol y clúster): la SD emulada parte de ese estado (`completa.sd_crea`). |
 | C-19 | **CERRADA** | Las 82 fotos de `20261206-sd-usb`: tamaño múltiplo de 32 768 B, `EOI` antes y **cola a ceros**. D-27 corregido en el emulador (`sd_sana_colas`). |
 | C-17 | **CERRADA** | Tres fuentes coinciden en las 13 palabras (SRAM `+0x3F00`, service mode del 20-10 y PA `0x8cff9f40` de la RAM). Es el defecto del modelo (parche `182`) y sus códigos térmicos ya están aplicados (`186`: caja 655, batería 103, `.data` de `upm` en PA `0x8d0d4940`). Lo que quedaba abierto, la geometría, **no es un dato de la cámara que falte**: el chip medido (2048 B de página, 64 de repuesto, 4096 bloques/die, dos planos) ya está en el parche experimental `184`, monta y provisiona; el frío se para después de `WBI partition[5]` porque la etapa 1 no abre `av-cam.bin` del dispositivo comprimido `dnflasha3` (07-12, EMU-FID-NAND184-LDEC: trabajo sin cámara); C-21 queda como respaldo. |
-| — | **C-22 (nueva)** | El aviso de fecha está cerrado en caliente (parche `188`); falta saber qué hace la cámara en **frío** con la hora puesta (batería fuera y dentro). |
+| — | **C-22 (cerrada, respondida por el usuario)** | El aviso de fecha está cerrado en caliente (parche `188`) y en frío: con la pila interna buena, sacar la batería **conserva la hora** y la cámara arranca normal, sin aviso; el que la pierde es el CFW. El modelo ya lo reproduce (`runs/d33-frio`). |
 | C-05 | **AVANZADA** | La serie de color (41 looks + 10 PP + grano, RAW+JPEG de cada toma) sustituye a la carta: `serie_color.py` deja la referencia de ΔE (ruido de luz 7,27; look30 57,3; PP de 7,1 a 16,2; grano por debajo del ruido). |
 | C-14 | **AVANZADA** | `ram_0x83400000.bin` (4 MiB) existe, pero se volcó con **Tweak abierto, no en la pantalla de disparo**: sirve para el formato del log, no para el estado de disparo. |
 | C-07 | **AVANZADA** | `regiones-20261020/nandreg_0x20000_0x10000.bin` da los registros del controlador con la cámara en marcha; comparados con `init_reg_param` del modelo (ver la ficha). |
@@ -140,7 +140,8 @@
   de bloques malos. Si hay shell por telnet, basta `dmesg | grep -i -E "devinfo|nand|ecc"`.
 * **Riesgo:** bajo (lectura; no escribe NAND). No cortar la alimentación durante el volcado.
 * **Desbloquea:** decidir si `A6K_DEVINFO` debe ser el de la cámara o el antiguo. Mientras no haya dato,
-  el defecto de las pruebas de escalera es `A6K_DEVINFO=antiguo`
+  el defecto de las pruebas de escalera es `A6K_DEVINFO=antiguo` (superado el 07-12-2026: con el chip de
+  la cámara en el modelo la escalera sella con su devinfo, `runs/esc184`)
   (`tests/emu/test_devinfo_escalera.py`) y **el efecto del valor real queda `NO_VERIFICADO`**; también
   desbloquea D-17 si la escalera solo sella con una de las dos juegos de valores.
 * **Medido el 06-12-2026 (control pedido, `runs/ctrl-{viejo,cam,cam2}`, `runs/sonda-devinfo`):** con la
@@ -342,21 +343,24 @@ Estos datos ya están en el repo y no hay que volver a medirlos:
   de esas 128 páginas comparado con lo que el invitado escribió al provisionar. Ver
   `docs/reports/emu-fidelidad.md` §17.8 y §17.8bis.
 * **Qué desbloquea:** D-30 y D-32 — la escalera BIS sellando con el `devinfo` de la cámara, que es
-  el único camino que queda abierto para eso (`A6K_DEVINFO=antiguo` no es el suyo y ya no es el
-  defecto). **Desde el 07-12 ya no es la única salida**: la parada se localizó en la lectura comprimida de `dnflasha3` (EMU-FID-NAND184-LDEC), que se ataca sin cámara; esto queda de respaldo para la geometría: todo lo demás de esa cadena está medido
-  y descartado. Ver `docs/emu/NAND_PROTOCOL.md` §1 y §4.
+  el único camino que queda abierto para eso. **Resuelto sin cámara el 07-12-2026**: la parada era el reparto de
+  una tirada que arranca en el plano 1 (EMU-FID-NAND184-LDEC, `docs/reports/emu-fidelidad.md` §17.10) y con el
+  arreglo la escalera sella con el devinfo de la cámara (`runs/esc184`); esta ficha queda solo como respaldo
+  para una geometría medida del chip. Ver `docs/emu/NAND_PROTOCOL.md` §1 y §4.
 * **Riesgo:** bajo si es un lector externo sobre el chip desmontado; alto si se hace con la cámara en
   marcha. No se pide: queda anotado.
 
-### C-22. Encender en frío con la hora puesta (batería fuera unos segundos)
+### C-22. Encender en frío con la hora puesta (batería fuera unos segundos) — **RESPONDIDA POR EL USUARIO (07-12-2026)**
 
-* **Qué falta:** con la cámara ya configurada (fecha puesta), apagar con la palanca, **sacar la batería**
-  10 s, ponerla y encender. Anotar si pide área/fecha/hora, si llega a la pantalla de disparo o si se
-  apaga sola, y guardar el `bt.txt`/`klog` del arranque (Tweak por telnet: `dmesg`, y el anillo del
-  cargador si está a mano). Solo lectura; no escribe nada.
-* **Por qué:** con el parche `188` el emulador hace bien el caso diario (palanca off/on con la batería
-  puesta: `DATE[2]`, sin aviso). En frío con el reloj conservado el invitado **pide apagarse**
-  (`off data: factor 8`, `runs/d33-fix2`), igual familia que D-01 y que la 4.20 en CAM-418. Si la
-  cámara real arranca normal en ese caso, el modelo diverge y hay que buscar qué más presenta el micro
-  en ese encendido; si también se apaga o pide la fecha, el modelo ya es fiel.
-* **Qué desbloquea:** cerrar D-33 también en frío.
+* **Respuesta (dato del usuario, 07-12-2026):** en la cámara real, con la **pila interna buena**, sacar la
+  batería **conserva la hora** y la cámara arranca normal, sin aviso de fecha. Al cambiar el CFW sí se
+  pierde la hora (y entonces vuelve el aviso). Es decir: el reloj del sub-micro va con pila propia y la
+  batería no lo borra; lo que lo borra es el flasheo.
+* **Qué se midió en el modelo con eso:** el caso ya es fiel. Con `-M rtc-persist` (el reloj conservado) y
+  el parche `188`, el frío deja la **pantalla de disparo** a los 45 s, sin aviso, con `ulog` 354 y una foto
+  de 6000×4000 en 3,1 s con la fecha puesta (`runs/d33-frio`). Lo que parecía «pide apagarse y deja la
+  pantalla negra» es el **autoapagado de la propia cámara** por inactividad (`OFF_BY_APO1`, `factor 8`) a
+  los ~1 minuto sin teclas, y por eso una captura a 140 s sale negra (`runs/d33g1`, `runs/d33f1`). La
+  instalación de un CFW sigue arrancando con `rtc-lost=on`, así que un CFW nuevo vuelve a pedir la fecha,
+  como la cámara.
+* **Qué desbloquea:** cierra D-33 en frío y en caliente.

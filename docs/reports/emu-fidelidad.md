@@ -991,10 +991,12 @@ Con eso, más `PSZ 2048`, `NBLK 4096` y el `init_param` medido, el resultado med
 | Tabla de particiones | `nflasha0: unknown partition table` | **`nflasha0: p1 p2 p3 p4 p5 p6 p7 p10 p11 p15 p16 p17 p18 p23`** (`runs/diag184c`, 173 líneas de klog) |
 | Arranque hasta `init (1)` | no | **todavía no**: la traza se corta tras `WBI partition[5]: id=2, start_secor=0, num_sectors=121344`, `ulog` 0, CPU 0 en el reposo `0x40049e9c` (`runs/diag184d`, 4 min; también en una corrida de 15 min) |
 
-Por eso el parche vive en `scripts/emu/maquina/experimental/184-nand-chip-de-la-camara.patch`, **fuera
-de `orden.txt`**: el modelo que se usa sigue sirviendo su chip (4096 B de página, 2048 bloques) y las
-pruebas de escalera siguen con `A6K_DEVINFO=antiguo`, con el efecto del devinfo real marcado
-`NO_VERIFICADO`. D-30 queda **abierta y avanzada**; D-32 (registros) queda cerrada dentro de `184`.
+Por eso el parche vivía en `scripts/emu/maquina/experimental/184-nand-chip-de-la-camara.patch`, **fuera
+de `orden.txt`**: el modelo que se usaba seguía sirviendo su chip (4096 B de página, 2048 bloques) y las
+pruebas de escalera seguían con `A6K_DEVINFO=antiguo`, con el efecto del devinfo real marcado
+`NO_VERIFICADO`. **Corregido el 07-12-2026:** la causa de la parada era el reparto de una tirada que
+arranca en el plano 1 (§17.10); `184` entra en `orden.txt` como última de la pila y es el defecto, la
+escalera sella con el devinfo de la cámara y D-30 y D-32 quedan **cerradas**.
 
 ### 17.3ter El aviso de fecha: **no** es `first_ssboot`, es el reloj del sub-micro (medido 06-12)
 
@@ -1134,3 +1136,84 @@ un CFW —el «verde salvo avcam» del 06-12 comparaba la base consigo misma—,
 verdes y 13 omitidas. `tests/knowledge`: el fallo por las 40 filas nuevas del índice sin triaje lo trajo esta rama y
 queda resuelto con `extend_triage.py`; el otro (`manual_review.json` con el sha viejo de
 `docs/capture/s164-camera-is.md`) falla igual en `main` y no es de este cambio.
+
+### 17.10 La tirada que arrancaba en el plano 1: `184` entra en la pila y D-30 se cierra (07-12-2026)
+
+La ficha EMU-FID-NAND184-LDEC pedía tres cosas y las tres están hechas, cada una con su medida.
+
+**(a) Traza comparada del mismo fichero en los dos modelos.** Con un `printf` temporal en `do_ldec`
+(`A6K_LDEC_LOG=1`) que vuelca `{PAGEGROUP die/plane/page/grp*, GINFO.n, bloques de la lista, soff,
+nsec}` y los primeros 64 B de la salida descomprimida, el mismo bloque de `dnflasha3` sale así:
+
+| Modelo | Petición | Elemento | Salida |
+|---|---|---|---|
+| por defecto (`runs/ldec-defb`, 722 `ldec`) | `n 1 off 0 dlen 65536` | `plane 0 page 0 soff 6 nsec 51`, `GINFO.n 1`, bloque `0x4e0` | **65 536 B**, `op 65536` |
+| `184` antes del arreglo (`runs/ldec184b`, **1** `ldec`) | `n 1 off 0 dlen 65536` | **`plane 1 page 0`** `soff 2 nsec 51`, `GINFO.n 2`, `0x56/0x56` | **1 251 B**, luego `ip = clen` (token roto) |
+
+El modelo por defecto lee el bloque entero y el de `184` se queda en la cabecera FAT12: el `mount` de
+`dnflasha3` sale, el `open` de `av-cam.bin` no (`a6kcopy: cannot open input file`) y la etapa 1 muere
+(`FAILED: image stage`). La diferencia no era el `ldec` en sí sino **qué páginas** leía: la tirada
+arranca en el plano 1 (el `TPZL` ocupa 1 024 B, o sea el sector 2) y el reparto del parche ponía
+`page + i/planos`, que se queda una página atrás en cuanto `plane0 = 1`.
+
+**(b) REA de `nand.ko`** (una sesión, `mcp_rea`, `sha256 2169b84d…`):
+
+* `muminlzp_request` (`0x11d50`) lee el índice de trozos del `TPZL` —una entrada de 8 B por bloque de
+  64 KiB (`offset`, `size`)—, calcula `sector = base + (offset >> 9)`, `nsec = (size + 0x1ff + (offset & 0x1ff)) >> 9`
+  y llama a `mumin_map_tulist`; después `mumin_devif_ldec_read` con `{n items, items*, resto, sectores/página, dst, 64 KiB}`.
+  Solo pide un `ldec` por bloque **que no esté en su caché** (`DAT_0002cdc0` entradas por dispositivo+página).
+* `mumin_ebm_convert_into_pblkgroup` deja en `PAGEGROUP+8` la **página lineal del grupo**;
+  `mumin_map_tulist` la parte con `+4 = página % planos` y `+8 = página / planos`, y alarga la tirada
+  comparando `page·planos + plano + i` con la página del grupo siguiente.
+
+**(c) Bytes, que es lo que decide.** El bloque 0 de `dnflasha3` (entrada `{offset 3072, size 26112}`
+del `TPZL`) está en la NAND en `0xAD p0 [1024:] · 0xAC p1 [0:] · 0xAD p1 [0:] · 0xAC p2 [0:] …` — es
+decir `plano = página % 2`, `page = página / 2`, que es justo `page·planos + plano`. Ensamblado con esa
+regla, el bloque descomprime **65 536 B idénticos** a los de `dev/nflasha3` del paquete oficial
+(comprobado byte a byte con el decodificador de `fwtool`).
+
+**(d) El arreglo y lo que desbloquea.** `pg_de_grupo` pasa a repartir por página del grupo:
+
+```c
+uint32_t pgr = page * nplanes + plane0 + i;      /* antes: page + i / nplanes */
+*b = grp_blk(grp, pgr % nplanes, NULL);
+*p = pgr / nplanes;
+```
+
+Medido con el binario corregido (`runs/ldec184c`, 841 `ldec`): la etapa 1 copia la WBI **y** el
+`av-cam.bin` (`image 0x03c00000 bytes staged, av-cam 0x00ae5da4, idt_cam 0x000345e0`), entra en la etapa
+2 (`LD3: Load Image WBI1 MODE#11 … resume vector 0x800523bc`) y el frío llega al userland
+(`runs/arr184`: **338 trozos de `ulog`**, pantalla de disparo con el aviso de fecha por delante, porque
+esa NAND no tiene reloj). La regresión queda en `tests/emu/test_nand_grupo_dos_planos.py` (compila
+`pg_de_grupo` tal cual y fija el orden; falla con la fórmula vieja, verificado).
+
+**`184` entra en `orden.txt` (la última) y es el defecto.** Con el devinfo de la cámara —no
+`A6K_DEVINFO=antiguo`— y el paquete 4.28, la escalera por USB **sella**: cinco pasos
+(`OFF_BY_BIS` → `prof` ×2 → `WBI0`) y `SSBI Create Completed!` a los 3,65 s del último arranque
+(`runs/esc184`, `devinfo_fiel: true`). La aceptación completa con ese modelo (`build-acept184c`)
+da **12 pasos en verde, 0 rojos y 3 bloqueados con causa**: `arranque_frio` por opt-in (`A6000_FRIO=1`),
+`verifica` porque falta la referencia 3.80 (`analysis/gui/g22/base-380.tar`, no versionada) y
+`funcion_pp` por D-08.
+
+**Lo que hay que saber antes de usarlo:** cambia la geometría del chip, así que las NAND de antes
+(4096 B de página) **no se abren**: hay que reprovisionar. Los `runs/` anteriores son historia y se
+quedan como están.
+
+**Dos averías del propio arnés, encontradas por el camino y arregladas:** el paso `verifica` de
+`aceptar.py` le pasaba el `.dat` al verificador (que come un `firmware.tar`) y moría con `TarError`; y
+el primer disparo tras un rato de inactividad se lo comía el invitado (`build-acept184b`: `foto` sin
+fichero con la pantalla de disparo delante), así que ahora se reintenta tres veces antes de darlo por
+rojo.
+
+**D-33 en frío: no era una divergencia, era el autoapagado de la cámara.** Vuelto a medir el frío con
+`rtc-persist` y el parche `188` (`runs/d33g1`), a los 89,7 s de `ulog` sale
+`[M_ROOT] setCautionOffFactor() OffFactor : OFF_BY_APO1` y la línea de apagado del modelo
+(`factor 8`, `power-off line p0.10 low`, `stay off`): es el **autoapagado por inactividad de la propia
+cámara** (factor 8 = APO1, `k_upm_mss_apo_cb` de `upm.ko`), no una decisión del modelo, y por eso la
+captura a 140 s sale negra. Medido **a los 45 s** con `scripts/emu/prueba_d33_intro.py` corregido
+(`runs/d33-frio`): pantalla de disparo (`negra` no, `dialogo` no, `ulog` 354), aviso **no**, y foto de
+**6000×4000 en 3,1 s** con la hora que puso el usuario en el asistente (2014-01-02 01:05) — la hora no
+se reinicia. La cámara real lo confirma (dato del usuario, 07-12: con la pila interna buena, sacar la
+batería conserva la hora y no hay aviso; el que la pierde es el CFW). El arnés sigue arrancando la
+instalación con `rtc-lost=on`, así que un CFW nuevo vuelve a pedir la fecha como la cámara. C-22 queda
+**respondida por el usuario** y D-33 **cerrada**.

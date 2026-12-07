@@ -1,24 +1,30 @@
 # 184 — El modelo NAND sirve el chip de la cámara (2048 B de página, 4096 bloques, dos planos)
 #
-# EXPERIMENTAL: no está en `orden.txt` a propósito. Lo que hace lo tiene medido y arregla el
-# montaje, pero el arranque en frío todavía no llega a `init (1)`, así que no puede ser el defecto.
+# EN LA PILA desde el 07-12-2026, la ÚLTIMA de `orden.txt`: es el defecto. Con él, el devinfo de la
+# cámara (parche 182) deja de ser «no fiel en su efecto»: el frío llega al userland y la escalera
+# sella con las palabras de la cámara hasta `SSBI Create Completed!` (`runs/esc184`, `build-acept184c`).
+# OJO: cambia la geometría del chip, así que **las NAND de antes no se abren** con este modelo; hay
+# que reprovisionarlas (volver a programar la NAND, ver `scripts/emu/montar.sh`).
 #
 # Medido con este parche puesto (06-12-2026):
-#   * `provision.sh` escribe la NAND entera y termina en `a6k-provision: OK`
+#   * la provisión escribe la NAND entera y termina en `a6k-provision: OK`
 #     (`runs/nand184c-prov.log`), algo que antes fallaba con `mumin_mount() failed [-65543]`.
 #   * `mumin_mount()` monta y el kernel lee la tabla de particiones completa:
 #     `nflasha0: p1 p2 p3 p4 p5 p6 p7 p10 p11 p15 p16 p17 p18 p23` (`runs/diag184c`,
 #     klog de 173 líneas).
-#   * Lo que falta: después de `WBI partition[5] …` no aparece `init (1)` y `ulog` sigue a 0
-#     (`runs/diag184d`, PC de la CPU 0 en el reposo `0x40049e9c`).
+#   * 07-12-2026: la parada en frío era el reparto de una tirada que ARRANCA en el plano 1
+#     (`pg_de_grupo` ponía `page + i/planos`): la primera página de `dnflasha3` que pide el
+#     descompresor es «plano 1 página 0 sector 2», y lo que sigue es el plano 0 **página 1**.
+#     Corregido a `página del grupo = page * planos + plano + i`, el bloque 0 de `dnflasha3`
+#     descomprime 65 536 B idénticos a los de la imagen oficial (`runs/ldec184b`).
 #
 # El reparto del grupo de dos planos está sacado de `nand.ko` y de la traza del modelo; el detalle
 # y la evidencia, en `docs/emu/NAND_PROTOCOL.md` §1.3:
 #   * el bloque lo elige el PLANO, no la entrada de la lista de GINFO (la lista repite el par:
 #     `b0 0x7aa b1 0x7aa`),
 #   * `pblk` es índice de PAR y el bloque físico es `2*par + plano` (`reg[0x270] = 1`),
-#   * la página de una tirada es lineal sobre el grupo y los planos se turnan
-#     (`page + i/planos`), que es lo que deja caber 128 páginas = 64 pasos x 2 planos,
+#   * la página de una tirada es lineal sobre el grupo (`page * planos + plano`), que es lo que
+#     deja caber 128 páginas = 64 pasos x 2 planos,
 #   * `read_extra_of_top_pages` cuenta PARES (`blk 0xc n 2042` = 2048 - 6 reservados).
 --- a/qemu/hw/block/cxd90014_nand.c
 +++ b/qemu/hw/block/cxd90014_nand.c
@@ -34,7 +40,7 @@
  #define XSZ         8
  #define NPAGES      (NBLK * PPB)
  #define DATA_SIZE   ((uint64_t)NPAGES * PSZ)
-@@ -332,74 +332,113 @@
+@@ -332,74 +332,116 @@
      return true;
  }
  
@@ -79,11 +85,13 @@
 -static uint32_t do_read(CXDNandState *s, uint32_t blk, uint32_t page,
 -                        uint32_t n, hwaddr sg, hwaddr xbuf, uint32_t *done)
 +/*
-+ * Reparto de una operación de varias páginas: `page` es lineal sobre el grupo y los planos se
-+ * turnan uno a uno. Medido en nand.ko: `mumin_read_pages` sólo exige `page + n <= dev->[0x14]`
-+ * (el total de páginas del dispositivo), así que una tirada puede cruzar de un bloque al otro;
-+ * `reg[0x270] = 1` dice que el plano 1 empieza un bloque después, y el PAGEGROUP lleva el plano
-+ * de arranque en +4. Con un solo bloque en el grupo (o sin grupo) es el caso de siempre.
++ * Reparto de una operación de varias páginas. El PAGEGROUP trae el plano de arranque (+4) y la
++ * página del bloque (+8), y la tirada sigue el orden del grupo: la página del grupo es
++ * `page * planos + plano` y avanza una por sector-página, así que los planos se turnan y la
++ * página sube cada vez que el plano vuelve a 0 (medido en `dnflasha3`: con el plano 1 página 0
++ * arrancando en el sector 2, lo que sigue es el plano 0 **página 1**, no la página 0).
++ * `mumin_read_pages` sólo exige `page + n <= dev->[0x14]`, el total de páginas del dispositivo,
++ * así que una tirada puede cruzar de un bloque al otro. Sin grupo es el caso de siempre.
 + */
 +static bool pg_de_grupo(hwaddr grp, uint32_t blk, uint32_t plane0, uint32_t page,
 +                        uint32_t i, uint32_t *b, uint32_t *p)
@@ -96,8 +104,9 @@
 +    uint32_t nplanes = 1;
 +    grp_blk(grp, 0, &nplanes);
 +    nplanes = MAX(nplanes, 1);
-+    *b = grp_blk(grp, (plane0 + i) % nplanes, NULL);
-+    *p = page + i / nplanes;
++    uint32_t pgr = page * nplanes + plane0 + i;
++    *b = grp_blk(grp, pgr % nplanes, NULL);
++    *p = pgr / nplanes;
 +    return *b < NBLK && *p < PPB;
 +}
 +
@@ -172,7 +181,7 @@
      }
      *done = n;
      return AR_OK;
-@@ -489,11 +528,14 @@
+@@ -489,11 +531,14 @@
          hwaddr pgp = g32(it);           /* PAGEGROUP{die,plane,page,grp*} */
          uint32_t soff = g32(it + 4), nsec = g32(it + 8);
          uint32_t plane = g32(pgp + 4), page = g32(pgp + 8);
@@ -190,7 +199,7 @@
                  res = AR_PARAM;
                  break;
              }
-@@ -549,7 +591,7 @@
+@@ -549,7 +594,7 @@
          blk = pblk_of(g32(pp));
          page = g32(pp + 4);
          n = g32(a + 4);
@@ -199,7 +208,7 @@
                                                g32(a + 16), &out1);
          break;
      case 5:     /* read_pages_in_pblkgroup(PAGEGROUP, n, -, SG, extra) */
-@@ -558,8 +600,18 @@
+@@ -558,8 +603,18 @@
          blk = grp_blk(g32(pp + 12), g32(pp + 4), NULL);
          page = g32(pp + 8);
          n = g32(a + 4);
@@ -220,7 +229,7 @@
          break;
      case 7:     /* read_extra_of_page(PPAGE, extra8) */
      case 10:    /* write_extra_of_page */
-@@ -583,19 +635,27 @@
+@@ -583,19 +638,27 @@
      case 4: {   /* read_extra_of_top_pages(PBLK, n, extra, stat):
                   * extra of page 0 of n consecutive blocks starting at PBLK
                   * (V: MUMIN asks blk 0xc n 2036 = every user block) */
@@ -251,7 +260,7 @@
          break;
      }
      case 15: {  /* read_extra_pagegroup(PBLKGROUP, page, extra16, stat) */
-@@ -685,6 +745,15 @@
+@@ -685,6 +748,15 @@
          res = AR_PARAM;
      }
      trace_cxd_nand_arm7_cmd(cmd, res, out1);
@@ -267,7 +276,7 @@
      p32(SRAM_POUT1, out1);
      p32(SRAM_POUT2, out2);
      p32(SRAM_RESULT, res);
-@@ -834,14 +903,14 @@
+@@ -834,14 +906,14 @@
   */
  static const uint32_t init_reg_param[50] = {
      0x00000000, 0x000001f4, 0x000001f4, 0x000001f4, 0x000001f4, 0x00000001,
@@ -290,7 +299,7 @@
  };
  
  static void nand_reset(DeviceState *dev)
-@@ -858,8 +927,8 @@
+@@ -858,8 +930,8 @@
      s->reg[0x300 / 4] = init_reg_param[168 / 4];
      s->reg[0x3C0 / 4] = init_reg_param[172 / 4];
      s->reg[0x780 / 4] = init_reg_param[176 / 4];
@@ -301,6 +310,7 @@
      s->latch = 0;
      s->arm7_booting = false;
  }
+
 --- a/qemu/hw/arm/sony_a6000.c
 +++ b/qemu/hw/arm/sony_a6000.c
 @@ -4651,16 +4651,16 @@

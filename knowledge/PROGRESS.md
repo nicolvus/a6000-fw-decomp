@@ -1,5 +1,30 @@
 # Progreso — sistema de conocimiento Sony A6000
 
+## EMU-FID — el chip de la cámara en el modelo y el frío del reloj (07-12-2026)
+
+**`184` entra en la pila.** La parada del arranque en frío con el chip de la cámara (D-30) no era de
+contenido ni de interrupciones: `pg_de_grupo` repartía una tirada que **arranca en el plano 1** como
+`page + i/planos` y se quedaba una página atrás, así que el bloque de 64 KiB de `dnflasha3` descomprimía
+1 251 B en vez de 65 536 — el `mount` salía, `av-cam.bin` no, y la etapa 1 moría con `FAILED: image stage`
+(1 `ldec` frente a 801-835). La fórmula buena (`page·planos + plano + i`) sale de la REA de
+`mumin_map_tulist`/`mumin_ebm_convert_into_pblkgroup` y la confirman los bytes del bloque 0 (65 536 B
+idénticos al `dev/nflasha3` oficial). Con el arreglo: etapa 1 completa, `LD3: Load Image WBI1 MODE#11`,
+userland (`runs/arr184`), la escalera por USB **sella con el devinfo de la cámara** hasta
+`SSBI Create Completed!` (`runs/esc184`) y la aceptación da 12 en verde y 0 rojos (`build-acept184c`).
+`184` es la última de `orden.txt` y el defecto; las NAND de antes (4096 B de página) se reprovisionan.
+Prueba: `tests/emu/test_nand_grupo_dos_planos.py`. D-30, D-32, EMU-FID-NAND184-LDEC y EMU-FID-DEVINFO-182,
+cerradas.
+
+**D-33 en frío: no era divergencia.** El invitado pedía apagarse a los ~90 s por su **autoapagado por
+inactividad** (`OFF_BY_APO1`, `factor 8`, `runs/d33g1`) y por eso la captura a 140 s salía negra. Medido a
+los 45 s, el frío con `rtc-persist` y `188` deja pantalla de disparo, sin aviso y una foto de 6000×4000 en
+3,1 s con la hora puesta (`runs/d33-frio`); la cámara real lo confirma (C-22 respondida por el usuario).
+De paso, dos averías del arnés: `aceptar.py` daba el `.dat` al verificador de `firmware.tar`, y el primer
+disparo tras una pausa se lo comía el invitado (ahora se reintenta).
+
+[Informe](../docs/reports/emu-fidelidad.md) §17.10 · [divergencias](../docs/emu/DIVERGENCIAS.md)
+· [pendientes de cámara](../docs/emu/PENDIENTES-CAMARA.md).
+
 ## EMU-FID — el devinfo NAND, por bytes (05-12-2026)
 
 Auditoría de fidelidad del emulador de máquina completa y cierre del conflicto `111`/`112`. Los bytes

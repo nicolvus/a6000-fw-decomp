@@ -23,6 +23,7 @@ import hashlib
 import json
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -56,8 +57,25 @@ def offline(carpeta: Path) -> dict:
 
 
 def verifica(paquete: Path, carpeta: Path) -> dict:
-    """Bytes del paquete con `verifica_cfw428` (solo si se da el `.dat`/`.tar`)."""
+    """Bytes del paquete con `verifica_cfw428` (solo si se da el `.dat`/`.tar`).
+
+    El verificador come un `firmware.tar`; si lo que se le pasa es el `.dat` que se entrega, se
+    descomprime antes (`e25_05.build_packages.unpack`, el mismo camino que `emu inject`). Sin esto el
+    paso moría con `TarError` al interpretar el `.dat` como tar (medido el 07-12-2026 con el 4.28).
+    """
     base = RAIZ / "build/cfw425/firmware.tar"
+    referencia = RAIZ / "analysis/gui/g22/base-380.tar"
+    if not referencia.is_file():
+        # `verifica_cfw428` compara contra el 3.80 (`build_cfw_completo.BASE_TAR`), que no está
+        # versionado: sin él no se puede decir ni sí ni no.
+        return {"ok": False, "bloqueado": True,
+                "causa": f"falta la referencia 3.80 de `verifica`: {referencia} (no está versionada)"}
+    temporal = None
+    if paquete.suffix == ".dat":
+        from e25_05.build_packages import unpack
+        temporal = tempfile.TemporaryDirectory(dir=carpeta)
+        unpack(paquete, Path(temporal.name))
+        paquete = Path(temporal.name) / "firmware.tar"
     if paquete.resolve() == base.resolve():
         # El tar 4.25 es la BASE del CFW, no un CFW: no lleva `libObj.serie` ni el `.uxc` con iconos,
         # así que las comprobaciones que comparan contra un paquete instalado no se pueden dar por
@@ -74,6 +92,8 @@ def verifica(paquete: Path, carpeta: Path) -> dict:
     r = subprocess.run([PY, "scripts/gui/verifica_cfw428.py", str(paquete), "--rapido",
                         "--json", str(carpeta / "verifica.json")], check=False, cwd=RAIZ, capture_output=True, text=True,
                        timeout=1800)
+    if temporal is not None:
+        temporal.cleanup()
     fallos = []
     if (carpeta / "verifica.json").is_file():
         d = json.loads((carpeta / "verifica.json").read_text())
@@ -143,11 +163,19 @@ def maquina(nand: Path, carpeta: Path, segundos: int = 180, dialogos: int = 4) -
         pasos["ui"] = {"ok": not K.negra(png), "pantalla": str(png), "bytes": png.stat().st_size}
         pasos["estado"] = {"ok": True, "leido": C.estado(s, png)}      # lectura, no interpretación
         antes = K.sd_lista(sd)
-        s.tecla("spc", 1500)
         fotos: list[str] = []
-        for _ in range(18):
-            time.sleep(10)
-            fotos = [f for f in K.sd_lista(sd) if f.upper().startswith("DCIM/") and f not in antes]
+        # El primer disparo tras un rato de inactividad se lo come el invitado (medido el 07-12 en
+        # `build-acept184b`: la tecla no deja fichero y la siguiente sí), así que se reintenta antes de
+        # dar el paso por rojo: 3 pulsaciones separadas 20 s.
+        for intento in range(3):
+            if intento:
+                despierta()
+            s.tecla("spc", 1500)
+            for _ in range(6):
+                time.sleep(10)
+                fotos = [f for f in K.sd_lista(sd) if f.upper().startswith("DCIM/") and f not in antes]
+                if fotos:
+                    break
             if fotos:
                 break
         pasos["foto"] = {"ok": bool(fotos), "ficheros": fotos}

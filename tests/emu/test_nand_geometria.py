@@ -1,4 +1,4 @@
-"""La NAND del modelo **no** es el chip de la cámara; esto lo deja clavado con los bytes delante.
+"""La NAND del modelo **es** el chip de la cámara; esto lo deja clavado con los bytes delante.
 
 Lo medido en la cámara (`analysis/camera-dumps/`):
 
@@ -11,11 +11,11 @@ Lo medido en la cámara (`analysis/camera-dumps/`):
 
 Es decir: el chip de la cámara es 4096 bloques × 64 páginas × 2048 B = 512 MiB, de dos planos, Hynix.
 
-El modelo sirve **otro** chip (4096 B de página, 2048 bloques, un plano) y no es un descuido: con la
-geometría de la cámara `nand.ko` no monta (`mumin_mount() failed...[-65543]`, sin `/dev/nflasha`)
-porque MUMIN pide grupos de 128 páginas que este modelo no parte. Está en `docs/emu/NAND_PROTOCOL.md`
-§1 y en `docs/emu/DIVERGENCIAS.md` (D-30 y D-32). Este test existe para que el cambio de geometría no
-se haga ni se deshaga a escondidas.
+Hasta el 06-12-2026 el modelo servía **otro** chip (4096 B de página, 2048 bloques, un plano) porque
+con la geometría de la cámara `nand.ko` no montaba (`mumin_mount() failed...[-65543]`); el reparto del
+grupo de dos planos está resuelto desde el 07-12 y desde entonces el parche `184` es el defecto
+(`docs/emu/NAND_PROTOCOL.md` §1.3, D-30 y D-32). Este test existe para que el cambio de geometría, en
+un sentido o en el otro, no se haga a escondidas.
 """
 from __future__ import annotations
 
@@ -58,13 +58,13 @@ def test_la_lista_de_bloques_malos_es_la_medida():
 
 @falta
 @pytest.mark.skipif(not MODELO.is_file(), reason="falta el árbol del emulador")
-def test_el_modelo_sirve_otro_chip_y_se_sabe():
-    """La divergencia de geometría, clavada: si alguien la cambia, esto falla y obliga a documentarlo."""
-    assert (_define("PSZ"), _define("PPB"), _define("NBLK")) == (4096, 64, 2048)
+def test_el_modelo_sirve_el_chip_de_la_camara():
+    """La geometría, clavada contra los bytes: si alguien la cambia, esto falla y obliga a documentarlo."""
+    assert (_define("PSZ"), _define("PPB"), _define("NBLK")) == (2048, 64, 4096)
     assert _define("NBLK") * _define("PPB") * _define("PSZ") == 512 * 1024 * 1024
-    # lo que dice la cámara, para que se vea la diferencia en el mismo sitio:
+    # los dos registros que la cámara declara y que el modelo tiene que servir:
     assert (_reg(0x170), _reg(0x150)) == (0x800, 0x40)      # 2048 B de página, 64 páginas/bloque
-    assert _define("NBLK") * 2 == 4096                      # devinfo[4] de la cámara
+    assert _define("NBLK") == 4096                          # devinfo[4] de la cámara
 
 
 @falta

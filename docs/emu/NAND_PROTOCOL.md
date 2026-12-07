@@ -47,11 +47,13 @@ estos son los resultados, todos reproducibles:
    qué página, qué significa `GINFO.n` frente a `PAGEGROUP.plane`) no está averiguado, y adivinarlo
    no vale: hay que leerlo en `nand.ko` y probarlo.
 
-Por eso el modelo se queda, de momento, con el chip que **sí** sabe servir (4096 B de página, 2048
-bloques, un plano): es el único con el que el invitado monta, arranca, hace fotos y sella la escalera
-con su propio devinfo (`A6K_DEVINFO=antiguo`). El defecto sigue siendo el devinfo de la cámara
-(parche `182`) y **todos los veredictos que dependan de él lo dicen**: con las palabras de la cámara la
-escalera BIS no sella (reinicia a 1,67 s). Fichas: D-30 y D-32 en `docs/emu/DIVERGENCIAS.md`.
+Hasta el 06-12-2026 el modelo se quedaba con el otro chip (4096 B de página, 2048 bloques, un plano),
+que era el único con el que el invitado montaba y sellaba. **Desde el 07-12-2026 no: el defecto es el
+chip de la cámara** (parche `184`, última de `orden.txt`, §1.3), el invitado monta, arranca en frío hasta
+el userland y la escalera **sella con el devinfo de la cámara** hasta `SSBI Create Completed!` — ya no
+hace falta `A6K_DEVINFO=antiguo`, así que el defecto del parche `182` es fiel en su efecto. Las NAND
+provisionadas con el chip viejo **no se abren** con este modelo: hay que reprovisionarlas con
+`provision.sh`. Fichas: D-30 y D-32 en `docs/emu/DIVERGENCIAS.md`, cerradas.
 
 **Retirado:** la nota del parche `183` decía que `dev_nflasha.bin` eran «1892 bloques de 64 × 4096» y
 que el bloque `0x16` estaba a ceros. `dev_nflasha.bin` es el dispositivo **lógico** (`nflasha0`,
@@ -73,18 +75,29 @@ se reparte una operación de 128 páginas entre los dos bloques de un `PBLKGROUP
 | `n` de `read_extra_of_top_pages` cuenta **pares** | la cámara pide `blk 0xc n 2042` = 2048 − 6 reservados | `runs/dbg184/vm/qemu.log` |
 | Una tirada puede **cruzar de bloque** | `mumin_read_pages` (`nand.ko@0x3c18`) sólo exige `page + n <= dev->[0x14]`, el total de páginas del dispositivo | `llvm-objdump -d --triple=armv7 nand.ko` |
 | El plano de arranque viaja en `PAGEGROUP+4` y se turna uno a uno | con `n = 1` el invitado pide `plane 1 page 3` (y el modelo sirve el bloque del plano 1 en la página 3); con `n = 128` caben justo 64 pasos × 2 planos | traza del modelo + `mumin_convert_into_pblkgroup` (`nand.ko@0x3d7c`, valida que los dos planos declaren el mismo número de bloques) |
+| **La página del grupo es `page·planos + plano + i`** (07-12-2026) | `PAGEGROUP+8` es la página **dentro del plano** y `+4` el plano: `mumin_ebm_convert_into_pblkgroup` deja la página lineal del grupo en `+8` y `mumin_map_tulist` la parte con `+4 = página % planos`, `+8 = página / planos`. La tirada avanza una página del grupo por sector-página: con el plano 1 página 0 arrancando en el sector 2, lo que sigue es el plano 0 **página 1** | REA `nand.ko` (`mumin_map_tulist`, `mumin_ebm_convert_into_pblkgroup`) + bytes de `dnflasha3` en la NAND (`runs/ldec184b`) |
 
 Implementado en el parche `184-nand-chip-de-la-camara.patch`: `blk_fis(par, plano) = 2·par + plano`,
-página `page + i/planos`, plano `(plano0 + i) % planos`, y `read_extra_of_top_pages` avanzando de par
-en par. **Resultado medido:** con eso `mumin_mount()` **monta** y el kernel lee la tabla de
-particiones entera —`nflasha0: p1 p2 p3 p4 p5 p6 p7 p10 p11 p15 p16 p17 p18 p23`— en un arranque en
-frío sobre una NAND provisionada con esa misma geometría (`runs/diag184c`, 173 líneas de `klog`).
-Antes de este reparto el montaje fallaba con `-65541` y el dispositivo ni aparecía.
+página del grupo `page · planos + plano0 + i` → `plano = página % planos`, `page = página / planos`, y
+`read_extra_of_top_pages` avanzando de par en par. **Resultado medido:** con eso `mumin_mount()`
+**monta**, el kernel lee la tabla de particiones entera —`nflasha0: p1 p2 p3 p4 p5 p6 p7 p10 p11 p15
+p16 p17 p18 p23`— y el arranque en frío **llega al userland** (`runs/diag184c` y `runs/arr184`, 338
+trozos de `ulog`). Antes de este reparto el montaje fallaba con `-65541` y el dispositivo ni aparecía.
 
-Lo que **todavía no** llega es el userland: la traza se corta justo después de
-`WBI partition[5]: id=2, start_secor=0, num_sectors=121344` y la pantalla queda negra, así que algo
-del camino de lectura del sistema (no del montaje) sigue sin cuadrar. Se sigue por ahí; mientras no
-se cierre, el defecto del devinfo de la cámara queda **NO fiel en su efecto** y cada veredicto lo dice.
+**La página de una tirada que arranca en el plano 1 (corregido el 07-12-2026).** Con
+`page + i/planos` la tirada se quedaba una página atrás en cuanto `plane0 = 1`, y eso es justo lo que
+pide el descompresor: el bloque 0 de `dnflasha3` empieza en el sector 2 (el `TPZL` ocupa 1 024 B), o
+sea «plano 1 página 0». Medido con un volcado de `do_ldec` en los dos modelos (`runs/ldec184b` frente
+a `runs/ldec-defb`): el modelo por defecto descomprime 65 536 B y el de `184` solo 1 251 B — la
+cabecera FAT12 salía bien y el resto era basura, así que el `mount` de `dnflasha3` salía, `av-cam.bin`
+no (`a6kcopy: cannot open input file`) y la etapa 1 moría con `FAILED: image stage`. La prueba de que
+la fórmula nueva es la de la cámara está en los bytes: con `plano = página % 2`, `page = página / 2`,
+los 51 sectores del bloque 0 se leen como `0xAD/0 · 0xAC/1 · 0xAD/1 · 0xAC/2 …` y descomprimen los
+65 536 B **idénticos** a los del `dev/nflasha3` oficial. Lo vigila
+`tests/emu/test_nand_grupo_dos_planos.py`.
+
+Con eso el defecto del devinfo de la cámara deja de ser «no fiel en su efecto»: el frío con `184` y
+las 13 palabras de la cámara llega al userland (arranque en frío a la pantalla de disparo).
 
 ## 2. `dev_info` (13 palabras, SRAM del ARM7 en `+0x3F00`)
 

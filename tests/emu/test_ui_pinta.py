@@ -38,7 +38,9 @@ def test_el_termistor_de_caja_no_vale_cero_y_lleva_el_codigo_medido():
     assert "out[0x3a] = 0x8f;" in ultimo and "out[0x3e] = 0x67;" in ultimo
     pila = [ln for ln in orden.splitlines() if ln and not ln.startswith("#")]
     assert pila.index("186-termistor-de-la-camara.patch") < pila.index("187-submicro-memoria.patch"), "186 va antes de 187"
-    assert pila[-1] == "188-rtc-hora-puesta.patch"
+    # la geometría del chip va la ÚLTIMA: reescribe el reparto de cxd90014_nand.c de 114 y 127
+    assert pila[-1] == "184-nand-chip-de-la-camara.patch"
+    assert "188-rtc-hora-puesta.patch" in pila and pila.index("187-submicro-memoria.patch") < pila.index("188-rtc-hora-puesta.patch")
 
 
 @pytest.mark.parametrize("png", ["ui-fabrica-134.png", "ui-cfw-134.png"])

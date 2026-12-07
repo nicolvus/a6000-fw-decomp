@@ -1,5 +1,24 @@
 # Estado actual — léeme primero
 
+> **Cierre del 07-12-2026 (§17.10).** (1) **La parada de `184` era una página**: `pg_de_grupo` repartía la tirada como
+> `page + i/planos`, y la tirada del descompresor **arranca en el plano 1** (`soff 2`: el `TPZL` ocupa 1 024 B). Con
+> `plane0 = 1` se quedaba una página atrás y el bloque de 64 KiB de `dnflasha3` descomprimía 1 251 B en vez de 65 536
+> (`runs/ldec184b`), así que el `mount` salía, `av-cam.bin` no, y la etapa 1 moría con `FAILED: image stage`. La fórmula
+> buena —`PAGEGROUP+8` es la página del plano, `+4` el plano, página del grupo `page·planos + plano + i`— está en la REA
+> de `mumin_map_tulist`/`mumin_ebm_convert_into_pblkgroup` y la confirman los bytes (65 536 B idénticos al
+> `dev/nflasha3` oficial). Con eso: etapa 1 completa, `LD3: Load Image WBI1 MODE#11`, **userland** (`runs/arr184`), la
+> escalera por USB **sella con el devinfo de la cámara** hasta `SSBI Create Completed!` (`runs/esc184`) y la aceptación
+> da 12 pasos en verde y 0 rojos (`build-acept184c`, `build-acept184d`). **`184` entra en `orden.txt` (la última) y es
+> el defecto**: las NAND de antes (4096 B de página) hay que reprovisionarlas. D-30 y D-32 **cerradas**; EMU-FID-NAND184-LDEC
+> y EMU-FID-DEVINFO-182 también. Regresión: `tests/emu/test_nand_grupo_dos_planos.py`. (2) **D-33 en frío: no era
+> divergencia, era el autoapagado de la cámara.** A los ~90 s sin teclas el invitado pide apagarse
+> (`OFF_BY_APO1`, `factor 8`, `runs/d33g1`) y la captura a 140 s sale negra; medido a los 45 s, el frío con `rtc-persist`
+> y `188` da **pantalla de disparo, sin aviso y foto de 6000×4000 en 3,1 s** con la hora puesta (`runs/d33-frio`). La
+> cámara real lo confirma (C-22 **respondida por el usuario**: con la pila interna buena, sacar la batería conserva la
+> hora; el que la pierde es el CFW). D-33 **cerrada**. (3) Dos averías del arnés arregladas de paso: el paso `verifica`
+> de `aceptar.py` le daba el `.dat` al verificador (que come un `firmware.tar`) y el primer disparo tras una pausa se lo
+> comía el invitado.
+
 > **Revisión del 07-12-2026 (§17.9).** (1) **D-33 cerrada en caliente (parche `188`)**: el aviso volvía porque las
 > corridas lo **cancelaban** (la fecha quedaba «No ajustado») y porque el modelo seguía en `DATE[1]` tras poner la hora;
 > con el asistente completo (`scripts/emu/prueba_d33_intro.py`) y `188`, palanca off/on sale `DATE[2]` y **sin aviso**

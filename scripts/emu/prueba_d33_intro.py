@@ -6,6 +6,13 @@ vuelve a preguntar en el siguiente encendido. Aquí el arranque 1 recorre el asi
 (Intro → área → Fecha/Hora → cambiar el día → Intro → botón Intro → PlayMemories Aceptar), se apaga con
 la palanca, y el arranque 2 —misma NAND, mismo `rtc-persist` y misma memoria del sub-micro (`submicro-mem`, parche 187)— mide el aviso y dispara.
 
+**El arranque 2 se mide a los 45 s, no a los 140** (07-12-2026): a partir de ~1 min sin teclas el propio
+invitado hace su autoapagado (`[M_ROOT] setCautionOffFactor() OffFactor : OFF_BY_APO1`, `factor 8` en la
+trama del sub-micro) y la pantalla queda negra; medido a 140 s eso parecía «pide apagarse y no llega a la
+imagen», y era el APO de la cámara por falta de teclas (`runs/d33f1`: a 45 s pantalla de disparo, aviso no,
+foto 6000×4000 con la hora puesta). La carpeta de la SD la nombra el invitado con su fecha
+(`10140102`), así que se buscan todas las de `DCIM`.
+
 Uso: prueba_d33_intro.py [carpeta] [--solo-dos]   (por defecto RAIZ/runs/d33-intro)
 """
 import io
@@ -39,14 +46,31 @@ def oscura(png: Path) -> bool:
     return max(Image.open(png).convert("L").getextrema()) < 16
 
 
-def lista() -> list[str]:
-    out = subprocess.run(["mdir", "-b", "-i", f"{sd}@@{K.SD_OFFSET}", "::/DCIM/10040101"],
+def carpetas() -> list[str]:
+    """Las carpetas de `DCIM`: el invitado nombra la suya con SU fecha (p. ej. `10140102`)."""
+    out = subprocess.run(["mdir", "-b", "-i", f"{sd}@@{K.SD_OFFSET}", "::/DCIM"],
                          capture_output=True, text=True, check=False).stdout
-    return [x.split("/")[-1] for x in out.split() if x.upper().endswith(".JPG")]
+    return [x.split("/")[-2] for x in out.split() if x.startswith("::/DCIM/") and not x.endswith("/.")]
+
+
+def ficheros() -> dict[str, str]:
+    """`{nombre: ::/DCIM/<carpeta>/<nombre>}` de los JPEG que hay ahora en la tarjeta."""
+    out = {}
+    for c in carpetas():
+        d = subprocess.run(["mdir", "-b", "-i", f"{sd}@@{K.SD_OFFSET}", f"::/DCIM/{c}"],
+                           capture_output=True, text=True, check=False).stdout
+        for x in d.split():
+            if x.upper().endswith(".JPG"):
+                out.setdefault(x.split("/")[-1], f"::/DCIM/{c}/{x.split('/')[-1]}")
+    return out
+
+
+def lista() -> set[str]:
+    return set(ficheros())
 
 
 def completo(nombre: str) -> bool:
-    d = subprocess.run(["mtype", "-i", f"{sd}@@{K.SD_OFFSET}", f"::/DCIM/10040101/{nombre}"],
+    d = subprocess.run(["mtype", "-i", f"{sd}@@{K.SD_OFFSET}", ficheros()[nombre]],
                        capture_output=True, check=False).stdout
     try:
         im = Image.open(io.BytesIO(d))
@@ -57,10 +81,15 @@ def completo(nombre: str) -> bool:
         return False
 
 
+# a los ~1 min sin teclas el invitado hace su autoapagado (APO1) y la pantalla queda negra: el frío se
+# mide antes. El arranque del asistente sí necesita el minuto largo (kernel + WBI + userland).
+ESPERA_FRIO, ESPERA_ASISTENTE = 45, 140
+
+
 def arranque(tag: str, completar: bool) -> dict:
     s = K.Sesion(nand, carpeta / f"vm-{tag}", sd=sd, extra=("-M", f"sony-a6000,rtc-persist={rtc},submicro-mem={smem}"))
     try:
-        time.sleep(140)
+        time.sleep(ESPERA_ASISTENTE if completar else ESPERA_FRIO)
         png = s.captura(carpeta / f"{tag}-0.png")
         r = {"tag": tag, "dialogo": K.dialogo(png), "negra": oscura(png), "ulog": len(s.ulog())}
         if completar:
@@ -83,7 +112,7 @@ def arranque(tag: str, completar: bool) -> dict:
                                         if "power" in x or "RTC" in x or "DATE" in x][:12]}
             r["apagado_final"] = s.apaga()     # sin esto el arranque 2 sería «batería fuera con la cámara encendida»
         else:
-            antes, t0, foto = set(lista()), time.time(), None
+            antes, t0, foto = lista(), time.time(), None
             s.tecla("spc", 1500)
             while time.time() - t0 < 60:
                 nuevos = [x for x in lista() if x not in antes]
@@ -95,6 +124,8 @@ def arranque(tag: str, completar: bool) -> dict:
             r["dialogo_tras_foto"] = K.dialogo(s.captura(carpeta / f"{tag}-tras-foto.png"))
         log = s.qemu_log()
         r["rtc"] = [x.split("sony-a6000: ")[-1] for x in log.splitlines() if "RTC" in x]
+        # el autoapagado del invitado: si sale, la corrida se midió después del APO y no vale
+        r["apo"] = [x for x in s.ulog() if "OffFactor" in x or "OFF_BY_APO" in x]
         return r
     finally:
         s.para()

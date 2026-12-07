@@ -22,6 +22,12 @@
 #   9. 111, 113, 114, 127, 115: NAND, L2X0 y escalera/compresor (ficheros propios);
 #      127-nand-huecos depende de 114 (mismo cxd90014_nand.c).
 #  10. 16-backup-modelo: ficheros de provision/ (a6kcopy.c, loader.sh).
+#  11. 184-nand-chip-de-la-camara: va la ÚLTIMA aunque su número sea el más bajo de la
+#      cola, porque cambia la geometría del chip (PSZ 2048, 4096 bloques, dos planos) y
+#      reescribe el reparto de grupos de cxd90014_nand.c que 114 y 127 dejaron cerrado.
+#      Desde el 07-12-2026 es el defecto: la NAND que se provisiona con él es la de la
+#      cámara (512 MiB, 2048 B de página); las NAND de antes (4096 B de página) no se
+#      pueden abrir con este modelo y hay que reprovisionarlas (`provision.sh`).
 #
 # Fuera de la lista a propósito: 112-bloque-anadido-autorrelativo NO es un parche del
 # árbol de QEMU (tocaba scripts/wbi/audita_wbi.py de este repositorio) y su cambio ya
@@ -64,3 +70,4 @@
 186-termistor-de-la-camara.patch
 187-submicro-memoria.patch
 188-rtc-hora-puesta.patch
+184-nand-chip-de-la-camara.patch
