@@ -847,3 +847,33 @@ la ficha C-20 (`/sys/module/*/sections/*`) **se retira** porque ya no hace falta
 
 Pruebas: `tests/emu/test_va_pa.py` (4) — traducción, secciones del módulo, C-18 y C-02 — y
 `tests/emu` entero: **136 pasan, 14 omitidas**.
+
+### 17.8 NAND: el reparto del grupo de dos planos (REA en `nand.ko`) y qué queda
+
+La ficha D-30 pedía, antes de dar por necesaria la geometría física (C-21), hacer la REA del reparto
+de un grupo de **128 páginas en dos planos**. Está hecha y con ella el modelo deja de fallar el
+montaje. Resumen (detalle y tabla de evidencia en `docs/emu/NAND_PROTOCOL.md` §1.3):
+
+- El bloque lo elige el **plano**, no la entrada de la lista de `GINFO`: con `A6K_NAND_LOG=1` la lista
+  del grupo repite el par (`b0 0x7aa b1 0x7aa`).
+- `pblk` es el índice de **par** y el bloque físico es `2·par + plano`, que es lo que dice
+  `reg[0x270] = 1` («el plano 1 empieza en el bloque 1») del controlador vivo.
+- La página de una tirada es **lineal sobre el grupo** y los planos se turnan (`page + i/planos`): así
+  caben 128 páginas = 64 pasos × 2 planos. `mumin_read_pages` (`nand.ko@0x3c18`) sólo exige
+  `page + n <= dev->[0x14]`, o sea que una tirada **puede cruzar de bloque**;
+  `mumin_convert_into_pblkgroup` (`@0x3d7c`) valida que los dos planos declaren el mismo número de
+  bloques.
+- `read_extra_of_top_pages` cuenta **pares**: la cámara pide `blk 0xc n 2042` = 2048 − 6 reservados.
+
+Con eso, más `PSZ 2048`, `NBLK 4096` y el `init_param` medido, el resultado medido es:
+
+| Paso | Antes | Con el parche `184` |
+|---|---|---|
+| `provision.sh` | `mumin_mount() failed [-65543]`, sin `/dev/nflasha` | **`a6k-provision: OK`** (`runs/nand184c-prov.log`) |
+| Tabla de particiones | `nflasha0: unknown partition table` | **`nflasha0: p1 p2 p3 p4 p5 p6 p7 p10 p11 p15 p16 p17 p18 p23`** (`runs/diag184c`, 173 líneas de klog) |
+| Arranque hasta `init (1)` | no | **todavía no**: la traza se corta tras `WBI partition[5]: id=2, start_secor=0, num_sectors=121344`, `ulog` 0, CPU 0 en el reposo `0x40049e9c` (`runs/diag184d`, 4 min; también en una corrida de 15 min) |
+
+Por eso el parche vive en `scripts/emu/maquina/experimental/184-nand-chip-de-la-camara.patch`, **fuera
+de `orden.txt`**: el modelo que se usa sigue sirviendo su chip (4096 B de página, 2048 bloques) y las
+pruebas de escalera siguen con `A6K_DEVINFO=antiguo`, con el efecto del devinfo real marcado
+`NO_VERIFICADO`. D-30 queda **abierta y avanzada**; D-32 (registros) queda cerrada dentro de `184`.
