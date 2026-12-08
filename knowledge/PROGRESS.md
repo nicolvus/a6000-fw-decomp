@@ -1822,3 +1822,17 @@ rehecha == el `av-cam` del paquete, 0 de 11 427 236 bytes distintos. `tests/emu`
 Informe §17.15, ficha `EMU-FID-BASE-380`. Próximo paso exacto: que la build escriba su `--funciones` en el
 `container.json` y `aceptar.py` lo lea de ahí, para no tener que pasarlo a mano.
 
+### 08-12-2026 (2) — el juego de funciones de `verifica` sale del paquete, no de una bandera
+
+El paso quedaba **rojo por defecto**: `verifica_cfw428` compara el `av-cam` con la pila de `--funciones` y el 4.28
+entregado lleva `minss`, así que `avcam.bytes_en_el_paquete` fallaba por 149 B salvo que alguien pasara la bandera.
+Hecho: `aceptar._juego_de(paquete)` lo lee del `container.json` de la build (que ahora escriben
+`build_package_nflasha15` con `funciones=`; le pasan el suyo `build_cfw_film`, `build_cfw_completo` y
+`construye_cfw428_fb`, y solo se acepta si el `tar_sha256` coincide con el paquete) y, si no lo trae, del 4.28
+entregado (`FUNCIONES_428` = `film,pp,exfine,nr,fb,minss`); el paso deja `funciones` y `funciones_de` en el JSON y
+`--funciones` queda solo para forzar. Medido sin QEMU: `aceptar.py --solo-offline … --paquete
+…/cfw428-listo2/package-4.28/firmware_packed.dat --json` **sin banderas** → `verifica` `{"ok": true, "detalle": "36
+comprobaciones, todo_ok"}`. Regresión: `tests/emu/test_verifica_funciones.py` (4 + 1 opt-in). Ficha
+`EMU-FID-VERIF-FUNCIONES`, informe §17.15(d). Próximo paso exacto: cuando se reconstruya el 4.28, comprobar que su
+`container.json` trae `funciones` y que `funciones_de` dice de ahí.
+

@@ -322,7 +322,8 @@ def main(out: Path, version: str, looks: Path = LOOKS, pp: bool = False, maximo:
     rep15 = build_nflasha15.main(C.DEV_A / "nflasha15", files, nf15)
     base = out / "base-film.tar"
     rep_base = build_base_pp.main(C.BASE_TAR, base, bionz=bionz_de(funciones))
-    res = build_package_nflasha15.main(nf15, out / f"pkg-{version}", base, version, darwin_v3=True, sin_wbi=True)
+    res = build_package_nflasha15.main(nf15, out / f"pkg-{version}", base, version, darwin_v3=True, sin_wbi=True,
+                                       funciones=",".join(sorted(funciones)))
     (out / "build-nflasha15.json").write_text(json.dumps(rep15, indent=1))
     (out / "build-base.json").write_text(json.dumps(rep_base, indent=1))
     return res

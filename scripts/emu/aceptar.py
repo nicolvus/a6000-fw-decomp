@@ -59,16 +59,46 @@ def offline(carpeta: Path) -> dict:
     return pasos
 
 
+# El `--funciones` del 4.28 **entregado** (`build/cfw428-listo2`): lleva Min.SS además del juego del
+# verificador. Medido el 08-12-2026 sobre su `av-cam`: `bionz_de` con este juego lo reproduce byte a byte
+# (0 de 11 427 236 distintos) y con el defecto del verificador fallaban justo los bytes de `minss` (149).
+FUNCIONES_428 = "film,pp,exfine,nr,fb,minss"
+
+
+def _juego_de(paquete: Path) -> tuple[str, str]:
+    """{a qué tar corresponde: funciones} del `container.json` que deja la build, junto al paquete."""
+    for c in (paquete.parent / "container.json",
+              paquete.parent.parent / "container.json",
+              *sorted(paquete.parent.parent.glob("pkg-*/container.json"))):
+        if not c.is_file():
+            continue
+        try:
+            d = json.loads(c.read_text())
+        except (OSError, ValueError):
+            continue
+        if not d.get("funciones"):
+            continue
+        # Si el paquete es el tar y el container dice cuál es, tienen que ser el mismo: si no, es
+        # metadata de otra build y no se usa.
+        if (paquete.suffix == ".tar" and d.get("tar_sha256")
+                and hashlib.sha256(paquete.read_bytes()).hexdigest() != d["tar_sha256"]):
+            continue
+        return str(d["funciones"]), f"container.json del paquete: {c}"
+    return FUNCIONES_428, (f"el juego del 4.28 entregado ({FUNCIONES_428}): ni el paquete ni su build lo "
+                           "declaran (el `container.json` no trae `funciones`)")
+
+
 def verifica(paquete: Path, carpeta: Path, funciones: str | None = None) -> dict:
     """Bytes del paquete con `verifica_cfw428` (solo si se da el `.dat`/`.tar`).
 
     El verificador come un `firmware.tar`; si lo que se le pasa es el `.dat` que se entrega, se
     descomprime antes (`e25_05.build_packages.unpack`, el mismo camino que `emu inject`). Sin esto el
     paso moría con `TarError` al interpretar el `.dat` como tar (medido el 07-12-2026 con el 4.28).
-    `funciones` es el `--funciones` con el que se construyó el paquete (G125): el 4.28 entregado lleva
-    `minss`, así que sin decirlo el verificador compara contra una pila que no es la suya y el `av-cam`
-    sale distinto (medido el 08-12-2026: `avcam.bytes_en_el_paquete` falso con el defecto y verdadero
-    con `film,pp,exfine,nr,fb,minss`).
+    El `--funciones` (G125) **no se pasa a mano**: sale del `container.json` que la build deja junto al
+    paquete y, si no lo trae, del juego con el que se construyó el 4.28 entregado (`FUNCIONES_428`). Con
+    el defecto del verificador —sin `minss`— el `av-cam` del 4.28 salía distinto por 149 B (medido el
+    08-12-2026), así que el verde no puede depender de una bandera. Se deja escrito en el JSON del paso
+    qué juego se usó y de dónde salió; `funciones` (el argumento) solo manda si alguien lo fuerza.
     """
     base = RAIZ / "build/cfw425/firmware.tar"
     # `verifica_cfw428` saca de la base 3.80 (`build_cfw_completo.BASE_TAR`) el `av-cam` de origen de
@@ -78,6 +108,7 @@ def verifica(paquete: Path, carpeta: Path, funciones: str | None = None) -> dict
     referencia = base_380.asegura()
     if referencia is None:
         return {"ok": False, "bloqueado": True, "causa": base_380.causa()}
+    juego, de_donde = (funciones, "el argumento `--funciones`") if funciones else _juego_de(paquete)
     temporal = None
     if paquete.suffix == ".dat":
         from e25_05.build_packages import unpack
@@ -98,9 +129,7 @@ def verifica(paquete: Path, carpeta: Path, funciones: str | None = None) -> dict
                 "causa": f"falta el paquete base para verificar: {base} (no está en el repo ni en "
                          "a6000-archivo/build)"}
     orden = [PY, "scripts/gui/verifica_cfw428.py", str(paquete), "--rapido",
-             "--json", str(carpeta / "verifica.json")]
-    if funciones:
-        orden += ["--funciones", funciones]
+             "--json", str(carpeta / "verifica.json"), "--funciones", juego]
     r = subprocess.run(orden, check=False, cwd=RAIZ, capture_output=True, text=True,
                        timeout=1800)
     if temporal is not None:
@@ -113,6 +142,7 @@ def verifica(paquete: Path, carpeta: Path, funciones: str | None = None) -> dict
     comprobaciones = len([k for k, v in d.items() if isinstance(v, bool)])
     return {"ok": ok, "detalle": f"{comprobaciones} comprobaciones, todo_ok" if ok
             else (fallos or (r.stdout + r.stderr)[-200:]),
+            "funciones": juego, "funciones_de": de_donde,
             "base_380": f"{referencia} ({base_380.SHA256_BASE[:16]}…)"}
 
 
@@ -381,9 +411,9 @@ def main() -> int:
     ap.add_argument("nand", type=Path, nargs="?")
     ap.add_argument("carpeta", type=Path, nargs="?", default=Path("build/emu/aceptar"))
     ap.add_argument("--paquete", type=Path, help="firmware_packed.dat o firmware.tar que se dice estar probando")
-    ap.add_argument("--funciones", help="G125: --funciones con el que se construyó el paquete "
-                                        "(por defecto, las del 4.28: film,pp,exfine,nr,fb; el entregado lleva "
-                                        "además minss)")
+    ap.add_argument("--funciones", help="solo para forzar el juego: por defecto sale del container.json del "
+                                        "paquete y, si no lo trae, del que se usó para el 4.28 entregado "
+                                        "(film,pp,exfine,nr,fb,minss)")
     ap.add_argument("--segundos", type=int, default=180)
     ap.add_argument("--dialogos", type=int, default=4)
     ap.add_argument("--solo-offline", action="store_true")

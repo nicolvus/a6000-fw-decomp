@@ -1636,17 +1636,31 @@ estar mal. Lo que se midió, sobre el paquete del 4.28 que hay en el otro worktr
 
 1. **`aceptar.py` no decía con qué `--funciones` se construyó el paquete.** Con el defecto del verificador
    (`film,pp,exfine,nr,fb`) el paquete entregado sale con `avcam.bytes_en_el_paquete: false` por **149 bytes**
-   (le falta `minss` en la pila esperada) y el paso se pondría en rojo por un dato del arnés, no del paquete.
-   Ahora `aceptar.py --funciones …` lo pasa a `verifica_cfw428.py`. La corrida de verdad:
+   (le falta `minss` en la pila esperada) y el paso se ponía en rojo por un dato del arnés, no del paquete.
+   Arreglado **de raíz, sin banderas**: `aceptar._juego_de(paquete)` resuelve el juego en este orden y lo deja
+   escrito en el JSON del paso (`funciones`, `funciones_de`):
+
+   1. el `container.json` que la build deja junto al paquete (`pkg-<versión>/container.json`), que ahora lo
+      escribe `build_package_nflasha15.main(..., funciones=…)` — `build_cfw_film` pasa su `--funciones` y
+      `build_cfw_completo` su `"pp"`. Solo se usa si el `tar_sha256` que declara es el del paquete: metadata de
+      otra build no vale;
+   2. si no lo trae (los `.dat` que corren hoy se construyeron antes de este cambio), `aceptar.FUNCIONES_428`
+      = `film,pp,exfine,nr,fb,minss`, con el comentario de dónde sale (los 149 B medidos aquí).
+
+   `--funciones` sigue existiendo solo para forzar un juego a mano. La corrida de verdad, **sin banderas**
+   (08-12-2026, el `.dat` de entrega):
 
    ```
-   $ python3 scripts/emu/aceptar.py --solo-offline --paquete …/cfw428-listo2/firmware.tar \
-       --funciones film,pp,exfine,nr,fb,minss
+   $ python3 scripts/emu/aceptar.py --solo-offline ~/.cache/a6000-emu/emu-fidelidad/runs/verif-380-2 \
+       --paquete …/cfw428-listo2/package-4.28/firmware_packed.dat --json
    PASS  pila / devinfo / inject / verifica      BLOQ  arranque_frio     NO LISTO ; bloqueados: ['arranque_frio']
    ```
 
-   `pasos.verifica` queda `{"ok": true, "detalle": "36 comprobaciones, todo_ok", "base_380": "…/base-380.tar (ac842a7422198462…)"}` (`build/emu/aceptar/verifica.json`) y el único bloqueo que
-   queda es el `arranque_frio` opt-in (`A6000_FRIO=1`, que sí necesita QEMU y lo corre otro subagente).
+   `pasos.verifica` = `{"ok": true, "detalle": "36 comprobaciones, todo_ok", "funciones":
+   "film,pp,exfine,nr,fb,minss", "funciones_de": "el juego del 4.28 entregado (…): ni el paquete ni su build lo
+   declaran (el container.json no trae funciones)", "base_380": "…/base-380.tar (ac842a7422198462…)"}`
+   (`build/emu/aceptar/aceptacion.json`). El único bloqueo que queda es el `arranque_frio` opt-in
+   (`A6000_FRIO=1`, que sí necesita QEMU y lo corre otro subagente).
 2. **Un `is_file()` no distingue una base de un symlink roto.** El paso daba por bueno el criterio «existe o no
    existe»; ahora `base_380.esta_bien()` exige tamaño y sha256, y el mensaje de bloqueo lleva **las dos rutas que
    faltan, sus dos sha256, el sha256 que tendría que salir y el comando que lo rehace** — nunca un «no se
@@ -1657,8 +1671,13 @@ tiene 105 miembros, la WBI y el `/usr` de Sony, `av-cam` == 3.38 + tres estados 
 un fichero que no es ese tar (ni un symlink roto) no pasa por la base; sin base ni artefactos el paso sale
 `BLOQUEADO` con ruta, sha256 y receta; y `aceptar.py`/`verifica_cfw428.py` usan el resolvedor. Con la base en su
 sitio se desbloquean además `tests/gui/test_og_pila_bytes.py` (pila con OpenGate sobre la base real: 1 passed) y
-`tests/test_avcam_fuente.py` (`av-cam` extraído del tar construido). Queda: (i) el límite sigue siendo que los
+`tests/test_avcam_fuente.py` (`av-cam` extraído del tar construido). `tests/emu/test_verifica_funciones.py` (4
+más uno opt-in con el paquete de verdad, `A6000_VERIFICA428=1 A6000_PAQUETE428=<.dat|.tar>`) fija el resolvedor
+del juego: container del paquete, container sin `funciones`, container de otra build que no cuadra por
+`tar_sha256`, y que el paso llama al verificador **con** el juego resuelto sin que nadie lo pase. Queda: (i) el
+límite sigue siendo que los
 artefactos del 3.38 están en **otro** clon — en un PC sin ellos el paso vuelve a `BLOQUEADO` con nombre y ruta,
 que es lo que debe hacer; (ii) `verifica` sobre el `.dat` del SSD y sobre la NAND sellada no se ha podido correr
-hoy (el SSD no está montado); (iii) `avcam.bytes_en_el_paquete` depende de acertar `--funciones`, así que
-conviene que la build escriba su `--funciones` en el `container.json` y `aceptar.py` lo lea de ahí.
+hoy (el SSD no está montado); (iii) los `.dat` de entrega que ya existen no traen `funciones` en su
+`container.json`, así que se miden con el juego del 4.28 de la tabla — la próxima build lo escribe y ese
+`funciones_de` pasará a decir de dónde viene de verdad.
