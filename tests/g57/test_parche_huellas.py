@@ -25,8 +25,8 @@ FB_IDS = (("fb_n", 0x107020E), ("fb_paso", 0x107020F))
 FB_CUEVAS = (0x43FB8160, 0x43FB8220, 0x43FB8220, 0x43FB8240, 0x43FB8240)
 
 HUELLAS = {
-    "serie_0x264ed8": "e99ccb3c815fce11a24faf73235a8da2ebb94516aad44e46292172a55d3083f6",
-    "serie_0x264f5c": "e67a650fecd03ce5b2ba719098be19534c33e5895c10a6dd3b9f3a2b38168995",
+    "serie_0x264ed8": "c2cd706b1a5b9ddd230fe47d58611f7d7fc711a7df3037f2a12610676d2b1582",
+    "serie_0x264f64": "7b1267a28c245ac6e1069ec0c448087a623243ae6e4cdd32b9ae7d2b71742e4f",
     "avcam_cueva": "9c606f30b73726101a6d218baa260047f8deb00f1211b3f18b8e4718ee3e469f",   
     "avcam_envoltorio": "ee65235d56dfac975151d5c84c8f33116cea439ca9ae3ee794fe0dc14ce599c1",
 }
@@ -43,7 +43,7 @@ def ids_del_cfw(monkeypatch):
 
 def test_huellas_del_motor_de_serie(ids_del_cfw):
     piezas = F.piezas()
-    assert [hex(va) for va in sorted(piezas)] == ["0x264ed8", "0x264f5c"]
+    assert [hex(va) for va in sorted(piezas)] == ["0x264ed8", "0x264f64"]
     for va, code in piezas.items():
         nombre = f"serie_{hex(va)}"
         assert hashlib.sha256(code).hexdigest() == HUELLAS[nombre], (nombre, len(code))

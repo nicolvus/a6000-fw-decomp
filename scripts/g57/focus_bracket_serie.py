@@ -99,8 +99,8 @@ def _celda() -> str:
 def cueva_serie_bytes() -> bytes:
     """Armado de la serie en el disparo inmediato: una sola vez por pulsación, y deja pasar el disparo original (1.ª toma al instante).
 
-    Celda: `+0` tomas hechas, `+4` N de la serie en curso (0 = no hay serie). Con N ya armado no vuelve a armar, así que un segundo disparo
-    durante la serie no la reinicia.
+    Celda: `+0` tomas hechas, `+4` N de la serie en curso (0 = no hay serie). Con N en la celda y el objeto armado (REPEAT ≠ 0) no vuelve a armar,
+    así que un segundo disparo durante la serie no la reinicia; si el objeto está en reposo, la N es de una serie cortada y se arma una nueva.
     """
     asm = f"""
         push {{r0, r1, r2, r3, r12, lr}}
@@ -109,7 +109,10 @@ def cueva_serie_bytes() -> bytes:
         mov r12, r0
         {_celda()}
         ldr r1, [r0, #4]
+        cbz r1, arma_fs
+        ldr.w r1, [r4, #0x1a4]
         cbnz r1, fin_fs
+    arma_fs:
         movs r1, #1
         str.w r1, [r4, #0x1a4]
         str.w r1, [r4, #0x1b4]
@@ -285,11 +288,11 @@ def emular(img: bytes, n: int):
 DISPARO_INI = 0x67DD4E      # `mov r0, r4` inmediatamente antes del `bl` de disparo inmediato
 
 
-def emular_pulsacion(img: bytes, n: int):
+def emular_pulsacion(img: bytes, n: int, celda: tuple[int, int] = (0, 0), objeto: dict[int, int] | None = None):
     """Emula los dos bytes de fábrica del sitio de disparo (`0x67dd4e`: `mov r0, r4` + `bl`) y devuelve (objeto, celda) al llegar al emisor.
 
     Funciona igual con la imagen original (el `bl` va directo a `0x67b4b0`: una sola toma y el autodisparador sin armar) que con la parcheada
-    (el `bl` pasa por la cueva, que arma la serie). `n` es el N del ajuste «Focus Bracket».
+    (el `bl` pasa por la cueva, que arma la serie). `n` es el N del ajuste «Focus Bracket»; `celda` y `objeto` fijan el estado previo.
     """
     from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_THUMB, Uc
     from unicorn.arm_const import (
@@ -308,8 +311,11 @@ def emular_pulsacion(img: bytes, n: int):
     mu.mem_map(obj, 0x1000)
     mu.mem_map(pila, 0x10000)
     mu.mem_map(0x10E2000, 0x2000)
-    for off, val in ((0x1A0, 0x3E8), (0x1A4, 0), (0x1B4, 0), (0x1B8, 0xDEAD), (0x1BC, 0), (0x1C8, 1), (0x268, 0x12345)):
+    previo = {0x1A0: 0x3E8, 0x1A4: 0, 0x1B4: 0, 0x1B8: 0xDEAD, 0x1BC: 0, 0x1C8: 1, 0x268: 0x12345} | (objeto or {})
+    for off, val in previo.items():
         mu.mem_write(obj + off, val.to_bytes(4, "little"))
+    for k, val in enumerate(celda):
+        mu.mem_write(CELDA + 4 * k, val.to_bytes(4, "little"))
     valores = [v for _, v in cfw.POR_ID["fb_n"].opciones]
     idx = valores.index(n) if n in valores else 200
 

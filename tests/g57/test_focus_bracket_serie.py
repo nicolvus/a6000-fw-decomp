@@ -106,6 +106,19 @@ def test_despues_la_pulsacion_arma_la_serie(img):
     assert celda == [0, 3], celda
 
 
+def test_serie_antigua_en_la_celda_no_bloquea_la_siguiente(img):
+    """Una serie cortada (captura fallida o cancelada) deja la celda con N y el objeto en reposo: la pulsación siguiente arma una serie nueva."""
+    est, celda = P.emular_pulsacion(img, 3, celda=(1, 3))
+    assert est == {"0x1a0": P.TICK_MS, "0x1a4": 1, "0x1b4": 1, "0x1b8": 0, "0x1bc": P.ESPERA_MS, "0x1c8": 1}, est
+    assert celda == [0, 3], celda
+
+
+def test_pulsacion_durante_la_serie_no_la_reinicia(img):
+    armado = {0x1A0: P.TICK_MS, 0x1A4: 1, 0x1B4: 1, 0x1B8: 0, 0x1BC: P.ESPERA_MS}
+    est, celda = P.emular_pulsacion(img, 5, celda=(2, 3), objeto=armado)
+    assert celda == [2, 3] and est["0x1a4"] == 1, (est, celda)
+
+
 @pytest.mark.parametrize("n", [3, 5, 10, 15, 20, 30])
 def test_serie_de_n_tomas(img, n):
     """N tomas = el disparo + N−1 rearmes del tick; en la N-ésima no se rearma y el objeto vuelve a su estado de reposo."""
