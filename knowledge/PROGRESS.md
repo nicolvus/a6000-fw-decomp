@@ -2167,3 +2167,14 @@ Próximo paso exacto: con lo que devuelva **C-28** (la tabla de 96 palabras de `
 modelo del codificador aplica **la tabla del invitado** —leerla por `address_space_read` en `cxd90014_sa.c` al
 pintar el fotograma, sin tocar nada más— y escribir el parche `198` en `scripts/emu/maquina/` + `orden.txt` con su
 prueba; si C-28 no llega, no se modela (el paso queda BLOQUEADO con la causa medida).
+
+## 08-12-2026 — Aceptación de 4.27 con NAND identificada
+
+Se reprodujo el error de procedencia de `aceptar.py` y se corrigió la copia de entrada. La 4.27
+abrió Fn tres veces en el QEMU anterior. En la pila actual, la inyección directa se detuvo en
+`Suspending console(s)` antes del primer reinicio BIS. Se empaquetó la 4.29 de ensayo.
+[Informe](../reports/emu-427-aceptacion-20261208.md) y ficha EMU-427-ACEPTACION.
+
+Próximo paso exacto: comprobar `sellada` en `escalera-usb-429/escalera.json` y usar esa NAND en
+`aceptacion428.py --nand` con el objetivo `ekit` si la escalera termina. Verificar la reanudación
+en cámara cuando esté autorizada, conservando el anillo boottime.

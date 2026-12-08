@@ -6,7 +6,9 @@ bloqueados, no en verde: si no, un `LISTO` no significa nada. Esto vigila esa re
 """
 from __future__ import annotations
 
-from aceptar import IDS_OFICIALES, veredicto  # type: ignore[import-not-found]
+import completa as K
+import pytest
+from aceptar import IDS_OFICIALES, maquina, veredicto  # type: ignore[import-not-found]
 
 
 def test_todo_en_verde_es_listo():
@@ -35,3 +37,40 @@ def test_un_fallo_de_verdad_si_cae():
     v, causa = veredicto({"arranque": {"ok": False}})
     assert v == "NO LISTO"
     assert "fallan ['arranque']" in causa
+
+
+@pytest.mark.parametrize("factor, termico", [(b"13", True), (b"1d", False)])
+def test_aceptacion_arranca_la_nand_pedida_y_distingue_factor_termico(tmp_path, monkeypatch, factor, termico):
+    origen = tmp_path / "firmware-427.nand"
+    origen.write_bytes(b"4.27")
+    maestra = tmp_path / "maestra.nand"
+    maestra.write_bytes(b"otro firmware")
+    monkeypatch.setattr(K, "copia_perfil", lambda _: {"nand": maestra, "props": "sony-a6000"})
+    monkeypatch.setattr(K, "sd_crea", lambda _: None)
+
+    class Sesion:
+        def __init__(self, nand, carpeta, **kwargs):
+            assert nand != origen
+            assert nand.read_bytes() == b"4.27"
+            nand.write_bytes(b"escritura del invitado")
+
+        def vivo(self):
+            return False
+
+        def klog(self):
+            return []
+
+        def ulog(self):
+            return []
+
+        def memoria(self, pa, n):
+            assert (pa, n) == (0x834C0000, 0x20000)
+            return b"EV OFF add_off_factor: 0x" + factor + b"\n"
+
+        def para(self):
+            pass
+
+    monkeypatch.setattr(K, "Sesion", Sesion)
+    pasos = maquina(origen, tmp_path / "resultado")
+    assert origen.read_bytes() == b"4.27"
+    assert pasos["arranque"]["factor_termico_observado"] is termico

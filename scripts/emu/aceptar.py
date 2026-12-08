@@ -21,6 +21,8 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -150,17 +152,14 @@ def maquina(nand: Path, carpeta: Path, segundos: int = 180, dialogos: int = 4) -
     import camara as C
     import completa as K
     import pp
+    from diff_boottime import BT_PA, TAM  # type: ignore[import-not-found]
 
     carpeta.mkdir(parents=True, exist_ok=True)
     sd = carpeta / "sd.img"
-    # El paso `foto` se mide sobre la maestra «cámara en uso» (`completa.perfil_camara`: NAND con el
-    # asistente hecho y el reloj conservado). Sin ella la cámara **pregunta la fecha en cada arranque**
-    # —fiel, es una cámara recién instalada— y con el aviso en pantalla el disparador no hace nada
-    # (D-28), así que lo medido sería el aviso. El arranque con el reloj perdido va aparte, abajo.
-    perfil = K.copia_perfil(carpeta / "perfil")
-    copia = perfil["nand"]
+    copia = carpeta / "camara.nand"
+    shutil.copyfile(nand, copia)
     K.sd_crea(sd)
-    s = K.Sesion(copia, carpeta / "vm", sd=sd, rtc_lost=False, extra=("-M", perfil["props"]))
+    s = K.Sesion(copia, carpeta / "vm", sd=sd)
     pasos: dict = {}
     try:
         espera = segundos
@@ -171,10 +170,11 @@ def maquina(nand: Path, carpeta: Path, segundos: int = 180, dialogos: int = 4) -
             time.sleep(5)
             espera -= 5
         klog = s.klog()
+        boottime = s.memoria(BT_PA, TAM)
         pasos["arranque"] = {"ok": any("init (1)" in ln for ln in klog) or bool(s.ulog()),
                              "init_en_el_anillo": any("init (1)" in ln for ln in klog),
                              "ulog": len(s.ulog()), "klog_lineas": len(klog),
-                             "apagado_por_termica": any("add_off_factor: 0x1d" in ln for ln in klog)}
+                             "factor_termico_observado": bool(re.search(rb"add_off_factor: 0x0*13\b", boottime))}
         (carpeta / "klog.txt").write_text("\n".join(klog))
         if not pasos["arranque"]["ok"]:
             return pasos
