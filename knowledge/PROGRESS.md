@@ -1515,3 +1515,8 @@ solicita a ModelRoot el apagado BIS. Los tramos hasta UPM del 4.11 coinciden con
 - `ExcMgr`: evaluadoras `libObj+0xa783cc` y `+0x9c0d40` barridas con Unicorn (`scripts/gui/exc_silent.py`): Silent ON solo fuerza NR larga OFF; nada fuerza Silent.
 - Gris: VALUEID→FactorId en `libObj+0xaf0f24`/`0xe32c30` (Silent ON = `0xa83`); `DefInh::sm_refTbl` es una matriz de bits 0x50f × 420 B; `0xa83` inhibe las FeatureId `0x16`, `0x146`, `0x148` (nombres pendientes: E26-R94-INH-FEAT).
 - **Próximo paso exacto:** E26-R94-INH-FEAT o E26-R94-BKPROP.
+
+## 07-12-2026 — E26-R94-INH-FEAT: Silent ON pone la NR larga en gris y OFF (código + arnés)
+- `D[pid]` lleva las comprobaciones de inhibición (`+0x14` número, `+0x8` FeatureIds, `+0xc` FactorIds): `0x146` = fila RR exp. larga, `0x148` = su opción Activar, `0x16` = genérica; EFCS no tiene ninguna.
+- Arnés (`silentnr`): `Z 768e 9983=451` → RR exp. larga Desactivar y en gris (`0x1070b2c` 01→02); `…=450` → vuelve a Activar (02→01). Evidencia en `reports/evidence/e26-r94-exc-silent/`.
+- **Próximo paso exacto:** E26-R94-BKPROP o E26-R94-WBI-XCHECK.
