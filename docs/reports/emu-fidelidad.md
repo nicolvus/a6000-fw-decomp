@@ -3097,3 +3097,58 @@ tampoco es gratis: los avisos `hwtimer_on: counter(…) has caught up expire(…
 Detalle, disassembly del camino de reanudación, tabla por arranque y guardia
 (`tests/emu/test_palanca_reloj_dilata.py`, 11 verdes) en
 [`docs/emu/informe-reloj-reanudacion-20261208.md`](../emu/informe-reloj-reanudacion-20261208.md).
+### 17.33 D-34 / EMU-FID-TEMP-IMAGER-VALOR: la lectura del canal estaba en el array de 12 `u16` de av-cam (08-12-2026)
+
+**(a) Lo que había.** El parche `190` dejaba el ADC de la unidad 1 canal 11 (u16 de PA `0xF2407040`) en
+**655** (`0x028F`), que es el código del termistor **de caja** de `upm.data+0x390`: servía para que
+`GetImagerTemperature` (`0x435434A8`) no dividiera por cero, pero no era la lectura del sensor. La ficha
+quedó «causa cerrada, valor provisional» y pendiente del número.
+
+**(b) Dónde estaba.** No hace falta hardware ni un volcado del periférico: el propio av-cam **copia** los
+12 canales de cada unidad del ADC a un array de `u16` en su `.data`. El barrido es `0x4398E470` (unidad 1,
+`movs r0,#1`; `bl 0x43b5e098` por canal con `r1 = 0..11`, `strh r0,[r5],#2`) y `0x4398E4A0` (unidad 0); el
+puntero sale del literal pool: `ldr r5,[0x4398E49C] = 0x005F6706`, `add r5,pc` en `0x4398E476` →
+`0x43F84B80`, y `adds r5,#0x18` → **VA `0x43F84B98`** para la unidad 1 (`0x43F84B80` para la 0). Con el
+mapa medido VA `0x43xxxxxx` = PA `0x83xxxxxx`, eso cae dentro de los volcados de RAM de 1 GiB:
+
+| volcado | PA `0x83F84B98`+0x16 (u1 ch11) | NTC de `0x435434A8` | global PA `0x8401D34A` |
+|---|---|---|---|
+| `20261206-serie-color/datos/ram_0x80000000.bin` (pantalla de disparo) | **656** | **29.6536 °C** | **2965** (`0x0B95`) |
+| `ram-servicio-20261020/ram_0x80000000.bin` (modo servicio) | **663** | **28.8454 °C** | **2885** (`0x0B45`) |
+
+El segundo par no es una suposición sobre qué es el canal: la función que calcula la temperatura del imager
+(`0x437B8774`, la que registra `Error : GetImagerTemperature` en `0x437B8D38`) escala el `float` de
+`0x435434A8` por 100 y lo guarda con `strh r3,[r2]` en **`0x437B87BE`**, con
+`r2 = 0x437B87A6 + 0x00864BA4` = **VA `0x4401D34A` = PA `0x8401D34A`**. En `av-cam.bin` ese global y sus
+vecinos arrancan en `0xD08A` (−30000), el mismo literal con el que compara `0x437B87C2`, así que el valor del
+volcado lo escribió **esa** función. Los dos pares (cuenta, centésimas) cuadran a <0.01 °C, y el canal 11 de
+la **unidad 0** vale 399 en los dos volcados (no es el del imager). Comprobado en bytes que el mapa VA→PA es
+el correcto: los primeros 16 B de `av-cam.bin` están en PA `0x83541000` en los dos volcados y la cadena
+`[CAMERA_MAIN_IM]…` en PA `0x83CA6EFF`.
+
+**(c) Lo que se cambió en el modelo.** Parche **`201-adc-imager-medido.patch`** (último de `orden.txt`):
+`cxd90014_adc_set_idle(s->adc[1], 11, A6K_ADC_IMAGER_MEDIDO)` con
+`#define A6K_ADC_IMAGER_MEDIDO 656` (el del volcado de la pantalla de disparo) y la procedencia en el
+comentario; sigue siendo intercambiable **sin recompilar** con `-M sony-a6000,adc-idle=1.11=V` (parche
+`196`), que se aplica después. Los 655/669 de `upm.data+0x390` se quedan donde estaban: son la **caja**
+(trama del sub-micro, parche `186`).
+
+**(d) La corrida.** Pila hasta `201` (`sha256` del binario `753f0fc6…`), perfil «cámara en uso» rehecho en
+esta sesión (`runs/d33-td`: asistente completo, `reloj.bin` y `micro.bin`), SD de la cámara:
+
+* **sin palancas** (`runs/d34-d05-default`): pantalla de disparo a los 65,9 s, **0 `GetImagerTemperature` en
+  60 s**, 0 líneas `[BL]`, `sub-micro: caja 0x28f, bateria 0x67` y `off_datos factor=0x00`; el único apagado
+  es `OFF_BY_APO1` a los ~96 s (autoapagado por inactividad, como la cámara). La foto no llegó a la tarjeta
+  en esa corrida (`foto: null`) porque el APO estaba en pantalla; el disparo se midió en el arranque 2 del
+  perfil.
+* **control positivo** con el canal a fondo de escala (`runs/d34-control-1023`,
+  `-M adc-idle=1.11=1023`): **23 `GetImagerTemperature` en 60 s** (una por segundo mientras av-cam corre; el
+  reinicio del vigilante a los 68 s corta la cuenta). O sea el contador funciona y el 0 de arriba es del
+  dato, no del silencio.
+
+**(e) Estado.** **D-34 CERRADA** y **`EMU-FID-TEMP-IMAGER-VALOR` CERRADO**. `tests/emu/test_temperatura_imager.py`
+(7 casos, uno por volcado) **vuelve a leer el canal del `.bin`** y compara con la constante del parche y con
+la NTC; si los volcados no están, se salta. **A la cámara no se le pide nada**: `C-23` queda resuelta y solo
+sobrevive como comprobación opcional en hardware (656 ± 2 a ~29.7 °C de ambiente).
+
+

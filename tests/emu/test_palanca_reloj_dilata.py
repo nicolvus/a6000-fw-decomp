@@ -56,7 +56,8 @@ def _cambiadas(texto: str | None = None) -> list[str]:
 def test_el_parche_esta_en_la_pila_detras_de_199():
     assert PARCHE.is_file(), PARCHE
     orden = _orden()
-    assert orden[-1] == PARCHE.name, f"la palanca va al final de la pila: {orden[-3:]}"
+    # va detrás de 199 y de las que ya estaban; otras tandas añaden parches después (no es la última)
+    assert orden.index(PARCHE.name) > orden.index("199-copia-calida-y-escritor.patch"), orden[-4:]
     assert orden.index("199-copia-calida-y-escritor.patch") < orden.index(PARCHE.name)
 
 

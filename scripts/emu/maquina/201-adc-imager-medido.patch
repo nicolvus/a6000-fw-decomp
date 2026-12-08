@@ -1,0 +1,70 @@
+# 201 — El canal del termistor del imager, con la lectura de la cámara (D-34)
+#
+# Hasta aquí el parche 190 dejaba el ADC de la unidad 1 canal 11 (PA 0xF2407040) en
+# 0x28F = 655, que es el código del termistor **de caja** de `upm.data` (el que toma
+# 186), no la lectura del sensor: la ficha quedó «causa cerrada, valor provisional».
+#
+# La lectura está en los datos de la cámara y no hace falta hardware para verla: el
+# barrido de 12 canales de av-cam (0x4398E470, `bl 0x43b5e098` por canal) escribe el
+# array en VA 0x43F84B98 (PA 0x83F84B98, `add r5,pc` de 0x4398E476 + `adds r5,#0x18`),
+# así que un volcado de RAM de 1 GiB desde 0x80000000 lo trae entero.  Canal 11 de la
+# unidad 1: **656** en `20261206-serie-color/datos/ram_0x80000000.bin` (pantalla de
+# disparo) y **663** en `ram-servicio-20261020/ram_0x80000000.bin` (modo servicio).
+#
+# Que ese canal es el termistor del imager y no otro dato no es una suposición: la
+# NTC de 0x435434A8 (3.1 V, 1023 cuentas, 4700 Ω, 10 kΩ a 25 °C, β 3380 K) da
+# 29.6536 °C para 656 y 28.8454 °C para 663, y la cámara tiene escritas en su propio
+# global de centésimas (VA 0x4401D34A = PA 0x8401D34A, `strh r3,[r2]` de 0x437B87BE)
+# **2965** y **2885**: los dos pares cuadran a <0.01 °C.  El global arranca en −30000
+# (`0x8AD0`, el literal con el que compara 0x437B87C2) y en av-cam.bin está a ese
+# valor, así que el valor del volcado es el que escribió esa misma función.
+#
+# El defecto pasa a ser el del volcado de la pantalla de disparo (656) y sigue siendo
+# intercambiable sin recompilar con `-M sony-a6000,adc-idle=1.11=V` (parche 196).
+--- a/qemu/hw/arm/sony_a6000.c
++++ b/qemu/hw/arm/sony_a6000.c
+@@ -157,6 +157,14 @@
+ #define A6K_TERMICA_BLOQUE      (1024 * 1024)
+ #define A6K_TERMICA_POR_LATIDO  (32 * 1024 * 1024)  /* ritmo del barrido */
+ 
++/* D-34: cuentas del termistor del imager en la camara.  Salen del array de 12
++ * u16 del barrido de av-cam (VA 0x43F84B98 = PA 0x83F84B98), canal 11 de la
++ * unidad 1, en los dos volcados de RAM: 656 con 29.6536 C (06-12, pantalla de
++ * disparo) y 663 con 28.8454 C (20-10, modo servicio).  Lo que upm.data trae en
++ * +0x390 (655/669) NO es esta lectura: es el codigo del termistor de la caja,
++ * que llega por la trama del sub-micro. */
++#define A6K_ADC_IMAGER_MEDIDO   656
++
+ 
+ #define A6K_NUM_IRQ         256
+ 
+@@ -5410,13 +5418,22 @@
+      * y devuelve el codigo 5 (*out = 0), que av-cam registra una vez por segundo
+      * como "[CAMERA_MAIN_IM]: Error : GetImagerTemperature".
+      *
+-     * 655 (0x028F) es el codigo vivo del termistor en upm.data de la camara
+-     * (analysis/camera-dumps/20261206-serie-color, PA 0x8d0d4940 +0x390, el
+-     * mismo que toma 186 para la caja): 1.985 V, 8.36 kohm, 29.8 C.  Que la
+-     * lectura exacta de la camara en 0xF2407040 sea esta solo se puede medir en
+-     * hardware (C-23).  Valor PROVISIONAL: lo sustituira la ficha
+-     * EMU-FID-TEMP-IMAGER-VALOR en cuanto la camara diga que trae 0xF2407040. */
+-    cxd90014_adc_set_idle(s->adc[1], 11, 0x28f);
++     * D-34: el valor ya no es provisional, es la lectura de la camara, y sale
++     * del array de 12 u16 que llena el barrido del propio av-cam (0x4398E470:
++     * canales 0..11 de la unidad 1 en VA 0x43F84B98 = PA 0x83F84B98):
++     *
++     *   volcado 06-12 (pantalla de disparo)  canal 11 = 656 -> NTC 29.6536 C
++     *   volcado 20-10 (modo servicio)        canal 11 = 663 -> NTC 28.8454 C
++     *
++     * y la camara tiene escritas, en su propio global de centesimas de grado
++     * (VA 0x4401D34A = PA 0x8401D34A, `strh r3,[r2]` de 0x437B87BE), 2965 y
++     * 2885: los dos pares (cuentas, temperatura) cuadran a <0.01 C, asi que el
++     * canal es el termistor del imager y la cuenta es esta.  Las dos fuentes:
++     * `analysis/camera-dumps/20261206-serie-color/datos/ram_0x80000000.bin` y
++     * `analysis/camera-dumps/ram-servicio-20261020/ram_0x80000000.bin`.
++     * El defecto es el del volcado de la pantalla de disparo (656); la palanca
++     * `-M adc-idle=1.11=V` lo cambia sin recompilar. */
++    cxd90014_adc_set_idle(s->adc[1], 11, A6K_ADC_IMAGER_MEDIDO);
+     a6k_adc_idle(s);
+     a6k_apply_mode_dial(s);
+ 

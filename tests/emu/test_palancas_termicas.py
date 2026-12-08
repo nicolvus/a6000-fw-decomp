@@ -41,9 +41,10 @@ def test_la_palanca_del_sensor_es_el_canal_del_termistor_del_imager():
     texto = PARCHE.read_text()
     assert 'object_class_property_add_str(oc, "adc-idle"' in texto
     assert "cxd90014_adc_set_idle(s->adc[u], c, (uint16_t)v);" in texto
-    # el defecto del parche 190 (655) sigue, y la palanca se aplica detrás
+    # el defecto del canal (hoy 656, parche 201; era 0x28F = 655 en 190) sigue y la palanca se
+    # aplica detrás: el `set_idle` va ANTES de `a6k_adc_idle(s)`, así que `-M adc-idle=1.11=V` manda.
     orden_en_init = texto.index("a6k_adc_idle(s);")
-    assert "cxd90014_adc_set_idle(s->adc[1], 11, 0x28f);" in texto[:orden_en_init]
+    assert "cxd90014_adc_set_idle(s->adc[1], 11, " in texto[:orden_en_init]
     assert "0xF2406014 + 4 * 11" in texto or "0xF2407040" in texto
 
 

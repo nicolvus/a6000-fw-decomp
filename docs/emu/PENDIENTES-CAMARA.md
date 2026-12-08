@@ -266,7 +266,15 @@
 ### C-09. Estados de error del objetivo
 
 * **Qué falta:** la trama real cuando el objetivo falla (códigos `241 LENS FIRMERR`, `253 timeout`,
-  `255 gave up`), que hoy no son alcanzables porque el objetivo emulado siempre contesta.
+  `255 gave up`). Lo único que hay en los volcados es un error **transitorio** de recepción:
+  `[MOUNT_ERROR]: [BL]CAM_INFO2_RCV_WAIT_TIMEOUT_ERR[Timer=6..8(ms)][ErrCnt=1]`, una vez por sesión, en cinco
+  volcados (`20261107-swd-339-pantalla-negra/kernel-log-ram-0x83400000.txt:11`,
+  `20261109-swd-360/klog.txt:7156`, `20261110-swd-369/klog.txt:41`,
+  `20261117-traza-T2T6/objetivo/log.txt:239`); **no** hay ninguna línea `[BL]LensErr %02X%02X` (la que daría
+  el byte de estado) ni un `OFF_BY_LENS_ERR`/`OFF_BY_MECH_ERR` en ningún volcado. Y en el emulador, medido el
+  08-12: sin `-M lens=ekit` no hay ni una trama (el objetivo es `none` por omisión) y con
+  `lens=ekit,lens-silent=on` el cuerpo manda 4 tramas del bloque `0x01` en 45 s, ninguna contestada, y el
+  invitado no escribe ni una línea `[BL]` ni saca el factor (`runs/d07-lens-ekit`).
 * **Subsistema:** periféricos (9), lente.
 * **Cómo:** con la cámara encendida, desconectar el objetivo (o usar uno con contactos sucios) y
   capturar la trama `F0` con `A6K_LENS_LOG` equivalente en cámara: registro del bus por SWD o por el
@@ -384,21 +392,23 @@ Estos datos ya están en el repo y no hay que volver a medirlos:
   **5** con `*out = 0` — de ahí el `Error : GetImagerTemperature` de una vez por segundo. Verificado con
   gdb sobre la máquina en marcha (`runs/temp-gdb3/gdb.txt`: `x = 1023`, `a = 1`, `b = 11`,
   `0xF2407040 = 0x03FF`).
-* **Qué falta y solo puede dar la cámara:** el **número** que trae ese canal en reposo. El modelo usa
-  **655 cuentas (0x028F) = 29.8 °C**, el código vivo del termistor en `upm.data` del 06-12
-  (`analysis/camera-dumps/20261206-serie-color/datos/ram_0x80000000.bin`, PA `0x8d0d4940 +0x390`, el mismo
-  que toma el parche `186` para la caja) — es un dato de la cámara, pero de **otro** sensor, así que el
-  valor del imager sigue `NO_VERIFICADO`.
-* **Cómo, en la cámara:** con la pantalla de disparo y a temperatura ambiente, leer **`u16` en PA
-  `0xF2407040`** (registro de resultado del ADC, unidad 1 canal 11) y anotar también la temperatura
-  ambiente. Alternativa sin depender del SoC: volcar el objeto imager (`0x44026878` → `0x43e7f858`) o el
-  contexto térmico (`0x44026884` → `0x43f72b82`). Con ese número se cambia una constante en el parche
-  `190`.
-* **Por qué:** la cadena térmica del invitado depende de esta lectura; hoy el error ya no sale y el valor
-  es plausible, pero la fidelidad exacta del número está sin confirmar.
+* **RESUELTA EL 08-12-2026 SIN LA CÁMARA: el número estaba en los volcados.** El barrido de los 12 canales
+  de la unidad 1 (`0x4398E470`) deja su array de `u16` en VA `0x43F84B98` = PA `0x83F84B98`, dentro de los
+  volcados de 1 GiB: **canal 11 = 656** en `20261206-serie-color/datos/ram_0x80000000.bin` (pantalla de
+  disparo) y **663** en `ram-servicio-20261020/ram_0x80000000.bin` (modo servicio). La NTC de `0x435434A8`
+  los lleva a **29.6536 °C** y **28.8454 °C**, y la cámara tiene escritas **2965** y **2885** centésimas en su
+  global VA `0x4401D34A` = PA `0x8401D34A` (`strh r3,[r2]` de `0x437B87BE`), o sea los dos pares cuadran a
+  <0.01 °C. El parche `201-adc-imager-medido.patch` pone `A6K_ADC_IMAGER_MEDIDO = 656` (el del volcado de la
+  pantalla de disparo) y `tests/emu/test_temperatura_imager.py` lo vuelve a leer del volcado.
+* **Si algún día se quiere confirmar en hardware (opcional, ya no bloquea nada):** con la pantalla de
+  disparo y a temperatura ambiente, leer **`u16` en PA `0xF2407040`** (registro de resultado del ADC, unidad 1
+  canal 11) y anotar también la temperatura ambiente; el valor tiene que ser 656 ± 2 a ~29.7 °C. La vía sin
+  tocar el SoC que ya funcionó son los dos volcados de RAM del párrafo anterior.
+* **Por qué:** la cadena térmica del invitado depende de esta lectura y hasta el 08-12 el modelo usaba el
+  código de **otro** termistor (la caja).
 * **Riesgo:** bajo, es una lectura.
-* **Qué desbloquea:** la ficha **`EMU-FID-TEMP-IMAGER-VALOR`** (el modelo usa hoy 655, el código de la caja,
-  como valor **provisional**) y una foto fiel del estado térmico del sensor.
+* **Qué desbloquea:** nada pendiente: la ficha **`EMU-FID-TEMP-IMAGER-VALOR`** está cerrada con los volcados
+  y D-34 con ella.
 
 ### C-24. ¿La cámara escribe su NAND en cada arranque? (lo que sostiene D-21)
 
