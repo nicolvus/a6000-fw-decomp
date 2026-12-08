@@ -1504,3 +1504,8 @@ solicita a ModelRoot el apagado BIS. Los tramos hasta UPM del 4.11 coinciden con
 - Nuevo extraíble: menú «Mods» RAM-only probado en A6000 3.21 real con nuestros mismos hashes (Setup p. 6, `viewUnified2+0x4c63b0`); mapa de exclusiones Silent en dos capas (A6400); método menú→propiedad de `Backup.bin` y parser WBI1 de `pmca-re-reloaded`; lección de ladrillo de `a6100-pp`.
 - Pendientes nuevos: E26-R94-MENU-RAM, -EXC-SILENT, -BKPROP, -WBI-XCHECK, -SENSER. `pull_external_repos.sh` añade tres repos.
 - **Próximo paso exacto:** E26-R94-MENU-RAM con REA sobre `viewUnified2` 3.21.
+
+## 07-12-2026 — E26-R94-MENU-RAM: fila EFCS añadida en RAM en el arnés
+- Verificadas por bytes la vtable `CmnViewProcessDataMgr` (`viewUnified2+0x452e80`) y la página Setup p. 6 (`+0x4c63b0`); EFCS vivo en `CautionConfig+0x1ca490` (props `+0x1bff7c`, lista `+0x168f54`, ProcId 0x46).
+- `scripts/gui/menu_ram/fila_ram.py` añade la fila en la cola libre de la `.bss` de libObj (`+0x10e2c80`) por `/proc/PID/mem`: visible, escribe `0x107086e` por la ruta de serie, `revert` limpio. `memhex.c` suple la falta de `od` en el busybox de la cámara. `setup.sh` del arnés: `linux-libc-dev` 7.3.8-1 (la 7.3.5-1 ya no está en Debian).
+- **Próximo paso exacto:** E26-R94-EXC-SILENT (exclusiones de Silent en `libObj`/`libSysDef` 3.21).

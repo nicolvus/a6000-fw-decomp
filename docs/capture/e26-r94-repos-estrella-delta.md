@@ -119,3 +119,44 @@ bloqueado por exclusiones (PP, efectos, DRO, flash) ni gris en el menú.
   REA/bytes antes de usarlas (política de RE).
 - `a6k-emulator` y `a6000-qemu` son GPL-2.0: no copiar código a este repo MIT.
 - De bionz solo se leyó lo que toca A6000/obturador (3323 commits, 6920 ficheros).
+
+## 5. Resultado E26-R94-MENU-RAM (07-12-2026): fila EFCS añadida en RAM, visible, funcional y reversible en el arnés
+
+**Estado:** CERRADO en arnés (G22 live, `viewUnified2.so` 3.21 `7fbfa853…`). Sin cámara, sin CFW, sin tocar ficheros.
+
+Verificado por bytes en nuestro binario (llvm-objdump + pyelftools; REA no hacía falta para leer una vtable):
+
+- Constructor `CmnViewProcessDataMgr::CmnViewProcessDataMgr` `0x1b4538`: GOT `0x4a0b18` (`R_ARM_RELATIVE`) = `0x452e78`, +8 →
+  punto de dirección `0x452e80`. Ranuras +0xC `0x1b475b`, +0x20 `0x1b4697`, +0x24 `0x1b467f`, +0x30 `0x1b463f`,
+  +0x38 `0x1b460f`: coinciden con Kagander y con nuestro G30 (`pid_space.py`: isGrayedOut `0x1b4696`, getValue `0x1b475a`).
+- `_ZTV18CmnViewSettingNode` = `CautionConfig+0x18f2d0` (vptr +8 = `0x18f2d8`). Los nodos y los objetos de props se
+  construyen en `.bss` al arrancar; las listas `{id,type,val}` son estáticas. EFCS: lista `CautionConfig+0x168f54`
+  (`0`=`0x0204f04e` «e-Front Curtain Shut.», `6`=guía, `0xB`=2, `0xC`=0, `0xE`=**0x46**).
+
+Leído en vivo (`/proc/332/mem`, telnet del arnés):
+
+| Objeto | Dirección | Contenido |
+|---|---|---|
+| Página Setup p. 6 | `viewUnified2+0x4c63b0` | vptr `cc+0x18f2d8`, 4 entradas (ProcId 0x99, 0x9a, 0xc9, 0x9b), 3 visibles |
+| Fila EFCS de serie | `cc+0x1ca490` | props `cc+0x1bff7c` → lista `cc+0x168f54`; hijos On `cc+0x1ad560` / Off `cc+0x1ae320` |
+| Hueco libre | `libObj+0x10e2c80` | `.bss` acaba en `+0x10e2bd0`; mapeo anónimo a cero hasta `+0x10e3000` |
+
+Escritura (`scripts/gui/menu_ram/fila_ram.py`): 0xA4 B en el hueco (cabecera para revertir, fila + 2 opciones con los
+props vivos de EFCS, array de hijos de la página = 4 entradas + la fila) y después `kids`+`count` de la página en una
+sola escritura. Comprobado:
+
+- Setup p. 6 muestra «e-Prim. cortin. obtur. — Desactivar» como cuarta fila
+  ([antes](../../reports/evidence/e26-r94-menu-ram/p6_antes.png), [después](../../reports/evidence/e26-r94-menu-ram/p6_despues.png)).
+- La fila abre el desplegable de serie y «Activar» se aplica
+  ([popup](../../reports/evidence/e26-r94-menu-ram/popup.png), [activado](../../reports/evidence/e26-r94-menu-ram/activado.png)):
+  el arnés registra la escritura de respaldo `0x107086e = 01` y, al volver a «Desactivar», `02` — la ruta de serie de EFCS.
+- `revert` devuelve `kids`/`count` originales y deja la cola a cero; Setup p. 6 vuelve a 3 filas
+  ([revertido](../../reports/evidence/e26-r94-menu-ram/p6_revert.png)). Instalar y revertir se repitió dos veces.
+
+Herramientas: el busybox de la cámara no tiene `od`/`hexdump`, así que `memhex.c` (ARM estático, 2 KB, sin libc) lee y
+escribe `/proc/PID/mem` en hexadecimal; `push.py` lo sube por telnet con `echo -ne` y compara md5.
+
+**Límites.** Solo arnés: el invitado no ejecuta av-cam, así que no se comprueba el efecto de EFCS en el disparo, solo la
+ruta de menú → respaldo. En la cámara haría falta telnet (OpenMemories Tweak) y repetir las comprobaciones de bytes de
+`install`; no se ha hecho. La fila es un duplicado de EFCS; una fila con ProcId propio (Silent) necesitaría el gancho de
+vtable de Kagander o el espacio de pids de G28. Al reiniciar desaparece (nada persiste).
