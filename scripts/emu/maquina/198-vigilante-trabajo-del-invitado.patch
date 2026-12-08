@@ -1,0 +1,321 @@
+# 198 — El vigilante mide cuánto trabajó el invitado (D-37)
+
+# El problema que resuelve: sin `-icount`, el reloj virtual de QEMU **es** el del anfitrión, así que un
+# hueco de 500 ms sin refrescar el vigilante no distingue «el invitado trabajó 500 ms» de «el anfitrión
+# dejó de ejecutar al invitado 500 ms».  Ese hueco es la sección de error de la cámara (`die` →
+# `em_exception_monitor` → `errind_work` → `errind_delay`/`set_led`, con CPSR.I=1), y de su duración
+# depende que el `cxd4115-wdt` reinicie o no (8 de 16 arranques del perfil «cámara en uso»).
+#
+# Qué añade, todo apagado por omisión (`A6K_WDT_INSTR` no está puesta → el invitado no ve nada y el
+# vigilante se comporta igual):
+#
+#   * `include/hw/arm/a6k_instr.h` + `accel/tcg/cpu-exec.c`: un contador de **instrucciones ejecutadas
+#     por el invitado**, sumando `tb->icount` al salir de cada bloque traducido.  Es lo que distingue el
+#     trabajo del invitado del tiempo del anfitrión.
+#   * `hw/timer/cxd4115_timer.c`: con `A6K_WDT_INSTR=1` el vigilante anota, en cada alimentación del
+#     invitado que cierra un hueco de más de `A6K_WDT_INSTR_UMBRAL_MS` (200 por omisión) y al vencer,
+#     los **ms de reloj virtual**, los **ms de anfitrión**, las **instrucciones del invitado** del hueco,
+#     el ritmo del hueco y la media del arranque, y las **lecturas del registro COUNT** (cada una es una
+#     vuelta de un `udelay` sobre el reloj del SoC, `cxd4115_read_cycles`).
+#
+# Lo que se mide con él (informe §17.27): la sección que hace vencer al vigilante cuesta 500 ms de
+# anfitrión pero solo unas decenas de miles de instrucciones del invitado, tres órdenes de magnitud por
+# debajo del ritmo normal del arranque; o sea que el invitado no espera, es TCG el que no llega.
+#
+# La palanca 193 (`A6K_WDT_PAUSA`) sigue fuera de la pila, en `experimental/`: esta mide, aquella pausa.
+--- /dev/null
++++ b/qemu/include/hw/arm/a6k_instr.h
+@@ -0,0 +1,37 @@
++/*
++ * Contador de instrucciones ejecutadas por el invitado (D-37).
++ *
++ * No es hardware: el invitado no lo ve y nada de la máquina depende de él.  Lo
++ * lleva `accel/tcg/cpu-exec.c` sumando `tb->icount` al terminar cada bloque
++ * traducido, y lo leen los modelos que necesitan distinguir «el invitado
++ * trabajó» de «el anfitrión estuvo sin ejecutar al invitado», que es justo lo
++ * que el reloj virtual no distingue: sin `-icount`, el reloj virtual **es** el
++ * del anfitrión.
++ *
++ * Lo usa el vigilante `cxd4115-wdt` con `A6K_WDT_INSTR=1` para medir la sección
++ * del invitado con las interrupciones cortadas (§17.16 de
++ * `docs/reports/emu-fidelidad.md`).  Sin la variable el vigilante se comporta
++ * igual que la cámara y no se lee ningún contador.
++ *
++ * Precisión: la suma es por bloque traducido, no por instrucción, así que un
++ * bloque que sale por excepción a mitad cuenta entero; con miles de bloques el
++ * error es de unas pocas instrucciones por salida, despreciable frente a las
++ * decenas de miles que se miden en esa sección.
++ */
++#ifndef HW_ARM_A6K_INSTR_H
++#define HW_ARM_A6K_INSTR_H
++
++#include <stdint.h>
++
++/* Instrucciones del invitado desde que arrancó el proceso. */
++extern uint64_t a6k_instr_total;
++
++/*
++ * `A6K_SIN_CADENA=1` apaga el encadenado de bloques (`CF_NO_GOTO_TB` y
++ * `CF_NO_GOTO_PTR`): cada bloque traducido vuelve al bucle de TCG y el contador
++ * de arriba pasa a ser exacto, al precio de ejecutar más lento.  Es el modo que
++ * se usa para **contar**; el modo normal mide los tiempos.
++ */
++bool a6k_sin_cadena(void);
++
++#endif
+--- a/qemu/accel/tcg/cpu-exec.c
++++ b/qemu/accel/tcg/cpu-exec.c
+@@ -45,6 +45,28 @@
+ #include "tb-context.h"
+ #include "tb-internal.h"
+ #include "internal-common.h"
++#include "hw/arm/a6k_instr.h"
++
++/*
++ * 198 — Instrucciones del invitado (D-37).
++ *
++ * El reloj virtual no sirve para saber si un hueco de 500 ms lo pasó el
++ * invitado trabajando o el anfitrión sin ejecutarlo: sin `-icount` los dos son
++ * el mismo reloj.  Este contador sí: suma el tamaño de cada bloque traducido al
++ * salir de él, y el vigilante compara lo que ha avanzado con lo que ha durado el
++ * hueco (`hw/timer/cxd4115_timer.c`).  Solo se lee con `A6K_WDT_INSTR=1`.
++ */
++uint64_t a6k_instr_total;
++
++bool a6k_sin_cadena(void)
++{
++    static int activo = -1;
++
++    if (activo < 0) {
++        activo = getenv("A6K_SIN_CADENA") != NULL;
++    }
++    return activo;
++}
+ 
+ /* -icount align implementation. */
+ 
+@@ -436,6 +458,7 @@
+ 
+     qemu_thread_jit_execute();
+     ret = tcg_qemu_tb_exec(cpu_env(cpu), tb_ptr);
++    a6k_instr_total += itb->icount;
+     cpu->neg.can_do_io = true;
+     qemu_plugin_disable_mem_helpers(cpu);
+     /*
+--- a/qemu/accel/tcg/cpu-exec-common.c
++++ b/qemu/accel/tcg/cpu-exec-common.c
+@@ -22,6 +22,7 @@
+ #include "system/tcg.h"
+ #include "qemu/plugin.h"
+ #include "internal-common.h"
++#include "hw/arm/a6k_instr.h"
+ 
+ bool tcg_allowed;
+ 
+@@ -53,6 +54,14 @@
+     } else if (qemu_loglevel_mask(CPU_LOG_TB_NOCHAIN)) {
+         cflags |= CF_NO_GOTO_TB;
+     }
++    /*
++     * 198 — Modo de conteo (D-37).  Con `A6K_SIN_CADENA=1` cada bloque traducido
++     * vuelve al bucle de TCG, así que `accel/tcg/cpu-exec.c` ve **todos** los
++     * bloques y `a6k_instr_total` es exacto; sin la variable no cambia nada.
++     */
++    if (a6k_sin_cadena()) {
++        cflags |= CF_NO_GOTO_TB | CF_NO_GOTO_PTR;
++    }
+ 
+     return cflags;
+ }
+--- a/qemu/hw/timer/cxd4115_timer.c
++++ b/qemu/hw/timer/cxd4115_timer.c
+@@ -32,6 +32,8 @@
+ #include "migration/vmstate.h"
+ #include "qemu/timer.h"
+ #include "hw/arm/a6k_traza.h"
++#include "hw/arm/a6k_instr.h"
++#include "exec/icount.h"
+ #include "qemu/log.h"
+ #include "qemu/error-report.h"
+ #include "hw/core/cpu.h"
+@@ -79,8 +81,33 @@
+     CXDChan ch[CXD_NCH];
+     uint32_t nch;
+     bool wdt;          /* watchdog instance: CTRL bit31 = reset on match */
++    /*
++     * 198 — Medida del trabajo del invitado en la sección sin refresco (D-37).
++     * Con `A6K_WDT_INSTR=1` cada alimentación del vigilante deja en el log
++     * cuánto duró el hueco y cuántas instrucciones ejecutó el invitado en él;
++     * sin la variable no se cuenta nada y el invitado no ve diferencia.
++     */
++    bool instr;
++    uint32_t umbral_ms;      /* solo se anotan los huecos mayores */
++    int64_t t0_ns;           /* arranque del proceso, para la media */
++    int64_t refresco_ns;     /* reloj virtual del último refresco */
++    int64_t refresco_anf_ns; /* reloj del anfitrión del último refresco */
++    uint64_t refresco_instr;
++    uint64_t refresco_reloj;
++    int64_t refresco_icount; /* con `-icount`: instrucciones exactas del hueco */
++    uint64_t refrescos;      /* alimentaciones vistas */
+ };
+ 
++/*
++ * 198 — Lecturas del registro COUNT, en cualquier instancia del bloque.
++ *
++ * Son las vueltas de un `udelay` sobre el reloj del SoC (`cxd4115_read_cycles`).  El
++ * contador es global a propósito: el invitado lee el reloj por el bloque de
++ * temporizadores (`0xF2403000`) y el vigilante vive en otra instancia (`0xF2402000`), así
++ * que un contador por instancia no vería el giro desde el vigilante.
++ */
++static uint64_t a6k_lecturas_reloj;
++
+ static uint64_t chan_hz(CXDChan *c)
+ {
+     return CXD_BASE_HZ >> (c->ctrl & 3);
+@@ -121,6 +148,57 @@
+     timer_mod(c->timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + MAX(ns, 1));
+ }
+ 
++/*
++ * 198 — Cuánto trabajó el invitado en un hueco sin refrescar el vigilante (D-37).
++ *
++ * El vigilante vence cuando el tic de 10 ms de la CPU0 lleva `cmp` sin
++ * atenderse, y eso pasa porque el invitado se queda con las interrupciones
++ * cortadas en su camino de error (`die` → `em_exception_monitor` →
++ * `errind_work` → `errind_delay`).  Sin `-icount` el reloj virtual **es** el del
++ * anfitrión, así que la duración del hueco no distingue «el invitado trabajó
++ * 500 ms» de «el anfitrión no ejecutó al invitado en 500 ms».  Lo que sí lo
++ * distingue es el contador de instrucciones del invitado
++ * (`include/hw/arm/a6k_instr.h`) y las lecturas del registro COUNT, que son las
++ * vueltas de un `udelay` sobre el reloj del SoC (`cxd4115_read_cycles`).
++ *
++ * Se anota el hueco al alimentar (si pasa de `A6K_WDT_INSTR_UMBRAL_MS`, 200 por
++ * omisión) y la sección entera al vencer.  `A6K_WDT_INSTR=1` para encenderlo.
++ */
++static void a6k_wdt_hueco(CXD4115TimerState *s, const char *que)
++{
++    int64_t ahora_ns = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++    int64_t anf_ns = g_get_monotonic_time() * 1000;
++    double virtual_ms = (ahora_ns - s->refresco_ns) / 1e6;
++    double anf_ms = (anf_ns - s->refresco_anf_ns) / 1e6;
++    uint64_t instr = a6k_instr_total - s->refresco_instr;
++    uint64_t reloj = a6k_lecturas_reloj - s->refresco_reloj;
++    double total_ms = (anf_ns - s->t0_ns) / 1e6;
++    int64_t icount = icount_enabled() ? icount_get_raw() : -1;
++
++    if (!s->instr) {
++        return;
++    }
++    if (!que && virtual_ms < s->umbral_ms) {
++        goto sella;
++    }
++    warn_report("cxd4115-wdt: %s: %.1f ms de reloj virtual / %.1f ms de "
++                "anfitrión, invitado %" PRIu64 " instrucciones por bloque "
++                "(%.0f instr/ms en el hueco, %.0f de media en %.1f s), %" PRIu64
++                " lecturas del reloj, %" PRIu64 " refrescos%s%" PRId64,
++                que ? que : "hueco de refresco", virtual_ms, anf_ms, instr,
++                anf_ms > 0 ? instr / anf_ms : 0.0,
++                total_ms > 0 ? a6k_instr_total / total_ms : 0.0,
++                total_ms / 1000.0, reloj, s->refrescos,
++                icount >= 0 ? ", icount exacto " : "", icount);
++sella:
++    s->refresco_ns = ahora_ns;
++    s->refresco_anf_ns = anf_ns;
++    s->refresco_instr = a6k_instr_total;
++    s->refresco_reloj = a6k_lecturas_reloj;
++    s->refresco_icount = icount;
++    s->refrescos++;
++}
++
+ static void chan_tick(void *opaque)
+ {
+     CXDChan *c = opaque;
+@@ -132,22 +210,36 @@
+         CPUState *cpu0 = first_cpu;
+         warn_report("cxd4115-wdt: watchdog expired at %" PRId64 " ms, %" PRId64
+                     " ms after the last restart (cmp %u at %" PRIu64 " Hz); "
+-                    "CPU0 pc 0x%08" PRIx64 "%s, resetting system",
++                    "CPU0 pc 0x%08" PRIx64 "%s, %s",
+                     now / SCALE_MS, (now - c->base_ns) / SCALE_MS, c->cmp,
+                     chan_hz(c), cpu0 ? CPU_GET_CLASS(cpu0)->get_pc(cpu0) : 0,
+-                    cpu0 && cpu0->halted ? " (halted)" : "");
++                    cpu0 && cpu0->halted ? " (halted)" : "",
++                    getenv("A6K_WDT_SIN_RESET") ? "sin reinicio (palanca 198)"
++                                                : "resetting system");
+         a6k_traza("wdt", "expira a %" PRId64 " ms (cmp %u a %" PRIu64
+                   " Hz) pc=0x%08" PRIx64 " reset", now / SCALE_MS, c->cmp,
+                   chan_hz(c), cpu0 ? CPU_GET_CLASS(cpu0)->get_pc(cpu0) : 0);
+-        /*
+-         * The camera's stage-1 Loader3 logs "R_REQ#1" on the boot after a reset
+-         * the SoC asked for (BUG wdt.c:182); the board's power supervisor reads
+-         * and clears this flag (reports/emu-wbi-100/tema-16-pmic.md).
+-         */
+-        cxd4115_wdt_reset_requested = true;
+-        qemu_system_reset_request(SHUTDOWN_CAUSE_GUEST_RESET);
+-        c->running = false;
+-        return;
++        a6k_wdt_hueco(c->s, "seccion sin refresco (vence el vigilante)");
++        if (getenv("A6K_WDT_SIN_RESET")) {
++            /*
++             * 198 — Vencimiento sin reinicio (D-37).  La palanca deja que la
++             * sección del invitado **siga** después de los 500,5 ms, para poder
++             * medirla entera: cuántas instrucciones cuesta y cuánto dura.  Sin
++             * la variable el vigilante reinicia como en la cámara.
++             */
++            warn_report("cxd4115-wdt: vencimiento sin reinicio "
++                        "(A6K_WDT_SIN_RESET=1): la seccion del invitado sigue");
++        } else {
++            /*
++             * The camera's stage-1 Loader3 logs "R_REQ#1" on the boot after a reset
++             * the SoC asked for (BUG wdt.c:182); the board's power supervisor reads
++             * and clears this flag (reports/emu-wbi-100/tema-16-pmic.md).
++             */
++            cxd4115_wdt_reset_requested = true;
++            qemu_system_reset_request(SHUTDOWN_CAUSE_GUEST_RESET);
++            c->running = false;
++            return;
++        }
+     }
+     if ((c->ctrl & CTRL_RELOAD) && !(c->ctrl & CTRL_FREE)) {
+         c->base_count = 0;
+@@ -192,7 +284,9 @@
+     case 0x0: return c->ctrl;
+     case 0x4: return c->pending;
+     case 0x8: return c->cmp;
+-    case 0xc: return chan_count(c);
++    case 0xc:
++        a6k_lecturas_reloj++;     /* 198: vueltas de un `udelay` sobre el reloj */
++        return chan_count(c);
+     default:
+         qemu_log_mask(LOG_UNIMP, "cxd4115: read 0x%" HWADDR_PRIx "\n", off);
+         return 0;
+@@ -218,6 +312,10 @@
+         if (v & 1) {
+             c->pending = false;
+         }
++        if ((v & 0x10) && s->wdt && s->instr) {
++            /* 198: antes de sellar el hueco, decir cuánto trabajó el invitado */
++            a6k_wdt_hueco(s, NULL);
++        }
+         if (v & 0x10) {
+             c->base_count = 0;
+             c->base_ns = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
+@@ -315,6 +413,18 @@
+ static void cxd_init(Object *obj)
+ {
+     CXD4115TimerState *s = CXD4115_TIMER(obj);
++    const char *e_umbral;
++
++    /*
++     * 198 — Medida del trabajo del invitado (D-37).  Apagada por omisión: sin
++     * `A6K_WDT_INSTR=1` no se lee el contador y el vigilante se comporta como
++     * en la cámara.
++     */
++    s->instr = getenv("A6K_WDT_INSTR") != NULL;
++    e_umbral = getenv("A6K_WDT_INSTR_UMBRAL_MS");
++    s->umbral_ms = e_umbral ? atoi(e_umbral) : 200;
++    s->t0_ns = g_get_monotonic_time() * 1000;
++    s->refresco_ns = s->refresco_anf_ns = s->t0_ns;
+     memory_region_init_io(&s->iomem, obj, &cxd_ops, s, "cxd4115-timer",
+                           0x1000);
+     sysbus_init_mmio(SYS_BUS_DEVICE(obj), &s->iomem);

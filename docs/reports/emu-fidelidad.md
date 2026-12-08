@@ -2490,3 +2490,98 @@ La petición exacta a la cámara está en **C-28** y **C-29** de `docs/emu/PENDI
 
 **(f) Tests.** `python3 -m pytest tests/emu -q` → **224 verdes, 21 omitidas** (las 4 nuevas de
 `test_pp_ruta.py`); `ruff check scripts/emu tests/emu` sin avisos nuevos (los 5 de `mide_foto.py` son de antes).
+
+### 17.27 D-37: el vigilante es fiel y la sección del invitado no tiene final — medida con instrucciones (08-12-2026)
+
+**De qué se trataba.** D-37 quedó `CERRADA` con una medida del modelo (el vigilante no llega tarde) y un
+límite escrito a mano: «la sección de `errind` mezcla esperas fieles con trabajo de CPU que bajo TCG tarda
+varias veces más, así que cae alrededor de los 500 ms». Eso no es una medida. Quedaba por contestar una
+pregunta de dos filos: **¿el reinicio es un artefacto de la velocidad de TCG** (la sección sería corta en la
+cámara y larga en el anfitrión) **o el invitado tarda de verdad lo mismo que en la cámara**?
+
+**(a) Lo que faltaba para medirlo: contar lo que hace el invitado.** Sin `-icount`, el reloj virtual de QEMU
+**es** el del anfitrión, así que la duración de un hueco de 500 ms no distingue «el invitado trabajó 500 ms»
+de «el anfitrión no lo ejecutó». El parche **`198-vigilante-trabajo-del-invitado`** (en la pila, apagado por
+omisión) añade lo mínimo para separarlo:
+
+* un contador de **instrucciones ejecutadas por el invitado** (`include/hw/arm/a6k_instr.h` +
+  `accel/tcg/cpu-exec.c`: suma `tb->icount` al salir de cada bloque traducido);
+* `A6K_SIN_CADENA=1` → apaga el encadenado (`CF_NO_GOTO_TB` y `CF_NO_GOTO_PTR`): cada bloque vuelve al bucle
+  de TCG y el contador es **exacto**, a costa de ejecutar más lento. **Es el modo con el que se cuenta.**
+* `A6K_WDT_INSTR=1` (+ `A6K_WDT_INSTR_UMBRAL_MS`, 200 ms por omisión) → el vigilante anota en el `qemu.log`,
+  en cada alimentación del invitado que cierra un hueco largo y al vencer, los **ms de reloj virtual**, los
+  **ms de anfitrión**, las **instrucciones del invitado** del hueco, el ritmo del hueco y la media del
+  arranque, y las **lecturas del registro COUNT** (cada una es una vuelta de un `udelay` sobre el reloj del
+  SoC, `cxd4115_read_cycles`);
+* `A6K_WDT_SIN_RESET=1` → al vencer, **no reinicia**: deja seguir al invitado para poder medir la sección
+  entera. Sin la variable el vigilante reinicia como en la cámara.
+
+Sin ninguna de las tres variables el invitado no ve diferencia y el vigilante reinicia igual que antes
+(`tests/emu/test_vigilante_trabajo_invitado.py`, 6 pruebas de fuente; fallan sin el parche).
+
+**(b) Las cifras.** Perfil «cámara en uso» sobre copias de la maestra, dos QEMU a la vez salvo donde se dice:
+
+| corrida | modo | arranques | con `watchdog expired` | oops (trampa `0x43a3aa5a`) | sección al vencer | instrucciones del invitado en la sección |
+|---|---|---|---|---|---|---|
+| `runs/d37-instr-1138` | normal, `A6K_WDT_INSTR=1` | 8 | **2** (3 reinicios) | 3 | 500,6 / 500,5 / 500,6 ms | 698 825 / 333 462 / 480 480 *(por bloque: subcuenta el encadenado)* |
+| `runs/d37-conteo-exacto-20261208` | `A6K_SIN_CADENA=1` | 6 | **1** (2 reinicios) | 1 | 500,6 / 500,5 ms | **24 388 032 / 21 702 953** *(exactas)* |
+| `runs/d37-seccion-entera-20261208` | `+ A6K_WDT_SIN_RESET=1` | 2 | 1 (sin reinicio, palanca) | 1 | 500,5 ms | **26 159 286** |
+| `runs/d37-sin-reset-klog-20261208` | normal `+ SIN_RESET`, 1 QEMU | 1 | 1 (sin reinicio) | 1 | 500,6 ms | 287 247 *(por bloque)* |
+
+El ritmo del anfitrión en el modo exacto es **43 357-52 262 instrucciones/ms** (43-52 MIPS efectivos) y la
+media del arranque entero en ese mismo modo es **50 578-52 609 instrucciones/ms**: durante la sección el
+anfitrión ejecuta al **mismo ritmo que en el resto del arranque**. No hay anfitrión parado: la sección no es
+un hueco de planificación, es trabajo del invitado.
+
+**(c) La sección no termina, y eso cambia la respuesta.** Con `A6K_WDT_SIN_RESET=1` (una QEMU sola, 100 s de
+tope) el vigilante vence a los 500,6 ms con la CPU0 en `0x40051730` y **el invitado no vuelve a alimentarlo**:
+`runs/d37-sin-reset-klog-20261208/b0/vm/klog.txt` termina en el oops de `liro-kliro_99` (código
+`f0a0 2000 bd08 2300 (701b) b508`, el `strb r3,[r3]` de la división por cero) y no imprime **nada** en el
+resto de la corrida; el anillo se queda en `[3.60 s]` y no hay `WDT:RSTREQ_STAT` ni `kernel BUG at wdt.c:182`
+porque la CPU0 lleva **CPSR.I=1**: su IRQ del vigilante no se atiende nunca. Lo mismo en el modo sin cadena
+(`runs/d37-seccion-entera-20261208/b0`, un solo vencimiento y ni una alimentación más). O sea:
+
+* **la sección del camino de error no es una cuenta corta que TCG alarga: no tiene final propio.** El
+  indicador de error de Sony se queda encendido con las interrupciones cortadas, y de ahí solo se sale por
+  el reinicio del vigilante.
+
+**(d) Por tanto: la hipótesis «el límite es la velocidad de TCG» se rechaza en su premisa, y el vigilante se
+queda como está.** El contraste con la cámara es directo, en su propio log
+(`analysis/camera-dumps/mem-20261020-log/log.txt`):
+
+| caso de la cámara | oops | lo que sigue | desenlace |
+|---|---|---|---|
+| `:5622` | `Internal error: Oops: 17 [#1]`, `free_block+0x4c`, `psr=60000113` | 2 ms después `WDT:RSTREQ_STAT=0x0` y `kernel BUG at arch/arm/mach-cxd90014/wdt.c:182!` | `WARMBOOT` (`:5637`) |
+| `:5767` | `Oops: 817 [#1]`, `memcpy+0xcc` (LR `vsnprintf`), `r0=fffffffc` | el volcado se **corta a mitad** (`346 ` secuencia de registros) | `WARMBOOT` (`:5782`) |
+| `:6099` | `Oops: 17 [#1]`, `free_block+0x4c` | el volcado se **corta a mitad** (`Stack:` sin cuerpo) | `WARMBOOT` (`:6110`) |
+
+La cámara, con un oops, también acaba reiniciada por su propio vigilante y también con el volcado cortado a
+mitad: el vigilante del modelo está haciendo lo mismo. Lo único que cambia con la velocidad es **cuánto
+trabajo del invitado cabe en esos 500 ms**: 21,7-28,7 M de instrucciones medidas en el anfitrión frente a los
+~200-300 M que haría un Cortex-A5 a ~600 MHz en el mismo tiempo (factor ≈ 8-12, coherente con 43-52 MIPS de
+TCG frente a 400-600 MIPS de la cámara). Con una sección **acotada**, ese factor sería la diferencia entre
+reiniciar y no reiniciar; con una sección **sin final**, no cambia el desenlace: el vigilante vence igual.
+
+**(e) Qué queda abierto, y por qué no se toca el modelo.** El reinicio no es un fallo del vigilante sino el
+final del camino de error del invitado, y ese camino lo abre **el oops de `liro-kliro_99`**
+(`EMU-FID-LIRO-OOPS` / `EMU-FID-LIRO-WBI`). La frecuencia de reinicios (8 de 16 en D-37, 2 de 8 y 1 de 6 en
+estas corridas) sigue a la del oops, no a la carga del anfitrión; en `runs/d37-instr-1138/b6` hay oops
+**sin** reinicio y en `runs/d37-conteo-exacto-20261208/b0` un oops de **otra familia** (`0x439c539c`), que es
+la primera vez que aparece y hay que vigilar. La petición exacta a la cámara para cerrar el oops (copia
+cálida del WBI y volcados de sus oops) está en **C-30** de `docs/emu/PENDIENTES-CAMARA.md`. Hipótesis que
+sigue viva y no se ha descartado: que el invitado espere a un dispositivo que el modelo no contesta
+(`errind_delay` lee el reloj del SoC 86 000-891 000 veces en la sección, así que es un bucle de espera sobre
+el reloj, no una espera de dispositivo, pero no se ha mirado con gdb qué compara).
+
+**(f) Un camino que no sirve: `-icount`.** Se probó `-icount shift=0` para tener el reloj del invitado
+desacoplado del anfitrión (`runs/d37-icount0-sonda`): el invitado llega al cargador (`LD3: Load Image WBI1
+MODE#11 … 999 sections`) y **el monitor deja de responder** (el `screendump` deja de refrescar el PNG y no
+hay pantalla en 240 s); se mató por PID. Queda anotado para no repetirlo: el conteo se hace con
+`A6K_SIN_CADENA=1`, que no toca el reloj.
+
+**(g) Cierre y evidencia.** `EMU-FID-WDT` se queda **cerrada** con la causa y ahora con la medida de que el
+invitado no sale de la sección; el modelo del vigilante **no cambia** (no se toca `cmp`, ni el reinicio, ni la
+entrega de la IRQ). Evidencia: `runs/d37-instr-1138/{sonda.json,b*/}`, `runs/d37-conteo-exacto-20261208/`,
+`runs/d37-seccion-entera-20261208/`, `runs/d37-sin-reset-klog-20261208/b0/vm/klog.txt`,
+`runs/d37-icount0-sonda/`, `runs/d37-198-arranques-20261208/`; cifras crudas en
+`runs/d37-instrumentacion-20261208/numeros.json`.

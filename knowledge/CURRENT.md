@@ -1,3 +1,16 @@
+> **Cierre del 08-12-2026 (4): D-37 cerrada con números — el vigilante es fiel y la sección del invitado no tiene
+> final.** El parche **`198-vigilante-trabajo-del-invitado`** (último de `orden.txt`, apagado por omisión) cuenta las
+> **instrucciones del invitado** (`include/hw/arm/a6k_instr.h` + `accel/tcg/cpu-exec.c`) y el vigilante las anota con
+> los ms virtuales, los ms de anfitrión y las lecturas del reloj del SoC. Con `A6K_SIN_CADENA=1` el conteo es **exacto**:
+> la sección dura **500,5-500,6 ms** y en ella el invitado ejecuta **21,7-28,7 M de instrucciones** a **43-52 MIPS**, el
+> mismo ritmo que el resto del arranque (50,6-52,6 MIPS) → el anfitrión no se para. Con `A6K_WDT_SIN_RESET=1` el invitado
+> **no sale de la sección** (ni una alimentación más, anillo parado en el oops, `[3.60 s]`, CPU0 en `0x40051730` con
+> CPSR.I=1) y la cámara hace lo mismo con sus oops (`WDT:RSTREQ_STAT=0x0` → `BUG at …wdt.c:182` → `WARMBOOT`, volcados
+> cortados a mitad). O sea: **el modelo del vigilante no se toca**; la hipótesis «lo alarga TCG» se rechaza en su premisa
+> (el factor 8-12× frente al Cortex-A5 solo cambia cuánto trabajo cabe en los 500 ms) y los reinicios siguen a los oops,
+> así que el 0 de 16 depende de **EMU-FID-LIRO-WBI** (dato pedido en **C-30**). `-icount` no arranca esta máquina (el
+> monitor deja de responder). Informe §17.27; tests 230 verdes en `tests/emu`.
+>
 > **Cierre del 08-12-2026 (3): D-08 medida hasta el ISP y D-09 acotada al vídeo.** El Picture Profile **no** va del
 > Backup al ISP: `av-cam` lo lee con `0x43817494` (54 propiedades, el selector `0x107031C` en `0x43817724`) y arma
 > el mensaje interno `0x4066` de 0x36 B; el que escribe el ISP es `0x4381D4AC` y ninguno de los dos se dispara con

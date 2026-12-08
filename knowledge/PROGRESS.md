@@ -1,5 +1,30 @@
 # Progreso — sistema de conocimiento Sony A6000
 
+## EMU-FID — D-37 cerrada: el vigilante es fiel y la sección del invitado no tiene final (08-12-2026, tarde)
+
+D-37 dejaba escrito un límite sin medir («la sección de `errind` cae alrededor de los 500 ms porque TCG tarda más»).
+Parche **`198-vigilante-trabajo-del-invitado`** (en `orden.txt`, apagado por omisión): contador de **instrucciones del
+invitado** (`include/hw/arm/a6k_instr.h` + `accel/tcg/cpu-exec.c`), `A6K_SIN_CADENA=1` (apaga `CF_NO_GOTO_TB` y
+`CF_NO_GOTO_PTR`, con lo que el contador es exacto), `A6K_WDT_INSTR=1` (el vigilante anota ms virtuales, ms de
+anfitrión, instrucciones del hueco, ritmo y lecturas del reloj del SoC) y `A6K_WDT_SIN_RESET=1` (vence sin reiniciar).
+Medido sobre el perfil «cámara en uso»: la sección dura **500,5-500,6 ms** y el invitado ejecuta en ella
+**21,7-28,7 M de instrucciones exactas** a **43-52 MIPS**, el mismo ritmo que el resto del arranque (50,6-52,6 MIPS) →
+el anfitrión no se para; y con la palanca sin reinicio el invitado **no sale de la sección** (ni una alimentación más,
+anillo parado en el oops, `[3.60 s]`, CPU0 en `0x40051730` con CPSR.I=1). La cámara hace lo mismo con sus oops
+(`WDT:RSTREQ_STAT=0x0` → `BUG at …wdt.c:182` → `WARMBOOT`; volcados cortados a mitad). Conclusión: **el vigilante no se
+toca**, la hipótesis «lo alarga TCG» se rechaza en su premisa (su factor 8-12× solo cambia cuánto trabajo cabe en los
+500 ms) y los reinicios siguen a los oops: para llegar a 0 en 16 hace falta EMU-FID-LIRO-WBI (**C-30** pide la copia
+cálida y los oops de la cámara). `-icount` no sirve aquí (el monitor deja de responder con `shift=0`).
+Evidencia: `runs/d37-instr-1138/`, `runs/d37-conteo-exacto-20261208/`, `runs/d37-seccion-entera-20261208/`,
+`runs/d37-sin-reset-klog-20261208/`, `runs/d37-instrumentacion-20261208/numeros.json`, `runs/d37-198-arranques-20261208/`;
+prueba `tests/emu/test_vigilante_trabajo_invitado.py`; informe §17.27.
+
+**Próximo paso exacto:** pedir **C-30** (copia cálida del WBI de la cámara + oops con su `Code:`). Con esos bytes,
+comparar los 0x28 B de `0x43f7f5ee` contra los del emulador: si la cámara tiene datos, el bloque se modela con ellos y
+se repiten los 16 arranques de `completa.arranques_perfil(16, …, hilos=2)`; si la cámara también tiene ceros y su oops
+es el mismo, EMU-FID-LIRO-WBI pasa a `NO_DIVERGENCIA` y el reinicio se documenta como comportamiento del firmware. No
+volver a mirar el `cxd4115-wdt`: está medido como fiel y no se toca.
+
 ## EMU-FID — D-37: el vigilante no miente; el reinicio es el camino de error del invitado (08-12-2026)
 
 Se reproduce con la pila que termina en `190`: **8 de 16** arranques del perfil «cámara en uso» con dos QEMU a la vez

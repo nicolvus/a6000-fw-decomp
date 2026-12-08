@@ -1,5 +1,24 @@
 # Estado vigente — Sony A6000 reverse engineering
 
+## Emulador: el vigilante es fiel y la sección del invitado no tiene final (08-12-2026, medido)
+
+> D-37 queda cerrada sin tocar el modelo del vigilante. Sin `-icount` el reloj virtual de QEMU **es** el del
+> anfitrión, así que la duración de la sección de error no distingue «el invitado trabajó» de «el anfitrión no
+> lo ejecutó»: el parche **`198`** (en la pila, apagado por omisión) cuenta las **instrucciones del invitado** y
+> las deja en el `qemu.log` junto a los ms virtuales, los ms de anfitrión y las lecturas del reloj del SoC. Con
+> `A6K_SIN_CADENA=1` (cada bloque vuelve al bucle de TCG) el conteo es exacto y da **21,7-28,7 M de
+> instrucciones** en los **500,5-500,6 ms** que el vigilante espera, a **43-52 MIPS**: el mismo ritmo que el
+> resto del arranque (50,6-52,6 MIPS), o sea que **el anfitrión no se para**. Y con `A6K_WDT_SIN_RESET=1` el
+> invitado **no sale de la sección**: no vuelve a alimentar el vigilante ni escribe una línea más en el anillo
+> (parado en el oops, `[3.60 s]`), porque la CPU0 lleva CPSR.I=1. La cámara hace lo mismo con sus propios oops
+> (`WDT:RSTREQ_STAT=0x0` → `kernel BUG at …wdt.c:182` → `WARMBOOT`, y volcados cortados a mitad), así que **el
+> vigilante del modelo es fiel y no se toca**. Consecuencia para el criterio de cierre: la hipótesis «lo alarga
+> TCG» se rechaza en su premisa —el factor 8-12× de TCG frente al Cortex-A5 de la cámara solo cambia cuánto
+> trabajo cabe en los 500 ms— y los reinicios (8 de 16) siguen a los oops (6 de 16 con la trampa `0x43a3aa5a`):
+> para llegar a 0 hace falta quitar el oops (**EMU-FID-LIRO-WBI**, dato de cámara en **C-30**), no ajustar el
+> vigilante. `-icount` no sirve en esta máquina (el monitor deja de responder). Informe:
+> [emu-fidelidad](reports/emu-fidelidad.md) §17.27 · [divergencias](emu/DIVERGENCIAS.md) (D-37).
+
 ## Emulador: sirve el chip de la cámara y sella con su devinfo (07-12-2026, medido)
 
 > El modelo NAND **es** el chip de la cámara (parche `184`, última de `orden.txt` y defecto): 2048 B de
