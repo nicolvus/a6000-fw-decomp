@@ -3152,3 +3152,29 @@ la NTC; si los volcados no están, se salta. **A la cámara no se le pide nada**
 sobrevive como comprobación opcional en hardware (656 ± 2 a ~29.7 °C de ambiente).
 
 
+### 17.34 D-05: el estado térmico sale del modelo, y el aviso solo con calor de verdad (08-12-2026)
+
+**(a) La pregunta.** Si el estado puede salir del modelo en vez de la palanca `196`. Sí: los códigos de
+`upm.data` ya estaban medidos y el defecto del modelo **es** ese dato (parche `186`: caja `0x028F` = 655,
+batería `0x67` = 103, los campos vivos del volcado del 06-12). La palanca `196` (`thermal-codes`,
+`adc-idle`) queda como **sonda** para forzar un valor, no como la fuente.
+
+**(b) Lo medido hoy, con la pila hasta `201` y sin variables de entorno ni palancas**
+(`runs/d34-d05-default`):
+
+* `qemu.log`: `sony-a6000: sub-micro: caja 0x28f, bateria 0x67 (upm.data de la camara, 06-12)` → el defecto
+  es el de la cámara, no un número del arnés.
+* traza de estrictez (`-M trazas=…`): `t=16 ev=off_datos factor=0x00 next=0x1f off cold`; **ningún**
+  `factor=0x13` en todo el arranque.
+* 60 s de pantalla de disparo: **0** líneas de aviso térmico; el único `setCautionOffFactor` es
+  `OFF_BY_APO1` (idle), que la cámara también hace (D-29).
+
+**(c) El lado caliente sigue siendo el de la cámara.** Con `-M thermal-codes=300` el invitado encola el
+factor **19 (`0x13`)**, después `0x1d` y se apaga a 21 s, línea a línea como `bt.txt:229`/`:334` de la
+cámara (§17.22, `runs/d05-bt-300`). El lado del sensor, que era el que faltaba, ya tiene su lectura medida
+(D-34: 656/663 en el canal 1.11).
+
+**(d) Estado.** **D-05 CERRADA** y la fila `EMU-FID-TERMICA-PALANCAS` cerrada. Lo que no se hizo y por qué:
+leer `upm.data+0x124` en vivo — la sonda del parche `142` no encuentra el `.data` y **retrasa el arranque**
+(§17.22), y para decidir la ficha basta el factor y el apagado, que sí se ven.
+
