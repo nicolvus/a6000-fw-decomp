@@ -68,6 +68,20 @@
 > (`runs/bis-e-camara-largo`). Con el detector por contenido: **14 pasos medidos en verde y 0 rojos**
 > (`foto`, `cola`, `fn`, `menu`, `apagado` incluidos); solo 3 bloqueados ajenos al modelo (arranque en frío
 > opt-in, `verifica` sin la referencia 3.80 y `funcion_pp` por D-08).
+> (11) **Corrección: D-36 NO estaba cerrada, es una regresión de velocidad.** Los 300 s de `runs/acept-190d`
+> escondían el rojo: la foto tarda **64 s** (con la tarjeta de la cámara, con 4 GiB y con la tarjeta sin las
+> fotos del volcado) frente a los **3,2 s** de `runs/d33-final` y los 45 s a la pantalla de disparo, y hoy la
+> pantalla no se estabiliza en 420 s. Descartados el tamaño de la tarjeta, la foto de la plantilla y `190`; la
+> traza `sdcard_*` (33 CMD18, ningún CMD24/25) dice que no es lectura de tarjeta sino CPU del invitado con
+> `zma0: job #N`. Las esperas vuelven a 180 s/150 s, `sd_crea` ya no copia las fotos del volcado, y
+> `tests/emu/test_tiempos_camara.py` vigila ≤60 s a pantalla y ≤3 s de foto (hoy en rojo). §17.13.
+> **Corregido esa misma noche:** esos 64 s **no eran del pipeline** — se midieron con
+> `completa.listo`, que pulsa «Intro» y deja la cámara en el ajuste de fecha (`t_pantalla_s=None`; `runs/causa64c`:
+> `dlg.png` idéntico 10 min, QEMU al 53 %). El JPEG de `runs/d33-final` está **completo** (EOI en 708 710 B). Con el
+> camino de la aceptación (`runs/t-ok-camara`): userland 7,4 s, pantalla 86,2 s **con los cuatro diálogos de primera
+> vez**, y el primer disparo tras reposo se pierde. La aceptación con la espera original (`runs/acept-190e`) deja
+> `foto`, `cola`, `menu` y `apagado` en verde; rojos solo los conocidos (`verifica` sin `base-380.tar`, `funcion_pp`
+> por D-08, `arranque_frio` opt-in).
 
 > **Revisión del 07-12-2026 (§17.9).** (1) **D-33 cerrada en caliente (parche `188`)**: el aviso volvía porque las
 > corridas lo **cancelaban** (la fecha quedaba «No ajustado») y porque el modelo seguía en `DATE[1]` tras poner la hora;

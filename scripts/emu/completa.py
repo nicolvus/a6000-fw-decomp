@@ -477,6 +477,12 @@ def sd_crea(imagen: Path, carpeta: Path | None = None, gb: int | None = None, *,
     if origen:
         for it in sorted(origen.iterdir()):
             subprocess.run(["mcopy", "-i", f"{imagen}@@{SD_OFFSET}", "-s", "-Q", str(it), "::"], check=True)
+        # Las fotos del volcado son contenido del usuario, **no del formateo**: una tarjeta recién
+        # formateada no las tiene. Además el invitado se pasa ~64 s decodificando el JPEG del volcado
+        # para su índice (`zma0: job #N`), y con la foto dentro se queda sin pantalla de disparo más de
+        # 3 min (medido: `runs/t-camara-hoy`, `runs/t-4gb-hoy`). Se dejan las carpetas.
+        for f in sd_fotos(imagen):
+            subprocess.run(["mdel", "-i", f"{imagen}@@{SD_OFFSET}", f"::/{f}"], check=False)
     return imagen
 
 
@@ -617,7 +623,7 @@ def listo(s: Sesion, carpeta: Path, dialogos: int = 0) -> int:
     return pulsadas
 
 
-def prueba(nand: Path, carpeta: Path, *, sensor: Path | None = None, segundos: int = 300,
+def prueba(nand: Path, carpeta: Path, *, sensor: Path | None = None, segundos: int = 150,
            dialogos: int = 4) -> dict:
     """Autoprueba de la máquina completa (equivalente a autoprueba.py del arnés de UI): arranca con SD y sensor,
     comprueba que MENU abre y cierra el menú y que el disparador deja una foto en la SD. PASS/FAIL con evidencia."""
@@ -719,6 +725,55 @@ def perfil_prueba(destino: Path, carpeta: Path, *, segundos: int = 150) -> dict:
     finally:
         s.para()
     res["PASS"] = res["dialogos"] == 0 and not res["pantalla_negra"] and not res["dialogo_al_final"]
+    return res
+
+
+def tiempos_arranque(nand: Path, carpeta: Path, *, tope: int = 300) -> dict:
+    """Tiempos de la máquina completa: **a pantalla de disparo** y **del disparo al JPEG cerrado**.
+
+    Se mide por el mismo camino que la aceptación (`camara.listo`, que cierra los diálogos con las
+    teclas medidas, y `despierta`): medido el 07-12 en `runs/causa64c`, un `listo` que pulse «Intro»
+    deja la cámara en el ajuste de fecha y **el disparo se pierde**, así que los tiempos de antes
+    (`runs/t-camara-hoy`, 64 s) no eran del pipeline sino de una cámara que no estaba en la pantalla
+    de disparo. Cota de la cámara real: pantalla en segundos y foto en ~1 s; `runs/d33-final` dio
+    **45 s y 3,2 s** (su `DSC03046.JPG` está completo, EOI en 708 710 B).
+    """
+    import camara as C
+
+    carpeta.mkdir(parents=True, exist_ok=True)
+    copia, sd = carpeta / "p.nand", carpeta / "sd.img"
+    subprocess.run(["cp", "--reflink=auto", str(nand), str(copia)], check=True)
+    sd_crea(sd)
+    s = Sesion(copia, carpeta / "vm", sd=sd)
+    t0, res = time.time(), {"pantalla_s": None, "foto_s": None, "fotos": [], "dialogos": None}
+    try:
+        while time.time() - t0 < tope and not s.ulog():
+            time.sleep(3)
+        res["dialogos"] = C.listo(s, carpeta, 4)
+        png = s.captura(carpeta / "pantalla.png")
+        for _ in range(10):                     # el monitor se apaga solo (D-24): se despierta
+            if not negra(png):
+                break
+            s.hmp("system_wakeup")
+            time.sleep(3)
+            png = s.captura(carpeta / "pantalla.png")
+        res["pantalla_s"] = round(time.time() - t0, 1)
+        res["brillo"] = brillo(png)
+        for _ in range(3):                      # el primer disparo tras reposo se lo come el invitado
+            antes, t = sd_fotos(sd), time.time()
+            s.tecla("spc", 1500)
+            for _ in range(15):
+                time.sleep(2)
+                nuevas = sd_nuevas(antes, sd_fotos(sd))
+                if foto_valida(nuevas, time.time() - t):
+                    res["fotos"], res["foto_s"] = nuevas, round(time.time() - t, 1)
+                    break
+            if res["fotos"]:
+                break
+            s.hmp("system_wakeup")
+        res["brillo_final"] = brillo(s.captura(carpeta / "final.png"))
+    finally:
+        s.para()
     return res
 
 

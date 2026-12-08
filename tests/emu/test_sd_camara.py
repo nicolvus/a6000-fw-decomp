@@ -103,45 +103,38 @@ def test_la_tarjeta_es_la_de_la_camara_y_es_dispera(tmp_path):
     assert os.stat(sd).st_blocks * 512 < 100 * 1024 * 1024
 
 
-def test_la_foto_se_detecta_por_tamano_y_no_solo_por_nombre(tmp_path):
-    """La tarjeta de la cámara trae ya `DCIM/10040101/DSC04308.JPG` y el invitado la sobrescribe.
+def test_la_tarjeta_no_trae_fotos_del_volcado_y_la_nueva_se_ve(tmp_path):
+    """La tarjeta del modelo es la **recién formateada**: sin las fotos del volcado de C-08.
 
-    Con la detección por nombre (`sd_lista`) el arnés no veía la foto nueva y la aceptación daba
-    `foto` en rojo aunque el invitado la hubiera escrito (`runs/acept-190`). `sd_fotos` mide el
-    tamaño declarado en la FAT y `sd_nuevas` compara los dos inventarios.
+    El volcado de la cámara trae `DCIM/10040101/DSC04308.JPG` (una foto del usuario) y el invitado se
+    pasaba ~64 s decodificándola para su índice (`zma0: job #N`), además de reutilizar su nombre. Una
+    tarjeta formateada no tiene fotos: `sd_crea` deja el árbol y borra los JPEG del volcado.
     """
     import subprocess
 
     sd = tmp_path / "sd.img"
     K.sd_crea(sd)
     antes = K.sd_fotos(sd)
-    assert "DCIM/10040101/DSC04308.JPG" in antes, antes          # la de la plantilla del 06-12
-    assert K.sd_nuevas(antes, K.sd_fotos(sd)) == []              # sin tocar nada, ninguna nueva
+    assert antes == {}, antes                                   # sin fotos del volcado
+    assert K.sd_nuevas(antes, K.sd_fotos(sd)) == []
 
-    # el invitado escribe su foto con el MISMO nombre **y el mismo tamaño** (relleno a 32 768, D-27):
-    # solo cambia el contenido, que es lo que se compara
-    plantilla = K.sd_lee(sd, "DCIM/10040101/DSC04308.JPG")
+    # la foto del invitado: nombre nuevo y contenido nuevo
     jpg = tmp_path / "nueva.jpg"
-    jpg.write_bytes(plantilla[:100] + b"\x00" * (len(plantilla) - 100))
+    jpg.write_bytes(b"\xff\xd8" + b"\x00" * 4094 + b"\xff\xd9")
     subprocess.run(["mcopy", "-o", "-i", f"{sd}@@{K.SD_OFFSET}", str(jpg),
-                    "::/DCIM/10040101/DSC04308.JPG"], check=True)
+                    "::/DCIM/10040101/DSC03046.JPG"], check=True)
     despues = K.sd_fotos(sd)
-    assert despues["DCIM/10040101/DSC04308.JPG"] != antes["DCIM/10040101/DSC04308.JPG"]
-    assert K.sd_nuevas(antes, despues) == ["DCIM/10040101/DSC04308.JPG"]
+    assert K.sd_nuevas(antes, despues) == ["DCIM/10040101/DSC03046.JPG"]
+    # y sobrescribir con el mismo nombre y tamaño también se ve (contenido distinto)
+    jpg.write_bytes(b"\xff\xd8" + b"\x11" * 4094 + b"\xff\xd9")
+    subprocess.run(["mcopy", "-o", "-i", f"{sd}@@{K.SD_OFFSET}", str(jpg),
+                    "::/DCIM/10040101/DSC03046.JPG"], check=True)
+    assert K.sd_nuevas(despues, K.sd_fotos(sd)) == ["DCIM/10040101/DSC03046.JPG"]
 
 
-def test_la_foto_de_la_plantilla_no_cuenta_y_una_foto_en_medio_segundo_tampoco(tmp_path):
-    """La foto del disparo tiene que ser **nueva** y tardar **más de 1 s** (imposible antes).
-
-    Los dos falsos positivos que costaron dos vueltas de aceptación: la foto que ya trae la tarjeta
-    (`runs/acept-190`, nombre) y su mismo tamaño relleno a 32 768 (`runs/temp-verifica`, 0,51 s). La
-    foto real de la cámara tarda 3,2 s (`runs/d33-final`) o 64-88 s con una tarjeta de 4 GiB.
-    """
-    sd = tmp_path / "sd.img"
-    K.sd_crea(sd)
-    antes = K.sd_fotos(sd)
-    assert K.sd_nuevas(antes, K.sd_fotos(sd)) == []            # la de la plantilla NO es nueva
-    assert not K.foto_valida([], 30.0)                          # sin contenido, no
-    assert not K.foto_valida(["DCIM/10040101/DSC04308.JPG"], 0.51)   # en 0,51 s es imposible
-    assert K.foto_valida(["DCIM/10040101/DSC04309.JPG"], 3.2)
+def test_una_foto_en_medio_segundo_no_cuenta():
+    """El JPEG lo codifica el invitado: una foto en 0,51 s era el fichero que ya traía la tarjeta."""
+    assert not K.foto_valida([], 30.0)
+    assert not K.foto_valida(["DCIM/10040101/DSC04308.JPG"], 0.51)
+    assert K.foto_valida(["DCIM/10040101/DSC03046.JPG"], 3.2)
     assert K.FOTO_MINIMO_S >= 1.0

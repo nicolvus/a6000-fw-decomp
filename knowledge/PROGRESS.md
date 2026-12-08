@@ -1741,3 +1741,25 @@ de `aceptar.py`/`completa.prueba` pasa a 300 s. Con el detector por contenido (`
 verde y 0 rojos** (`runs/acept-190d`: `foto` = `DSC04309.JPG`, `cola`, `fn`, `menu`, `apagado`), con solo
 tres bloqueados ajenos al modelo (`arranque_frio` opt-in, `verifica` sin la referencia 3.80 y `funcion_pp`
 por D-08).
+
+### 07-12-2026 (noche, 4) — D-36 reabierta: la foto tarda 64 s
+
+La aceptación de `runs/acept-190d` se dio por buena con 300 s de espera y eso escondía el rojo. Medido con
+copias de la NAND sellada y el detector por contenido: la foto tarda **64,2 s** con la tarjeta de la cámara,
+**64,4 s** con 4 GiB y **64,1 s** con la tarjeta sin las fotos del volcado, y la pantalla de disparo no se
+estabiliza en 420 s; `runs/d33-final` (pila `86231875`) daba 45 s y **3,2 s**. Descartados el tamaño de la
+tarjeta, la foto de la plantilla de C-08 y el parche `190`. La traza `sdcard_*` de una corrida completa solo
+tiene 33 CMD18 / 2 CMD17 y ningún CMD24/25 → no es I/O de tarjeta: el tiempo va en CPU del invitado con
+`zma0: job #N`. Esperas de vuelta a 180 s/150 s, `sd_crea` sin las fotos del volcado, y
+`tests/emu/test_tiempos_camara.py` (≤60 s / ≤3 s, opt-in `A6K_TIEMPOS`) que hoy sale rojo. §17.13.
+
+### 07-12-2026 (noche, 5) — D-36: los 64 s no eran de la foto
+
+Comprobado byte a byte: el `DSC03046.JPG` de `runs/d33-final` está **completo** (EOI en 708 710 de 819 200 B), así que
+sus 3,2 s son una foto entera. Los «64 s» de `runs/{t-camara-hoy,t-4gb-hoy,t-camara-sin-foto}` salieron de medir con
+`completa.listo`, que pulsa «Intro» y deja la cámara en el **ajuste de fecha** (`t_pantalla_s=None` en las tres;
+`runs/causa64c`: `dlg.png` idéntico durante 10 min y QEMU al 53 % de CPU). Con el camino de la aceptación
+(`runs/t-ok-camara`): userland 7,4 s, pantalla 86,2 s con los cuatro diálogos de primera vez, y el primer disparo tras
+reposo se pierde. La aceptación con la espera original (`runs/acept-190e`) deja foto, cola, menú y apagado en verde.
+`completa.tiempos_arranque` mide ya por el camino de la aceptación. Queda de D-36: cuánto de los 86 s son diálogos
+(d33-final, sin ellos: 45 s) y la tecla perdida.
