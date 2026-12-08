@@ -2233,3 +2233,43 @@ evento del sub-micro) y repetir los 16 arranques para saber si la pulsación lle
 la carrera es la de D-37 y la petición es C-30. (2) Repetir `A6K_TIEMPOS=1` con el anfitrión en reposo (y anotar la
 carga de 1 min antes de cada corrida) para separar la caída de `tiempos-1` de la carga. (3) Los dos bloqueos conocidos
 siguen: `arranque_frio` es opt-in y `funcion_pp` espera C-28/D-08.
+
+## 08-12-2026 (5) — T-G, segunda tanda: tres tandas de tiempos, D-38 acotada a «con un QEMU no pasa» y D-39
+
+Se repitieron las dos medidas del cierre porque la máquina no estaba sola: había otra sesión con su propio
+`qemu-a6000-audit` (PID 901453, otro árbol) y el OOM killer mató un `qemu-system-arm` mío (`journalctl -k`, PID
+902055, swap al 99,6 %). Antes de cada corrida se comprobó que no hubiera **ningún** binario `qemu` vivo (`ps -eo
+comm`) y se anotó la memoria disponible.
+
+**(a) El criterio «tres veces seguidas» no se cumple.** Nueve corridas de `A6K_TIEMPOS=1` en tres tandas:
+**3 verdes**, **3 sin pantalla y sin disparo** (`pantalla_s` y `foto_s` nulos), **1 con pantalla y sin JPEG** (18,1 s de
+pantalla, 3 pulsaciones sin fichero) y **2 muertas por OOM** (`QEMU terminó con código -9`). Las dos muertas son del
+anfitrión, no del invitado. La serie A (16:48) quedó **sobrescrita** por la B en la misma carpeta y sus cifras están en
+`runs/tiempos-reposo-20261208/NOTA.md`, que lo dice.
+
+**(b) D-39 (ABIERTA): el arranque que no llega a la pantalla.** Las tres que fallaron tienen `S2REQ` = 0 y `CAIF` = 0 en
+su `qemu.log` — la conversación con el sub-micro no empieza —, frente a `S2REQ` = 2 y pantalla en **18,1 s** en un
+arranque bueno del mismo perfil (`runs/d38-1qemu-20261208/b1/vm/qemu.log`). Tres variantes: corte tras `sub-micro:
+primera medida disponible` **sin** reinicio (17 líneas); corte tras `sub-micro off data … cold` con **1** `watchdog
+expired` a 8 638 ms (28 líneas); y, tras el reinicio, cargador con `Load Image WBI1 MODE#11 (RMEM kept)` y el vigilante
+reiniciando cada ~40 s (5 reinicios). Los tres «sin pantalla» de los 16 arranques con `hilos=2` son el mismo desenlace.
+**No está separado «parado» de «lento»**: falta el PC de las cuatro CPU en un arranque que no llegue (el instrumento de
+`/tmp/a6k-tg/d38_1qemu_tg.py` ya muestrea el PC dos veces, a 60 y 70 s, y dice si avanza).
+
+**(c) D-38 pasa a ACOTADA.** Seis arranques **de uno en uno** (`runs/d38-1qemu-20261208/medida.json`, carga 3,62-7,95 y
+2,7-4,0 GB disponibles anotados en cada uno): **6 de 6 con foto** (3,2-4,0 s, primer intento), **el mismo último `zma0`
+= 127 en los seis** y 5 de 6 con pantalla a 18,1 s. El modo «pantalla y sin JPEG» **no se reproduce con un QEMU**
+(0 de 6 contra 2 de 16 con dos). El sexto arranque dio la lección: `b0` no confirmó pantalla en 60 s **pero disparó en
+4,0 s**, con el PC de la CPU0 avanzando de `0x4005274c` a `0x40049e9c` (el reposo del núcleo) y la imagen de vuelta con
+brillo 9,3 → **una captura negra no prueba un invitado parado** (es el monitor apagado de D-24). El mecanismo de D-38
+(por qué con dos QEMU el invitado deja de atender el disparo) sigue sin medir: no se ha instrumentado ni la entrega de
+la tecla ni su consumo.
+
+**(d) Lo que no cambia.** La aceptación completa del cierre sigue en **15 PASS, 0 FAIL y 2 bloqueos** con 0 reinicios en
+su arranque, y las cotas y esperas no se han tocado en ninguna de las nueve corridas.
+
+**Próximo paso exacto.** (1) Instrumentar la entrega de la tecla `spc` en el modelo y repetir 16 arranques con
+`hilos=2` para cerrar D-38 por el lado del invitado o del arnés. (2) Repetir un arranque que no llegue a la pantalla
+**con el instrumento** (PC de las cuatro CPU a 60 s y 70 s, y el contador de instrucciones del invitado si se puede) para
+decidir si D-39 es lentitud del anfitrión o un atasco del invitado; con eso D-39 pasa a ACOTADA o a causa medida. (3) No
+medir tiempos con la swap llena: el OOM mata el QEMU y el rojo es del anfitrión.

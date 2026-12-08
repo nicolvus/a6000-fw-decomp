@@ -1,3 +1,18 @@
+> **Cierre del 08-12-2026 (9): T-G, segunda tanda — el criterio «tres veces seguidas» NO se cumple, D-38 queda acotada
+> a «con un QEMU no pasa» y aparece D-39 (el arranque que no llega a la pantalla).** Repetidas las medidas con el
+> anfitrión vigilado antes de cada corrida (`ps -eo comm` filtrado por `qemu` = 0 y la memoria anotada): en **nueve**
+> corridas de `A6K_TIEMPOS=1` repartidas en tres tandas, **3 verdes**, **3 sin pantalla y sin disparo**, **1 con pantalla
+> y sin JPEG** (D-38) y **2 muertas por el OOM del anfitrión** (swap al 99,6 %, `código -9`; `journalctl -k` nombra el
+> PID). La foto, cuando sale, sigue en **3,2-4,0 s**: lo que falla no es el tiempo del disparo. **D-39 (ABIERTA):** las
+> tres que no llegan a la pantalla tienen `S2REQ` = **0** y `CAIF` = **0** en su `qemu.log` — la conversación con el
+> sub-micro no empieza — frente a `S2REQ` = 2 y pantalla a 18,1 s en un arranque bueno; tres variantes de corte (sin
+> reinicio, con 1 reinicio a 8 638 ms, y bucle cargador→reinicio cada ~40 s). **D-38 pasa a ACOTADA:** con **dos QEMU
+> 2 de 16** y **con uno 0 de 6** (`runs/d38-1qemu-20261208/medida.json`: seis fotos en 3,2-4,0 s y el mismo `zma0` = 127),
+> y de paso queda medido que **una captura negra no prueba un invitado parado**: el sexto arranque no confirmó pantalla
+> en 60 s, disparó en 4,0 s y su PC de CPU0 avanzó hasta el reposo del núcleo (`0x40049e9c`). El mecanismo de D-38 y de
+> D-39 sigue sin medir. Informe §17.38(i); D-36 con las tres tandas en su evidencia.
+>
+
 > **Cierre del 08-12-2026 (8): T-G, el cierre global — 13 de 16 arranques llegan a la pantalla, 8 reinician, 6 toman
 > la trampa, la aceptación sigue sin rojos y la primera de las tres corridas de tiempos se cae.** Medida con
 > `completa.arranques_perfil(16, runs/cierre-20261208, hilos=2)` sobre copias de `runs/esc184/perfil-camara` y la SD
