@@ -2333,3 +2333,38 @@ línea del factor, que es la del invitado. El valor del canal **1.11** en la cá
 
 Test: `tests/emu/test_palancas_termicas.py` (la propiedad, el canal 1.11, que no se puedan tocar unidades
 que no existen, y la aritmética NTC con esos números).
+
+### 17.23 D-07: las tres palancas de lente, y el observable que falta (08-12-2026)
+
+**(a) Las palancas** (`197-palancas-lente.patch`, todas en el modelo del sub-micro/objetivo; ninguna toca
+al invitado):
+
+| propiedad | qué mueve | estado que debería salir |
+|---|---|---|
+| `-M lens-firmware-error=0..0xff` | el byte 5 del bloque 7 de la trama del objetivo (el `lensInfo[38]` que lee el cuerpo) | 241 `LENS FIRMERR` |
+| `-M lens-silent=on` | el objetivo no contesta al bloque 7 | 253 `timeout` |
+| `-M lens-power-ack=off` | el micro no acusa el TLV `0x03` (data[3] bit 0) | 255 `gave up` |
+
+**(b) Lo medido.** El cuerpo **sí** pide el bloque 7: `f00a0002000700130055` a t≈9,2 s en la traza del
+sub-micro, y el modelo contesta en los dos casos. Pero con `lens-firmware-error=0x5a` y con el objetivo
+sano (`ok`), sobre el perfil «cámara en uso»:
+
+| corrida | pantalla | klog | ulog | líneas `[BL]` en el anillo boottime |
+|---|---|---|---|---|
+| `runs/d07-bt-ok` | 21,1 s, brillo 9,3 | 118 | 358 | 0 (de 598 líneas) |
+| `runs/d07-bt-firmerr` | 21,2 s, brillo 9,9 | 115 | 356 | 0 (de 598 líneas) |
+
+O sea: **el error de firmware del objetivo no deja rastro en el emulador** ni cambia el arranque. La
+variable de estado que documenta el tema-17 para ese camino (`0x43D707C8`) es una **PA de la cámara**:
+en el emulador lee 0 con las dos palancas (`runs/d07-est-{ok,firmerr}/estado.json`: `estado=0`, `+38=0`,
+`+39..3b=0`), así que tampoco sirve de observable.
+
+**(c) Por qué no se puede cerrar aquí.** El cuerpo pide el bloque y recibe el byte, pero lo que hace con
+él no está en `klog`, ni en `ulog`, ni en el anillo boottime, ni en ninguna dirección que este emulador
+pueda leer. Afirmar «saca `OFF_BY_LENS_ERR`» o «no lo saca» sería una suposición; lo que hay es la
+palanca, la petición medida del cuerpo y la ausencia de efecto observable. El dato que falta es de la
+cámara: qué escribe en el anillo `[BL]` al fallar el objetivo y con qué valor de `lensInfo[38]` — va a
+`PENDIENTES-CAMARA.md` como **C-09**, precisada con lo de hoy.
+
+Test: `tests/emu/test_palancas_lente.py` (las tres propiedades, el rango de `lens-firmware-error` y que
+el bloque 7 lleve el byte pedido).

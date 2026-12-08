@@ -1,0 +1,220 @@
+# 197 — Palancas de fallo del objetivo: 241 LENS FIRMERR, 253 timeout y 255 gave up (D-07)
+
+# Los tres estados de error de la tabla de estados del objetivo (`RE_LENS_EMOUNT.md` 2.2) no eran
+# alcanzables porque con `lens=ekit` el objetivo emulado contesta siempre y el micro acusa siempre la
+# alimentación.  Cada palanca mueve **una** de las tres entradas que el invitado mira, con la dirección
+# del código que la consume:
+#
+#   * `lens-firmware-error=N` (0..0xff) pone el byte 5 del bloque 7 de la respuesta del objetivo.  El
+#     invitado copia ese bloque en `*lensInfo + 33` (`436B7CD8`) y compara `lensInfo[38]` con 0; distinto
+#     de 0 → estado **241 "LENS FIRMERR"** (RE_LENS_EMOUNT 2.4 y 9.5).
+#   * `lens-silent=on` deja las tramas del cuerpo **sin respuesta** (se parsean y se registran igual): el
+#     contador del tiempo de sincronización vence y el estado pasa a **253 timeout** (2.2, 3.3,
+#     "[BL]SYNC TIMEOUT", "LC T.O. Cnt").
+#   * `lens-power-ack=off` hace que el micro **no** acuse la alimentación del objetivo en el TLV 0x03
+#     data[3] bit0 (consumidor `436B75CC`): `436B79EC(1)` no se cumple, el estado 4 sondea 500 veces y
+#     pasa a **0xFF / 255 "gave up"**.
+#
+# Los tres son observación pura del modelo: por omisión el objetivo contesta como siempre, el byte es 0 y
+# el micro acusa.  El `lens=` de las pruebas no cambia.
+--- a/qemu/hw/misc/cxd90014_lens.c
++++ b/qemu/hw/misc/cxd90014_lens.c
+@@ -124,6 +124,9 @@
+     uint8_t drive_mode;         /* property: block 9 [1] bits1:0 */
+     uint16_t aperture;          /* property: desired F-number x100 (0 = off) */
+     uint16_t focal_length;      /* property: desired focal length mm (0 = off) */
++    /* D-07: palancas de fallo del objetivo (por omision, el objetivo contesta bien) */
++    uint8_t firmware_error;     /* block 7 data[5] -> lensInfo[+38] != 0 -> estado 241 */
++    bool silent;                /* no contesta ninguna trama -> estado 253 (timeout) */
+ };
+ 
+ /* block table at 0x43ED86E0 (3.2): {A body->lens, B lens->body}, id incl. */
+@@ -282,6 +285,14 @@
+         break;
+     case 0x07:
+         o[1] = s->power_class;  /* lensInfo[34] bits1:0 (436B7E5C) */
++        /*
++         * D-07: el byte de error de firmware del objetivo.  El bloque 7 se copia
++         * en `*lensInfo + 33` (436B7CD8), asi que su byte 5 cae en
++         * `lensInfo[38]`, que es justo el que el invitado compara con 0 para
++         * pasar al estado 241 "LENS FIRMERR" (RE_LENS_EMOUNT 2.4 y 9.5).
++         * Con 0 (por omision) el bloque queda como siempre.
++         */
++        o[5] = s->firmware_error;
+         break;
+     case 0x09:
+         o[1] = s->drive_mode;   /* class 2 only: 1 -> mode 5, 2 -> 2 */
+@@ -290,6 +301,18 @@
+     return len;
+ }
+ 
++/* D-07: una linea por trama que se queda sin respuesta (solo con lens-silent). */
++static void a6k_lens_sin_respuesta(LensState *s, size_t n, uint8_t id)
++{
++    static unsigned avisos;
++
++    if (avisos++ < 8) {
++        info_report("sony-a6000: lens silent: trama de %zu B, bloque 0x%02x sin "
++                    "respuesta (t=%" PRId64 "us)", n, id,
++                    qemu_clock_get_us(QEMU_CLOCK_VIRTUAL));
++    }
++}
++
+ /* body frame from the TX DMA channel (count rounded up to whole words) */
+ static void lens_rx_frame(void *opaque, const uint8_t *b, size_t len)
+ {
+@@ -348,6 +371,16 @@
+                       "not answered\n", b[3] & 7, b[5]);
+         return;
+     }
++    /*
++     * D-07: objetivo que no contesta.  La trama se parsea y se registra igual
++     * (el cuerpo la ha enviado de verdad), pero no se construye respuesta: el
++     * contador de tiempo de la sincronizacion del invitado vence y el estado
++     * pasa a 253 "timeout" (RE_LENS_EMOUNT 2.2 y 3.3, "[BL]SYNC TIMEOUT").
++     */
++    if (s->silent) {
++        a6k_lens_sin_respuesta(s, n, b[5]);
++        return;
++    }
+ 
+     /* answer every requested block in order */
+     for (pos = 5; pos < n - 3;) {
+@@ -446,6 +479,15 @@
+      */
+     DEFINE_PROP_UINT16("aperture", LensState, aperture, 0),
+     DEFINE_PROP_UINT16("focal-length", LensState, focal_length, 0),
++    /*
++     * D-07: los dos fallos del objetivo que la camara si puede tener y el
++     * modelo no sabia dar.  `firmware-error` va al byte 5 del bloque 7 (el
++     * invitado lo lee en `lensInfo[38]` y salta al estado 241 "LENS FIRMERR");
++     * `silent` deja sin respuesta todas las tramas (estado 253 "timeout").
++     * Los dos a 0/false por omision: el objetivo contesta como siempre.
++     */
++    DEFINE_PROP_UINT8("firmware-error", LensState, firmware_error, 0),
++    DEFINE_PROP_BOOL("silent", LensState, silent, false),
+ };
+ 
+ /*
+--- a/qemu/hw/arm/sony_a6000.c
++++ b/qemu/hw/arm/sony_a6000.c
+@@ -301,6 +301,10 @@
+     char *lens;
+     bool lens_ekit;
+     bool lens_pwr_req;              /* slot-B TX TLV 0x0A data[1] bit0 */
++    /* D-07: palancas del objetivo (por omision, todo como siempre) */
++    uint8_t lens_fw_error;          /* -M lens-firmware-error=N -> bloque 7 byte 5 */
++    bool lens_silent;               /* -M lens-silent=on -> ninguna trama contestada */
++    bool lens_power_ack;            /* -M lens-power-ack=off -> el micro no acusa la alimentacion */
+     DeviceState *lens_dev;          /* a6k-lens (lens=ekit) */
+     /* sub-micro power-off (docs/reference/RE_REBOOT.md section A.5, 4.4) */
+     uint8_t poff_req;               /* slot-B TX TLV 0x0A data[1] & 0x42 */
+@@ -1348,7 +1352,7 @@
+ 
+     /* 1. what the micro answers: state as of the previous exchange */
+     memcpy(out, s->submicro_frames + 128, 128);
+-    if (s->lens_ekit && s->lens_pwr_req &&
++    if (s->lens_ekit && s->lens_power_ack && s->lens_pwr_req &&
+         (t = a6k_submicro_tlv(out, 0x03, 4))) {
+         t[3] |= 1;
+         dirty = true;
+@@ -5213,6 +5217,13 @@
+             s->lens_dev = qdev_new("a6k-lens");
+             object_property_set_link(OBJECT(s->lens_dev), "mdma", OBJECT(mdma),
+                                      &error_fatal);
++            if (s->lens_fw_error) {
++                qdev_prop_set_uint8(s->lens_dev, "firmware-error",
++                                    s->lens_fw_error);
++            }
++            if (s->lens_silent) {
++                qdev_prop_set_bit(s->lens_dev, "silent", true);
++            }
+             sysbus_realize_and_unref(SYS_BUS_DEVICE(s->lens_dev), &error_fatal);
+             qdev_connect_gpio_out_named(s->gpio, "out", 5 * 32 + 4,
+                                         qdev_get_gpio_in(s->lens_dev, 0));
+@@ -5595,6 +5606,28 @@
+     return g_strdup(s->lens ? s->lens : "none");
+ }
+ 
++static char *a6k_get_lens_fw_error(Object *o, Error **errp)
++{
++    return g_strdup_printf("%u", A6K_MACHINE(o)->lens_fw_error);
++}
++
++static void a6k_set_lens_fw_error(Object *o, const char *v, Error **errp)
++{
++    unsigned n;
++    char *fin = NULL;
++
++    if (!v) {
++        A6K_MACHINE(o)->lens_fw_error = 0;
++        return;
++    }
++    n = strtoul(v, &fin, 0);
++    if (!fin || *fin || n > 0xff) {
++        error_setg(errp, "lens-firmware-error: esperado 0..0xff");
++        return;
++    }
++    A6K_MACHINE(o)->lens_fw_error = n;
++}
++
+ static void a6k_set_lens(Object *o, const char *v, Error **errp)
+ {
+     g_free(A6K_MACHINE(o)->lens);
+@@ -5861,6 +5894,26 @@
+     A6K_MACHINE(o)->rtc_persist = g_strdup(v ? v : "");
+ }
+ 
++static bool a6k_get_lens_silent(Object *o, Error **errp)
++{
++    return A6K_MACHINE(o)->lens_silent;
++}
++
++static void a6k_set_lens_silent(Object *o, bool v, Error **errp)
++{
++    A6K_MACHINE(o)->lens_silent = v;
++}
++
++static bool a6k_get_lens_power_ack(Object *o, Error **errp)
++{
++    return A6K_MACHINE(o)->lens_power_ack;
++}
++
++static void a6k_set_lens_power_ack(Object *o, bool v, Error **errp)
++{
++    A6K_MACHINE(o)->lens_power_ack = v;
++}
++
+ static char *a6k_get_adc_idle(Object *o, Error **errp)
+ {
+     return g_strdup(A6K_MACHINE(o)->adc_idle);
+@@ -6071,6 +6124,21 @@
+     object_class_property_set_description(oc, "backup",
+         "Escritura de un ajuste: PID=VALOR en hexa, p. ej. 107031C=06 (1 B, con checksum)");
+     object_class_property_add_str(oc, "lens", a6k_get_lens, a6k_set_lens);
++    object_class_property_add_str(oc, "lens-firmware-error",
++                                  a6k_get_lens_fw_error, a6k_set_lens_fw_error);
++    object_class_property_set_description(oc, "lens-firmware-error",
++        "0..0xff: byte 5 del bloque 7 del objetivo, que el invitado lee en "
++        "lensInfo[38] (0 = sano; distinto de 0 = estado 241 LENS FIRMERR)");
++    object_class_property_add_bool(oc, "lens-silent", a6k_get_lens_silent,
++                                   a6k_set_lens_silent);
++    object_class_property_set_description(oc, "lens-silent",
++        "on: el objetivo no contesta ninguna trama (el invitado cae en 253, "
++        "timeout; por omision contesta todas)");
++    object_class_property_add_bool(oc, "lens-power-ack", a6k_get_lens_power_ack,
++                                   a6k_set_lens_power_ack);
++    object_class_property_set_description(oc, "lens-power-ack",
++        "off: el micro no acusa la alimentacion del objetivo (TLV 0x03 "
++        "data[3] bit0) -> 500 sondeos y estado 255, 'gave up'");
+     object_class_property_set_description(oc, "lens",
+         "E-mount lens: none (empty mount, default) or ekit (detect low, "
+         "power ack, handshake and the a6k-lens serial HLE)");
+@@ -6139,6 +6207,7 @@
+      * 'thermal-codes=-1,-1' vuelve a reenviar la trama tal cual.  Ver
+      * docs/reports/emu-fidelidad.md 17.8ter. */
+     a6k_sm_mem_carga(A6K_MACHINE(o));      /* la memoria del micro, si `submicro-mem=` la trae */
++    A6K_MACHINE(o)->lens_power_ack = true;      /* D-07: el micro acusa, como siempre */
+     A6K_MACHINE(o)->submicro_box_temp = 0x28f;
+     A6K_MACHINE(o)->submicro_batt_temp = 0x67;
+     info_report("sony-a6000: sub-micro: caja 0x%03x, bateria 0x%02x (upm.data "

@@ -273,6 +273,12 @@
   driver.
 * **Riesgo:** bajo (no hay escritura). No forzar el montaje.
 * **Desbloquea:** D-07 (`OFF_BY_LENS_ERR`/`OFF_BY_MECH_ERR`).
+* **Precisado el 08-12-2026 (lo que ya se sabe del lado del modelo):** el cuerpo pide el **bloque 7**
+  con `f00a0002000700130055` a t≈9,2 s y el byte que consume es el **5 del bloque** (`lensInfo[38]`);
+  con `lens-firmware-error=0x5a` el modelo lo devuelve tal cual. Lo que falta no es la trama de
+  petición, es **la respuesta de un objetivo que falla y lo que el cuerpo escribe después**: la línea
+  `[BL]` del anillo boottime (o del `ulog`) y el valor de `lensInfo[38]` que traía. Sin eso no se puede
+  afirmar ni negar que salga `OFF_BY_LENS_ERR`/`OFF_BY_MECH_ERR` (§17.23).
 
 ### C-10. Muescas del dial de modos
 
