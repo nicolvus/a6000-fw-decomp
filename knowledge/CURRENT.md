@@ -82,6 +82,13 @@
 > vez**, y el primer disparo tras reposo se pierde. La aceptación con la espera original (`runs/acept-190e`) deja
 > `foto`, `cola`, `menu` y `apagado` en verde; rojos solo los conocidos (`verifica` sin `base-380.tar`, `funcion_pp`
 > por D-08, `arranque_frio` opt-in).
+> (12) **D-36 acotada a la tecla perdida.** Correcciones del usuario: `runs/d33-final` **sí** usó la misma NAND
+> (`esc184`, 45 s y 3,2 s) y el aviso de fecha en cada arranque es **fiel** (los arneses arrancan sin reloj, como una
+> cámara recién instalada) — con el aviso el disparador no hace nada (D-28). Nueva maestra «cámara en uso»
+> `runs/esc184/perfil-camara/` (`completa.perfil_camara()`, `copia_perfil()`, `tiempos_arranque("perfil", …)` con
+> `rtc-persist` + `submicro-mem`). Medido: pantalla **18-49 s** y foto **3,5-4,5 s** con `86231875`, `189` y HEAD, con
+> 4 GiB y con la tarjeta de la cámara; `189`/`190` no cambian el tiempo. Queda **2 de 7** corridas sin JPEG (tecla
+> perdida). §17.13(d).
 
 > **Revisión del 07-12-2026 (§17.9).** (1) **D-33 cerrada en caliente (parche `188`)**: el aviso volvía porque las
 > corridas lo **cancelaban** (la fecha quedaba «No ajustado») y porque el modelo seguía en `DATE[1]` tras poner la hora;

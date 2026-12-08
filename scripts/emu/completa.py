@@ -728,42 +728,84 @@ def perfil_prueba(destino: Path, carpeta: Path, *, segundos: int = 150) -> dict:
     return res
 
 
-def tiempos_arranque(nand: Path, carpeta: Path, *, tope: int = 300) -> dict:
-    """Tiempos de la máquina completa: **a pantalla de disparo** y **del disparo al JPEG cerrado**.
+PERFIL_CAMARA = MAQ / "runs/esc184/perfil-camara"
 
-    Se mide por el mismo camino que la aceptación (`camara.listo`, que cierra los diálogos con las
-    teclas medidas, y `despierta`): medido el 07-12 en `runs/causa64c`, un `listo` que pulse «Intro»
-    deja la cámara en el ajuste de fecha y **el disparo se pierde**, así que los tiempos de antes
-    (`runs/t-camara-hoy`, 64 s) no eran del pipeline sino de una cámara que no estaba en la pantalla
-    de disparo. Cota de la cámara real: pantalla en segundos y foto en ~1 s; `runs/d33-final` dio
-    **45 s y 3,2 s** (su `DSC03046.JPG` está completo, EOI en 708 710 B).
+
+def perfil_camara() -> dict:
+    """Maestra de solo lectura «cámara en uso»: NAND con el asistente hecho y el reloj conservado.
+
+    La prepara una vez `prueba_d33_intro.py` (arranque 1: asistente de área/fecha/hora completado,
+    apagado, reencendido en caliente y apagado) sobre una copia de `runs/esc184/escalera.nand`, y se
+    guarda junto a ella como `perfil-camara/{perfil.nand,reloj.bin}` más la memoria del sub-micro si
+    el modelo la dejó (`micro.bin`). Es lo que necesita cualquier medida de tiempos: con el reloj
+    perdido la cámara **pregunta la fecha en cada arranque** (fiel: es una cámara recién instalada) y
+    con el aviso en pantalla el disparador no hace nada (D-28), así que medir sin este perfil mide el
+    aviso, no el disparo.
     """
-    import camara as C
+    nand = PERFIL_CAMARA / "perfil.nand"
+    if not nand.exists():
+        raise SystemExit(f"falta la maestra «cámara en uso»: {nand}\n"
+                         "prepárala con: scripts/emu/prueba_d33_intro.py runs/d33-intro")
+    return {"nand": nand, "reloj": PERFIL_CAMARA / "reloj.bin",
+            "micro": PERFIL_CAMARA / "micro.bin"}
 
+
+def copia_perfil(destino: Path) -> dict:
+    """Copia la maestra «cámara en uso» en DESTINO y devuelve `{nand, props}` para `Sesion`.
+
+    `props` es la cadena de `-M`: `rtc-persist` conserva el reloj y `submicro-mem` la memoria del
+    micro (parche 187), que es lo que hace que la cámara no vuelva a pedir la fecha.
+    """
+    m = perfil_camara()
+    destino.mkdir(parents=True, exist_ok=True)
+    nand, reloj = destino / "perfil.nand", destino / "reloj.bin"
+    shutil.copyfile(m["nand"], nand)
+    if m["reloj"].exists():
+        shutil.copyfile(m["reloj"], reloj)
+    props = f"sony-a6000,rtc-persist={reloj}"
+    micro = destino / "micro.bin"
+    if m["micro"].exists():
+        shutil.copyfile(m["micro"], micro)
+        props += f",submicro-mem={micro}"
+    return {"nand": nand, "props": props, "reloj": reloj, "micro": micro}
+
+
+def tiempos_arranque(nand: Path | str, carpeta: Path, *, tope: int = 120) -> dict:
+    """Tiempos con la cámara **en uso**: a pantalla de disparo y del disparo al JPEG completo.
+
+    `nand="perfil"` mide sobre una copia de la maestra `perfil_camara()` (asistente hecho y reloj
+    conservado, `rtc-persist` + `submicro-mem`); con una ruta se mide esa NAND tal cual. La pantalla
+    se confirma cuando una captura **no es negra y no es diálogo** (muestreo cada 2 s: con el aviso de
+    fecha en pantalla el disparador no hace nada, D-28) y la foto, por **sha256 nuevo** con
+    `foto_valida` (>1 s). La referencia de la cámara es `runs/d33-final`: 45 s y 3,2 s; medido el
+    07-12 sobre el perfil, la foto sale en 3,5-4,5 s con la tarjeta de la cámara y con una de 4 GiB.
+    """
     carpeta.mkdir(parents=True, exist_ok=True)
-    copia, sd = carpeta / "p.nand", carpeta / "sd.img"
-    subprocess.run(["cp", "--reflink=auto", str(nand), str(copia)], check=True)
+    sd = carpeta / "sd.img"
+    if str(nand) == "perfil":
+        perfil = copia_perfil(carpeta / "perfil")
+        copia, props = perfil["nand"], perfil["props"]
+    else:
+        copia, props = carpeta / "p.nand", None
+        subprocess.run(["cp", "--reflink=auto", str(nand), str(copia)], check=True)
     sd_crea(sd)
-    s = Sesion(copia, carpeta / "vm", sd=sd)
-    t0, res = time.time(), {"pantalla_s": None, "foto_s": None, "fotos": [], "dialogos": None}
+    s = Sesion(copia, carpeta / "vm", sd=sd, rtc_lost=False,
+               extra=("-M", props) if props else ())
+    t0, res = time.time(), {"pantalla_s": None, "foto_s": None, "fotos": []}
     try:
-        while time.time() - t0 < tope and not s.ulog():
-            time.sleep(3)
-        res["dialogos"] = C.listo(s, carpeta, 4)
-        png = s.captura(carpeta / "pantalla.png")
-        for _ in range(10):                     # el monitor se apaga solo (D-24): se despierta
-            if not negra(png):
-                break
-            s.hmp("system_wakeup")
-            time.sleep(3)
+        while time.time() - t0 < tope:
+            time.sleep(2)
             png = s.captura(carpeta / "pantalla.png")
-        res["pantalla_s"] = round(time.time() - t0, 1)
-        res["brillo"] = brillo(png)
-        for _ in range(3):                      # el primer disparo tras reposo se lo come el invitado
-            antes, t = sd_fotos(sd), time.time()
+            if not negra(png) and not dialogo(png):
+                res["pantalla_s"] = round(time.time() - t0, 1)
+                res["brillo"] = brillo(png)
+                break
+        antes = sd_fotos(sd)
+        for _ in range(3):                         # el primer disparo tras reposo se lo come el invitado
+            t = time.time()
             s.tecla("spc", 1500)
-            for _ in range(15):
-                time.sleep(2)
+            while time.time() - t < 20:
+                time.sleep(0.4)
                 nuevas = sd_nuevas(antes, sd_fotos(sd))
                 if foto_valida(nuevas, time.time() - t):
                     res["fotos"], res["foto_s"] = nuevas, round(time.time() - t, 1)

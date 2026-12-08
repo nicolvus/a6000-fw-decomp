@@ -107,14 +107,15 @@ def maquina(nand: Path, carpeta: Path, segundos: int = 180, dialogos: int = 4) -
     import pp
 
     carpeta.mkdir(parents=True, exist_ok=True)
-    copia, sd = carpeta / "acept.nand", carpeta / "sd.img"
-    subprocess.run(["cp", "--reflink=auto", str(nand), str(copia)], check=True)
+    sd = carpeta / "sd.img"
+    # El paso `foto` se mide sobre la maestra «cámara en uso» (`completa.perfil_camara`: NAND con el
+    # asistente hecho y el reloj conservado). Sin ella la cámara **pregunta la fecha en cada arranque**
+    # —fiel, es una cámara recién instalada— y con el aviso en pantalla el disparador no hace nada
+    # (D-28), así que lo medido sería el aviso. El arranque con el reloj perdido va aparte, abajo.
+    perfil = K.copia_perfil(carpeta / "perfil")
+    copia = perfil["nand"]
     K.sd_crea(sd)
-    # Con la NAND sellada la tarjeta SD no estorba: se midió el 06-12 que una copia sellada
-    # (`runs/esc184/escalera.nand`) con SD pinta el diálogo (134 colores). Sin sellar (el
-    # maestro) la SD deja la pantalla negra (D-20); por eso la aceptación va sobre una NAND ya
-    # sellada y el paso `foto` se mide.
-    s = K.Sesion(copia, carpeta / "vm", sd=sd)
+    s = K.Sesion(copia, carpeta / "vm", sd=sd, rtc_lost=False, extra=("-M", perfil["props"]))
     pasos: dict = {}
     try:
         espera = segundos
@@ -186,7 +187,22 @@ def maquina(nand: Path, carpeta: Path, segundos: int = 180, dialogos: int = 4) -
                     break
             if fotos:
                 break
-        pasos["foto"] = {"ok": bool(fotos), "ficheros": fotos}
+        pasos["foto"] = {"ok": bool(fotos), "ficheros": fotos, "segundos": segundos}
+        # PRIMERA VEZ: con el reloj perdido (como una cámara recién instalada) la cámara **pide la
+        # fecha**. Es fiel y es lo que D-28/D-33 dejaron medido: no es un fallo del modelo.
+        primera = carpeta / "primera-vez"
+        primera.mkdir(exist_ok=True)
+        copia1 = primera / "p.nand"
+        subprocess.run(["cp", "--reflink=auto", str(nand), str(copia1)], check=True)
+        s1 = K.Sesion(copia1, primera / "vm", sd=K.sd_crea(primera / "sd.img"))
+        try:
+            fin, visto = time.time() + 150, False
+            while time.time() < fin and not visto:
+                time.sleep(5)
+                visto = K.dialogo(s1.captura(primera / "aviso.png"))
+            pasos["primera_vez"] = {"ok": visto, "detalle": "con el reloj perdido pide área/fecha/hora"}
+        finally:
+            s1.para()
         # La tarjeta emulada tiene que quedar como la de la cámara: el JPEG y **ceros** hasta el tamaño
         # declarado (múltiplo de 32 768). El invitado del emulador vuelca en la cola restos de su búfer
         # (D-27), así que se sanea aquí y se informa de lo que se cambió.

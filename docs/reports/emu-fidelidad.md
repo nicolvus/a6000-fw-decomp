@@ -1507,29 +1507,33 @@ comparación es por tiempo total: la cámara llega a la pantalla de disparo en s
 formateada no las tiene y el invitado se pasaba decodificando la del volcado. Y el detector de foto es por
 contenido con `foto_valida` (>1 s). Ni lo uno ni lo otro arregla el tiempo: la causa sigue abierta.
 
-**(d) Corrección del 07-12 (noche): los «64 s» no se midieron sobre una pantalla confirmada.** Se comprobó byte a byte el JPEG de
-`runs/d33-final`: 819 200 B con **EOI en 708 710**, o sea **completo**; sus 3,2 s son una foto entera y la
-premisa de (a) se mantiene. Lo que cae es la atribución: `runs/t-camara-hoy`, `t-4gb-hoy` y
-`t-camara-sin-foto` se midieron con `completa.listo`, que **pulsa «Intro»** y, si el diálogo no está todavía
-en pantalla, abre el **ajuste de fecha** (el fallo que `camara.listo` documenta desde SA-4). Prueba:
-`t_pantalla_s` quedó en `None` en las tres (nunca se confirmó la pantalla de disparo) y `runs/causa64c`
-grabó el `dlg.png` **idéntico (15 013 B) durante 10 min** con QEMU al **53 % de CPU** — un invitado
-esperando en un menú, no codificando. Lo que **no** se puede afirmar es que la foto sea rápida: con
-`camara.listo` (`runs/t-ok-camara`: pantalla a los 86,2 s y cuatro diálogos) el disparo no dejó JPEG en
-60 s, y en `runs/d36-dos` los **mismos dos diálogos vuelven en los dos arranques** sobre la misma copia
-(7,0 s / 95,0 s y 8,0 s / 95,8 s), sin JPEG ni en 3×30 s. El único cierre verde de foto es el de la
-aceptación, con sus reintentos de 60 s. Tampoco es la tarjeta: la traza de (b) no tiene ni un `CMD24/25` y el
-modelo del codificador JPEG de la cámara (`cxd90014-sa`) **cachea** el escaneo por tamaño y tablas.
+**(d) Qué era de verdad (07-12, noche; premisas corregidas por el usuario).** `runs/d33-final` **sí** usó la
+misma NAND: en `86231875` `prueba_d33_intro.py` copia `nand_sellada()`, que desde `43cdfb67` es
+`runs/esc184/escalera.nand`. Y el aviso de área/fecha/hora en cada arranque **es fiel**: `aceptar.py`,
+`completa.listo`, `camara.listo` y `tiempos_arranque` arrancan sin `rtc-persist` ni `submicro-mem`, así que el
+reloj está perdido —como una cámara recién instalada, que también pregunta— y con el aviso en pantalla el
+disparador no hace nada (D-28). Los 86-96 s y la ausencia de JPEG eran eso, no el pipeline.
 
-Con el camino de la aceptación (`camara.listo`, `runs/t-ok-camara`, tarjeta de la cámara): **userland a los
-7,4 s**, pantalla de disparo a los **86,2 s contando los cuatro diálogos de primera vez**, sin diálogo y con
-brillo 9,3; el **primer disparo tras reposo se lo come el invitado** (sin JPEG en 60 s), el fallo ya anotado
-en `aceptar.py`. Y la aceptación con la espera original (`runs/acept-190e`, 180 s) queda con `foto`, `cola`,
-`menu` y `apagado` en verde; sus rojos son los de siempre: `verifica` (`base-380.tar` no versionada),
-`funcion_pp` (D-08, bloqueado) y `arranque_frio` (opt-in).
+Para medir el disparo hay un perfil «cámara en uso»: `runs/esc184/perfil-camara/{perfil.nand,reloj.bin}`
+(solo lectura), preparado una vez con el arranque 1 de `prueba_d33_intro.py` (asistente completado, apagado,
+caliente, apagado). `completa.perfil_camara()` / `copia_perfil()` lo copian y
+`tiempos_arranque("perfil", …)` mide sobre copias con `-M rtc-persist=…,submicro-mem=…`. Medido así, en frío,
+con `sd_fotos` por sha256 y `foto_valida` (>1 s), sobre copias de la maestra:
 
-Queda de D-36, ya acotado: **por qué el asistente vuelve en cada arranque** (dos diálogos en los dos
-arranques de `runs/d36-dos`), **cuánto de los 86-95 s son esos diálogos** y **la tecla perdida del primer
-disparo**; la foto, además, sigue sin medirse sobre una pantalla confirmada. `completa.tiempos_arranque` se reescribió para
-medir por el camino de la aceptación (antes medía por el `listo` equivocado) y
-`tests/emu/test_tiempos_camara.py` vigila ≤60 s / ≤3 s; hoy sale rojo en la pantalla, y es un rojo real.
+| corrida | binario | tarjeta | pantalla de disparo | del disparo al JPEG |
+|---|---|---|---|---|
+| `runs/a-86231875-4gb` | `86231875` | 4 GiB | 22,5 s | **3,52 s** |
+| `runs/a2-86231875-4gb` | `86231875` | 4 GiB | 18,2 s | **4,02 s** |
+| `runs/e-sin190-4gb` | `86231875` + 189 | 4 GiB | 48,6 s | **4,02 s** |
+| `runs/e2-sin190-4gb` | `86231875` + 189 | 4 GiB | 20,2 s | **4,52 s** |
+| `runs/d-head-camara` | HEAD (189+190) | la de la cámara | 32,5 s | **sin JPEG** |
+| `runs/d2-head-camara` | HEAD | la de la cámara | 30,5 s | **3,52 s** |
+| `runs/f-sin190-camara` | `86231875` + 189 | la de la cámara | 31,0 s | **sin JPEG** |
+
+De ahí salen cuatro cosas medidas: **(i) no hay regresión de 20×** — la foto tarda 3,5-4,5 s con los dos
+binarios y las dos tarjetas, en línea con los 3,2 s de `runs/d33-final`; los «64 s» eran el aviso de fecha;
+**(ii)** la tarjeta de 4 GiB y la de la cámara dan lo mismo, así que la capacidad no manda en el tiempo;
+**(iii)** `189` y `190` no lo cambian (con y sin ellos, 3,5-4,5 s); y **(iv)** queda un fallo **intermitente**:
+en 2 de 7 corridas (`d`, `f`) el disparador **no produce JPEG** —la tecla perdida que `aceptar.py` ya reintenta
+tres veces— y es lo único que le queda a D-36. `zma0` no discrimina: 127 trabajos en todas las corridas (254 en
+una), y el codificador de la cámara (`cxd90014-sa`) cachea el escaneo por tamaño y tablas, así que no es él.

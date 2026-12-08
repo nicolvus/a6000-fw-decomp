@@ -1769,3 +1769,18 @@ aceptación (`camara.listo`) la pantalla llega a los 86-96 s con 4 y 2 diálogos
 segundo arranque** sobre la misma copia (`runs/d36-dos`: 7,0 s/95,0 s y 8,0 s/95,8 s) y el disparo no deja JPEG ni en
 60 s ni en 3×30 s. Lo que sí queda medido es que los «64 s» anteriores no se tomaron sobre una pantalla confirmada. El
 único cierre verde de foto es el de la aceptación (`runs/acept-190e`), con sus reintentos de 60 s.
+
+### 07-12-2026 (noche, 6) — D-36: no era tiempo, era el aviso de fecha
+
+Premisas corregidas por el usuario: `runs/d33-final` **sí** usó la misma NAND (`runs/esc184/escalera.nand`, vía
+`nand_sellada()` desde `43cdfb67`), así que sus 45 s / 3,2 s son la referencia con 184; y el aviso de
+área/fecha/hora en cada arranque **es fiel** (los arneses arrancan sin `rtc-persist` ni `submicro-mem`, como una
+cámara recién instalada), y con el aviso el disparador no hace nada (D-28).
+
+Creada la maestra «cámara en uso» `runs/esc184/perfil-camara/` (perfil.nand + reloj.bin, solo lectura) y en
+`completa.py` `perfil_camara()` / `copia_perfil()` / `tiempos_arranque("perfil", …)` con `rtc-persist` +
+`submicro-mem`. Medido en frío, con `sd_fotos` por sha256 y >1 s: pantalla **18-49 s** y foto **3,5-4,5 s** con
+`86231875`, con `189` y con HEAD, y lo mismo con 4 GiB que con la tarjeta de la cámara (`runs/a*`, `runs/e*`,
+`runs/d*`, `runs/f-sin190-camara`). No hay regresión de 20×: los «64 s» eran el aviso. Queda una tecla perdida
+intermitente: 2 de 7 corridas sin JPEG (`runs/d-head-camara`, `runs/f-sin190-camara`), que es lo único que le
+queda a D-36.
