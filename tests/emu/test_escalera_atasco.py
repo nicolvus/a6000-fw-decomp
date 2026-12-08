@@ -58,6 +58,31 @@ qemu-system-arm: info: sony-a6000: power-on (DDR and IRAM cleared)
     assert any("LD3" in m for m in marcas)
 
 
+def test_el_ulog_oscilando_no_es_avance():
+    """Medido el 08-12 (`runs/d35/usb1`): `klog` 345 y la misma última línea 400 s con `ulog` 313-317."""
+    quieta = {"t": 450.0, "klog": 345, "ulog": 317, "ultima": "[    4.863030] Restarting system."}
+    otra = {"t": 465.0, "klog": 345, "ulog": 316, "ultima": "[    4.863030] Restarting system."}
+    assert K.avanza(quieta, otra) is False
+    assert K.atasco([quieta, otra], 400.0) is not None
+
+
+def test_una_linea_nueva_si_es_avance():
+    a = {"t": 0.0, "klog": 345, "ulog": 317, "ultima": "[    4.8] Restarting system."}
+    b = {"t": 15.0, "klog": 346, "ulog": 317, "ultima": "[    5.0] ssboot: ok"}
+    assert K.avanza(a, b) is True
+    # o la misma cuenta con otra última línea (el anillo se reescribe)
+    c = {"t": 30.0, "klog": 345, "ulog": 317, "ultima": "[    5.0] ssboot: ok"}
+    assert K.avanza(a, c) is True
+    assert K.avanza(None, a) is True
+
+
+def test_escalera_usa_avanza_para_el_reloj_del_atasco():
+    """El bucle no puede mirar `ulog`: tiene que preguntar a `avanza`."""
+    fuente = (RAIZ / "scripts/emu/completa.py").read_text(encoding="utf-8")
+    trozo = fuente[fuente.index("def escalera("):fuente.index("class Servicio:")]
+    assert "if avanza(anterior, fila):" in trozo
+
+
 def test_escalera_apunta_el_atasco():
     """`escalera` escribe `atasco.json` y lo deja en su JSON: el caso no se lee como un no-sellado."""
     fuente = (RAIZ / "scripts/emu/completa.py").read_text(encoding="utf-8")

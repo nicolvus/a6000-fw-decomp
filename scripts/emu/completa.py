@@ -1267,6 +1267,19 @@ def marcas_cargador(qemu_log: str, tope: int = 12) -> list[str]:
             if "stage 1" in ln or "stage 2" in ln or "LD3:" in ln or "power-on" in ln][-tope:]
 
 
+def avanza(anterior: dict | None, fila: dict) -> bool:
+    """¿La cámara hizo algo entre dos muestras de `escalera`? (D-35)
+
+    Se mira el **anillo del núcleo**: cuántas líneas tiene y cuál es la última. El `ulog` no sirve
+    para esto —es un anillo que se reescribe y su cuenta oscila sola— y por eso el 08-12 un encendido
+    parado en la última etapa de la escalera contaba como «vivo»: `klog` 345 y la misma última línea
+    durante 400 s, con `ulog` oscilando 313-317.
+    """
+    if anterior is None:
+        return True
+    return anterior["klog"] != fila["klog"] or anterior["ultima"] != fila["ultima"]
+
+
 def atasco(avance: list[dict], quieto_s: float, umbral: float = UMBRAL_ATASCO_S) -> dict | None:
     """Evidencia de un encendido que no avanza, o None si va bien.
 
@@ -1395,10 +1408,12 @@ def escalera(paquete: Path | None, carpeta: Path, *, setting: list[Path] = (), m
             klog = s.klog()
             fila = {"t": round(time.time() - (fin - minutos * 60), 1), "klog": len(klog),
                     "ulog": len(s.ulog()), "ultima": klog[-1][:120] if klog else ""}
-            if not avance or (avance[-1]["klog"], avance[-1]["ulog"]) != (fila["klog"], fila["ulog"]):
+            anterior = avance[-1] if avance else None
+            if anterior is None or (anterior["klog"], anterior["ulog"]) != (fila["klog"], fila["ulog"]):
                 avance.append(fila)
-                ultimo_cambio = time.time()
                 (carpeta / "avance.json").write_text(json.dumps(avance, indent=1, ensure_ascii=False))
+            if avanza(anterior, fila):
+                ultimo_cambio = time.time()
             # D-35: si el encendido no avanza, se guarda el estado del invitado (no se corta nada).
             if ev_atasco is None and (ev := atasco(avance, time.time() - ultimo_cambio)) is not None:
                 try:
