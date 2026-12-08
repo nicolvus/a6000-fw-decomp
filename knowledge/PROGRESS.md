@@ -1944,3 +1944,32 @@ pero no deja rastro en ningún log, así que el efecto queda pendiente de `C-09`
 mismo `av-cam` que el 4.28 entregado, la inyección con `instala()` no arranca (og y sin-og igual) y el perfil sin
 tocar arranca en 20,4 s. Tests nuevos: `test_mmio_inventario.py`, `test_palancas_termicas.py`,
 `test_palancas_lente.py`; `env -u CI pytest tests/emu` → 220 passed, 21 skipped. §17.21-§17.25.
+
+## 08-12-2026 (3) — D-08 y D-09: la ruta del PP medida hasta el ISP y el techo del vídeo acotado
+
+La ficha D-08 pedía «qué registros lee `av-cam` para aplicar el Picture Profile y por qué los dos JPEG salen con los
+mismos píxeles». Las dos respuestas están medidas (§17.26): (a) el PP **no** va del Backup al ISP; el cargador
+`0x43817494` lee 54 propiedades de 1 B (la primera, el selector `0x107031C`, único en el binario, en `0x43817724`;
+las tablas por PP van 0x1e aparte), las convierte (`0x4381AFBC`…`0x4381B04C`) y **arma el mensaje interno `0x4066`
+de 0x36 B** (`movw r1,#0x4066`/`movs r2,#0x36` en `0x43817B72`, envío `0x4381A138`); el que escribe el ISP es el
+aplicador `0x4381D4AC` (`bl` a `0x43B67238`, `0x43B675E0` matriz `0xF321550C`, `0x43B69312` saturación
+`0xF32156AC..C0`, `0x43B6747C` tono `0xF3215300` 96×u32) y **ninguno de los dos tiene llamadores** (ni `bl` ni
+puntero en bytes; REA tampoco los resuelve). (b) En vivo, con el perfil «cámara en uso» y el monitor como registro
+vigilado (`xp /96xw 0xf3215300`), el invitado deja una curva real de 96 palabras al arrancar y **no la mueve** con
+PP1, PP10 ni Off (cuatro volcados idénticos en 9 bloques), mientras que el dial a Movie cambia 102 palabras de
+`0xF3015300`: el instrumento ve los cambios del invitado. (c) El codificador emulado pinta el fotograma desde
+`-global cxd90014-sa.still-source` (o barras), no del YC del invitado; de ahí el `sha256` de píxeles
+`58e5c175d6a72168` en todas las corridas y la media `[104.5,105.2,104.7]` de las barras al 75 %. **No se modela
+el look**: con una sola escena y el ruido de luz en ΔE 7,27 (sólo pp10 16,2 y pp9 16,0 se separan), ajustar una
+transformación y validarla contra sí misma no predice nada; lo que sí se hizo es que el paso `funcion_pp` informe
+`isp` (volcado antes/después) y que su causa nombre el eslabón (`camara.lee_xp`, `tests/emu/test_pp_ruta.py`).
+D-09 pasa a ACOTADA: con el dial en Movie el invitado entra y reescribe su tabla de tono, pero **falla antes del
+codificador**, una vez por trama (`job_RCV_dataset_main: RC_ERR:0x07 rcct_DistCorrectionV error!`, 142 en 100 s;
+0 en modo P) y no escribe ningún fichero en 16 s de REC. Petición exacta: **C-28** (disparador del cargador +
+tablas por PP) y **C-29** (`rcct_DistCorrectionV` y registros del codificador). Tests: `tests/emu` 224 passed, 21
+skipped; ruff sin avisos nuevos.
+
+Próximo paso exacto: con lo que devuelva **C-28** (la tabla de 96 palabras de `0xF3215300` por PP), decidir si el
+modelo del codificador aplica **la tabla del invitado** —leerla por `address_space_read` en `cxd90014_sa.c` al
+pintar el fotograma, sin tocar nada más— y escribir el parche `198` en `scripts/emu/maquina/` + `orden.txt` con su
+prueba; si C-28 no llega, no se modela (el paso queda BLOQUEADO con la causa medida).

@@ -1,3 +1,13 @@
+> **Cierre del 08-12-2026 (3): D-08 medida hasta el ISP y D-09 acotada al vídeo.** El Picture Profile **no** va del
+> Backup al ISP: `av-cam` lo lee con `0x43817494` (54 propiedades, el selector `0x107031C` en `0x43817724`) y arma
+> el mensaje interno `0x4066` de 0x36 B; el que escribe el ISP es `0x4381D4AC` y ninguno de los dos se dispara con
+> el byte del Backup. En vivo, cuatro volcados del ISP idénticos con PP1/PP10/Off y la curva de tono sí escrita al
+> arrancar; el dial a Movie cambia 102 palabras. El JPEG no puede cambiar además porque el codificador emulado
+> pinta desde su propia fuente (barras: `sha256` de píxeles `58e5c175d6a72168` en todas las corridas). No se modela
+> el look (una escena, ruido 7,27) y el paso `funcion_pp` informa ahora `isp` y nombra el eslabón. D-09: en Movie el
+> invitado entra y reescribe `0xF3015300`, pero falla por trama en `rcct_DistCorrectionV` (142 en 100 s; 0 en P) y
+> no graba fichero. Petición a la cámara: **C-28** y **C-29**. Informe §17.26; tests 224 verdes.
+>
 # Estado actual — léeme primero
 
 > **Cierre del 08-12-2026 (2): D-06/D-10 acotadas y medidas, D-05 con palancas que reproducen el apagado
