@@ -2935,3 +2935,128 @@ reintento.
 (mide el negro y toma pila por el gdbstub), `… --despierta` (prueba `system_wakeup`) y `… --segundo 5`
 (el cierre); el test, `A6K_SEGUNDO_DISPARO=1 pytest tests/emu/test_segundo_disparo.py`. Los `.nand` y el `sd.img`
 de cada corrida se borran al terminar; quedan el JSON y las capturas.
+### 17.31 D-08 y D-09: quién llama al aplicador del ISP, el consumidor del `0x4066` y qué es `rcct_DistCorrectionV` (08-12-2026)
+
+**La pregunta.** §17.26 dejó dos cabos: el aplicador del ISP (`0x4381D4AC`) «sin llamadores resueltos» y
+el cargador del Picture Profile «sin disparador», y del lado del vídeo un `RC_ERR:0x07
+rcct_DistCorrectionV` que salta **antes** del codificador.  Esta sección los sigue en bytes, uno por uno, y
+dice dónde se acaba el dato del repositorio.
+
+**(a) D-08, el aplicador del ISP sí tiene llamador, y no es un puntero.**  Barriendo **todas** las ramas
+Thumb (`bl` y `b.w`, que Ghidra no cuenta como llamada) y **todas** las palabras de 32 bits de la imagen:
+no hay **ningún** puntero a `0x4381D4AC` ni a `0x4381D4AD` —ni en vtables ni en `.data`—, y la única
+referencia es un `b.w` en **`0x43AEB564`**, dentro del *thunk* de `SetDAEParam()`.  La cadena completa:
+
+| Sitio | Instrucción | Va a | Quién es |
+|---|---|---|---|
+| `0x438CB464` | `ldr r3,[r6,#4]; cmp r3,#2` (`7368022b`) | — | guarda: sólo con `[param_2+4] == 2` |
+| `0x438CB490` | `bl` | `0x4379F498` | etapa **CamCore** «CasNrBase» (`FUN_438CB270`) |
+| `0x4379F560` | `bl` | `0x43AEB564` | etapa **DAE** (`FUN_4379F498`): registra CapMode, ExposureID, ContID, BDROSeq, BDRObase, FrameID |
+| `0x43AEB564` | `b.w` | `0x4381D4AC` | *thunk* de `SetDAEParam()` |
+
+Y una corrección a la ficha: `0x4381D4AC` **no escribe el ISP**.  REA lo decompila como
+`FUN_4381D4AC(obj, size)` y lo que hace es **publicar un descriptor de tamaño** (múltiplos de `0x4000`) por
+`FUN_43B6C9B2`, hacia los accesores `0x43B6C89E/8B8/8D6/8F8` y los registros CamCore
+`0x43AD1928/1930/1938/1940`.  §17.26 lo identificó mal; lo que escribe las curvas es la cadena
+`0x43B6747C` (tono `0xF3215300`), `0x43B675E0` (matriz `0xF321550C`) y `0x43B69312` (saturación
+`0xF32156AC`).
+
+**(b) D-08, el cargador del PP también tiene llamador, y lo abre un byte del objeto de ajustes.**  El
+cargador `0x43817494` lo llama un `bl` en **`0x43819AB4`**, dentro de `FUN_43819A3C`, que es el **caso
+`estado == 2`** del despachador `FUN_43794E0C`: un `tbb` con la tabla en **`0x43794E2A`** =
+`03 07 0b 0b 0b 0b` (caso 0 → `0x43794E30` → `b.w 0x43819948`; caso 1 → **`0x43794E3C`** →
+`b.w 0x43819A3C`; el resto → `0x43794E40/44` → `b.w 0x43819BFC`).  Al despachador lo llama `FUN_43A46EFA`
+(`bl` en **`0x43A46F1A`**), **sólo en su caso 0 de `[obj+0x66c]` y sólo si `[obj+0x62B] != 0`**
+(`FUN_43A46EEE` es una sola instrucción: `ldrb.w r0,[r0,#0x62b]`, bytes `90f82b06`).  La secuencia la
+arranca `FUN_43A470F2` (`bl` en `0x43A46C06`) cuando `[obj+0x658] == 1`.  Y ese byte **no viene del Backup
+ni del modo**: lo copian `0x43846FBC` (`ldrb r3,[r3,#0xb0]` de `[r5+0x2c]` y `strb r3,[r4,#0x62b]`, bytes
+`93f8b03084f82b36`) y `0x43833EA8` (desde `[settings+0x2a3]`).
+
+**(c) D-08, el mensaje `0x4066` que arma el cargador sí tiene consumidor.**  No había que buscarlo en un
+hilo aparte: hay una **tabla de 220 gestores** en **`0x43FFF30C`**, de 12 B por entrada (`id` u32,
+gestor u32 con el bit 0 a 1, banderas u32), con ids `0x4000`…`0x40FA`; la entrada del `0x4066` está en
+**`0x43FFF744`** y apunta a **`0x43802A29`** (`0x43802A28`).  El despachador es **`0x438052D8`** (único
+`bl` que lo llama: `0x437FEEB4`), y recorre la tabla así: `ldrh r5,[r3,r1]` en **`0x438052F4`** (compara
+el id de 16 bits), `mla r4,r4,r2,r3` en `0x438052FC` (12 B por entrada), `ldr r3,[r4,#4]` /
+`blx r3` en **`0x43805302`**, y `cmp r2,#0xdc` en **`0x43805312`** (220 entradas).  La base la carga el
+propio código: `ldr r3,[pc,#0x30]` en `0x438052F0` toma el literal `0x007FA016` de `0x43805324` y
+`add r3, pc` en `0x438052F2` da **`0x43FFF30C`** exacto (PC = instrucción + 4, sin alinear; por eso el
+literal es impar).  El gestor `0x43802A28` **vuelca los 54 B del mensaje** (offsets `+8`…`+0x31`) en
+`[0x43EDF684 + 0x138] = 0x43EDF7BC` (ancla `0x006DCC54` en `0x43802B70`).  O sea: **la ruta del PP existe
+entera en bytes** —Backup → 54 propiedades → mensaje `0x4066` → tabla → gestor → bloque de ajustes— y lo
+que la deja muerta en el emulador es **el byte `[obj+0x62B]`**, que llega a 0 en esa copia.
+
+**(d) D-09, qué es `rcct_DistCorrectionV` y qué registro decide.**  No es el codificador: es la etapa de
+**resize/corrección de distorsión** que el driver lanza por trama.  `rcct_DistCorrectionV` (`0x4394171C`)
+→ `bl 0x43944AF0` (`ResizeVSeqCt`) → `bl 0x43B4FC02`, que **reserva una ranura** y devuelve NULL —y el
+error es **7**— si `[slot+0x164] != 0` (`0x43B50BA2` = `ldr.w r0,[r0,#0x164]`, bytes `d0f86401`).  La
+ranura la cierra el **ISR**: `bl` a `0x43946E10` desde `0x43941D9C/DF0/E44/E98/EEC/FB2` → **`0x43B50C38`**,
+que pregunta al **método de sondeo de la petición** (`vtable[2]` de `slot[0x150]`, `ldr.w r4,[r0,#0x150]`
+en `0x43B50C3E`, bytes `d0f85041`) y **sólo acepta el valor 1**; después hace `0x43B50B9C(slot,6)` y
+`(slot,0)` en `0x43947088` y `0x439471C0`.  El motor RC tiene su ventana en `0xF3880000` (tabla de bases
+en `0x43BD301C`, 11 palabras, seis de ellas `0xF3880000`) y estos accesores:
+
+| Accesor | Qué lee o escribe | Bytes |
+|---|---|---|
+| `0x43B5036A` | `(0xF388001C >> 16) & 3` — **3 = terminado**; los monitores comparan con 3 en `0x439444C6` y `0x439458C6` | `4368d869c0f30140` |
+| `0x43B50374` | **bit 24 de `0xF3882008`** | `83689868c0f30060` |
+| `0x43B5037E` | bit 19 de `0xF3882004` | — |
+| `0x43B502F8` | *kick*: `str r1,[r3,#0x44]` | `59645b6c` |
+
+**(e) Lo que da el modelo, medido.**  Con `estricto=trampa` se ve al invitado leer `0xF388001C` desde
+**`pc=0x43B5036C`** y al modelo devolver **`0x00000100`** (estado `[17:16] = 0`, «nunca terminado»); con
+`-d unimp` se ve además el bucle completo: en 8 s de Movie, **70 escrituras de `0x01000000` a
+`0xF3886008` y 500 lecturas**.  Es decir: el invitado enciende el bit 24 y sondea hasta que se borre, y el
+modelo no lo borraba porque `0xF3880000` caía en la ventana registro-basura `io-f0`
+(`xp /8xw 0xF3880000` → `0x00000202 0x00000202 0x00077F00 0x00077F00`).  La IRQ del RC **sí** llega
+(GIC 40: 528, GIC 41: 140 en 26 s), y el grupo AIF `0xF3881000` arranca canales 0/1/3 (el 2 nunca) con
+`status = 0x1`, `enable = 0x0000f0f0`.
+
+**(f) El modelo intentado y el antes/después.**  Se escribió `experimental/201-rc-estado-motor.patch`
+(ventana `cxd90014-rc` de 64 KiB en `0xF3880000`, prioridad −500; `[17:16]` de `+0x01C` = 3 —terminado—,
+bit 24 de `+0x2008`/`+0x6008` que no se *latcha*, palancas `A6K_RC_ESTADO` y `A6K_RC_ARRANQUE`) y se
+midió con la misma máquina y el mismo dial:
+
+| Corrida | Configuración | Ventana | `RC_ERR:0x07` | `RCV overflow` | `[DMAC8]` | Pantalla |
+|---|---|---|---|---|---|---|
+| `runs/tf-antes-movie` | Movie, **sin** parche | 30 s | **100** (15 antes del dial; 2,8/s) | 101 | 100 | 73,4 s |
+| `runs/tf-despues-movie` | Movie + parche `201`, estado 3 | 30 s | **83** | 83 | 83 | 54,6 s |
+| `runs/tf-despues2-movie` | Movie + `201`, estado 3 y bit 24 limpio | 30 s | **84** | 84 | 84 | 26,2 s |
+| `runs/tf-mmio` | Movie, `estricto=trampa` | 20 s | 26 | 26 | 26 | 36,3 s |
+| `runs/tf-unimp` | Movie, `-d unimp` | 8 s | 34 | 35 | 35 | 65,2 s |
+| `runs/tf-irq` | Movie, trazas GIC/AIF | 20 s | 78 | 79 | 78 | 83,0 s |
+
+Los 83-84 frente a 100 están dentro del ruido de la propia medida (la pantalla varía 26-83 s entre
+corridas con el mismo perfil), así que **el parche se queda fuera de la pila** (`orden.txt` no lo lista;
+vive en `experimental/` con la cabecera que documenta el resultado negativo).  Conclusión: los registros de
+estado del motor son **necesarios pero no el eslabón**; el eslabón es **qué devuelve el sondeo
+`vtable[2]` de `slot[0x150]`** o qué espera el motor de la cámara para darlo por bueno, y eso no está en el
+binario.
+
+**(g) La SD, para no confundir «no graba» con «no escribe».**  Al entrar en Movie el invitado **sí** crea
+el andamiaje AVCHD/M4ROOT —9 ficheros: `AVF_INFO/AVIN0001.{INT,BNP,INP}`, `AVF_INFO/PRV00001.BIN`,
+`PRIVATE/SONY/SONYCARD.IND`, `PRIVATE/AVCHD/BDMV/{MOVIEOBJ,INDEX}.BDM`,
+`PRIVATE/M4ROOT/{MEDIAPRO.XML,STATUS.BIN}`— y **ningún clip** (ni `.MTS` ni `.MP4`), igual con el parche y
+sin él.
+
+**(h) Veredicto.**  **D-08: ACOTADA** (antes ABIERTA).  La ruta existe y está entera en bytes con
+direcciones; no falta ni puntero ni consumidor del mensaje: falta **qué escribe `[obj+0x62B]`** (que hoy
+llega a 0) y **qué curvas deja cada PP**, que es lo que pide **C-28**.  **D-09: ACOTADA**, con el eslabón
+exacto: `[slot+0x164] != 0` → `0x43B4FC02` devuelve NULL → error 7, y la ranura sólo la cierra el sondeo
+de `0x43B50C38`; lo que falta lo pide **C-29** (valor del sondeo y de `0xF388001C` / `0xF3882008` /
+`0xF3886008` / `0xF3882004` antes y después de REC, más la cola del `ulog` de la cámara en Movie).
+
+**(i) Lo que se pide a la cámara, ya afinado.**  `docs/emu/PENDIENTES-CAMARA.md`: **C-28** pide ahora
+`0x200` B desde la propiedad `0x1070300` y `0x100` B desde `0x1070400` con PP Off → PP1 → PP10 → Off (cuál
+de esos bytes cambia y si es el que acaba en `[settings+0x2a3]`), más `0xF3215300`/`0xF3215500`/`0xF32156A0`
+en cada paso; **C-29** pide 64 palabras de `0xF3880000` y `0x10` de `0xF3882000`/`0xF3886000` cada 100 ms,
+3 s antes de REC y durante 10 s de REC, la cola del `ulog` en esos 13 s y `0xF3015300`/`0xF3015600`.
+
+**(j) Evidencia y cómo repetirlo.**  Bytes: `analysis/rea-independent/input/av-cam.bin` (barrido propio de
+`bl`/`b.w` y de palabras de 32 bits, `tests/emu/test_video_rc.py`, 10 estáticos + 1 opt-in) y la sesión REA
+del 08-12 sobre el mismo binario (`FUN_4381D4AC`, `FUN_43794E0C`, `FUN_43A46EFA`, `FUN_43B50C38`,
+`xrefs 0x43FFF30C` → `0x438052F4`).  Corridas: `runs/tf-{antes-movie,irq,mmio,unimp,despues-movie,despues2-movie}/medida.json`.
+Para repetir: `tf_mide_rc.py SALIDA --dial movie|p --segundos 30 [--estricto] [-d unimp]` (**un** QEMU a la
+vez; en esta sesión había además dos QEMU de otra tanda en el anfitrión, `runs/f2-f1-16/b10` y `b11`, y las
+medidas se tomaron con ese ruido encima).  Los `*.nand` y el `sd.img` de cada corrida se borran al
+terminar; quedan el `medida.json`, el `ulog.txt` y las capturas.

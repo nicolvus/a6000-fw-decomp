@@ -1,0 +1,254 @@
+# 201 — El motor RC: dos bits que el invitado espera y el modelo dejaba clavados (D-09) — NO ENTRA EN LA PILA
+#
+# Por qué está aquí y no en orden.txt.  El modelo se construyó y se midió: **no mueve el síntoma**, así
+# que se queda fuera de la pila hasta que la cámara diga qué valen esos registros (C-29).  Lo que sí
+# queda medido y es lo que vale del parche, son las direcciones y los valores que el invitado espera.
+#
+# El síntoma.  Con el dial en Movie el invitado falla una vez por trama:
+# `[CAMERA_MAIN_SYNC] job_RCV_dataset_main: RC_ERR:0x07 rcct_DistCorrectionV error!` +
+# `RCV overflow VD Seq Refresh!`.  El 7 no es un error del motor: `rcct_DistCorrectionV` (0x4394171C)
+# llama a `ResizeVSeqCt` (0x43944AF0) y éste pide una petición a `0x43B4FC02`, que **sólo** devuelve
+# puntero si la ranura del anillo está a 0 (`0x43B50BA2` = `ldr r0,[slot+0x164]`); si no, NULL y el
+# error es 7.  O sea: la petición de la trama anterior seguía «en vuelo».
+#
+# Quién la cierra.  El ISR del driver (`0x43941D9C..0x43941FB2`) llama a `0x43946E10`, que pide a
+# `0x43B50C38` el veredicto: ese llama al método de sondeo de la petición (`vtable[2]` de
+# `slot[0x150]`) y mira el entero que deja en su salida: **sólo 1 significa hecha** (y entonces la
+# ranura pasa a 6 y luego a 0 por `0x43B50B9C`).  El sondeo pasa por tres registros del motor RC que
+# en el modelo eran la ventana registro-basura `io-f0` (devolvía lo último escrito):
+#
+#   +0x01C bits [17:16]   `0x43B5036A: ldr r0,[base+0x1c]; ubfx r0,r0,#0x10,#2`; el monitor compara
+#                         con 3 (`0x439444C6` y `0x439458C6: cmp r0,#3; beq <fin>`).  Medido: el
+#                         invitado lee 0x00000100 desde pc=0x43B5036C (`runs/tf-mmio`).
+#   +0x6008 bit 24        el invitado **escribe 0x01000000 y sondea hasta que se borre**: 70
+#                         escrituras y 500 lecturas en 8 s de Movie (`runs/tf-unimp`, `-d unimp`).
+#                         El modelo lo devolvía siempre a 0x01000000.
+#   +0x2008 bit 24        el mismo trato en la ventana de entrada (`0x43B50374` lo lee, `0x43B50356`
+#                         lo escribe).
+#
+# Qué añade.  `hw/misc/cxd90014_rc.c`: una ventana de 64 KiB en 0xF3880000 (prioridad -500, debajo
+# del grupo AIF de 0xF3881000, que sigue ganando su propia ventana) que se comporta como el registro
+# al que sustituye —lee lo escrito— salvo en los tres sitios de arriba: bits [17:16] de +0x01C valen
+# 3 y los bits 24 de +0x2008 y +0x6008 no se quedan escritos (el motor no calcula nada y termina al
+# instante).  Palancas para medir el «antes» con el mismo binario: `A6K_RC_ESTADO=<0..3>` y
+# `A6K_RC_ARRANQUE=1`.
+#
+# Lo que se midió con él (30 s de Movie, perfil «cámara en uso», `--estricto`):
+#   antes  (sin parche)   100 `RC_ERR:0x07` / 101 `RCV overflow` en 30 s
+#   después (con parche)   84 `RC_ERR:0x07` /  84 `RCV overflow` en 30 s
+#   y una tercera corrida sin parche dio 83: el parche **no** cambia el síntoma, está dentro del ruido
+#   de la corrida.  Conclusión: los bits del motor son condición necesaria pero no el eslabón que
+#   falta; el que falta está en el método de sondeo de la petición (`vtable[2]` de `slot[0x150]`) o en
+#   lo que ese método espera, y para modelarlo hace falta C-29.
+#
+# Evidencia del reparto de bases: tabla 0x43BD301C (once palabras; 0xF30A0000, 0xF30B0000,
+# 0xF3880000 x3, 0xF3890000 x3, 0xF3880000 x3) y el accesor 0x4393FFD4 (`ldr r0,[tabla,id<<2]`,
+# guarda `cmp r0,#0xa`).
+
+--- /dev/null
++++ b/qemu/hw/misc/cxd90014_rc.c
+@@ -0,0 +1,173 @@
++/*
++ * CXD90014 RC engine (resize / distortion-correction units) — status side only.
++ *
++ * Evidence (av-cam.bin 3.21, VA = file offset + 0x43541000):
++ *
++ * The RC driver addresses its unit through a table of bases at 0x43BD301C
++ * (eleven words: 0xF30A0000, 0xF30B0000, 0xF3880000 x3, 0xF3890000 x3,
++ * 0xF3880000 x3; accessor 0x4393FFD4 = `ldr r0,[table, id<<2]`, guard `cmp r0,#0xa`).
++ * The registers of the base block are touched from the small accessors at
++ * 0x43B501E4..0x43B503A0, one function per register, and the driver keeps two
++ * pointers: unit +0x0000 (block A, accessors `[obj+4]`) and unit +0x2000
++ * (block B, accessors `[obj+8]`).  `str r1,[r3,#0x44]` (0x43B502F8) is the
++ * kick the request's dispatch reaches (0x43B51424 -> 0x43B50BFC).
++ *
++ * The two registers that decide "the engine finished", both read by the
++ * driver's monitor (0x439444C0 and 0x439458C0, one for the H unit and one for
++ * the V unit — the V one is the job_RCV_dataset_main chain that fails with
++ * `RC_ERR:0x07 rcct_DistCorrectionV error!` in Movie):
++ *
++ *   +0x01C bits [17:16]   `0x43B5036A: ldr r0,[base+0x1c]; ubfx r0,r0,#0x10,#2`
++ *                         and then `cmp r0,#3; beq <fin>` — 3 = finished.
++ *   +0x6008 bit 24        el mismo trato en la ventana de salida: el invitado escribe
++ *                         0x01000000 y sondea hasta que se borre (medido: 70 escrituras
++ *                         y 500 lecturas en 10 s de Movie, `runs/tf-unimp`), que es el
++ *                         eslabon que deja la peticion del RCV en vuelo para siempre
++ *                         (`RC_ERR:0x07` en cada trama).  Antes de este modelo la
++ *                         ventana devolvia 0x01000000 siempre.
++ *   +0x2008 bit 24        `0x43B50374: ldr r0,[base+8]; ubfx r0,r0,#0x18,#1`
++ *                         and `cbnz r0, <no terminado>` — the driver *sets* it
++ *                         (0x43B50356: `orr r2,r2,#0x1000000; str r2,[r3,#8]`)
++ *                         and the engine clears it on completion, so a latched
++ *                         bit 24 is "still busy" forever.
++ *
++ * Before this model the range 0xF3880000 was a catch-all register file (the
++ * board's `io-f0` window): it read back what the guest wrote, so bit 24 of
++ * +0x2008 stayed 1 and bits [17:16] of +0x01C stayed 0.  Measured in Movie
++ * (`runs/tf-mmio`, `estricto=trampa,trazas=...`): the guest polls `+0x01C`
++ * from pc=0x43B5036C and the model answered 0x00000100 (bit 8 = a value the
++ * driver had written), i.e. state 0 = "not finished", once per frame, and
++ * `job_RCV_dataset_main` reported error 7 forever (`runs/tf-antes-movie`).
++ *
++ * Model: the engine has nothing to compute (no image data is modelled), so it
++ * finishes at once — bits [17:16] read `estado` (3 by default, the code the
++ * driver waits for) and bit 24 of +0x2008 is never latched.  Every other
++ * register of the three 4 KiB windows reads back what was written, exactly as
++ * the register file it replaces.
++ *
++ * Levers (not hardware): `A6K_RC_ESTADO=<0..3>` changes the reported state and
++ * `A6K_RC_ARRANQUE=1` latches bit 24 — together they reproduce the old
++ * behaviour so a test can show that the guest branches on these two bits.
++ */
++
++#include "qemu/osdep.h"
++#include "hw/sysbus.h"
++#include "hw/qdev-properties.h"
++#include "qemu/log.h"
++#include "qemu/module.h"
++#include "qom/object.h"
++#include "hw/arm/a6k_traza.h"
++
++#define TYPE_CXD_RC "cxd90014-rc"
++OBJECT_DECLARE_SIMPLE_TYPE(CXDRcState, CXD_RC)
++
++#define RC_SIZE     0x10000     /* todo el bloque del motor RC (0xF3880000..FFFF) */
++#define RC_REG_ESTADO   0x01C   /* bits [17:16]: 3 = finished                */
++#define RC_REG_ARRANQUE 0x2008  /* bit 24: el driver arranca, el motor lo borra */
++#define RC_REG_ARRANQUE2 0x6008 /* bit 24: lo mismo para el DMA de salida (RCV) */
++
++struct CXDRcState {
++    SysBusDevice parent_obj;
++    MemoryRegion mr;
++    uint32_t reg[RC_SIZE / 4];
++    uint32_t estado;            /* valor de los bits [17:16] de +0x01C */
++    bool latchea_arranque;      /* deja el bit 24 como lo escribio el invitado */
++    uint32_t n_estado;
++};
++
++static uint64_t rc_read(void *opaque, hwaddr off, unsigned size)
++{
++    CXDRcState *s = opaque;
++    hwaddr w = off & ~3ULL;
++    uint32_t v = s->reg[w / 4];
++
++    if (w == RC_REG_ESTADO) {
++        v = (v & ~0x30000u) | ((s->estado & 3) << 16);
++        if (s->n_estado < 4 && a6k_traza_activa()) {
++            a6k_traza("rc_estado", "pa=0x%08x -> 0x%08x estado=%u",
++                      (unsigned)(0xF3880000u + (unsigned)w),
++                      (unsigned)v, (unsigned)s->estado);
++        }
++        s->n_estado++;
++    } else if ((w == RC_REG_ARRANQUE || w == RC_REG_ARRANQUE2) &&
++               !s->latchea_arranque) {
++        v &= ~0x01000000u;
++    }
++    v >>= (off & 3) * 8;
++    if (size < 4) {
++        v &= (1u << (size * 8)) - 1;
++    }
++    return v;
++}
++
++static void rc_write(void *opaque, hwaddr off, uint64_t v, unsigned size)
++{
++    CXDRcState *s = opaque;
++    hwaddr w = off & ~3ULL;
++    unsigned sh = (off & 3) * 8;
++    uint32_t mask = size >= 4 ? 0xffffffffu : ((1u << (size * 8)) - 1) << sh;
++    uint32_t nv = (s->reg[w / 4] & ~mask) | (((uint32_t)v << sh) & mask);
++
++    if ((w == RC_REG_ARRANQUE || w == RC_REG_ARRANQUE2) &&
++        !s->latchea_arranque) {
++        nv &= ~0x01000000u;               /* el motor termina al instante */
++    }
++    s->reg[w / 4] = nv;
++}
++
++static const MemoryRegionOps rc_ops = {
++    .read = rc_read, .write = rc_write,
++    .endianness = DEVICE_LITTLE_ENDIAN,
++    .valid = { .min_access_size = 1, .max_access_size = 4 },
++    .impl = { .min_access_size = 1, .max_access_size = 4 },
++};
++
++static void rc_reset(DeviceState *dev)
++{
++    CXDRcState *s = CXD_RC(dev);
++
++    memset(s->reg, 0, sizeof(s->reg));
++    s->n_estado = 0;
++}
++
++static void rc_realize(DeviceState *dev, Error **errp)
++{
++    CXDRcState *s = CXD_RC(dev);
++    const char *e = getenv("A6K_RC_ESTADO");
++
++    if (e) {
++        s->estado = atoi(e) & 3;
++    }
++    if (getenv("A6K_RC_ARRANQUE")) {
++        s->latchea_arranque = true;
++    }
++    memory_region_init_io(&s->mr, OBJECT(dev), &rc_ops, s, "cxd90014-rc", RC_SIZE);
++    sysbus_init_mmio(SYS_BUS_DEVICE(dev), &s->mr);
++}
++
++static const Property rc_props[] = {
++    DEFINE_PROP_UINT32("estado", CXDRcState, estado, 3),
++    DEFINE_PROP_BOOL("latchea-arranque", CXDRcState, latchea_arranque, false),
++};
++
++static void rc_class_init(ObjectClass *klass, const void *data)
++{
++    DeviceClass *dc = DEVICE_CLASS(klass);
++
++    dc->realize = rc_realize;
++    device_class_set_legacy_reset(dc, rc_reset);
++    device_class_set_props(dc, rc_props);
++}
++
++static const TypeInfo rc_info = {
++    .name = TYPE_CXD_RC,
++    .parent = TYPE_SYS_BUS_DEVICE,
++    .instance_size = sizeof(CXDRcState),
++    .class_init = rc_class_init,
++};
++
++static void rc_register(void)
++{
++    type_register_static(&rc_info);
++}
++type_init(rc_register)
+--- a/qemu/hw/misc/meson.build
++++ b/qemu/hw/misc/meson.build
+@@ -163,6 +163,7 @@
+ system_ss.add(when: 'CONFIG_LASI', if_true: files('lasi.c'))
+ system_ss.add(when: 'CONFIG_CXD90014_SYSCTL', if_true: files('cxd90014_sysctl.c'))
+ system_ss.add(when: 'CONFIG_CXD90014_SYSCTL', if_true: files('cxd90014_regfile.c'))
++system_ss.add(when: 'CONFIG_CXD90014_SYSCTL', if_true: files('cxd90014_rc.c'))
+ system_ss.add(when: 'CONFIG_CXD90014_SYSCTL', if_true: files('cxd90014_sio.c'))
+ system_ss.add(when: 'CONFIG_CXD90014_SYSCTL', if_true: files('cxd90014_adc.c'))
+ system_ss.add(when: 'CONFIG_CXD90014_SYSCTL', if_true: files('cxd90014_jog.c'))
+--- a/qemu/hw/arm/sony_a6000.c
++++ b/qemu/hw/arm/sony_a6000.c
+@@ -5621,6 +5621,18 @@
+             }
+         }
+ 
++        /*
++         * RC engine status 0xF3880000 (three 4 KiB windows, hw/misc/cxd90014_rc.c):
++         * the resize / distortion-correction driver (av-cam 0x43B5036A and
++         * 0x43B50374, bases from the table at 0x43BD301C) waits for bits
++         * [17:16] of +0x01C to read 3 and for bit 24 of +0x2008 to clear.
++         * Priority -500: the AIF group at 0xF3881000 (mapped above at 0) is
++         * the DMA side of the same unit and keeps winning its own window.
++         */
++        dev = qdev_new("cxd90014-rc");
++        sysbus_realize_and_unref(SYS_BUS_DEVICE(dev), &error_fatal);
++        sysbus_mmio_map_overlap(SYS_BUS_DEVICE(dev), 0, 0xF3880000, -500);
++
+         /* IDT develop/FOPD control 0xF3020400 (IRQ 72), its frame ends on
+          * the completion of AIF group 0xF3020000 = aif[3]; OPD units
+          * 0xF3030000 (IRQs 67-70).  docs/reference/RE_RAW_DEVELOP.md §7.2-§7.3 */
