@@ -2403,3 +2403,90 @@ sin oops) y **foto nueva por contenido** —`DCIM/10161208/DSC03046.JPG`, 6000×
 intento, con `foto_valida` en verde. El `DSC04308.JPG` de la plantilla de `sd_mksd` ya no se usa como
 prueba: lo que cuenta es el sha256 nuevo y el tamaño. La corrida de `runs/d06-traza-2` (§17.21) dio la misma
 foto en 4,5 s, pero bajo `-d unimp` y con la traza puesta, así que su tiempo no vale como número de ficha.
+
+### 17.26 D-08 y D-09: la ruta del Picture Profile, medida hasta el ISP (08-12-2026)
+
+Se pedía averiguar **qué registros del ISP lee o escribe `av-cam` para aplicar el Picture Profile**, por qué
+los dos JPEG salen con los mismos píxeles y hasta dónde llega el vídeo. Las tres medidas son de esta sesión:
+una sesión REA (Ghidra 12.1.4, `av-cam.bin` de fábrica, base `0x43541000`, cerrada al acabar), el
+desensamblado con capstone contra bytes y **tres corridas** de QEMU con el perfil «cámara en uso»
+(`runs/d08-isp`, `runs/d08-isp2`, `runs/d09-video`; dos QEMU a la vez como mucho, todas apagadas y con los
+`*.nand` y `sd.img` borrados).
+
+**(a) La ruta, con direcciones.** El selector del PP es **`Backup 0x107031C`** (medido en la cámara:
+PP1…PP9 = `00`…`08`, Off = `09`, PP10 = `0A`; `scripts/emu/pp.py`). En `av-cam.bin` esa constante aparece
+**una sola vez**, en `0x43817724`, y es la primera entrada de la tabla de identificadores del cargador:
+
+| pieza | dirección (VA de `av-cam`) | qué hace | cómo está medido |
+|---|---|---|---|
+| selector del PP | `0x107031C` (Backup) | un byte; lo escribe la interfaz | serie de color de la 4.27 |
+| lector de propiedades | `0x435613B0(id, u8*)` | una lectura del Backup por id | 32 llamadas dentro del cargador |
+| **cargador del PP** | **`0x43817494(modo, idx)`** | lee los 54 bytes del PP y **arma el mensaje `0x4066`** | REA: `local_7e = 0x4066`, `local_80[0] = 5`, `FUN_4381a138(dir, msg, 0x36)`; bytes: `movw r1,#0x4066` + `movs r2,#0x36` en `0x43817B72`/`0x43817B76` |
+| tablas por PP | `0x43817724`…`0x43817BE0` | seis juegos de ids, **0x1e de diferencia entre PP** (`id−0x1e`, `id−0x32`, `id+0x46`…) | REA: los seis `case` del `switch` sobre el selector |
+| conversores | `0x4381AFBC`, `0x4381B034`, `0x4381AFD4`, `0x4381AFEC`, `0x4381B004`, `0x4381B01C`, `0x4381B04C` | campo del Backup → valor que viaja en el mensaje | REA (una llamada por campo) |
+| **aplicador del ISP** | **`0x4381D4AC`** | por banderas en `[r4+2]`… lee el registro del look y llama a los escritores | bytes: lectura de `[r4+0x02]`… `[r4+0x6F]` y `bl` a los escritores; **sin llamadores resueltos** (REA y el barrido de bytes coinciden: se llama por puntero) |
+| escritores del ISP | `0x43B67238` (dos llamadas), `0x43B675E0`, `0x43B69312`, `0x43B69216`, `0x43B665B6`, `0x43B6C94A`, `0x43B6CF56/CFBE`, `0x43B6747C` | matriz, saturación, detalle, etc. | `bl` directos desde el aplicador; mapa del bloque CC en el árbol de QEMU (`docs/A6000_ISP_REGISTER_MAP.md`, [V] en cámara) |
+| bloque del ISP | `0xF3200000` + `0x15300` (tono, 96×u32), `+0x1550C` (matriz 3×3 Q10), `+0x156AC..C0` (saturación), `+0x15C10` (detalle) | lo que la máquina entrega en el *regfile* perezoso `io-f0` | volcado en vivo con `xp` (abajo) |
+
+O sea: **el PP no va del Backup al ISP**. Va del Backup a un mensaje interno `0x4066` de 0x36 B que `av-cam`
+se manda a sí mismo; el que escribe el ISP es `0x4381D4AC`, con los valores ya convertidos. Ni el cargador
+ni el aplicador se disparan con el byte del Backup: entre los dos hay un mensaje que este arnés no envía.
+
+**(b) El invitado hace su parte… para otras cosas.** Volcado en vivo (`xp /96xw 0xf3215300` del monitor, que
+lee por el espacio de direcciones y devuelve lo que el *regfile* tiene latchado):
+
+| fase | `0xF3215300` (tono de foto) | `0xF3015300` (la otra tabla) | `0xF3215500` matriz, `0xF32156A0` saturación |
+|---|---|---|---|
+| PP1 al arrancar | **96 palabras no nulas** (0x0F, 0x1E, 0x33, 0x43, 0x54, 0x65…) | 96 palabras, **otra** curva (0x0A, 0x15, 0x1F, 0x2E, 0x3E, 0x4F…) | cero |
+| con PP10 (`0A` leído de vuelta) | idénticas | idénticas | cero |
+| con Off (`09` leído de vuelta) | idénticas | idénticas | cero |
+| tras la foto y volviendo a PP1 | idénticas | idénticas | cero |
+| dial a **Movie** | idénticas | **96 palabras distintas** (0x0E, 0x1B, 0x28, 0x37, 0x48, 0x58…) + 6 de `0xF3015600` | cero |
+
+Los cuatro volcados del PP son **idénticos palabra a palabra** (0 diferencias en 9 bloques) y el del dial a
+Movie cambia 102 palabras: el instrumento ve los cambios del invitado, y el invitado **no** reacciona al
+selector del PP. Su eslabón es el mensaje `0x4066`, que este arnés no envía: la interfaz del CFW escribe el
+byte y nada más (G109 ya lo decía: «no sale ninguna orden a `av-cam`»).
+
+**(c) Por qué los dos JPEG salen con los mismos píxeles.** Dos causas, y la segunda basta por sí sola:
+
+1. El invitado no reprograma el ISP al cambiar el byte (b).
+2. El codificador emulado **no usa el YC del invitado**: `cxd90014-sa` pinta el fotograma desde su propia
+   fuente —`-global cxd90014-sa.still-source=file:…/sensor.ppm`, y sin fuente, barras de color— y su comentario
+   lo dice: «no picture data exists in the guest (the develop / resize chain moves none)». La foto de la
+   aceptación es de **barras**: 6000×4000, media `[104.5, 105.2, 104.7]`, que es lo que dan las barras al
+   75 % con la rampa de gris (`0.75·97.5 + 0.25·127.5 = 105`), y el `sha256` de los píxeles es
+   **`58e5c175d6a72168` en las dos fotos y en todas las corridas anteriores** (`acept-0612`, `acept-183`,
+   `acept-perfil`, `acept-perfil-20261208`, `d08-isp2`). Lo único que cambia entre las dos fotos son 74 bytes
+   de EXIF, que es lo que ya había medido EMU-FID-EFECTO-PP-FALSO.
+
+**(d) Lo que se ha modelado: nada, y por qué.** El dato de la cámara para el look existe pero **no basta para
+afirmar cómo cambia la imagen**: `runs/serie-color/delta-e.json` da el ΔE medio por PP contra `pp_off`
+(pp10 16,2; pp1 8,8; pp2 7,9; pp4 7,1; pp9 16,0) con el ruido de luz de la misma serie en **7,27**, o sea que
+solo pp10/pp9 se separan con holgura del ruido, y **es una sola escena**. Ajustar una transformación con esa
+escena y darla por buena midiéndola contra sí misma no predice nada; es justo lo que D-08 prohíbe. Lo que sí se
+ha hecho es que el emulador **diga dónde se pierde**: el paso `funcion_pp` de `aceptar.py` vuelca ahora la curva
+de tono antes y después (campo `isp` del paso) y la causa del `BLOQUEADO` distingue «el invitado no reescribió
+el ISP» de «lo reescribió y el modelo no lo mira». `tests/emu/test_pp_ruta.py` fija el analizador del volcado,
+la unicidad de `0x107031C` y el armado del mensaje `0x4066`.
+
+**(e) D-09, el vídeo.** Medido con el dial en **Movie** (propiedad `mode-dial` de la máquina, no teclas):
+
+* el invitado **sí** entra en Movie y **sí** reescribe su tabla de tono (`0xF3015300`, 96 palabras distintas
+  y 6 de `0xF3015600`): la ruta del ISP de vídeo se ejecuta en el emulador;
+* **el primer punto que el modelo no da** está antes del codificador: en Movie el `ulog` se llena con
+  `[CAMERA_MAIN_SYNC] job_RCV_dataset_main: RC_ERR:0x07 rcct_DistCorrectionV error!`,
+  `RCV overflow VD Seq Refresh!`, `[DMAC8] pbl_dmac_close() is not open. semcnt=1` y
+  `VD_Sequence: start delayed …` **142 veces en 100 s**, una por trama; la misma corrida en modo **P** tiene
+  **0** de esas líneas y sí conserva sus mensajes de interfaz (`ViewStlRec`). O sea: la etapa de corrección de
+  distorsión del trabajo `RCV` falla en cada trama y el anillo de log del userland (64 KiB) se satura;
+* no se graba nada: 16 s con el disparador pulsado en Movie no dejan **ningún** fichero en la SD
+  (`sd_tras_video: []`), ni MP4 ni XML, y el log de QEMU de esa ventana está vacío. El clip de la aceptación
+  sigue siendo el que graba `ffmpeg` en el anfitrión.
+
+Con eso, D-09 se queda en `ACOTADA`: la ruta del ISP de vídeo está medida y el límite está identificado en una
+etapa concreta (`rcct_DistCorrectionV` del `job_RCV_dataset_main`), no en «nada del codificador está modelado».
+La petición exacta a la cámara está en **C-28** y **C-29** de `docs/emu/PENDIENTES-CAMARA.md`.
+
+**(f) Tests.** `python3 -m pytest tests/emu -q` → **224 verdes, 21 omitidas** (las 4 nuevas de
+`test_pp_ruta.py`); `ruff check scripts/emu tests/emu` sin avisos nuevos (los 5 de `mide_foto.py` son de antes).

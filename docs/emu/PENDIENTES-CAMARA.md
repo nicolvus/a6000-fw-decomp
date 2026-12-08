@@ -481,3 +481,51 @@ Estos datos ya están en el repo y no hay que volver a medirlos:
 * **Qué desbloquea:** decidir si ese bloque se modela con los bytes de la cámara (y con qué
   comportamiento) o si se queda documentado como «se lee 0 y no cambia nada»; hoy es lo único que
   impide cerrar D-06 y D-10 con dato medido en vez de con la sensibilidad del veneno.
+
+## Prioridad 1 añadida el 08-12-2026 — el techo del sensor/ISP y del vídeo (D-08 y D-09)
+
+Las dos son lo único que separa al emulador de poder probar un ajuste de imagen. La ruta ya está medida en
+`av-cam` (`docs/reports/emu-fidelidad.md` §17.26); lo que falta **solo lo puede dar la cámara**.
+
+### C-28. El disparador del cargador del Picture Profile y el mensaje `0x4066`
+
+* **Qué falta, exactamente:** con la cámara arrancada y en la pantalla de disparo, cambiar el Picture Profile
+  **en el menú** (Off → PP1 → PP10 → Off) y volcar, **en cada cambio y en ese orden**:
+  1. **`0x100` B** de la copia de RAM del Backup empezando en la propiedad **`0x107031C`** (el selector) —o, si
+     el volcado de propiedades no es posible, el byte de `0x107031C` y los 53 que le siguen en el orden que
+     usa el cargador: `+0`, `id−0x1e`, `id−0x32`, `id+0x46`…—.
+  2. **`0x60` palabras (0x180 B)** desde **`0xF3215300`** (curva de tono del CamCore, 96×u32) y **`0x20`
+     palabras** desde **`0xF3215500`** (matriz 3×3 Q10 y flags), **`0x10`** desde **`0xF32156A0`** (saturación).
+  3. Si se puede, el **`pc`** (o el valor de `lr`) en el momento en que el invitado escribe esas palabras: sirve
+     para saber si el escritor es `0x43B6747C` (tono), `0x43B675E0` (matriz) o `0x43B69312` (saturación).
+* **Por qué:** en el emulador, escribir el selector del Backup **no** hace que `av-cam` reprograme el ISP
+  (cuatro volcados idénticos, §17.26(b)) y su cargador (`0x43817494`) arma un mensaje interno **`0x4066` de
+  0x36 B** que nadie envía desde el byte. La duda es si el disparador es ese mensaje desde la interfaz de Sony
+  (`libObj`), un evento de «ajuste cambiado» del Backup, o ambos; y qué curvas/matrices escribe cada PP.
+* **Cómo:** `REA`/telnet con la cámara en la pantalla de disparo y `bk.elf`/`devmem` para las propiedades y el
+  bloque `0xF32xxxxx` (el mapa `docs/A6000_ISP_REGISTER_MAP.md` del árbol de QEMU dice que leer ese bloque es
+  seguro: 11 264 palabras leídas en la cámara sin cuelgue). **Formato:** una línea por paso `PPx` con
+  `id=valor`, la tabla de 96 palabras en hexadecimal de 8 dígitos, 4 por línea, y la marca de tiempo; y una
+  segunda pasada repitiendo PP1 para ver si la tabla es estable.
+* **Riesgo:** nulo-solo lectura del ISP; para el Backup, leer, nunca escribir.
+* **Desbloquea:** D-08 y el paso `funcion_pp` de la aceptación (hoy `BLOQUEADO` con causa). Con la tabla de
+  cada PP se puede decidir si el modelo del codificador aplica **la tabla del invitado** (fiel) o si hay que
+  seguir sin modelo.
+
+### C-29. `rcct_DistCorrectionV` en modo Movie, y qué toca el codificador de vídeo
+
+* **Qué falta:** con la cámara en **modo Movie** y grabando 10 s (objetivo tapado y sin tapar), el volcado del
+  área de `ulog` de C-14 —para ver qué escribe la cámara donde aquí escribe
+  `job_RCV_dataset_main: RC_ERR:0x07 rcct_DistCorrectionV error!`— **y** la lista de registros del ISP y del
+  codificador que toca al empezar a grabar: el bloque **`0xF3015300`** (0x180 B; en el emulador el invitado
+  reescribe ahí su tabla de tono de vídeo, §17.26(e)) más, si se puede leer, **`0xF3015600`** (0x30 palabras) y
+  el bloque del codificador (el que en el mapa del A6000 aparece como etapa posterior al ISP).
+* **Por qué:** en el emulador, en Movie, la etapa de corrección de distorsión del trabajo `RCV` falla **una vez
+  por trama** (142 en 100 s) y satura el anillo de `ulog`; en modo P no aparece ni una. Antes de modelar nada
+  hace falta saber si en la cámara ese trabajo también escribe avisos, y con qué registros.
+* **Cómo:** como C-14 (SWD con la cámara encendida, o `devmem` si hay consola), **en modo disparo y en modo
+  Movie**, antes y después de pulsar REC. **Formato:** las 96 palabras de `0xF3015300` en hexadecimal, la cola
+  del `ulog` en texto y, si se puede, el clip de C-03 con su XML.
+* **Riesgo:** bajo (lectura). No dejar la sonda conectada al apagar.
+* **Desbloquea:** D-09 y la prueba de grabación; junto con **C-03** (el clip y su audio) es todo lo que falta
+  para decir si el vídeo se puede probar en el emulador o hay que seguir fabricándolo en el anfitrión.
