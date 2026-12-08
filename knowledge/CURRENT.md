@@ -1,5 +1,20 @@
 # Estado actual — léeme primero
 
+> **Cierre del 08-12-2026 (2): D-06/D-10 acotadas y medidas, D-05 con palancas que reproducen el apagado
+> térmico, D-07 con palancas y sin observable, D-11 acotada a la vía de inyección y D-04 reverificada.**
+> Tres parches nuevos al final de la pila: `195-mmio-inventario` (trampa de 512 parejas, regfile de 4096 y
+> `A6K_REGFILE_VENENO=1`), `196-palancas-termicas` (`-M adc-idle=U.C=V`; 1.11 = PA `0xF2407040` = termistor
+> del imager) y `197-palancas-lente` (`lens-firmware-error`, `lens-silent`, `lens-power-ack`). Medido: los
+> MMIO sin modelar son **807 324 accesos / 21 336 direcciones** en el arranque, **357 registros se leen como 0
+> sin escribirse nunca** y con veneno (`0xFFFFFFFF`) el invitado arranca igual pero **no dispara** → nada se
+> modela sin el dato de la cámara (**C-27**: 256 B de `0xF3015700`). La térmica: 300 cuentas dejan
+> `add_off_factor: 0x13` y el apagado a 21 s, las líneas de `bt.txt:229`/`:334`; 655 (el código medido) no
+> dispara nada. La lente: el cuerpo pide el bloque 7 y el modelo contesta, pero no hay observable (0 líneas
+> `[BL]`) → **C-09**. OpenGate: el paquete lleva A1+C2 y el control sin `og` da el `av-cam` del 4.28
+> entregado; la inyección con `instala()` no da una NAND arrancable (og y sin-og se cuelgan igual en
+> `stage 1`) mientras el perfil sin tocar arranca en 20,4 s → hace falta la escalera. D-04: pantalla 18,1 s y
+> foto nueva 6000×4000 en 3,0 s (`runs/d04-197`). Informe §17.21-§17.25.
+>
 > **Cierre del 08-12-2026 (§17.19): cinco fichas del emulador, dos de ellas «no divergencia».** (1) **D-21
 > cerrada:** el invitado escribe la NAND en cada arranque (364 líneas de `klog` la primera vez, 107 la
 > segunda: `runs/acept-cfw4` frente a `runs/acept-cfw3`), así que `completa.revisa_maestra()` —llamada desde

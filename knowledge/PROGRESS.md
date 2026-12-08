@@ -1925,3 +1925,22 @@ fichero, que es el mismo código. §17.20.
 Próximo paso exacto: `cxd90014_regfile` es el único dispositivo sin `vmstate` (su estado es una `GHashTable`
 dispersa); si alguna medida depende de las ventanas `io-f0/f8/fa/38`, escribirle un `VMStateInfo` a mano y
 comprobar con `A6K_SNAPSHOT=1 pytest tests/emu/test_snapshot_restaura.py`.
+
+## 08-12-2026 (2) — D-06/D-10, D-05, D-07, D-11 y D-04 con causa medida
+
+`-d unimp` de QEMU 10.1 no imprime los accesos no asignados (`DEBUG_UNASSIGNED`), así que la medida histórica
+«0 accesos sin decodificar» no significaba nada; el parche `195` sube la trampa de `estricto` a 512 parejas, el
+registro-basura a 4096 direcciones y añade `A6K_REGFILE_VENENO=1` para la prueba de sensibilidad. Con eso, las
+tres fases del perfil: arranque 807 324 accesos a 21 336 direcciones, UI 423 972 a 1 461, foto 75 201 a 3 812; de
+918 registros leídos, **357 se leen como 0 sin escribirse nunca** (el resto son eco o sólo escritura) y los
+lectores salen del desensamblado (`0x43AD06E4` bit 0 de `0xF3003300`, nueve getters de campo en
+`0x43B69EE2…`, copia en bloque de 0x100 B en `0x439C5350` sobre `0xF3015700`). El veneno demuestra que el valor
+**no es inocuo**: mismo arranque (18,1 s, brillo 10,0) y **ninguna foto en 90 s**, frente a `DSC03046.JPG` en
+3,0 s con los registros a 0 (`runs/d04-197`). La térmica se ataca con dos palancas que sólo mueven entradas del
+invitado (`thermal-codes` y la nueva `adc-idle`): 300 cuentas (75,2 °C) reproducen `add_off_factor: 0x13`, luego
+`0x1d` y el `SUS_ERROR` a los 21 s, línea a línea las de `bt.txt`; el nivel de `upm` no se puede leer en vivo (la
+sonda del `142` retrasa el arranque). La lente tiene tres palancas y el cuerpo pide el bloque 7 (`f00a0002…`, t≈9,2 s)
+pero no deja rastro en ningún log, así que el efecto queda pendiente de `C-09`. OpenGate: el control sin `og` da el
+mismo `av-cam` que el 4.28 entregado, la inyección con `instala()` no arranca (og y sin-og igual) y el perfil sin
+tocar arranca en 20,4 s. Tests nuevos: `test_mmio_inventario.py`, `test_palancas_termicas.py`,
+`test_palancas_lente.py`; `env -u CI pytest tests/emu` → 220 passed, 21 skipped. §17.21-§17.25.
