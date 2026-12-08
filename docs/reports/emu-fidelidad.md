@@ -1777,3 +1777,11 @@ Límite conocido de la palanca: con la VM pausada el monitor HMP **no responde**
 **Lo que queda abierto, y dónde.** El reinicio del vigilante no se cierra tocando el vigilante: se cierra cuando el
 invitado deje de llevarse ese oops de av-cam/`osal_uipc` en `liro-kliro_99` → ficha **EMU-FID-LIRO-OOPS**
 (`docs/PENDIENTES.md`), con la evidencia de arriba. D-37 queda cerrada como **causa medida y ajena al modelo**.
+
+**Corrección del orquestador (08-12, 02:15).** El parche `193` (la palanca `A6K_WDT_PAUSA`, con la que se midió
+D-37) **no se queda en la pila**: es una herramienta de observación y el encargo la pedía «sin subir». Está en
+`scripts/emu/maquina/experimental/193-vigilante-pausa-y-tic-sin-atender.patch` con la nota de cómo se aplica y qué
+se midió con ella, `orden.txt` vuelve a terminar en `190-termistor-imager-adc.patch`, el árbol de QEMU se revirtió
+(compilado a las 02:13, sin `A6K_WDT_PAUSA` en `sony_a6000.c`) y `tests/emu/test_vigilante_pausa.py` comprueba las
+dos cosas: que la palanca está fuera y que sin ella el vigilante reinicia como en la cámara. Las cifras de D-37
+siguen siendo las de §17.16 y `runs/d37-repro.out`.

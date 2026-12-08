@@ -1859,3 +1859,12 @@ comprobaciones, todo_ok"}`. Regresión: `tests/emu/test_verifica_funciones.py` (
 `EMU-FID-VERIF-FUNCIONES`, informe §17.15(d). Próximo paso exacto: cuando se reconstruya el 4.28, comprobar que su
 `container.json` trae `funciones` y que `funciones_de` dice de ahí.
 
+
+
+### 08-12-2026 (02:15) — la palanca del vigilante (193) sale de la pila
+
+`193-vigilante-pausa-y-tic-sin-atender.patch` es de depuración («sin subir»): pasa a
+`scripts/emu/maquina/experimental/` con la nota de cómo se aplica y qué se midió con ella, `orden.txt` termina otra
+vez en 190 y el árbol de QEMU se revirtió (compilado 02:13). D-37 sigue cerrada como NO_DIVERGENCIA con la causa en
+`runs/d37-repro.out` (8 de 16 reinicios, 500 ms tras el último, CPSR.I=1 en `errind_delay`) y el disparador en el
+oops del invitado (`PC is at 0x43a3aa5a`), que pasa a `EMU-FID-LIRO-OOPS`.

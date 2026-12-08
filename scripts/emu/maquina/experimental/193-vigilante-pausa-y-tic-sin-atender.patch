@@ -1,3 +1,18 @@
+# 193 — PALANCA DE DEPURACION, FUERA DE LA PILA (08-12-2026).
+#
+# `A6K_WDT_PAUSA=1` hace que el vencimiento del vigilante PAUSE la VM en vez de reiniciarla y escriba en el log
+# los registros de las cuatro CPU con la CPSR completa, la cadena de marcos y la pila de la CPU0, el estado del
+# GIC para la IRQ 153 (enable, pendiente, activa, nivel, destino, prioridad, PMR y RPR de la CPU0) y los dos
+# bloques de temporizador; `A6K_WDT_PAUSA_FICHERO=<prefijo>` deja ademas el anillo klog del invitado en fichero
+# (con la VM pausada el monitor HMP no responde: limite de la palanca, documentado).
+#
+# No va en `orden.txt` porque solo sirve para mirar: sin la variable el modelo se comporta igual. Con ella se
+# midio D-37 (runs/d37-pausa-20261208-*): el tic de 10 ms de la CPU0 deja de atenderse 500 ms antes del reinicio
+# (CPSR.I=1 en `errind_delay`), la IRQ 153 esta habilitada y se entrega, y el disparador es el oops del invitado
+# (`PC is at 0x43a3aa5a`, `Unable to handle kernel NULL pointer dereference`), que la camara tambien tiene.
+#
+# Para usarla: patch -p1 < experimental/193-... desde a6000-qemu, recompilar, medir y revertir.
+#
 # 193 — El vigilante se pausa (y el tic dice cuánto lleva sin atender) — D-37
 #
 # Medido sobre el perfil «cámara en uso» con dos QEMU a la vez (runs/d37-repro-*, runs/d37-pausa-*):

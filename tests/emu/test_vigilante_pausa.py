@@ -20,7 +20,7 @@ from __future__ import annotations
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[2]
-PARCHE = "193-vigilante-pausa-y-tic-sin-atender.patch"
+PARCHE = "experimental/193-vigilante-pausa-y-tic-sin-atender.patch"
 
 
 def pila() -> list[str]:
@@ -32,12 +32,13 @@ def texto() -> str:
     return (RAIZ / "scripts/emu/maquina" / PARCHE).read_text()
 
 
-def test_la_pila_termina_en_193_y_no_toca_el_comportamiento_por_omision():
-    """193 va la última; 191/192 siguen fuera (no arreglaban el vigilante)."""
+def test_la_palanca_esta_fuera_de_la_pila_y_la_pila_termina_en_190():
+    """193 es de depuración («sin subir»): vive en experimental/ y 191/192 tampoco están en la pila."""
     p = pila()
-    assert p[-1] == PARCHE
-    assert p.index("190-termistor-imager-adc.patch") < p.index(PARCHE)
-    assert not any("191" in x or "192" in x for x in p)
+    assert p[-1] == "190-termistor-imager-adc.patch"
+    assert not any("191" in x or "192" in x or "193" in x for x in p)
+    assert (RAIZ / "scripts/emu/maquina" / PARCHE).exists()
+    assert "PALANCA DE DEPURACION, FUERA DE LA PILA" in texto()
     t = texto()
     # la palanca es de entorno: el invitado no ve nada sin ella
     assert "A6K_WDT_PAUSA" in t and "getenv(" in t
