@@ -1,9 +1,9 @@
 """F5 — «Min.SS» del CFW: el gancho de `av-cam` y su fila, con y sin parche.
 
 Fija lo que dice `reports/shutter-f5-min-ss-20261204.md`:
-sin parche la AE puede bajar de L; con la fila activa el suelo es L; cuando el ISO toca el techo del rango
-el suelo vuelve al de fábrica y la velocidad queda libre; en `Off` (o con el byte fuera de tabla) la salida
-es idéntica a la de fábrica. Todo con los bytes reales del `av-cam` 3.21 en Unicorn.
+sin parche la AE puede bajar de L; con la fila activa el suelo es L; si con L el ISO pasaría del techo del rango
+(en esa misma llamada) el suelo queda el de fábrica y la velocidad libre; en `Off` (o con el byte fuera de tabla)
+la salida es idéntica a la de fábrica. Todo con los bytes reales del `av-cam` 3.21 en Unicorn.
 """
 from __future__ import annotations
 
@@ -22,6 +22,9 @@ pytestmark = pytest.mark.skipif(not BIN.exists(), reason="requiere av-cam.bin (n
 L125 = M.tv(125)
 L1000 = M.tv(1000)
 OSCURA = {"a": 0x1400, "b": 0x1000, "presupuesto": 0x1000}     # Tv propuesta por debajo de 1/125
+# Medida en QEMU con la 4.31 (gdb en 0x437b061c y 0x437b0758, modos A y M): Tv 0xa00 (30 s), base 0x1095, suelo de
+# fábrica 0xa00 y techo [AE+0x3a] 0x1015. Con L aplicada la decisión pedía el ISO del techo y la captura se colgaba.
+QEMU = {"a": 0xA00, "b": 0x1095, "presupuesto": 0xA00, "ae": {"ae": {0x38: 0xA00, 0x3A: 0x1015}}}
 
 
 def test_sin_parche_la_ae_puede_bajar_del_limite():
@@ -40,17 +43,18 @@ def test_off_y_byte_fuera_de_tabla_son_de_fabrica():
     assert M.emular(opcion=9, **OSCURA) == fabrica         # byte fuera de la tabla ⇒ Off
 
 
-def test_al_tocar_el_maximo_del_rango_la_velocidad_queda_libre():
-    """Con la marca de saturación puesta (el ISO tocó el techo), el suelo vuelve al de fábrica."""
-    fabrica = M.emular(con_parche=False, **OSCURA)
-    assert M.emular(opcion=3, saturado=1, **OSCURA) == fabrica
+def test_sin_margen_de_iso_la_velocidad_queda_de_fabrica():
+    """La escena de QEMU: con cualquier L el ISO tendría que pasar del techo (Sv = 0x7ff), así que la salida es la de
+    fábrica en la misma llamada. Antes la marca de saturación solo valía para la llamada siguiente y la foto colgaba."""
+    fabrica = M.emular(con_parche=False, **QEMU)
+    for opcion in range(1, len(M.OPCIONES)):
+        assert M.emular(opcion=opcion, **QEMU) == fabrica, M.OPCIONES[opcion]
 
 
-def test_el_gancho_anota_la_saturacion_del_iso():
-    out, mem = M.emular(opcion=6, **OSCURA, devolver_memoria=True)      # 1/1000 en una escena oscura
-    assert out[2] == 0x7FF and out[3] == 0x801 and mem["sat"] == 1      # Sv en el techo
-    out, mem = M.emular(opcion=3, **OSCURA, devolver_memoria=True)      # 1/125: no llega
-    assert out[2] < 0x7FF and mem["sat"] == 0
+def test_con_margen_sube_la_velocidad_sin_tocar_el_techo_del_iso():
+    out = M.emular(opcion=3, **OSCURA)                                  # 1/125: el ISO tiene margen
+    assert out[0] == L125 and out[2] < 0x7FF
+    assert M.emular(opcion=6, **OSCURA) == M.emular(con_parche=False, **OSCURA)   # 1/1000 no cabe: de fábrica
 
 
 def test_el_limite_se_lee_del_backup_y_se_cachea():
@@ -76,7 +80,6 @@ def test_bytes_del_parche():
     p = M.apply_bytes(d)
     assert p != d and M.apply_bytes(p) == p                              # idempotente
     assert p[M.HOOK_SUELO - M.BASE:M.HOOK_SUELO - M.BASE + 4] == M.bl(M.CUEVA, M.HOOK_SUELO)
-    assert p[M.HOOK_SAT - M.BASE:M.HOOK_SAT - M.BASE + 4] == M.bl(M.CUEVA_SAT, M.HOOK_SAT)
     cueva = p[M.CUEVA - M.BASE:M.CUEVA - M.BASE + len(M.cueva())]
     assert cueva == M.cueva()
     # el id de Backup va en la cueva como par movw/movt: es lo que se le pasa a `Backup_read`
@@ -90,14 +93,13 @@ def test_bytes_del_parche():
         elif i.mnemonic == "movt" and len(partes) == 2 and partes[0] in movw:
             valores.add((int(partes[1], 0) << 16) | movw.pop(partes[0]))
     assert M.ID_BACKUP in valores
-    # fuera de los dos ganchos y de la cueva no cambia un solo byte
+    # fuera del gancho y de la cueva no cambia un solo byte
     fuera = [(a, b) for a, b in zip(d, p) if a != b]
-    assert len(fuera) <= 8 + len([x for x in M.cueva() if x])
+    assert len(fuera) <= 4 + len([x for x in M.cueva() if x])
     for i, (a, b) in enumerate(zip(d, p)):
         if a != b:
             va = i + M.BASE
-            assert (M.CUEVA <= va < M.CUEVA + len(M.cueva())
-                    or M.HOOK_SUELO <= va < M.HOOK_SUELO + 4 or M.HOOK_SAT <= va < M.HOOK_SAT + 4)
+            assert M.CUEVA <= va < M.CUEVA + len(M.cueva()) or M.HOOK_SUELO <= va < M.HOOK_SUELO + 4
 
 
 def test_la_cueva_no_solapa_con_las_demas_funciones_del_4_28():
@@ -130,8 +132,7 @@ def test_el_avcam_del_paquete_lleva_el_parche_y_se_comporta():
     av = V.avcam(m["0700_part_image/dev/nflasha3"])
     assert len(av) == len(BIN.read_bytes())
     assert av[M.HOOK_SUELO - M.BASE:M.HOOK_SUELO - M.BASE + 4] == M.bl(M.CUEVA, M.HOOK_SUELO)
-    assert av[M.HOOK_SAT - M.BASE:M.HOOK_SAT - M.BASE + 4] == M.bl(M.CUEVA_SAT, M.HOOK_SAT)
     assert av[M.CUEVA - M.BASE:M.CUEVA - M.BASE + len(M.cueva())] == M.cueva()
     assert M.emular(opcion=0, **OSCURA, datos=av)[0] == 0x1400          # Off = de fábrica
     assert M.emular(opcion=3, **OSCURA, datos=av)[0] == L125            # límite aplicado
-    assert M.emular(opcion=3, saturado=1, **OSCURA, datos=av)[0] == 0x1400   # ISO en el techo: libre
+    assert M.emular(opcion=3, **QEMU, datos=av) == M.emular(con_parche=False, **QEMU)   # sin margen de ISO: de fábrica

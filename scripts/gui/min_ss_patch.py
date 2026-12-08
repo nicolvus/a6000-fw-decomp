@@ -2,22 +2,24 @@
 """F5 — «Min.SS» dentro del firmware: límite inferior de velocidad en modo A con ISO AUTO (av-cam 3.21+).
 
 Qué hace, en una frase: con la fila «Vel. mín. A» activa y un límite **L**, en **A** la AE no baja de **L**
-mientras el ISO no esté en el **máximo de su rango**; cuando el ISO toca el máximo, el suelo vuelve al de
-fábrica y la velocidad queda libre. Todo vive en `av-cam`: el límite sale del Backup de la cámara (id
+mientras el ISO no tenga que pasar del **máximo de su rango**; si con L lo pasaría, el suelo queda el de
+fábrica y la velocidad libre, **en la misma llamada**. Todo vive en `av-cam`: el límite sale del Backup de la cámara (id
 `0x1070205`, fila del menú CFW) y el «máximo del rango» es el techo de ISO que la propia decisión usa, leído
 en ejecución — **no hace falta nada fuera de la cámara**.
 
-Los dos ganchos (ambos de 4 B, sobre instrucciones propias del fichero):
+Un gancho de 4 B en `0x437b0754` (`ldrh.w r3,[sl,#0x38]`, el suelo de Tv de fábrica): la cueva deja en `r3` el
+suelo efectivo, **L** o el de fábrica. Para decidir repite con L las cuentas de fábrica de `0x437b0758…0x437b0784`
+(Tv final, `r2 − (Tv − r6)`, `[AE+0x4c]` si `r1 == 0`, `[AE+0x4e]`) y compara el eje ISO resultante, con signo, con el
+suelo de la ventana `[sp,#0x10]`: si queda por debajo, el ISO pasaría del techo y se usa el suelo de fábrica.
 
-| sitio | instrucción de fábrica | qué hace la cueva |
-|---|---|---|
-| `0x437b0754` | `ldrh.w r3,[sl,#0x38]` — suelo de Tv (el «Min.SS» de fábrica) | deja en `r3` el suelo efectivo: **L** o el de fábrica |
-| `0x437b07de` | `rsb.w r3,r8,#0x1000` — cierra el eje ISO (`r3 = 0x1000 − Sv`) | anota si el ISO quedó en el techo (`r8` == el suelo de la ventana, en `[sp,#0x10]`) |
+Medido en QEMU con la 4.31: la decisión corre **una vez por foto**. La versión anterior anotaba la saturación con un
+segundo gancho (`0x437b07de`) y solo la usaba en la llamada siguiente, así que la foto salía con el ISO del techo
+(`0x7ff`) y la captura se colgaba (A con 1/125; M con 1/125 y 1/30). Ese gancho ya no existe.
 
 Por qué así: el estado de la AE **no tiene máximo de ISO** (sólo mínimo, `+0x58`/`+0x5a`; ver
 `reports/shutter-f5-iso-auto-max-20261204.md`). El único máximo que hay en la decisión es el techo del eje
 ISO, que devuelve `0x4383c7c4` (`movw r0,#0x801`) y que el cálculo usa como suelo de `r8 = 0x1000 − Sv`:
-`Sv ≤ 0x7ff` ⇒ **ISO ≤ 25 500** (el tope de ISO AUTO de la A6000, 25 600). El gancho lo compara con ese
+`Sv ≤ 0x7ff` ⇒ **ISO ≤ 25 500** (el tope de ISO AUTO de la A6000, 25 600). La cueva lo compara con ese
 mismo valor leído de `[sp,#0x10]`, así que mide contra el techo real del firmware, sin constantes.
 
 El límite se relee del Backup en cada llamada (`REFRESCO = 1`), como hace el gancho de NR: medido en QEMU con la 4.30,
@@ -45,10 +47,8 @@ ZONA_G18 = (0x43FB7E80, 0x43FB8EE0)     # la única zona de cuevas del av-cam (E
 CUEVA = 0x43FB86C0                      # hueco de ZONA_G18 detrás de todo lo demás, medido con film,pp,iso,nr,fb,og:
                                         # OG acaba en 0x43fb86a4 (declarado) y ZONA_G18 en 0x43fb8ee0 ⇒ 0x83c B libres.
                                         # (El +0x2d0 del /goal está ocupado por fb: 0x43fb8160…0x43fb8260.)
-CUEVA_SAT = CUEVA + 0x80                # segunda cueva (el resto: tabla y datos)
-TABLA, LIM, SAT, CNT = CUEVA + 0xF0, CUEVA + 0x100, CUEVA + 0x104, CUEVA + 0x108
+TABLA, LIM, CNT = CUEVA + 0xF0, CUEVA + 0x100, CUEVA + 0x108
 HOOK_SUELO, ORIG_SUELO = 0x437B0754, bytes.fromhex("baf83830")   # ldrh.w r3,[sl,#0x38]
-HOOK_SAT, ORIG_SAT = 0x437B07DE, bytes.fromhex("c8f58053")       # rsb.w r3,r8,#0x1000
 FUNC, FUNC_FIN = 0x437B061C, 0x437B07F2                          # decisión del par (SS, ISO)
 BACKUP_READ = 0x435613B0                # av-cam 3.21: Backup_read(r0 = id, r1 = búfer de 1 B)
 ID_BACKUP = 0x1070205                   # G56 §2 sobre el volcado: 1 B = 0, sin literal, fuera de PP
@@ -80,7 +80,7 @@ def _mw(reg: str, valor: int) -> str:
 def _asm_suelo() -> bytes:
     n = len(OPCIONES)
     src = f"""
-        push {{r0, r1, r2, lr}}
+        push {{r0, r1, r2, r4, r5, lr}}
         ldrh.w r3, [sl, #0x38]                  /* suelo de fabrica */
         {_mw("r0", CNT)}
         ldr r1, [r0]
@@ -109,42 +109,44 @@ def _asm_suelo() -> bytes:
         {_mw("r0", LIM)}
         ldr r0, [r0]
         cbz r0, minss_fin                       /* Off: suelo de fabrica */
-        {_mw("r1", SAT)}
-        ldr r1, [r1]
-        cbnz r1, minss_fin                      /* el ISO esta en el techo: velocidad libre */
+        mov r4, r0
+        cmp r4, r7
+        it lo
+        movlo r4, r7                            /* max(L, Tv), como 0x437b0758 */
+        ldrh.w r5, [sl, #0x3a]
+        cmp r6, r5
+        it lo
+        movlo r5, r6                            /* min(r6, [AE+0x3a]), como 0x437b075e */
+        cmp r4, r5
+        it lo
+        movlo r4, r5                            /* Tv final con L, como 0x437b076a */
+        subs r4, r4, r6
+        subs r4, r2, r4                         /* eje ISO = r2 - (Tv - r6), con signo (0x437b0772) */
+        ldr r5, [sp, #4]                        /* r1 de la decision */
+        cbnz r5, minss_sin4c
+        ldrh.w r5, [sl, #0x4c]
+        subs r4, r4, r5                         /* 0x437b077c */
+    minss_sin4c:
+        ldrh.w r5, [sl, #0x4e]
+        subs r4, r4, r5                         /* 0x437b0784 */
+        ldr r5, [sp, #{SLOT_VENTANA + 24:#x}]   /* suelo de la ventana = techo de ISO */
+        cmp r4, r5
+        blt minss_fin                           /* con L el ISO pasaria del techo: suelo de fabrica */
         mov r3, r0                              /* suelo = L */
     minss_fin:
-        pop {{r0, r1, r2, pc}}
+        pop {{r0, r1, r2, r4, r5, pc}}
     """
     return _asm(src, CUEVA)
 
 
-def _asm_sat() -> bytes:
-    src = f"""
-        push {{r0, r1, r2, lr}}
-        rsb.w r3, r8, #0x1000                   /* la instruccion que sustituye */
-        ldr r2, [sp, #{SLOT_VENTANA + 16:#x}]   /* suelo de la ventana = techo de ISO */
-        {_mw("r0", SAT)}
-        movs r1, #0
-        cmp r8, r2
-        it eq
-        moveq r1, #1                            /* r8 == suelo -> Sv en el maximo del rango */
-        str r1, [r0]
-        pop {{r0, r1, r2, pc}}
-    """
-    return _asm(src, CUEVA_SAT)
-
-
 def cueva() -> bytes:
     """El bloque completo de la cueva (código + tabla + datos) tal como queda en `CUEVA`."""
-    suelo, sat = _asm_suelo(), _asm_sat()
-    assert len(suelo) <= CUEVA_SAT - CUEVA, f"la cueva del suelo ({len(suelo)} B) no cabe"
-    assert len(sat) <= TABLA - CUEVA_SAT, f"la cueva de saturación ({len(sat)} B) no cabe"
+    suelo = _asm_suelo()
+    assert len(suelo) <= TABLA - CUEVA, f"la cueva del suelo ({len(suelo)} B) no cabe"
     out = bytearray(b"\0" * 0x120)
     out[:len(suelo)] = suelo
-    out[CUEVA_SAT - CUEVA:CUEVA_SAT - CUEVA + len(sat)] = sat
     struct.pack_into(f"<{len(OPCIONES)}H", out, TABLA - CUEVA, *[v for _, v in OPCIONES])
-    struct.pack_into("<3I", out, LIM - CUEVA, 0, 0, 1)      # L = 0 (Off), sat = 0, contador = 1
+    struct.pack_into("<3I", out, LIM - CUEVA, 0, 0, 1)      # L = 0 (Off), palabra libre, contador = 1
     return bytes(out)
 
 
@@ -158,11 +160,9 @@ def apply_bytes(data: bytes) -> bytes:
     c = cueva()
     cur = bytes(out[HOOK_SUELO - BASE:HOOK_SUELO - BASE + 4])
     if cur == bl(CUEVA, HOOK_SUELO):
-        assert bytes(out[HOOK_SAT - BASE:HOOK_SAT - BASE + 4]) == bl(CUEVA_SAT, HOOK_SAT)
         assert bytes(out[CUEVA - BASE:CUEVA - BASE + len(c)]) == c
         return bytes(out)
     assert cur == ORIG_SUELO, f"{HOOK_SUELO:#x}: {cur.hex()} (¿otra versión del av-cam?)"
-    assert bytes(out[HOOK_SAT - BASE:HOOK_SAT - BASE + 4]) == ORIG_SAT, f"{HOOK_SAT:#x}: bytes inesperados"
     import avcam_dinamico as D  # perezoso: `avcam_dinamico` importa `cfw_ajustes`, que importa este módulo
 
     tramo = (CUEVA, CUEVA + len(c))
@@ -170,7 +170,6 @@ def apply_bytes(data: bytes) -> bytes:
     assert not any(out[CUEVA - BASE:tramo[1] - BASE]), "la cueva de ZONA_G18 no está a cero"
     out[tramo[0] - BASE:tramo[1] - BASE] = c
     out[HOOK_SUELO - BASE:HOOK_SUELO - BASE + 4] = bl(CUEVA, HOOK_SUELO)
-    out[HOOK_SAT - BASE:HOOK_SAT - BASE + 4] = bl(CUEVA_SAT, HOOK_SAT)
     return bytes(out)
 
 
@@ -181,12 +180,11 @@ def _stub_backup(opcion: int) -> bytes:
 
 def emular(modo: int = 1, a: int = 0x1400, b: int = 0x1000, presupuesto: int = 0x1000,
            opcion: int = 0, ae: dict | None = None, con_parche: bool = True,
-           saturado: int = 0, datos: bytes | None = None,
+           datos: bytes | None = None,
            devolver_memoria: bool = False, contador: int = 1):
     """Ejecuta la decisión real (bytes del av-cam, con o sin parche) y devuelve `(out0, out1, out2, out3)`.
 
-    `opcion` = índice de «Vel. mín. A» (0 = Off); `saturado` siembra la marca de saturación (el cuadro
-    anterior); `ae` = `{"ae": {desplazamiento: u16}, "p4_112": …, "p4_328": …}` para sembrar el estado;
+    `opcion` = índice de «Vel. mín. A» (0 = Off); `ae` = `{"ae": {desplazamiento: u16}, "p4_112": …, "p4_328": …}` para sembrar el estado;
     `contador` siembra el contador de relectura (1 = relee el Backup en esta llamada).
     """
     from unicorn import UC_ARCH_ARM, UC_MODE_THUMB, Uc
@@ -208,7 +206,6 @@ def emular(modo: int = 1, a: int = 0x1400, b: int = 0x1000, presupuesto: int = 0
     mu.mem_map(0x43540000, 0xB00000)
     mu.mem_write(BASE, datos)
     if parcheado:
-        mu.mem_write(SAT, struct.pack("<I", saturado))
         mu.mem_write(CNT, struct.pack("<I", contador))
         out = bytearray(datos[BACKUP_READ - BASE:BACKUP_READ - BASE + 0x10])
         stub = _stub_backup(opcion)
@@ -237,7 +234,7 @@ def emular(modo: int = 1, a: int = 0x1400, b: int = 0x1000, presupuesto: int = 0
     mu.emu_start(FUNC | 1, RET, count=400_000)
     salida = struct.unpack("<4H", mu.mem_read(OUT, 8))
     if devolver_memoria:
-        mem = {"lim": mu.mem_read(LIM, 4), "sat": mu.mem_read(SAT, 4), "cnt": mu.mem_read(CNT, 4)}
+        mem = {"lim": mu.mem_read(LIM, 4), "cnt": mu.mem_read(CNT, 4)}
         return salida, {k: struct.unpack("<I", v)[0] for k, v in mem.items()}
     return salida
 
