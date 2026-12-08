@@ -1718,3 +1718,15 @@ el disparador no escribe JPEG ni con ni sin `190`, ni con la tarjeta de la cáma
 (invitado en reposo `0x40049e9c`, `ulog` 250-324) → **D-36 (ABIERTA)**; de paso, dos averías del arnés
 (foto por nombre+tamaño y `despierta()` con brillo/PC/klog). D-35: **8 arranques en frío, 0 atascos** con
 el detector corregido (LD3, no `stage 2`).
+
+### 07-12-2026 (noche, 2) — D-36 acotada: la tarjeta de la cámara, y dos falsos positivos de la foto
+
+El detector de fotos era falso por dos vías: la tarjeta de la cámara ya trae `DCIM/10040101/DSC04308.JPG` y el
+JPEG del invitado la sobrescribe **con el mismo nombre y el mismo tamaño** (relleno a 32 768, D-27). Ahora
+`sd_fotos` va por contenido (sha256) y `foto_valida` exige >1 s. Biseo con el detector nuevo sobre copias de
+`runs/esc184/escalera.nand`: con tarjeta de **4 GiB** (SDSC) la foto sale en 64-88 s con y sin `190`
+(`runs/bis-d-actual-4gb`, `runs/bis-c-sin190-4gb`); con la de la cámara (30 GiB, **CSD v2/SDHC**) no sale y la
+traza `sdcard_*` **no registra un solo CMD24/CMD25** (`runs/bis-b-camara-traza`). Descartados `190`, la deriva
+de la NAND (la sellada no cambia) y el FAT (BPB sano en las dos). D-36 queda **ACOTADA** con el siguiente paso
+(qué campo del CSD/OCR/SCR lee el driver) y las verificaciones de D-04 (`runs/sd-camara`), D-34
+(`runs/temp-verifica`) y la aceptación `build-acept-sd` quedan marcadas para repetir (`EMU-FID-RE-VERIF`).

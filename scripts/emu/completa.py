@@ -557,24 +557,42 @@ def brillo(png: Path) -> float:
     return round(ImageStat.Stat(Image.open(png).convert("L")).mean[0], 1)
 
 
-def sd_fotos(imagen: Path) -> dict[str, int]:
-    """`{ruta: bytes}` de las fotos de `DCIM/` de la SD.
+def sd_fotos(imagen: Path) -> dict[str, str]:
+    """`{ruta: sha256}` de las fotos de `DCIM/` de la SD.
 
-    La tarjeta con la que arranca la cámara ya trae `DCIM/10040101/DSC04308.JPG` (la del formateo
-    del 06-12, C-08) y el invitado escribe su primera foto **con ese mismo nombre**, así que «foto
-    nueva» no se puede medir solo por el nombre: se compara el tamaño declarado en la FAT.
+    La tarjeta con la que arranca la cámara ya trae `DCIM/10040101/DSC04308.JPG` (la del formateo del
+    06-12, C-08) y el invitado escribe su primera foto **con ese mismo nombre y el mismo tamaño**: el
+    JPEG va rellenado a múltiplo de 32 768 (D-27) y la foto de la plantilla mide igual. Por eso «foto
+    nueva» se mide por **contenido**, no por nombre ni por tamaño (los dos dieron falso negativo:
+    `runs/acept-190`, `runs/acept-190c`).
     """
+    import hashlib
+
     fuera = {}
     for f in sd_lista(imagen):
         if f.upper().startswith("DCIM/") and f.upper().endswith((".JPG", ".JPEG")):
-            fuera[f] = len(subprocess.run(["mtype", "-i", f"{imagen}@@{SD_OFFSET}", f"::/{f}"],
-                                          capture_output=True, check=False).stdout)
+            datos = subprocess.run(["mtype", "-i", f"{imagen}@@{SD_OFFSET}", f"::/{f}"],
+                                   capture_output=True, check=False).stdout
+            fuera[f] = hashlib.sha256(datos).hexdigest()[:16]
     return fuera
 
 
-def sd_nuevas(antes: dict[str, int], despues: dict[str, int]) -> list[str]:
-    """Fotos que aparecieron o cambiaron de tamaño entre los dos inventarios de `sd_fotos`."""
-    return [f for f, n in despues.items() if antes.get(f) != n]
+def sd_nuevas(antes: dict[str, str], despues: dict[str, str]) -> list[str]:
+    """Fotos que aparecieron o cambiaron de contenido entre los dos inventarios de `sd_fotos`."""
+    return [f for f, h in despues.items() if antes.get(f) != h]
+
+
+FOTO_MINIMO_S = 1.0
+
+
+def foto_valida(fotos: list[str], segundos: float) -> bool:
+    """¿La foto es del disparo? Exige contenido nuevo **y** tiempo: una foto en <1 s es imposible.
+
+    El JPEG lo codifica el invitado, se rellena a múltiplo de 32 768 y llega a la tarjeta a los 3-90 s
+    (medido: 3,2 s en `runs/d33-final`, 64-88 s con la tarjeta de 4 GiB). Un «foto en 0,51 s» era el
+    fichero que ya traía la tarjeta (`runs/temp-verifica`): así no se cuela.
+    """
+    return bool(fotos) and segundos >= FOTO_MINIMO_S
 
 
 def listo(s: Sesion, carpeta: Path, dialogos: int = 0) -> int:
@@ -635,17 +653,19 @@ def prueba(nand: Path, carpeta: Path, *, sensor: Path | None = None, segundos: i
         res["menu_cierra_detalle"] = {"brillo_antes_de_despertar": brillo(apagada),
                                       "brillo_despues": brillo(cerrado), "ulog": len(s.ulog())}
         listo(s, carpeta)
+        antes_fotos = sd_fotos(sd)
+        disparo_t = time.time()
         s.tecla("spc", 1500)   # disparador a fondo (mantener: av-cam muestrea cada ~43 ms y el pipeline retrasa una tecla)
         res["fotos_sd"] = []
-        antes_fotos = sd_fotos(sd)
         for _ in range(18):   # el JPEG se codifica en el modelo: la foto llega a la SD a los 20-150 s
             time.sleep(10)
             res["fotos_sd"] = sd_nuevas(antes_fotos, sd_fotos(sd))
-            if res["fotos_sd"]:
+            if foto_valida(res["fotos_sd"], time.time() - disparo_t):
                 break
         s.captura(carpeta / "3-disparo.png")
         listo(s, carpeta)
-        res["foto_en_sd"] = bool(res["fotos_sd"])
+        res["seg_foto"] = round(time.time() - disparo_t, 2)
+        res["foto_en_sd"] = foto_valida(res["fotos_sd"], res["seg_foto"])
         listo(s, carpeta)
         s.tecla("r"); time.sleep(20); s.captura(carpeta / "4-grabando.png"); s.tecla("r"); time.sleep(20)
         res["clips_sd"] = []

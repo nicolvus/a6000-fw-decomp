@@ -1438,3 +1438,31 @@ por `stage 2`; queda corregido (vale cualquiera de las dos marcas) y el test lo 
 atasco de `runs/esc-sin113` (1 de 4, justo después de instalar por USB) **no se reproduce** en arranques
 de proceso nuevo: si vuelve, hay que cazarlo en el encendido que sigue a la instalación, y el contador ya
 guarda el `PC` de las cuatro CPU y la cola de la traza para ese caso.
+
+**(f) D-36, bisecado: es la tarjeta de la cámara (CSD v2), no `190` ni la NAND.** Con el detector nuevo
+(`sd_fotos` por **contenido**, sha256, porque la foto de la plantilla mide los mismos 3 506 176 B que el
+JPEG del invitado — el mismo falso positivo de `runs/temp-verifica`), sobre copias de
+`runs/esc184/escalera.nand` y con `runs/d33-final` como última foto real (3,2 s, SD de 4 GiB, antes de
+`189`):
+
+| corrida | tarjeta | binario | disparo |
+|---|---|---|---|
+| `runs/bis-c-sin190-4gb` | 4 GiB | sin `190` | **foto**: `DSC04309.JPG` en 88,3 s |
+| `runs/bis-d-actual-4gb` | 4 GiB | actual (`189`+`190`) | **foto**: `DSC04309.JPG` en 64,2 s |
+| `runs/bis-b2-camara` | la de la cámara (30 GiB) | actual | **ninguna**; pantalla de disparo (16.7) → negra (0.2) |
+| `runs/bis-b-camara-traza` | la de la cámara | actual | **ninguna**; la traza `sdcard_*` **no tiene ni un CMD24/CMD25**: solo `CMD18/CMD13/CMD12` (lecturas) |
+
+Así que `190` queda descartado (sin él, con 4 GiB, la foto sale) y lo que cambia el comportamiento es la
+**tarjeta**: 4 GiB es *exactamente* `SDSC_MAX_CAPACITY` (CSD v1, SDSC, clase `0x8400`), mientras que la de
+la cámara (62 748 672 sectores, 29,92 GiB útiles) es **CSD v2/SDHC, clase `0x8401`**. El BPB de las dos
+está sano (`sec_per_cluster` 64, `tot_sec32` 62 740 480, `fatsz32` 7 658 para 980 064 clústeres), así que
+no es el FAT: **el driver del invitado no llega a mandar la escritura con una tarjeta de alta capacidad**,
+y ahí se queda D-36: el siguiente paso es ver qué campo del CSD/OCR/SCR lee `libInfraMediaCommon`/`mmca`
+para decidir que no escribe (con `190` y `189` fuera de la lista de sospechosos).
+
+**(g) Verificaciones invalidadas por los falsos positivos.** Se dieron por buenas con la tarjeta de la
+cámara y el detector por nombre: **D-04/`189`** (`runs/sd-camara`: «foto completa 6000×4000 en 4,68 s»;
+la medida era el `DSC04308.JPG` de la plantilla) y **D-34/`190`** (`runs/temp-verifica`: «foto en 0,51 s»;
+el mismo fichero). Ninguna de las dos prueba ya lo que decía: la foto de verdad, con el detector por
+contenido, **no sale con la tarjeta de la cámara** y sí con una de 4 GiB. La aceptación `build-acept-sd`
+(12 verdes) queda en la misma duda: su paso `foto` usaba la detección por nombre.

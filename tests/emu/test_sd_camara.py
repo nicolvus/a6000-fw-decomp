@@ -118,11 +118,30 @@ def test_la_foto_se_detecta_por_tamano_y_no_solo_por_nombre(tmp_path):
     assert "DCIM/10040101/DSC04308.JPG" in antes, antes          # la de la plantilla del 06-12
     assert K.sd_nuevas(antes, K.sd_fotos(sd)) == []              # sin tocar nada, ninguna nueva
 
-    # el invitado escribe su foto con el MISMO nombre: solo cambia el tamaño
+    # el invitado escribe su foto con el MISMO nombre **y el mismo tamaño** (relleno a 32 768, D-27):
+    # solo cambia el contenido, que es lo que se compara
+    plantilla = K.sd_lee(sd, "DCIM/10040101/DSC04308.JPG")
     jpg = tmp_path / "nueva.jpg"
-    jpg.write_bytes(b"\xff\xd8" + b"\x00" * 4094 + b"\xff\xd9")
+    jpg.write_bytes(plantilla[:100] + b"\x00" * (len(plantilla) - 100))
     subprocess.run(["mcopy", "-o", "-i", f"{sd}@@{K.SD_OFFSET}", str(jpg),
                     "::/DCIM/10040101/DSC04308.JPG"], check=True)
     despues = K.sd_fotos(sd)
     assert despues["DCIM/10040101/DSC04308.JPG"] != antes["DCIM/10040101/DSC04308.JPG"]
     assert K.sd_nuevas(antes, despues) == ["DCIM/10040101/DSC04308.JPG"]
+
+
+def test_la_foto_de_la_plantilla_no_cuenta_y_una_foto_en_medio_segundo_tampoco(tmp_path):
+    """La foto del disparo tiene que ser **nueva** y tardar **más de 1 s** (imposible antes).
+
+    Los dos falsos positivos que costaron dos vueltas de aceptación: la foto que ya trae la tarjeta
+    (`runs/acept-190`, nombre) y su mismo tamaño relleno a 32 768 (`runs/temp-verifica`, 0,51 s). La
+    foto real de la cámara tarda 3,2 s (`runs/d33-final`) o 64-88 s con una tarjeta de 4 GiB.
+    """
+    sd = tmp_path / "sd.img"
+    K.sd_crea(sd)
+    antes = K.sd_fotos(sd)
+    assert K.sd_nuevas(antes, K.sd_fotos(sd)) == []            # la de la plantilla NO es nueva
+    assert not K.foto_valida([], 30.0)                          # sin contenido, no
+    assert not K.foto_valida(["DCIM/10040101/DSC04308.JPG"], 0.51)   # en 0,51 s es imposible
+    assert K.foto_valida(["DCIM/10040101/DSC04309.JPG"], 3.2)
+    assert K.FOTO_MINIMO_S >= 1.0

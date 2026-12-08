@@ -54,6 +54,14 @@
 > 250-324) — antes se arreglaron dos averías del arnés (foto por nombre+tamaño y `despierta()` con evidencia). Y D-35:
 > **8 arranques en frío, 0 atascos** (`arranques_frios`, opt-in `A6K_LOOP_FRIO`), con el detector corregido (una NAND
 > sellada reanuda por `LD3`, no por `stage 2`).
+> (9) **D-36 acotada y dos falsos positivos de la foto, corregidos.** La foto de `runs/temp-verifica`
+> (0,51 s) y la de `runs/sd-camara` (4,68 s) eran el `DSC04308.JPG` de la plantilla de la tarjeta: el JPEG del
+> invitado tiene el mismo nombre y el mismo tamaño relleno. El detector es ahora por **contenido** (sha256) y
+> exige **>1 s** (`foto_valida`). Con él, el disparo **no escribe** con la tarjeta de la cámara (CSD v2/SDHC: la
+> traza `sdcard_*` no tiene ni un CMD24/25) y **sí** con una de 4 GiB (SDSC): `runs/bis-d-actual-4gb`,
+> `runs/bis-c-sin190-4gb`. Descartados `190`, la NAND y el FAT. Queda ver qué campo del CSD/OCR/SCR consulta el
+> driver para no escribir; las verificaciones de D-04 y D-34 y la aceptación quedan pendientes de repetir
+> (`EMU-FID-RE-VERIF`).
 
 > **Revisión del 07-12-2026 (§17.9).** (1) **D-33 cerrada en caliente (parche `188`)**: el aviso volvía porque las
 > corridas lo **cancelaban** (la fecha quedaba «No ajustado») y porque el modelo seguía en `DATE[1]` tras poner la hora;
