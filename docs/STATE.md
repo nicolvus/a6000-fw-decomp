@@ -22,7 +22,9 @@
 > vivo (`runs/fn-vivo`). El `devinfo` está bisecado: la palabra 4 y la 5 son las que rompen el paso a modo
 > actualización (`runs/sonda-devinfo/biseccion.json`); con `antiguo` sella, con el de la cámara no, y es
 > lo que apunta a la geometría del chip (C-17) y no a la cadena de suspensión. Los snapshots por migración
-> guardan la RAM pero dejan la cámara en negro (D-23). Informe: [emu-fidelidad](reports/emu-fidelidad.md) §16.
+> vuelven en **0,92 s** y la cámara restaurada dispara (D-23 cerrada el 08-12: faltaba el `DACR` del mundo
+> seguro y el `vmstate` de los 20 dispositivos del modelo, parche `194`). Informe:
+> [emu-fidelidad](reports/emu-fidelidad.md) §16 y §17.20.
 
 **08-12-2026: el paso `verifica` vuelve a medir.** Ni el código ni la base 4.25 eran el problema: faltaba
 `analysis/gui/g22/base-380.tar`, que no está en ningún disco (los dos worktrees tenían un symlink roto) ni se

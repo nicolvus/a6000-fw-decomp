@@ -616,8 +616,10 @@ Esta sección **sustituye** el estado de §15 (que es la foto del 05-12). Lo med
    escalera y la aceptación van con `A6K_DEVINFO=antiguo`.
 2. **`verifica` (bytes del paquete)** — falta `build/cfw425/firmware.tar`, que no está ni en el repo ni
    en `a6000-archivo/build`; sin la base no se puede decir ni sí ni no. Es un paso `BLOQUEADO` con causa.
-3. **Snapshots** — la migración de QEMU **sí** guarda y restaura la RAM (164 MB, `Status: completed`,
-   vuelta en 0,2 s), pero tras restaurar la pantalla queda **negra** y el disparador no escribe foto
+3. **Snapshots** — **CERRADO el 08-12-2026, ver §17.20** (0,92 s de restore y foto nueva; lo que faltaba
+   era el `DACR` del mundo seguro y el `vmstate` de los dispositivos). Texto de entonces: la migración de
+   QEMU **sí** guarda y restaura la RAM (164 MB, `Status: completed`), vuelta en 0,2 s, pero tras
+   restaurar la pantalla quedaba **negra** y el disparador no escribía foto
    (`runs/snapshot/snapshot.json`, D-23). **Medido el 06-12 con `180-snapshot-congelado.patch`**
    (`VMStateDescription` para la máquina y para los 16 canales de `cxd4115-timer`): el reloj ya viaja
    —el vigilante del invitado dispara a los 500 ms del load, `cxd4115-wdt: watchdog expired at
@@ -2151,3 +2153,73 @@ en la salida); ahora `completa.puerto_libre()` elige uno y `--puerto` lo fuerza
 que se reescribe y cuya cuenta oscila sola (313-317 en `usb1`): un encendido parado contaba como vivo y
 no se apuntaba nada. `completa.avanza()` decide con el anillo del núcleo (cuenta de líneas o última
 línea) y `escalera` lo usa para el reloj del atasco (`tests/emu/test_escalera_atasco.py`).
+
+### 17.20 D-23 cerrada: guardar la cámara, volver en 0,92 s y disparar (08-12-2026)
+
+La fase 3 pedía «arrancar una vez y volver al estado cámara encendida en un segundo». Arrancar el perfil
+«cámara en uso» cuesta **16,1 s** hasta la pantalla de disparo (`runs/snapshot/snapshot.json`, la misma
+medida que da `A6K_TIEMPOS=1` en `test_tiempos_camara.py`: 16-45 s según la carga del anfitrión). Ahora
+la instantánea vuelve en **0,92 s** y la cámara restaurada **hace foto**: `DCIM/10140102/DSC03046.JPG`
+en **3,6 s**, con sha256 nuevo y `foto_valida` (>1 s).
+
+**`savevm` no es el camino, y no por el arnés.** `savevm`/`loadvm` necesita un dispositivo de bloque con
+`vm_state`: en esta máquina la NAND es un `mmap` de un fichero crudo (`-M sony-a6000` la mapea el modelo,
+no es un `-drive`) y la tarjeta es `raw`, así que `bdrv_all_can_snapshot` no encuentra dónde escribir. El
+camino que queda es la **migración a fichero** —`migrate "exec:cat > f"` y `-incoming "exec:cat f"`—, que
+es exactamente el mismo código de QEMU que usa `savevm` por dentro: lo que cambia es dónde se guarda.
+
+**(a) Lo que no volvía, medido y no supuesto.** La RAM vuelve **idéntica**: comparadas siete ventanas de
+1 MiB de la DDR antes (con la fuente parada tras el `migrate`) y después del load, coinciden las siete —
+incluidas las tablas de páginas (`0x8DB38000`) y el framebuffer (`0x8F758000`)—, y las cuatro CPU vuelven
+con sus registros (`PC`, `CPSR`, `SCTLR`, `TTBR0`, `halted`). Lo que no volvía era el **estado del mundo
+seguro**: `DACR` sólo viaja en su banco non-secure (`add_cpreg_to_hashtable` marca el otro `ARM_CP_ALIAS`;
+medido en la lista de cpregs: `DACR key=200f1800 fieldoff=0x398` = `cp15.dacr_ns`), y este invitado corre
+en el mundo seguro (`cpsr=0x13` con `SCR.NS=0` → EL3), así que al restaurar `dacr_s` volvía **0** = «todos
+los dominios sin acceso». Consecuencia medida con `-d int` en la ventana de 700 ms posterior al load
+(`runs/d23-antes/sonda.json`): **0 IRQ**, **112 000 abortos de prefetch** en el vector `0xFFFF000C` y el
+vigilante del invitado reiniciando la máquina a los 500 ms — lo que «volvía» era una cámara **reiniciada**,
+y la foto que parecía salir después de restaurar salía del arranque, no de la instantánea.
+
+**(b) Lo que faltaba después: los dispositivos.** Con el `DACR` en la corriente (`cpu/secure-dacr`,
+`target/arm/machine.c`) la cámara volvía viva y con la pantalla idéntica —firma `c449d5e6c9679db7`,
+2 661 IRQ en 700 ms, restore **0,91 s**— pero el **disparador no escribía foto** (`runs/d23-repro`). La
+razón: las líneas del teclado de la cámara son GPIO del modelo (`P0.1`/`P0.11`/`P1.5`/`P0.13`) y **ningún**
+dispositivo de `hw/misc/cxd90014_*.c`, `hw/gpio/cxd90014_gpio.c` ni `hw/block/cxd90014_nand.c` declaraba
+`vmstate`: sus registros volvían a cero, así que el invitado no veía la pulsación (la vista en vivo seguía
+—el `ulog` avanzaba— porque eso no depende de esos registros).
+
+**Hecho.** Parche `194-snapshot-dispositivos.patch`, el último de `orden.txt`: `VMStateDescription` en
+`target/arm/machine.c` (subsección `cpu/secure-dacr`) y en los 20 dispositivos del modelo (registros,
+latches, contadores y estados de trabajo). No viajan, a propósito y anotado: la NAND (su contenido *es* el
+fichero `mmap`, que la migración no toca) y `cxd90014_regfile` (ventanas de registro-basura con una
+`GHashTable` dispersa). Los `QEMUTimer` no se migran nunca —son del anfitrión—: los periódicos de la
+máquina los rearma `180-snapshot-congelado.patch` y los de trabajo se descartan al cargar, así que una
+instantánea tomada con una operación de µs en vuelo pierde esa operación (no se midió como problema: a la
+vista de disparo no hay ninguna).
+
+**Números de la corrida** (`runs/snapshot/snapshot.json`, `scripts/emu/prueba_snapshot.py`; y su repetición
+`snapshot-pytest.json`):
+
+| medida | valor |
+| --- | --- |
+| pantalla de disparo (lo que se ahorra) | 16,1 s |
+| guardar (`migrate`) | 2,5 s, 146 493 716 B |
+| **restaurar** (`Popen` → `VM status: running`) | **0,92 s** (repetición: 0,72 s) |
+| pantalla tras el load | brillo 10,1 (firma nueva, la vista sigue viva) |
+| IRQ en los 700 ms posteriores al load | 2 531 (repetición: 3 193) |
+| abortos de prefetch en esa ventana | 106 (un arranque normal: 293) |
+| `watchdog expired` tras el load | **0** |
+| foto nueva | `DCIM/10140102/DSC03046.JPG` en **3,6 s** |
+
+**Regresión.** `tests/emu/test_snapshot_restaura.py`: la cota (`COTA_RESTAURAR_S = 2,0`) y los ayudantes se
+comprueban sin QEMU; la corrida entera es opt-in (`A6K_SNAPSHOT=1`, ~2 min) y **falla antes del cambio**,
+que es como se encontró: sin `194` la ventana da 0 IRQ y el log trae el `watchdog expired`, y sin la foto
+nueva no hay verde. La corrida de referencia se lee de `runs/snapshot/snapshot.json` para que un rojo no se
+pueda tapar reejecutando. El arnés estrena `completa.snapshot_guardar`, `snapshot_restaura` y
+`snapshot_prueba` (el ciclo entero), y `prueba_snapshot.py` pasa a ser su envoltorio de línea de órdenes.
+
+**Lo que sigue abierto, con su motivo.** `savevm` sobre `qcow2` exigiría que la NAND fuese un dispositivo de
+bloque (hoy es un `mmap` del fichero que el modelo lee y escribe) o un `-drive` extra sólo para la
+instantánea: no se hizo porque la migración a fichero ya cumple la medida y no cambia la fidelidad de nada
+observable. `cxd90014_regfile` queda fuera por su `GHashTable`: migrarlo es un `VMStateInfo` a mano y
+ninguna medida de esta ficha lo necesita.

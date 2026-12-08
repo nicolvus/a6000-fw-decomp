@@ -1900,3 +1900,28 @@ código: `A6K_TIEMPOS_JSON` en el test (`8234bbe6`), que escribe la medida antes
 también deje números. Trampa medida: `--basetemp` dentro de `runs/` rompe el arranque con `AF_UNIX path too
 long` (145 > 108 caracteres). Fichas: `EMU-FID-ACEPTACION` cerrada y `EMU-FID-LIRO-OOPS` con la frecuencia
 nueva. §17.18.
+
+### 08-12-2026 (3) — D-23 cerrada: guardar la cámara y volver en 0,92 s, con foto
+
+Rama `cfw/emu-fidelidad`, pila hasta `194` (`194-snapshot-dispositivos.patch`, al final de `orden.txt`),
+`A6000_COMPLETO=~/.cache/a6000-emu/emu-fidelidad`. **Lo que no volvía no era la RAM**: medidas siete ventanas
+de la DDR (tablas de páginas `0x8DB38000` y framebuffer `0x8F758000` incluidas) y los registros de las cuatro
+CPU, todo idéntico tras el load. Faltaban dos cosas. (1) **`DACR` del mundo seguro**: QEMU deja migrable un
+solo banco de los registros *banked* y por convención es el non-secure, pero este invitado corre en el mundo
+seguro (`cpsr=0x13`, `SCR.NS=0` → EL3) y su DACR es `cp15.dacr_s`; al restaurar volvía 0 = todos los dominios
+«sin acceso» → 112 000 abortos de prefetch en el vector `0xFFFF000C` en 700 ms, **0 IRQ** y el vigilante del
+invitado reiniciando a los 500 ms (`runs/d23-antes`). La foto que parecía salir era del arranque, no de la
+instantánea. (2) **Ningún** dispositivo del modelo declaraba `vmstate`: con el DACR arreglado la cámara
+volvía viva y con la pantalla idéntica (2 661 IRQ, restore 0,91 s, `runs/d23-repro`) pero el disparador no
+escribía foto, porque las líneas del teclado son GPIO del modelo (`P0.1/P0.11/P1.5/P0.13`). Cambio: parche
+`194` (subsección `cpu/secure-dacr` + `VMStateDescription` en 20 dispositivos), `completa.snapshot_guardar`
+/`snapshot_restaura`/`snapshot_prueba` con `COTA_RESTAURAR_S = 2,0`, `prueba_snapshot.py` como envoltorio y
+`tests/emu/test_snapshot_restaura.py` (opt-in `A6K_SNAPSHOT=1`, falla antes del cambio). Medido
+(`runs/snapshot/snapshot.json`): pantalla 16,1 s, guardar 2,5 s (146 MB), **restaurar 0,92 s**, 2 531 IRQ,
+brillo 10,1, 0 `watchdog expired`, foto nueva `DCIM/10140102/DSC03046.JPG` en **3,6 s**; repetición con la
+prueba opt-in: 0,72 s. `savevm` (qcow2) sigue sin ser posible (NAND `mmap` + SD `raw`): se usa migración a
+fichero, que es el mismo código. §17.20.
+
+Próximo paso exacto: `cxd90014_regfile` es el único dispositivo sin `vmstate` (su estado es una `GHashTable`
+dispersa); si alguna medida depende de las ventanas `io-f0/f8/fa/38`, escribirle un `VMStateInfo` a mano y
+comprobar con `A6K_SNAPSHOT=1 pytest tests/emu/test_snapshot_restaura.py`.
