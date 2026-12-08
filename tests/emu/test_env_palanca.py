@@ -17,7 +17,7 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(RAIZ / "scripts"), str(RAIZ / "scripts/emu")]
 
-import completa  # noqa: E402
+import completa
 
 
 def test_sesion_acepta_y_mezcla_entorno_por_corrida():
