@@ -2291,3 +2291,45 @@ máquinas». La parte que se puede cerrar con lo medido: la aceptación de este 
 arnés `-M virt` (`aceptar.py` arranca `run.sh`, la máquina completa) y el arranque/UI/foto de esta ficha
 se midió en la máquina completa, o sea que el límite queda en la herramienta vieja (`build/emu425/
 aceptacion428.py`, no versionada) y no en la aceptación de hoy. Queda `ACOTADA` con eso escrito.
+
+### 17.22 D-05: las dos palancas térmicas, con el factor de upm medido en su propio anillo
+
+**(a) Qué se modela y qué no.** La cadena térmica **no** es del modelo: `upm` compara el código que publica
+av-cam (`upm.data+0x346` = `{validez,00,code u16}`) con sus cuatro juegos de umbrales de 10 bits, deja
+`nivel` (`+0x124`) y `kind` (`+0x120`) y, con `kind==1` y nivel 3..5, encola el factor **19** (`0x13`) —
+`upm_calc_heat_alert_box` 0x6968 y `k_upm_apicb_heat_alert_self_get` 0x520, tema-30. Las palancas mueven
+sólo las dos entradas del invitado:
+
+| palanca | qué mueve | dato de la cámara |
+|---|---|---|
+| `-M thermal-codes=BOX[,BATT]` (ya existía, 170/186) | el u16 del slot A `+0x3A` de la trama del sub-micro | **655** (`0x028F`) y **669** (`0x029D`), los dos códigos vivos de `upm.data+0x390` (`20261206-serie-color` y `ram-servicio-20261020`, los dos con nivel 2); **0** es el valor de la trama capturada («sin medida») |
+| `-M adc-idle=U.C=V` (**nuevo, `196`**) | el valor de reposo de un canal del ADC del CXD90014; 1.11 = PA `0xF2407040` es el termistor del imager que lee `GetImagerTemperature` (0x435434A8) | 655 = 29,8 °C (C-23); 1023 = fondo de escala (divide por cero, código 5); 300 = 0,909 V, 1,95 kΩ, **75,2 °C** |
+
+Escala de la NTC del literal pool (3,1 V, 1023 cuentas, 4700 Ω en serie, 10 kΩ a 25 °C, β = 3380 K):
+655 → 29,8 °C · 669 → 28,9 °C · 1000 → **−37,7 °C** · 300 → **75,2 °C** · 1023 → división por cero.
+
+**(b) Lo medido** (perfil «cámara en uso», tarjeta de la cámara, `trazas=` para el `off data` del micro y
+lectura del **anillo boottime** del invitado en PA `0x834C0000`, que es donde upm escribe su propio
+`add_off_factor`):
+
+| corrida | código de caja | pantalla de disparo | factor de upm en el boottime | off data del micro |
+|---|---|---|---|---|
+| `runs/d05-bt-655` | 655 (medido, normal) | **30,8 s**, brillo 9,3 | **ninguno** | sólo el refresco `factor=0x00 next=0x1f` |
+| `runs/d05-bt-300` | 300 (caliente, nivel 5) | no llega (se apaga) | **`add_off_factor: 0x13`** (y luego `0x1d`) | `factor=0x1d next=0x21`, `sus_error=1`, **apagado** a t=21 s |
+| `runs/d05-caja-0` | 0 («sin medida») | no llega (se apaga) | — | `factor=0x1d next=0x21`, `sus_error=1`, apagado a t=46 s |
+
+El `add_off_factor: 0x13` de `runs/d05-bt-300` es **la misma línea que dejó la cámara** en
+`analysis/camera-dumps/20261130-419-reflash/lectura/0001-203730/bt.txt:229`, y el `0x1d` + `SUS_ERROR` de
+después es la de la línea 334; con el código medido de caja (655) no aparece ninguno de los dos. O sea: la
+palanca reproduce el aviso y el apagado térmico de la cámara, y el valor por defecto no los dispara (que es
+lo que la cámara hace a temperatura ambiente).
+
+**(c) Lo que no se pudo medir y por qué.** El **nivel** de upm (`+0x124`) no se leyó en vivo: la sonda del
+parche `142` (`A6K_TERMICA_INST=1`) no llegó a encontrar el `.data` de upm en este perfil antes del apagado
+y, además, su barrido (1 MiB cada 50 ms) **retrasa el arranque** — medido: con la sonda, `thermal-codes=655`
+no llega a la pantalla en 60 s, y sin ella llega en 30,8 s. Lo que sí queda medido es lo que importa: la
+línea del factor, que es la del invitado. El valor del canal **1.11** en la cámara sigue siendo `C-23`
+(`EMU-FID-TEMP-IMAGER-VALOR`): el modelo usa 655 como **provisional** y eso no cambia con esta ficha.
+
+Test: `tests/emu/test_palancas_termicas.py` (la propiedad, el canal 1.11, que no se puedan tocar unidades
+que no existen, y la aritmética NTC con esos números).
