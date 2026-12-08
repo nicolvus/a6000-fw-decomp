@@ -42,3 +42,13 @@ def test_pantalla_de_disparo_y_foto_dentro_de_las_cotas(tmp_path):
     r = K.tiempos_arranque("perfil", tmp_path / "tiempos")
     assert r["pantalla_s"] is not None and r["pantalla_s"] <= PANTALLA_MAX_S, r
     assert r["foto_s"] is not None and r["foto_s"] <= FOTO_MAX_S, r
+
+
+def test_el_bucle_de_arranques_del_perfil_existe_y_mira_pantalla_foto_y_vigilante():
+    """`completa.arranques_perfil(N, …)`: N arranques del perfil con pantalla, foto por sha256 y vigilante."""
+    fuente = (RAIZ / "scripts/emu/completa.py").read_text()
+    i = fuente.index("def arranques_perfil(")
+    bloque = fuente[i:fuente.index("\ndef ", i + 10)]
+    for pieza in ("copia_perfil(", "rtc_lost=False", "negra(png)", "dialogo(png)",
+                  "foto_valida(", "sd_nuevas(", "watchdog expired", "ThreadPoolExecutor"):
+        assert pieza in bloque, pieza

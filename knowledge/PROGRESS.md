@@ -1792,3 +1792,18 @@ Bucle de 8 arranques en frío sobre copias de `runs/esc184/perfil-camara` (dos Q
 «sin JPEG» del 07-12 tienen `watchdog expired` en la ventana del disparo; 24 de 222 `qemu.log` de `runs/` lo tienen
 → D-37 / `EMU-FID-WDT`. Aceptación sobre el perfil `runs/acept-perfil`: 14 PASS, 0 FAIL (bloqueados los tres de
 siempre). `EMU-FID-RE-VERIF` cerrado con `runs/reverif-perfil` (D-34: 0 errores; D-04: foto 6000×4000 en 4,0 s).
+
+
+### 08-12-2026 — TAREA 0: la pila vuelve a terminar en 190
+
+Los parches `191-hwtimer-tiempo-de-chip.patch` y `192-tlbi-rango-una-vez.patch` **no sirven**: en
+`runs/d37-ablacion` el modelo base, el que lleva el 191 y el que lleva 191+192 reinician igual, unos 3 de
+cada 8 arranques. Se han ido a `scripts/emu/maquina/experimental/` con la nota de lo medido, fuera de
+`orden.txt`, sin sus marcas `.aplicado-19*`, sin `tests/emu/test_hwtimer_tiempo_de_chip.py` y con
+`tests/emu/test_ui_pinta.py` otra vez en «190 el último». El árbol de QEMU se revirtió a mano (los dos
+parches en reversa) y se recompiló: `qemu/build/qemu-system-arm` del 08-12 01:25.
+
+Se conserva `completa.arranques_perfil(n, raiz, hilos)`: N arranques del perfil «cámara en uso» con
+pantalla confirmada, foto por sha256 (`foto_valida`) y conteo de `watchdog expired`, con test de fuente.
+Medido con el binario limpio: `runs/d37-base` (2 arranques con hilos=1) deja 2 sin pantalla, uno de ellos con
+3 reinicios del vigilante — es D-37, no la pila.

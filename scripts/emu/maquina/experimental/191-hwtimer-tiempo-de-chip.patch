@@ -1,0 +1,126 @@
+# 191 — FUERA de la pila (08-12-2026): no arregla el vigilante de D-37.
+#
+# Medido en runs/d37-ablacion con el perfil «cámara en uso»: el modelo base, el que lleva el 191 y el que
+# lleva 191+192 reinician igual, unos 3 de cada 8 arranques. El tic de 10 ms de la CPU0 deja de atenderse
+# 500 ms antes del reinicio con las CPU 1-3 vivas, y las PC del reinicio (0x40051730 errind, 0x4004ec8c
+# cxd4115_read_cycles, 0x4004ee48 sched_clock, 0x40049e9c cpu_v7_do_idle) no cambian con este parche, así
+# que el tiempo de chip que modela no es lo que dispara el vigilante. Se conserva como medida, no se aplica.
+#
+# 191 — El reintento de hwtimer_on lee lo que leeria en el chip (D-37)
+#
+# hwtimer_on (0x4005261c, kallsyms de la camara) escribe CMP y CTRL, relee
+# COUNT y, si ya paso el plazo, imprime "has caught up", pone CMP = cuenta + 10
+# (10 us a 1 MHz) y reintenta con las interrupciones cortadas. En el chip
+# lectura -> CMP -> CTRL -> lectura tarda bastante menos de 1 us; en TCG sin
+# icount puede pasar de 10 us y el bucle repite (runs/d37-traza2/w1/trazas.txt:
+# 24 reintentos en 30 s). Solo en ese reintento (lectura que ya habia pasado
+# CMP, CMP nuevo a <= 16 ticks de ella y relectura en < 10 ms), esa relectura
+# devuelve la anterior + 1 tick y, si la cuenta real ya paso CMP, la
+# coincidencia salta en el acto (el chip la daria unos us despues). La linea de
+# tiempo del canal no se toca: desplazarla retrasaba los canales de hwtimer y la
+# imagen en vivo no arrancaba (runs/d37-uno, primera version). -icount (shift=1
+# o auto) no llega a la pantalla en 150 s (runs/d37-ic), como decia D-06.
+# Palanca: -global cxd4115-timer.compensa=off.
+--- a/qemu/hw/timer/cxd4115_timer.c
++++ b/qemu/hw/timer/cxd4115_timer.c
+@@ -69,6 +69,10 @@
+     int64_t base_ns;
+     bool running;
+     bool pending;
++    uint32_t last_cnt;     /* 191: last COUNT the guest read... */
++    int64_t last_ns;       /* 191: ...and when */
++    bool caught;           /* 191: that read was already past CMP */
++    bool retry;            /* 191: CMP re-armed a few ticks past it */
+     QEMUTimer *timer;
+     qemu_irq irq;
+ } CXDChan;
+@@ -79,6 +83,7 @@
+     CXDChan ch[CXD_NCH];
+     uint32_t nch;
+     bool wdt;          /* watchdog instance: CTRL bit31 = reset on match */
++    bool compensa;     /* 191: chip-time register gaps on hwtimer channels */
+ };
+ 
+ static uint64_t chan_hz(CXDChan *c)
+@@ -179,6 +184,56 @@
+     chan_rearm(c);
+ }
+ 
++/*
++ * 191 — D-37: the camera kernel's hwtimer_on (0x4005261c) writes CMP and CTRL,
++ * reads COUNT back and, if the count already passed CMP, prints "has caught
++ * up", sets CMP = count + 10 (10 us at 1 MHz) and retries, with IRQs off;
++ * hwtimer_mod_timer arms the same way when the deadline is that close.  On the
++ * chip read -> CMP -> CTRL -> read takes well under 1 us; under TCG without
++ * icount it can take more than 10 us of host time, the loop never exits and the
++ * 500 ms watchdog resets the SoC (runs/d37-pc: CPU0 stuck there with CPSR.I set
++ * while its tick and the watchdog kick stop).  So only the retry is
++ * compensated: after a COUNT read that was already past CMP, a CMP written at
++ * most CXD_RETRY_TICKS past that read and a COUNT read within CXD_GAP_MAX_NS:
++ * that one read returns the previous read + 1 tick, as on the chip, and if the
++ * real count already passed CMP the match fires now (the chip would fire it a
++ * few us later).  The timeline is never shifted: shifting it lagged the hwtimer
++ * channels and the live view never started (runs/d37-uno).  Nothing else
++ * (udelay, periodic ticks, the watchdog instance) changes.
++ */
++#define CXD_RETRY_TICKS 16
++#define CXD_GAP_MAX_NS  10000000
++
++static uint32_t chan_read_count(CXD4115TimerState *s, CXDChan *c)
++{
++    int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++    uint32_t cur = chan_count(c);
++
++    if (c->retry && c->running && now - c->last_ns < CXD_GAP_MAX_NS &&
++        (int32_t)(cur - (c->last_cnt + 1)) > 0) {
++        a6k_traza("hwtimer", "ch%d reintento: lee %u en vez de %u", c->idx,
++                  c->last_cnt + 1, cur);
++        if ((int32_t)(cur - c->cmp) >= 0) {
++            chan_tick(c);           /* the chip would match a few us later */
++        }
++        cur = c->last_cnt + 1;      /* this read only; the timeline is untouched */
++    }
++    c->retry = false;
++    c->caught = (int32_t)(cur - c->cmp) >= 0;
++    c->last_cnt = cur;
++    c->last_ns = now;
++    return cur;
++}
++
++static void chan_write_cmp(CXD4115TimerState *s, CXDChan *c, uint32_t v)
++{
++    int32_t ade = (int32_t)(v - c->last_cnt);
++
++    c->retry = s->compensa && !s->wdt && c->caught && c->last_ns && ade >= 0 &&
++               ade <= CXD_RETRY_TICKS &&
++               qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) - c->last_ns < CXD_GAP_MAX_NS;
++}
++
+ static uint64_t cxd_read(void *opaque, hwaddr off, unsigned size)
+ {
+     CXD4115TimerState *s = opaque;
+@@ -192,7 +247,7 @@
+     case 0x0: return c->ctrl;
+     case 0x4: return c->pending;
+     case 0x8: return c->cmp;
+-    case 0xc: return chan_count(c);
++    case 0xc: return chan_read_count(s, c);
+     default:
+         qemu_log_mask(LOG_UNIMP, "cxd4115: read 0x%" HWADDR_PRIx "\n", off);
+         return 0;
+@@ -226,6 +281,7 @@
+         chan_update_irq(c);
+         break;
+     case 0x8:
++        chan_write_cmp(s, c, v);
+         c->cmp = v;
+         chan_rearm(c);
+         break;
+@@ -329,6 +385,7 @@
+ static const Property cxd_props[] = {
+     DEFINE_PROP_UINT32("num-channels", CXD4115TimerState, nch, CXD_NCH),
+     DEFINE_PROP_BOOL("watchdog", CXD4115TimerState, wdt, false),
++    DEFINE_PROP_BOOL("compensa", CXD4115TimerState, compensa, true),
+ };
+ 
+ static void cxd_class_init(ObjectClass *klass, const void *data)

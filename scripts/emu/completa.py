@@ -882,6 +882,57 @@ def arranques_frios(n: int = 8, tope: float = 180, hilos: int = 1, raiz: Path | 
     return salida
 
 
+def arranques_perfil(n: int, raiz: Path, hilos: int = 2) -> dict:
+    """`n` arranques en frío del perfil «cámara en uso» con la SD de la cámara: pantalla, foto y vigilante.
+
+    D-36/D-37: cada arranque espera la pantalla de disparo confirmada (≤ 60 s, ni negra ni diálogo), dispara
+    hasta tres veces (foto nueva por sha256, `foto_valida`) y cuenta los `watchdog expired` del `qemu.log`.
+    Con `hilos=2` el anfitrión va cargado, que es cuando el vigilante saltaba sin `191`.
+    """
+    import concurrent.futures
+
+    raiz.mkdir(parents=True, exist_ok=True)
+
+    def uno(i: int) -> dict:
+        c = raiz / f"b{i}"
+        p = copia_perfil(c / "perfil")
+        sd = sd_crea(c / "sd.img")
+        s = Sesion(p["nand"], c / "vm", sd=sd, rtc_lost=False, extra=("-M", p["props"]))
+        t0, r = time.time(), {"i": i, "pantalla_s": None, "foto_s": None}
+        try:
+            while time.time() - t0 < 60:
+                time.sleep(2)
+                png = s.captura(c / "pantalla.png")
+                if not negra(png) and not dialogo(png):
+                    r["pantalla_s"] = round(time.time() - t0, 1)
+                    break
+            antes = sd_fotos(sd)
+            for intento in range(3):
+                t = time.time()
+                s.tecla("spc", 1500)
+                while time.time() - t < 20 and r["foto_s"] is None:
+                    time.sleep(0.4)
+                    if foto_valida(nuevas := sd_nuevas(antes, sd_fotos(sd)), time.time() - t):
+                        r["foto_s"], r["intento"], r["fotos"] = round(time.time() - t, 1), intento, nuevas
+                if r["foto_s"] is not None:
+                    break
+            r["vigilante"] = [x.split("warning: ")[-1][:120] for x in s.qemu_log().splitlines()
+                              if "watchdog expired" in x]
+        finally:
+            s.para()
+            for f in (p["nand"], sd):
+                f.unlink(missing_ok=True)
+        return r
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=hilos) as ex:
+        res = list(ex.map(uno, range(n)))
+    salida = {"total": n, "vigilante": sum(bool(r["vigilante"]) for r in res),
+              "sin_pantalla": sum(r["pantalla_s"] is None for r in res),
+              "sin_foto": sum(r["foto_s"] is None for r in res), "res": res}
+    (raiz / "perfil.json").write_text(json.dumps(salida, indent=1, ensure_ascii=False))
+    return salida
+
+
 def vuelca(nand: Path, salida: Path) -> Path:
     salida.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run(["./vuelca_wbi.sh", str(nand.resolve()), str(salida.resolve())], check=True, cwd=E,
