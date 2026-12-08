@@ -1054,6 +1054,17 @@ app `ar.eyeaf` ([eye-af-nativo](capture/eye-af-nativo-a6000.md)); código `tools
 | E26-R93-LIBCFW-TECLA | ABIERTO | Origen R93 §3: hook en `getFuncEvent` (`0x182400`, sitio `0x182490`) y portador `/usr/tool/LeakTracer.so`; flip de EFCS por `requestModelExecute(STILL_REC, 0x54)`. Coincide con el vector LeakTracer de D12. | Releer D12 (H2/H3) y verificar el hook en bytes antes de reutilizar; evaluar como vía de tecla personalizada para EFCS. Sin cámara. |
 | E26-R93-DARWIN-SKIP | NO_VERIFICADO | Origen R93 §3: su veredicto «CLEAN SKIP» (paquete sin `darwin_core.bin` ni `darwin.sum` aceptado por el actualizador) y el flujo de errores de `libupdaterbody.so`; nadie lo ha flasheado. | Contrastar con E24-03/E26-R49 y con nuestro análisis del actualizador; solo documental salvo autorización. |
 
+## E26-R94 — repos con estrella: delta desde R90 y repos nuevos (07-12-2026)
+
+| ID | Estado | Qué es | Cierre |
+|---|---|---|---|
+| E26-R94-AUDIT | CERRADO (07-12-2026) | Lectura documental de los 15 repos con estrella que tocan la A6000: delta de bionz (+3323), a6k (+7) y RafalB82 (+16) desde R90, y nuevos `pmca-re-reloaded`, `a6100-pp`, `sony-a6000-firmware-research`. Informe: [e26-r94](capture/e26-r94-repos-estrella-delta.md). | Entregado: inventario, extraíbles por prioridad y límites. |
+| E26-R94-MENU-RAM | ABIERTO | Origen R94 §2.1: filas añadidas en Setup p. 6 (`viewUnified2+0x4c63b0`, vtable `CmnViewProcessDataMgr` `+0x452e80`, 5 métodos) probadas en una A6000 3.21 real por terceros; mismo `viewUnified2` (`7fbfa853…`). Relacionado con E26-R93-NAV3/MENU-SETS. | Re-derivar con REA/bytes las entradas y el nodo; fila propia visible y reversible en el arnés. Sin cámara. |
+| E26-R94-EXC-SILENT | ABIERTO | Origen R94 §2.2: exclusiones de Silent en dos capas (`ExcMgr` de `libObj`, `DefInh::sm_refTbl` de `libSysDef` vía `isInhOn`), medido en A6400. | Localizar ambas capas en 3.21 para `PARAMID_SILENT_SHUTTER_MODE`; tabla de qué bloquea y qué deja en gris. Sin cámara. |
+| E26-R94-BKPROP | ABIERTO | Origen R94 §2.3: método de `pmca-re-reloaded` (`analysis.rs`) para hallar la propiedad de `Backup.bin` de un ajuste (lectura por valor + vuelta al inicial); ids compartidos CXD4132/CXD90014. | Propiedad(es) de EFCS/Silent identificadas con lecturas USB de solo lectura, o descarte razonado. |
+| E26-R94-WBI-XCHECK | ABIERTO | Origen R94 §2.3: parser WBI1 independiente (`pmca-core/src/wbi.rs`, MIT). | Comparar sus secciones/direcciones con nuestras WBI selladas; diferencia explicada o igualdad. |
+| E26-R94-SENSER | NO_VERIFICADO | Origen R94 §2.3: petición vendor `0x43 (1, 0x37ff, 0xd7aa)` al nodo `054c:0994` para pedir modo servicio en bucle de arranque. En la A6000 ese nodo es Darwin y R10 no halló despachador vendor. | Solo ante un nuevo bucle de arranque: probar y anotar el resultado frente a E26-R10. |
+
 ## EMU-WBI-100 — emulador tan exigente como la cámara (30-11-2026)
 
 Programa abierto por orden del usuario: 20 temas, repartidos uno por subagente, iterando por oleadas hasta
