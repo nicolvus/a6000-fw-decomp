@@ -1498,3 +1498,9 @@ solicita a ModelRoot el apagado BIS. Los tramos hasta UPM del 4.11 coinciden con
 ## 30-11-2026 — CAM-418: el 4.19 reanuda en cámara y se apaga con SUS_ERROR; corrección 4.20
 - Cámara real: el 4.19 (= 4.18 con otra versión) reanuda la WBI horneada (`liro resume complete`, `Restarting tasks`, interfaz hasta `APP_ON`) y se apaga a ~20 s con `add_off_factor: 0x13` + `SUS_ERROR`, también con la cámara fría.
 - Causa estática: `upm.ko:.data` de la WBI sellada en el PC lleva una batería inventada (tipo 0x09, id 0xff02, autenticación 0xffff) frente a la real (0x07, 0x0713); la rutina de calor por batería fija el factor 19 → apagado frío. Corrección: `scripts/wbi/injerta_bateria.py` (14 palabras de la WBI genuina), integrada en `--sellada-pc`; candidato 4.20 (`a2da0f0f…`), 0 fallos de auditoría, reanuda en el emulador. Pendiente probar en cámara.
+
+## 07-12-2026 — E26-R94: repos con estrella, delta desde R90 y repos nuevos
+- Leídos los 15 repos con estrella que tocan la A6000 (documental, sin ejecutar ni cámara). Informe: `docs/capture/e26-r94-repos-estrella-delta.md`.
+- Nuevo extraíble: menú «Mods» RAM-only probado en A6000 3.21 real con nuestros mismos hashes (Setup p. 6, `viewUnified2+0x4c63b0`); mapa de exclusiones Silent en dos capas (A6400); método menú→propiedad de `Backup.bin` y parser WBI1 de `pmca-re-reloaded`; lección de ladrillo de `a6100-pp`.
+- Pendientes nuevos: E26-R94-MENU-RAM, -EXC-SILENT, -BKPROP, -WBI-XCHECK, -SENSER. `pull_external_repos.sh` añade tres repos.
+- **Próximo paso exacto:** E26-R94-MENU-RAM con REA sobre `viewUnified2` 3.21.

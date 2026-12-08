@@ -10,6 +10,8 @@ sh scripts/agent/pull_external_repos.sh
 
 Auditoría completa, con evidencia y límites:
 [`docs/capture/e26-r90-repos-externos.md`](../../docs/capture/e26-r90-repos-externos.md).
+Delta del 07-12-2026 y repos nuevos:
+[`docs/capture/e26-r94-repos-estrella-delta.md`](../../docs/capture/e26-r94-repos-estrella-delta.md).
 Segunda lectura, comparando qué es nuevo frente a nuestros informes:
 [`docs/capture/e26-r91-comparativa-informes-externos.md`](../../docs/capture/e26-r91-comparativa-informes-externos.md).
 
@@ -22,6 +24,9 @@ Segunda lectura, comparando qué es nuevo frente a nuestros informes:
 | [Oein/a5000-cfw](https://github.com/Oein/a5000-cfw) | `3154442` (2026-11-22) | sin licencia | CFW A5000, inyección ptrace en `im.elf`, RE de display/SDCom/WBI/recuperación | **Alto valor estratégico, solo ideas**: host compilado/ejecutado y emulador QEMU 10.1 compilado (`sony-a5000`); `__libc_dlopen_mode` coincide con nuestra libc; no se puede copiar |
 | [NCWU2017/sony-a6000-film-studio](https://github.com/NCWU2017/sony-a6000-film-studio) | `8f31965` (2026-09-19) | PolyForm NC | Pipeline de una app PMCA de 15 looks para A6000 | **Referencia, no código**: build local reproducible (FIT=0, BUILD=0, 684 firmadas), pero NC y sin fuente de la app |
 | [bonyback1/sony-pmca-ricoh-mod](https://github.com/bonyback1/sony-pmca-ricoh-mod) | `f3b6645` (2026-11-28) | Apache-2.0 | App PMCA que usa `CameraEx` (gamma/matriz/WB) con 5 looks Ricoh | **Aprovechable con cuidado**: API presente en la 3.21, testbench tier 5 9/9; reemplaza la app de Sony y el APK es derivado |
+| [masterflai/pmca-re-reloaded](https://github.com/masterflai/pmca-re-reloaded) | `cd0830e` (2026-12-07) | MIT | Toolkit Rust: `Backup.bin`, nombres `BKID_`, WBI1, KikiLog, sonda senser | **Alto en herramientas** (R94 §2.3) |
+| [hyxieshi/a6100-pp](https://github.com/hyxieshi/a6100-pp) | `fe13f08` (2026-11-20) | MIT | PP en A6100: `st_value` de `CautionConfig.so` + `poke` en `/proc/PID/mem` | **Solo método y lección de ladrillo** (R94 §2.4) |
+| [CliffVale/sony-a6000-firmware-research](https://github.com/CliffVale/sony-a6000-firmware-research) | `d400f91` (2026-09-16) | MIT | Volcado `nflasha` por updatershell y mapa de regiones | **Bajo**: ya lo tenemos |
 
 ## Límites
 
