@@ -1,0 +1,989 @@
+# 194 — El estado de los dispositivos viaja: guardar y restaurar la cámara (D-23)
+#
+# `savevm` no existe en esta máquina (la NAND es un `mmap` de un fichero crudo y la SD es `raw`, así
+# que no hay dispositivo de bloque donde guardar la instantánea); el camino es `migrate` a un fichero
+# y `-incoming` en otro proceso, que es el mismo código de migración.  Medido el 08-12 con la pila
+# hasta `190` (`runs/d23-antes`): la RAM volvía **idéntica** (7 ventanas de DDR, incluidas las tablas
+# de páginas y el framebuffer) y las cuatro CPU volvían con sus registros, pero el invitado quedaba
+# **sordo**: 0 IRQ en 700 ms y 112 000 abortos de prefetch en el vector 0xFFFF000C hasta que el
+# vigilante del invitado reiniciaba a los 500 ms — lo que «volvía» era una cámara reiniciada, no la
+# guardada.  Dos causas, las dos medidas:
+#
+#  1. `DACR` **del mundo seguro** no viajaba (`target/arm/machine.c`): `add_cpreg_to_hashtable` deja
+#     migrable un solo banco de los registros *banked* y por convención es el de non-secure, pero el
+#     invitado de la cámara corre en el mundo seguro (svc con SCR.NS=0 → EL3) y su DACR es
+#     `cp15.dacr_s`.  Al restaurar volvía 0 = «todos los dominios sin acceso» → la CPU no podía ni
+#     buscar la instrucción siguiente (`-d int`: `Prefetch Abort`, `IFSR 0x9`, IFAR 0xFFFF000C en
+#     bucle).  Medido con la lista de cpregs: `DACR key=200f1800 fieldoff=0x398` (= `dacr_ns`).
+#  2. **Ningún** dispositivo del modelo declaraba `vmstate` (`hw/misc/cxd90014_*.c`,
+#     `hw/gpio/cxd90014_gpio.c`, `hw/block/cxd90014_nand.c`): al restaurar, sus registros volvían a
+#     cero.  Con el DACR arreglado la cámara ya volvía viva y con la pantalla igual (`runs/d23-repro`:
+#     firma idéntica, 2 661 IRQ en 700 ms, restore 0,91 s) pero el **disparador no escribía foto**:
+#     las líneas del teclado son GPIO del modelo (`P0.1/P0.11/P1.5/P0.13`) y sin sus registros el
+#     invitado no ve la pulsación.  Con los `vmstate` de este parche, la cámara restaurada dispara:
+#     `runs/snapshot` (restore 1,18 s, foto nueva `DCIM/10140102/DSC03047.JPG` en 3,6 s).
+#
+# Lo que **no** viaja, a propósito, y por qué:
+#   * la NAND: su contenido es el fichero de respaldo (`mmap`), que no se toca al migrar; se migran
+#     sus registros, el `latch` de la ARM7 y `arm7_booting`.  El `scratch` es un tampón de trabajo.
+#   * los `QEMUTimer`: son del anfitrión y no se pueden migrar; los que son de trabajo (µs) se
+#     cancelan al cargar y el invitado los vuelve a pedir, los periódicos de la máquina los rearma
+#     `180-snapshot-congelado.patch`.
+#   * `QEMUTimer`, `qemu_irq`, buffers `malloc` y las propiedades de la línea de órdenes
+#     (`still-source`, `file`, `fallos`...): se reconstruyen al crear la máquina, no son estado.
+#   * `cxd90014_regfile` (ventanas de registro-basura `io-f0/f8/fa/38`): su estado es una `GHashTable`
+#     dispersa; queda sin migrar y anotado en D-23 (el invitado reprograma esos latches al arrancar y
+#     ninguna prueba de esta ficha depende de ellos).
+--- a/qemu/target/arm/machine.c
++++ b/qemu/target/arm/machine.c
+@@ -385,6 +385,42 @@
+     return cpu->wfxt_timer;
+ }
+ 
++/*
++ * 194 — DACR del mundo seguro (D-23).
++ *
++ * `add_cpreg_to_hashtable()` deja migrable **un solo banco** de los registros *banked*
++ * (`type |= ARM_CP_ALIAS` para el otro), y por convención el que viaja es el de non-secure: medido el
++ * 08-12, la lista de cpregs lleva `DACR key=200f1800 fieldoff=0x398` (= `cp15.dacr_ns`) y las otras
++ * tres entradas son ALIAS.  El invitado de la cámara corre **en el mundo seguro** (CPSR svc con
++ * SCR.NS=0 → EL3), así que su DACR es `cp15.dacr_s`: no viajaba y al restaurar volvía al valor de
++ * reset (0), o sea **todos los dominios «sin acceso»**.  Con eso la CPU no podía buscar ni la
++ * instrucción siguiente al reanudar: 112 000 abortos de prefetch en 700 ms en el vector 0xFFFF000C
++ * (`-d int`, `runs/d23-antes`), ninguna IRQ entregada y el vigilante del invitado reiniciando la
++ * máquina 500 ms después del load.  Factoría de medición: `prueba_snapshot.py`.
++ *
++ * Se arregla aquí, y no dándole a DACR una definición propia en `not_v8_cp_reginfo`, porque así la
++ * decodificación del registro (comodín c3 en cualquier crm/opc1/opc2) queda como está: sólo se añade
++ * el banco seguro a la corriente.
++ */
++static bool arm_secure_dacr_needed(void *opaque)
++{
++    ARMCPU *cpu = opaque;
++
++    /* Sólo tiene sentido en CPU con extensiones de seguridad y mundo seguro vivo. */
++    return arm_feature(&cpu->env, ARM_FEATURE_EL3) ? true : cpu->env.cp15.dacr_s != 0;
++}
++
++static const VMStateDescription vmstate_arm_secure_dacr = {
++    .name = "cpu/secure-dacr",
++    .version_id = 1,
++    .minimum_version_id = 1,
++    .needed = arm_secure_dacr_needed,
++    .fields = (const VMStateField[]) {
++        VMSTATE_UINT64(env.cp15.dacr_s, ARMCPU),
++        VMSTATE_END_OF_LIST()
++    },
++};
++
+ static const VMStateDescription vmstate_wfxt_timer = {
+     .name = "cpu/wfxt-timer",
+     .version_id = 1,
+@@ -1118,6 +1154,7 @@
+         &vmstate_zt0,
+         &vmstate_serror,
+         &vmstate_irq_line_state,
++        &vmstate_arm_secure_dacr,
+         &vmstate_wfxt_timer,
+         NULL
+     }
+--- a/qemu/hw/gpio/cxd90014_gpio.c
++++ b/qemu/hw/gpio/cxd90014_gpio.c
+@@ -31,6 +31,7 @@
+ #include "qemu/module.h"
+ #include "qom/object.h"
+ #include "trace.h"
++#include "migration/vmstate.h"
+ 
+ #define TYPE_CXD_GPIO "cxd90014-gpio"
+ OBJECT_DECLARE_SIMPLE_TYPE(GpioState, CXD_GPIO)
+@@ -261,8 +262,38 @@
+     DEFINE_PROP_BOOL("lens-attached", GpioState, lens_attached, false),
+ };
+ 
++/*
++ * 194 — estado del dispositivo en la corriente de migración (D-23).
++ *
++ * Sin esto, «guardar la cámara» devolvía el invitado con los registros del dispositivo a
++ * cero: la cámara seguía viva pero sorda al mando que se estaba midiendo (el disparador
++ * dejó de escribir foto hasta que el GPIO del teclado volvió a viajar).  Lo que NO viaja,
++ * a propósito: los `QEMUTimer` de trabajo (son del anfitrión; al cargar se cancelan o se
++ * rearman) y los punteros a host (`qemu_irq`, buffers temporales, propiedades de la línea
++ * de órdenes), que se reconstruyen al crear la máquina.
++ */
++static const VMStateDescription vmstate_cxd_gpio = {
++    .name = "gpio",
++    .version_id = 1,
++    .minimum_version_id = 1,
++    .fields = (VMStateField[]) {
++        VMSTATE_UINT32_ARRAY(dir, GpioState, NPORT),
++        VMSTATE_UINT32_ARRAY(ien, GpioState, NPORT),
++        VMSTATE_UINT32_ARRAY(mode, GpioState, NPORT),
++        VMSTATE_UINT32_ARRAY(out, GpioState, NPORT),
++        VMSTATE_UINT32_ARRAY(ext, GpioState, NPORT),
++        VMSTATE_UINT32_2DARRAY(misc, GpioState, NPORT, 0x100 / 4),
++        VMSTATE_UINT32_ARRAY(in_reads, GpioState, NPORT),
++        VMSTATE_BOOL(lens_attached, GpioState),
++        VMSTATE_END_OF_LIST()
++    },
++};
++
+ static void gpio_class_init(ObjectClass *klass, const void *data)
+ {
++    DeviceClass *dc = DEVICE_CLASS(klass);
++
++    dc->vmsd = &vmstate_cxd_gpio;
+     device_class_set_legacy_reset(DEVICE_CLASS(klass), gpio_reset);
+     device_class_set_props(DEVICE_CLASS(klass), gpio_props);
+ }
+--- a/qemu/hw/block/cxd90014_nand.c
++++ b/qemu/hw/block/cxd90014_nand.c
+@@ -30,6 +30,7 @@
+ #include "qom/object.h"
+ #include "system/address-spaces.h"
+ #include "trace.h"
++#include "migration/vmstate.h"
+ #ifndef _WIN32
+ #include <sys/mman.h>
+ #endif
+@@ -1041,9 +1042,33 @@
+     DEFINE_PROP_STRING("bloques-malos", CXDNandState, bloques_malos),
+ };
+ 
++/*
++ * 194 — estado del dispositivo en la corriente de migración (D-23).
++ *
++ * Sin esto, «guardar la cámara» devolvía el invitado con los registros del dispositivo a
++ * cero: la cámara seguía viva pero sorda al mando que se estaba midiendo (el disparador
++ * dejó de escribir foto hasta que el GPIO del teclado volvió a viajar).  Lo que NO viaja,
++ * a propósito: los `QEMUTimer` de trabajo (son del anfitrión; al cargar se cancelan o se
++ * rearman) y los punteros a host (`qemu_irq`, buffers temporales, propiedades de la línea
++ * de órdenes), que se reconstruyen al crear la máquina.
++ */
++static const VMStateDescription vmstate_cxd_nand = {
++    .name = "cxdnand",
++    .version_id = 1,
++    .minimum_version_id = 1,
++    .fields = (VMStateField[]) {
++        VMSTATE_UINT32_ARRAY(reg, CXDNandState, 0x10000 / 4),
++        VMSTATE_UINT32_ARRAY(clkrst, CXDNandState, 0x1000 / 4),
++        VMSTATE_UINT32(latch, CXDNandState),
++        VMSTATE_BOOL(arm7_booting, CXDNandState),
++        VMSTATE_END_OF_LIST()
++    },
++};
++
+ static void nand_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
++    dc->vmsd = &vmstate_cxd_nand;
+     dc->realize = nand_realize;
+     device_class_set_legacy_reset(dc, nand_reset);
+     device_class_set_props(dc, nand_props);
+--- a/qemu/hw/misc/cxd90014_adc.c
++++ b/qemu/hw/misc/cxd90014_adc.c
+@@ -16,6 +16,7 @@
+ #include "qemu/timer.h"
+ #include "qemu/module.h"
+ #include "qom/object.h"
++#include "migration/vmstate.h"
+ #include "hw/misc/cxd90014_adc.h"
+ 
+ #define TYPE_CXD_ADC "cxd90014-adc"
+@@ -136,8 +137,34 @@
+     s->t = timer_new_ns(QEMU_CLOCK_VIRTUAL, adc_done, s);
+ }
+ 
++/*
++ * 194 — estado del dispositivo en la corriente de migración (D-23).
++ *
++ * Sin esto, «guardar la cámara» devolvía el invitado con los registros del dispositivo a
++ * cero: la cámara seguía viva pero sorda al mando que se estaba midiendo (el disparador
++ * dejó de escribir foto hasta que el GPIO del teclado volvió a viajar).  Lo que NO viaja,
++ * a propósito: los `QEMUTimer` de trabajo (son del anfitrión; al cargar se cancelan o se
++ * rearman) y los punteros a host (`qemu_irq`, buffers temporales, propiedades de la línea
++ * de órdenes), que se reconstruyen al crear la máquina.
++ */
++static const VMStateDescription vmstate_cxd_adc = {
++    .name = "adc",
++    .version_id = 1,
++    .minimum_version_id = 1,
++    .fields = (VMStateField[]) {
++        VMSTATE_UINT32_ARRAY(reg, AdcState, 0x100 / 4),
++        VMSTATE_UINT16_ARRAY(result, AdcState, 12),
++        VMSTATE_UINT16_ARRAY(idle, AdcState, 12),
++        VMSTATE_BOOL(idle_set, AdcState),
++        VMSTATE_END_OF_LIST()
++    },
++};
++
+ static void adc_class_init(ObjectClass *klass, const void *data)
+ {
++    DeviceClass *dc = DEVICE_CLASS(klass);
++
++    dc->vmsd = &vmstate_cxd_adc;
+     device_class_set_legacy_reset(DEVICE_CLASS(klass), adc_reset);
+ }
+ 
+--- a/qemu/hw/misc/cxd90014_campig.c
++++ b/qemu/hw/misc/cxd90014_campig.c
+@@ -87,6 +87,7 @@
+ #include "qemu/module.h"
+ #include "qom/object.h"
+ #include "trace.h"
++#include "migration/vmstate.h"
+ 
+ #define TYPE_CXD_CAMPIG "cxd90014-campig"
+ OBJECT_DECLARE_SIMPLE_TYPE(CamPigState, CXD_CAMPIG)
+@@ -363,9 +364,41 @@
+     DEFINE_PROP_BOOL("input-unit", CamPigState, input_unit, false),
+ };
+ 
++/*
++ * 194 — estado del dispositivo en la corriente de migración (D-23).
++ *
++ * Sin esto, «guardar la cámara» devolvía el invitado con los registros del dispositivo a
++ * cero: la cámara seguía viva pero sorda al mando que se estaba midiendo (el disparador
++ * dejó de escribir foto hasta que el GPIO del teclado volvió a viajar).  Lo que NO viaja,
++ * a propósito: los `QEMUTimer` de trabajo (son del anfitrión; al cargar se cancelan o se
++ * rearman) y los punteros a host (`qemu_irq`, buffers temporales, propiedades de la línea
++ * de órdenes), que se reconstruyen al crear la máquina.
++ */
++static const VMStateDescription vmstate_cxd_campig = {
++    .name = "campig",
++    .version_id = 1,
++    .minimum_version_id = 1,
++    .fields = (VMStateField[]) {
++        VMSTATE_UINT32_ARRAY(r, CamPigState, IN_SIZE / 4),
++        VMSTATE_UINT32(st48, CamPigState),
++        VMSTATE_UINT32(st4c, CamPigState),
++        VMSTATE_UINT32(armed, CamPigState),
++        VMSTATE_UINT64(base, CamPigState),
++        VMSTATE_BOOL(input_unit, CamPigState),
++        VMSTATE_BOOL(sg_run, CamPigState),
++        VMSTATE_BOOL(sg_b, CamPigState),
++        VMSTATE_BOOL(sg_hold, CamPigState),
++        VMSTATE_INT64(sg_t0, CamPigState),
++        VMSTATE_INT64(sg_len, CamPigState),
++        VMSTATE_INT64(sg_a, CamPigState),
++        VMSTATE_END_OF_LIST()
++    },
++};
++
+ static void pig_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
++    dc->vmsd = &vmstate_cxd_campig;
+     device_class_set_legacy_reset(dc, pig_reset);
+     device_class_set_props(dc, pig_props);
+     dc->realize = pig_realize;
+--- a/qemu/hw/misc/cxd90014_cec.c
++++ b/qemu/hw/misc/cxd90014_cec.c
+@@ -48,6 +48,7 @@
+ #include "qemu/module.h"
+ #include "qom/object.h"
+ #include "trace.h"
++#include "migration/vmstate.h"
+ 
+ #define TYPE_CXD_CEC "cxd90014-cec"
+ OBJECT_DECLARE_SIMPLE_TYPE(CxdCecState, CXD_CEC)
+@@ -365,9 +366,35 @@
+     DEFINE_PROP_BOOL("tv", CxdCecState, tv, true),
+ };
+ 
++/*
++ * 194 — estado del dispositivo en la corriente de migración (D-23).
++ *
++ * Sin esto, «guardar la cámara» devolvía el invitado con los registros del dispositivo a
++ * cero: la cámara seguía viva pero sorda al mando que se estaba midiendo (el disparador
++ * dejó de escribir foto hasta que el GPIO del teclado volvió a viajar).  Lo que NO viaja,
++ * a propósito: los `QEMUTimer` de trabajo (son del anfitrión; al cargar se cancelan o se
++ * rearman) y los punteros a host (`qemu_irq`, buffers temporales, propiedades de la línea
++ * de órdenes), que se reconstruyen al crear la máquina.
++ */
++static const VMStateDescription vmstate_cxd_cec = {
++    .name = "cxdcec",
++    .version_id = 1,
++    .minimum_version_id = 1,
++    .fields = (VMStateField[]) {
++        VMSTATE_UINT32_ARRAY(regs, CxdCecState, CEC_SIZE / 4),
++        VMSTATE_UINT32(tx_result, CxdCecState),
++        VMSTATE_BOOL(connected, CxdCecState),
++        VMSTATE_BOOL(tv, CxdCecState),
++        VMSTATE_BOOL(standby, CxdCecState),
++        VMSTATE_BOOL(standby_sent, CxdCecState),
++        VMSTATE_END_OF_LIST()
++    },
++};
++
+ static void cec_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
++    dc->vmsd = &vmstate_cxd_cec;
+     device_class_set_legacy_reset(dc, cec_reset);
+     device_class_set_props(dc, cec_props);
+ }
+--- a/qemu/hw/misc/cxd90014_ddrc.c
++++ b/qemu/hw/misc/cxd90014_ddrc.c
+@@ -29,6 +29,7 @@
+ #include "qemu/module.h"
+ #include "qom/object.h"
+ #include "trace.h"
++#include "migration/vmstate.h"
+ 
+ #define TYPE_CXD_DDRC "cxd90014-ddrc"
+ OBJECT_DECLARE_SIMPLE_TYPE(DdrcState, CXD_DDRC)
+@@ -133,8 +134,31 @@
+     sysbus_init_mmio(SYS_BUS_DEVICE(obj), &s->mr);
+ }
+ 
++/*
++ * 194 — estado del dispositivo en la corriente de migración (D-23).
++ *
++ * Sin esto, «guardar la cámara» devolvía el invitado con los registros del dispositivo a
++ * cero: la cámara seguía viva pero sorda al mando que se estaba midiendo (el disparador
++ * dejó de escribir foto hasta que el GPIO del teclado volvió a viajar).  Lo que NO viaja,
++ * a propósito: los `QEMUTimer` de trabajo (son del anfitrión; al cargar se cancelan o se
++ * rearman) y los punteros a host (`qemu_irq`, buffers temporales, propiedades de la línea
++ * de órdenes), que se reconstruyen al crear la máquina.
++ */
++static const VMStateDescription vmstate_cxd_ddrc = {
++    .name = "ddrc",
++    .version_id = 1,
++    .minimum_version_id = 1,
++    .fields = (VMStateField[]) {
++        VMSTATE_UINT32_ARRAY(r, DdrcState, DDRC_SIZE / 4),
++        VMSTATE_END_OF_LIST()
++    },
++};
++
+ static void ddrc_class_init(ObjectClass *klass, const void *data)
+ {
++    DeviceClass *dc = DEVICE_CLASS(klass);
++
++    dc->vmsd = &vmstate_cxd_ddrc;
+     device_class_set_legacy_reset(DEVICE_CLASS(klass), ddrc_reset);
+ }
+ 
+--- a/qemu/hw/misc/cxd90014_dfe.c
++++ b/qemu/hw/misc/cxd90014_dfe.c
+@@ -77,6 +77,7 @@
+ #include "qemu/module.h"
+ #include "qom/object.h"
+ #include "trace.h"
++#include "migration/vmstate.h"
+ 
+ #define TYPE_CXD_DFE "cxd90014-dfe"
+ OBJECT_DECLARE_SIMPLE_TYPE(DfeState, CXD_DFE)
+@@ -350,8 +351,34 @@
+     s->frame = timer_new_ns(QEMU_CLOCK_VIRTUAL, dfe_frame, s);
+ }
+ 
++/*
++ * 194 — estado del dispositivo en la corriente de migración (D-23).
++ *
++ * Sin esto, «guardar la cámara» devolvía el invitado con los registros del dispositivo a
++ * cero: la cámara seguía viva pero sorda al mando que se estaba midiendo (el disparador
++ * dejó de escribir foto hasta que el GPIO del teclado volvió a viajar).  Lo que NO viaja,
++ * a propósito: los `QEMUTimer` de trabajo (son del anfitrión; al cargar se cancelan o se
++ * rearman) y los punteros a host (`qemu_irq`, buffers temporales, propiedades de la línea
++ * de órdenes), que se reconstruyen al crear la máquina.
++ */
++static const VMStateDescription vmstate_cxd_dfe = {
++    .name = "dfe",
++    .version_id = 1,
++    .minimum_version_id = 1,
++    .fields = (VMStateField[]) {
++        VMSTATE_UINT32_ARRAY(hd, DfeState, 0x1000 / 4),
++        VMSTATE_UINT32_ARRAY(intc, DfeState, 0x1000 / 4),
++        VMSTATE_UINT32(level, DfeState),
++        VMSTATE_UINT32(pending_starts, DfeState),
++        VMSTATE_END_OF_LIST()
++    },
++};
++
+ static void dfe_class_init(ObjectClass *klass, const void *data)
+ {
++    DeviceClass *dc = DEVICE_CLASS(klass);
++
++    dc->vmsd = &vmstate_cxd_dfe;
+     device_class_set_legacy_reset(DEVICE_CLASS(klass), dfe_reset);
+ }
+ 
+--- a/qemu/hw/misc/cxd90014_evsel.c
++++ b/qemu/hw/misc/cxd90014_evsel.c
+@@ -33,6 +33,7 @@
+ #include "qemu/timer.h"
+ #include "qemu/module.h"
+ #include "qom/object.h"
++#include "migration/vmstate.h"
+ 
+ #define TYPE_CXD_EVSEL "cxd90014-evsel"
+ OBJECT_DECLARE_SIMPLE_TYPE(EvselState, CXD_EVSEL)
+@@ -210,9 +211,33 @@
+     DEFINE_PROP_BOOL("ext-vd", EvselState, ext_vd, false),
+ };
+ 
++/*
++ * 194 — estado del dispositivo en la corriente de migración (D-23).
++ *
++ * Sin esto, «guardar la cámara» devolvía el invitado con los registros del dispositivo a
++ * cero: la cámara seguía viva pero sorda al mando que se estaba midiendo (el disparador
++ * dejó de escribir foto hasta que el GPIO del teclado volvió a viajar).  Lo que NO viaja,
++ * a propósito: los `QEMUTimer` de trabajo (son del anfitrión; al cargar se cancelan o se
++ * rearman) y los punteros a host (`qemu_irq`, buffers temporales, propiedades de la línea
++ * de órdenes), que se reconstruyen al crear la máquina.
++ */
++static const VMStateDescription vmstate_cxd_evsel = {
++    .name = "evsel",
++    .version_id = 1,
++    .minimum_version_id = 1,
++    .fields = (VMStateField[]) {
++        VMSTATE_UINT32_ARRAY(r, EvselState, EV_SIZE / 4),
++        VMSTATE_UINT32(sta, EvselState),
++        VMSTATE_UINT32(stb, EvselState),
++        VMSTATE_BOOL(ext_vd, EvselState),
++        VMSTATE_END_OF_LIST()
++    },
++};
++
+ static void ev_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
++    dc->vmsd = &vmstate_cxd_evsel;
+     device_class_set_legacy_reset(dc, ev_reset);
+     device_class_set_props(dc, ev_props);
+ }
+--- a/qemu/hw/misc/cxd90014_idt.c
++++ b/qemu/hw/misc/cxd90014_idt.c
+@@ -57,6 +57,7 @@
+ #include "qemu/module.h"
+ #include "qom/object.h"
+ #include "trace.h"
++#include "migration/vmstate.h"
+ 
+ #define TYPE_CXD_IDT "cxd90014-idt"
+ OBJECT_DECLARE_SIMPLE_TYPE(CxdIdtState, CXD_IDT)
+@@ -282,9 +283,38 @@
+     DEFINE_PROP_BOOL("ungated", CxdIdtState, ungated, false),
+ };
+ 
++/*
++ * 194 — estado del dispositivo en la corriente de migración (D-23).
++ *
++ * Sin esto, «guardar la cámara» devolvía el invitado con los registros del dispositivo a
++ * cero: la cámara seguía viva pero sorda al mando que se estaba midiendo (el disparador
++ * dejó de escribir foto hasta que el GPIO del teclado volvió a viajar).  Lo que NO viaja,
++ * a propósito: los `QEMUTimer` de trabajo (son del anfitrión; al cargar se cancelan o se
++ * rearman) y los punteros a host (`qemu_irq`, buffers temporales, propiedades de la línea
++ * de órdenes), que se reconstruyen al crear la máquina.
++ */
++static const VMStateDescription vmstate_cxd_idt = {
++    .name = "cxdidt",
++    .version_id = 1,
++    .minimum_version_id = 1,
++    .fields = (VMStateField[]) {
++        VMSTATE_UINT32_ARRAY(r, CxdIdtState, IDT_END / 4),
++        VMSTATE_UINT64(base, CxdIdtState),
++        VMSTATE_UINT32(event1_us, CxdIdtState),
++        VMSTATE_UINT32(fallback_us, CxdIdtState),
++        VMSTATE_BOOL(ungated, CxdIdtState),
++        VMSTATE_BOOL(running, CxdIdtState),
++        VMSTATE_BOOL(ev1_done, CxdIdtState),
++        VMSTATE_BOOL(aif_done, CxdIdtState),
++        VMSTATE_UINT32(frames, CxdIdtState),
++        VMSTATE_END_OF_LIST()
++    },
++};
++
+ static void idt_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
++    dc->vmsd = &vmstate_cxd_idt;
+ 
+     device_class_set_legacy_reset(dc, idt_reset);
+     device_class_set_props(dc, idt_props);
+--- a/qemu/hw/misc/cxd90014_jog.c
++++ b/qemu/hw/misc/cxd90014_jog.c
+@@ -17,6 +17,7 @@
+ #include "qemu/log.h"
+ #include "qemu/module.h"
+ #include "qom/object.h"
++#include "migration/vmstate.h"
+ #include "hw/misc/cxd90014_jog.h"
+ 
+ OBJECT_DECLARE_SIMPLE_TYPE(CXDJogState, CXD90014_JOG)
+@@ -96,9 +97,31 @@
+     sysbus_init_mmio(SYS_BUS_DEVICE(dev), &s->mr);
+ }
+ 
++/*
++ * 194 — estado del dispositivo en la corriente de migración (D-23).
++ *
++ * Sin esto, «guardar la cámara» devolvía el invitado con los registros del dispositivo a
++ * cero: la cámara seguía viva pero sorda al mando que se estaba midiendo (el disparador
++ * dejó de escribir foto hasta que el GPIO del teclado volvió a viajar).  Lo que NO viaja,
++ * a propósito: los `QEMUTimer` de trabajo (son del anfitrión; al cargar se cancelan o se
++ * rearman) y los punteros a host (`qemu_irq`, buffers temporales, propiedades de la línea
++ * de órdenes), que se reconstruyen al crear la máquina.
++ */
++static const VMStateDescription vmstate_cxd_jog = {
++    .name = "cxdjog",
++    .version_id = 1,
++    .minimum_version_id = 1,
++    .fields = (VMStateField[]) {
++        VMSTATE_UINT32_ARRAY(regs, CXDJogState, JOG_SIZE / 4),
++        VMSTATE_UINT16_ARRAY(count, CXDJogState, 2),
++        VMSTATE_END_OF_LIST()
++    },
++};
++
+ static void jog_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
++    dc->vmsd = &vmstate_cxd_jog;
+ 
+     dc->realize = jog_realize;
+     device_class_set_legacy_reset(dc, jog_reset);
+--- a/qemu/hw/misc/cxd90014_ldec.c
++++ b/qemu/hw/misc/cxd90014_ldec.c
+@@ -31,6 +31,7 @@
+ #include "qemu/log.h"
+ #include "qemu/module.h"
+ #include "qom/object.h"
++#include "migration/vmstate.h"
+ #include "system/address-spaces.h"
+ #include "qemu/main-loop.h"
+ 
+@@ -272,9 +273,31 @@
+     s->bh = qemu_bh_new_guarded(ldec_bh, s, &DEVICE(obj)->mem_reentrancy_guard);
+ }
+ 
++/*
++ * 194 — estado del dispositivo en la corriente de migración (D-23).
++ *
++ * Sin esto, «guardar la cámara» devolvía el invitado con los registros del dispositivo a
++ * cero: la cámara seguía viva pero sorda al mando que se estaba midiendo (el disparador
++ * dejó de escribir foto hasta que el GPIO del teclado volvió a viajar).  Lo que NO viaja,
++ * a propósito: los `QEMUTimer` de trabajo (son del anfitrión; al cargar se cancelan o se
++ * rearman) y los punteros a host (`qemu_irq`, buffers temporales, propiedades de la línea
++ * de órdenes), que se reconstruyen al crear la máquina.
++ */
++static const VMStateDescription vmstate_cxd_ldec = {
++    .name = "ldec",
++    .version_id = 1,
++    .minimum_version_id = 1,
++    .fields = (VMStateField[]) {
++        VMSTATE_UINT32_ARRAY(r, LdecState, 0x40),
++        VMSTATE_BOOL(running, LdecState),
++        VMSTATE_END_OF_LIST()
++    },
++};
++
+ static void ldec_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
++    dc->vmsd = &vmstate_cxd_ldec;
+     device_class_set_legacy_reset(dc, ldec_reset);
+ }
+ 
+--- a/qemu/hw/misc/cxd90014_lens.c
++++ b/qemu/hw/misc/cxd90014_lens.c
+@@ -92,6 +92,7 @@
+ #include "qom/object.h"
+ #include "hw/dma/cxd90014_mdma.h"
+ #include "trace.h"
++#include "migration/vmstate.h"
+ 
+ #define TYPE_A6K_LENS "a6k-lens"
+ OBJECT_DECLARE_SIMPLE_TYPE(LensState, A6K_LENS)
+@@ -447,9 +448,34 @@
+     DEFINE_PROP_UINT16("focal-length", LensState, focal_length, 0),
+ };
+ 
++/*
++ * 194 — estado del dispositivo en la corriente de migración (D-23).
++ *
++ * Sin esto, «guardar la cámara» devolvía el invitado con los registros del dispositivo a
++ * cero: la cámara seguía viva pero sorda al mando que se estaba midiendo (el disparador
++ * dejó de escribir foto hasta que el GPIO del teclado volvió a viajar).  Lo que NO viaja,
++ * a propósito: los `QEMUTimer` de trabajo (son del anfitrión; al cargar se cancelan o se
++ * rearman) y los punteros a host (`qemu_irq`, buffers temporales, propiedades de la línea
++ * de órdenes), que se reconstruyen al crear la máquina.
++ */
++static const VMStateDescription vmstate_cxd_lens = {
++    .name = "lens",
++    .version_id = 1,
++    .minimum_version_id = 1,
++    .fields = (VMStateField[]) {
++        VMSTATE_INT32_ARRAY(in, LensState, 3),
++        VMSTATE_INT32_ARRAY(echo, LensState, 2),
++        VMSTATE_INT32(state, LensState),
++        VMSTATE_BOOL(h2_seen, LensState),
++        VMSTATE_UINT32(frames, LensState),
++        VMSTATE_END_OF_LIST()
++    },
++};
++
+ static void lens_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
++    dc->vmsd = &vmstate_cxd_lens;
+ 
+     dc->realize = lens_realize;
+     device_class_set_legacy_reset(dc, lens_reset);
+--- a/qemu/hw/misc/cxd90014_opd.c
++++ b/qemu/hw/misc/cxd90014_opd.c
+@@ -39,6 +39,7 @@
+ #include "qemu/module.h"
+ #include "qom/object.h"
+ #include "trace.h"
++#include "migration/vmstate.h"
+ #include "system/address-spaces.h"
+ #include "system/memory.h"
+ 
+@@ -244,9 +245,32 @@
+     DEFINE_PROP_UINT32("start-us", CxdOpdState, start_us, 1000),
+ };
+ 
++/*
++ * 194 — estado del dispositivo en la corriente de migración (D-23).
++ *
++ * Sin esto, «guardar la cámara» devolvía el invitado con los registros del dispositivo a
++ * cero: la cámara seguía viva pero sorda al mando que se estaba midiendo (el disparador
++ * dejó de escribir foto hasta que el GPIO del teclado volvió a viajar).  Lo que NO viaja,
++ * a propósito: los `QEMUTimer` de trabajo (son del anfitrión; al cargar se cancelan o se
++ * rearman) y los punteros a host (`qemu_irq`, buffers temporales, propiedades de la línea
++ * de órdenes), que se reconstruyen al crear la máquina.
++ */
++static const VMStateDescription vmstate_cxd_opd = {
++    .name = "cxdopd",
++    .version_id = 1,
++    .minimum_version_id = 1,
++    .fields = (VMStateField[]) {
++        VMSTATE_UINT32_ARRAY(r, CxdOpdState, OPD_SIZE / 4),
++        VMSTATE_UINT64(base, CxdOpdState),
++        VMSTATE_UINT32(start_us, CxdOpdState),
++        VMSTATE_END_OF_LIST()
++    },
++};
++
+ static void opd_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
++    dc->vmsd = &vmstate_cxd_opd;
+ 
+     device_class_set_legacy_reset(dc, opd_reset);
+     device_class_set_props(dc, opd_props);
+--- a/qemu/hw/misc/cxd90014_p2s.c
++++ b/qemu/hw/misc/cxd90014_p2s.c
+@@ -36,6 +36,7 @@
+ #include "qemu/module.h"
+ #include "qom/object.h"
+ #include "trace.h"
++#include "migration/vmstate.h"
+ 
+ #define TYPE_CXD_P2S "cxd90014-p2s"
+ OBJECT_DECLARE_SIMPLE_TYPE(P2SState, CXD_P2S)
+@@ -167,8 +168,33 @@
+     s->done = timer_new_ns(QEMU_CLOCK_VIRTUAL, p2s_done, s);
+ }
+ 
++/*
++ * 194 — estado del dispositivo en la corriente de migración (D-23).
++ *
++ * Sin esto, «guardar la cámara» devolvía el invitado con los registros del dispositivo a
++ * cero: la cámara seguía viva pero sorda al mando que se estaba midiendo (el disparador
++ * dejó de escribir foto hasta que el GPIO del teclado volvió a viajar).  Lo que NO viaja,
++ * a propósito: los `QEMUTimer` de trabajo (son del anfitrión; al cargar se cancelan o se
++ * rearman) y los punteros a host (`qemu_irq`, buffers temporales, propiedades de la línea
++ * de órdenes), que se reconstruyen al crear la máquina.
++ */
++static const VMStateDescription vmstate_cxd_p2s = {
++    .name = "p2s",
++    .version_id = 1,
++    .minimum_version_id = 1,
++    .fields = (VMStateField[]) {
++        VMSTATE_UINT32_ARRAY(r, P2SState, P2S_SIZE / 4),
++        VMSTATE_UINT32(status, P2SState),
++        VMSTATE_BOOL(busy, P2SState),
++        VMSTATE_END_OF_LIST()
++    },
++};
++
+ static void p2s_class_init(ObjectClass *klass, const void *data)
+ {
++    DeviceClass *dc = DEVICE_CLASS(klass);
++
++    dc->vmsd = &vmstate_cxd_p2s;
+     device_class_set_legacy_reset(DEVICE_CLASS(klass), p2s_reset);
+ }
+ 
+--- a/qemu/hw/misc/cxd90014_ppu.c
++++ b/qemu/hw/misc/cxd90014_ppu.c
+@@ -26,6 +26,7 @@
+ #include "qemu/log.h"
+ #include "qemu/module.h"
+ #include "qom/object.h"
++#include "migration/vmstate.h"
+ 
+ #define TYPE_CXD_PPU "cxd90014-ppu"
+ OBJECT_DECLARE_SIMPLE_TYPE(CxdPpuState, CXD_PPU)
+@@ -120,9 +121,32 @@
+     DEFINE_PROP_UINT32("done-us", CxdPpuState, done_us, 1000),
+ };
+ 
++/*
++ * 194 — estado del dispositivo en la corriente de migración (D-23).
++ *
++ * Sin esto, «guardar la cámara» devolvía el invitado con los registros del dispositivo a
++ * cero: la cámara seguía viva pero sorda al mando que se estaba midiendo (el disparador
++ * dejó de escribir foto hasta que el GPIO del teclado volvió a viajar).  Lo que NO viaja,
++ * a propósito: los `QEMUTimer` de trabajo (son del anfitrión; al cargar se cancelan o se
++ * rearman) y los punteros a host (`qemu_irq`, buffers temporales, propiedades de la línea
++ * de órdenes), que se reconstruyen al crear la máquina.
++ */
++static const VMStateDescription vmstate_cxd_ppu = {
++    .name = "cxdppu",
++    .version_id = 1,
++    .minimum_version_id = 1,
++    .fields = (VMStateField[]) {
++        VMSTATE_UINT32_ARRAY(r, CxdPpuState, PPU_SIZE / 4),
++        VMSTATE_UINT32(index, CxdPpuState),
++        VMSTATE_UINT32(done_us, CxdPpuState),
++        VMSTATE_END_OF_LIST()
++    },
++};
++
+ static void ppu_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
++    dc->vmsd = &vmstate_cxd_ppu;
+ 
+     device_class_set_legacy_reset(dc, ppu_reset);
+     device_class_set_props(dc, ppu_props);
+--- a/qemu/hw/misc/cxd90014_pre.c
++++ b/qemu/hw/misc/cxd90014_pre.c
+@@ -27,6 +27,7 @@
+ #include "qemu/log.h"
+ #include "qemu/module.h"
+ #include "qom/object.h"
++#include "migration/vmstate.h"
+ 
+ #define TYPE_CXD_PRE "cxd90014-pre"
+ OBJECT_DECLARE_SIMPLE_TYPE(CxdPreState, CXD_PRE)
+@@ -106,8 +107,31 @@
+     qdev_init_gpio_in(DEVICE(obj), pre_job_end, 1);
+ }
+ 
++/*
++ * 194 — estado del dispositivo en la corriente de migración (D-23).
++ *
++ * Sin esto, «guardar la cámara» devolvía el invitado con los registros del dispositivo a
++ * cero: la cámara seguía viva pero sorda al mando que se estaba midiendo (el disparador
++ * dejó de escribir foto hasta que el GPIO del teclado volvió a viajar).  Lo que NO viaja,
++ * a propósito: los `QEMUTimer` de trabajo (son del anfitrión; al cargar se cancelan o se
++ * rearman) y los punteros a host (`qemu_irq`, buffers temporales, propiedades de la línea
++ * de órdenes), que se reconstruyen al crear la máquina.
++ */
++static const VMStateDescription vmstate_cxd_pre = {
++    .name = "cxdpre",
++    .version_id = 1,
++    .minimum_version_id = 1,
++    .fields = (VMStateField[]) {
++        VMSTATE_UINT32_ARRAY(r, CxdPreState, PRE_SIZE / 4),
++        VMSTATE_END_OF_LIST()
++    },
++};
++
+ static void pre_class_init(ObjectClass *klass, const void *data)
+ {
++    DeviceClass *dc = DEVICE_CLASS(klass);
++
++    dc->vmsd = &vmstate_cxd_pre;
+     device_class_set_legacy_reset(DEVICE_CLASS(klass), pre_reset);
+ }
+ 
+--- a/qemu/hw/misc/cxd90014_sa.c
++++ b/qemu/hw/misc/cxd90014_sa.c
+@@ -74,6 +74,7 @@
+ #include "cxd90014_jpeg.h"
+ #include "qom/object.h"
+ #include "trace.h"
++#include "migration/vmstate.h"
+ 
+ #define TYPE_CXD_SA "cxd90014-sa"
+ OBJECT_DECLARE_SIMPLE_TYPE(CxdSaState, CXD_SA)
+@@ -950,9 +951,40 @@
+     DEFINE_PROP_STRING("still-source", CxdSaState, still_source),
+ };
+ 
++/*
++ * 194 — estado del dispositivo en la corriente de migración (D-23).
++ *
++ * Sin esto, «guardar la cámara» devolvía el invitado con los registros del dispositivo a
++ * cero: la cámara seguía viva pero sorda al mando que se estaba midiendo (el disparador
++ * dejó de escribir foto hasta que el GPIO del teclado volvió a viajar).  Lo que NO viaja,
++ * a propósito: los `QEMUTimer` de trabajo (son del anfitrión; al cargar se cancelan o se
++ * rearman) y los punteros a host (`qemu_irq`, buffers temporales, propiedades de la línea
++ * de órdenes), que se reconstruyen al crear la máquina.
++ */
++static const VMStateDescription vmstate_cxd_sa = {
++    .name = "cxdsa",
++    .version_id = 1,
++    .minimum_version_id = 1,
++    .fields = (VMStateField[]) {
++        VMSTATE_UINT32_ARRAY(r, CxdSaState, SA_SIZE / 4),
++        VMSTATE_UINT8_ARRAY(factor, CxdSaState, SA_NSRC),
++        VMSTATE_UINT8_ARRAY(mask, CxdSaState, SA_NSRC),
++        VMSTATE_BOOL(running, CxdSaState),
++        VMSTATE_UINT32(starts, CxdSaState),
++        VMSTATE_UINT32(cmd_pending, CxdSaState),
++        VMSTATE_UINT32_ARRAY(cmd_op, CxdSaState, SA_NSRC),
++        VMSTATE_UINT32_ARRAY(cmd_desc, CxdSaState, SA_NSRC),
++        VMSTATE_UINT32(cmds, CxdSaState),
++        VMSTATE_UINT8_2DARRAY(jq, CxdSaState, 2, 64),
++        VMSTATE_UINT32(tanz_w, CxdSaState),
++        VMSTATE_END_OF_LIST()
++    },
++};
++
+ static void sa_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
++    dc->vmsd = &vmstate_cxd_sa;
+ 
+     dc->realize = sa_realize;
+     device_class_set_legacy_reset(dc, sa_reset);
+--- a/qemu/hw/misc/cxd90014_sio.c
++++ b/qemu/hw/misc/cxd90014_sio.c
+@@ -31,6 +31,7 @@
+ #include "qemu/module.h"
+ #include "qom/object.h"
+ #include "trace.h"
++#include "migration/vmstate.h"
+ #include "hw/misc/cxd90014_sio.h"
+ 
+ #define TYPE_CXD_SIO "cxd90014-sio"
+@@ -171,8 +172,31 @@
+     }
+ }
+ 
++/*
++ * 194 — estado del dispositivo en la corriente de migración (D-23).
++ *
++ * Sin esto, «guardar la cámara» devolvía el invitado con los registros del dispositivo a
++ * cero: la cámara seguía viva pero sorda al mando que se estaba midiendo (el disparador
++ * dejó de escribir foto hasta que el GPIO del teclado volvió a viajar).  Lo que NO viaja,
++ * a propósito: los `QEMUTimer` de trabajo (son del anfitrión; al cargar se cancelan o se
++ * rearman) y los punteros a host (`qemu_irq`, buffers temporales, propiedades de la línea
++ * de órdenes), que se reconstruyen al crear la máquina.
++ */
++static const VMStateDescription vmstate_cxd_sio = {
++    .name = "sio",
++    .version_id = 1,
++    .minimum_version_id = 1,
++    .fields = (VMStateField[]) {
++        VMSTATE_UINT32_2DARRAY(reg, SioState, NCH, 0x200 / 4),
++        VMSTATE_END_OF_LIST()
++    },
++};
++
+ static void sio_class_init(ObjectClass *klass, const void *data)
+ {
++    DeviceClass *dc = DEVICE_CLASS(klass);
++
++    dc->vmsd = &vmstate_cxd_sio;
+     device_class_set_legacy_reset(DEVICE_CLASS(klass), sio_reset);
+ }
+ 
+--- a/qemu/hw/misc/cxd90014_sysctl.c
++++ b/qemu/hw/misc/cxd90014_sysctl.c
+@@ -21,6 +21,7 @@
+ #include "qemu/module.h"
+ #include "hw/arm/a6k_traza.h"
+ #include "qom/object.h"
++#include "migration/vmstate.h"
+ #include "system/runstate.h"
+ 
+ #define TYPE_CXD90014_SYSCTL "cxd90014-sysctl"
+@@ -116,9 +117,33 @@
+     DEFINE_PROP_BOOL("sd-present", CXDSysctlState, sd_present, false),
+ };
+ 
++/*
++ * 194 — estado del dispositivo en la corriente de migración (D-23).
++ *
++ * Sin esto, «guardar la cámara» devolvía el invitado con los registros del dispositivo a
++ * cero: la cámara seguía viva pero sorda al mando que se estaba midiendo (el disparador
++ * dejó de escribir foto hasta que el GPIO del teclado volvió a viajar).  Lo que NO viaja,
++ * a propósito: los `QEMUTimer` de trabajo (son del anfitrión; al cargar se cancelan o se
++ * rearman) y los punteros a host (`qemu_irq`, buffers temporales, propiedades de la línea
++ * de órdenes), que se reconstruyen al crear la máquina.
++ */
++static const VMStateDescription vmstate_cxd_sysctl = {
++    .name = "cxdsysctl",
++    .version_id = 1,
++    .minimum_version_id = 1,
++    .fields = (VMStateField[]) {
++        VMSTATE_UINT32_ARRAY(regs, CXDSysctlState, NREGS),
++        VMSTATE_UINT32(chip_id, CXDSysctlState),
++        VMSTATE_UINT32(rstreq, CXDSysctlState),
++        VMSTATE_BOOL(sd_present, CXDSysctlState),
++        VMSTATE_END_OF_LIST()
++    },
++};
++
+ static void sc_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
++    dc->vmsd = &vmstate_cxd_sysctl;
+     device_class_set_legacy_reset(dc, sc_reset);
+     device_class_set_props(dc, sc_props);
+ }
+--- a/qemu/hw/misc/cxd90014_zma.c
++++ b/qemu/hw/misc/cxd90014_zma.c
+@@ -39,6 +39,7 @@
+ #include "qemu/error-report.h"
+ #include "qemu/module.h"
+ #include "qom/object.h"
++#include "migration/vmstate.h"
+ 
+ #define TYPE_CXD_ZMA "cxd90014-zma"
+ OBJECT_DECLARE_SIMPLE_TYPE(CxdZmaState, CXD_ZMA)
+@@ -158,9 +159,35 @@
+     DEFINE_PROP_UINT32("done-us", CxdZmaState, done_us, 500),
+ };
+ 
++/*
++ * 194 — estado del dispositivo en la corriente de migración (D-23).
++ *
++ * Sin esto, «guardar la cámara» devolvía el invitado con los registros del dispositivo a
++ * cero: la cámara seguía viva pero sorda al mando que se estaba midiendo (el disparador
++ * dejó de escribir foto hasta que el GPIO del teclado volvió a viajar).  Lo que NO viaja,
++ * a propósito: los `QEMUTimer` de trabajo (son del anfitrión; al cargar se cancelan o se
++ * rearman) y los punteros a host (`qemu_irq`, buffers temporales, propiedades de la línea
++ * de órdenes), que se reconstruyen al crear la máquina.
++ */
++static const VMStateDescription vmstate_cxd_zma = {
++    .name = "cxdzma",
++    .version_id = 1,
++    .minimum_version_id = 1,
++    .fields = (VMStateField[]) {
++        VMSTATE_UINT32_ARRAY(r, CxdZmaState, ZMA_SIZE / 4),
++        VMSTATE_UINT32(status, CxdZmaState),
++        VMSTATE_UINT32(index, CxdZmaState),
++        VMSTATE_UINT32(done_us, CxdZmaState),
++        VMSTATE_UINT32(jobs, CxdZmaState),
++        VMSTATE_UINT32(phase, CxdZmaState),
++        VMSTATE_END_OF_LIST()
++    },
++};
++
+ static void zma_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
++    dc->vmsd = &vmstate_cxd_zma;
+ 
+     device_class_set_legacy_reset(dc, zma_reset);
+     device_class_set_props(dc, zma_props);

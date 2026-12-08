@@ -39,11 +39,11 @@ def test_el_termistor_de_caja_no_vale_cero_y_lleva_el_codigo_medido():
     pila = [ln for ln in orden.splitlines() if ln and not ln.startswith("#")]
     assert pila.index("186-termistor-de-la-camara.patch") < pila.index("187-submicro-memoria.patch"), "186 va antes de 187"
     # la geometría del chip va detrás de 114 y 127 (reescribe su reparto); 189 (SD) y 190 (ADC del
-    # termistor del imager) van después
+    # termistor del imager) van después, y 194 (snapshot: estado de los dispositivos) al final
     assert pila.index("189-sd-capacidad-de-la-camara.patch") > pila.index("184-nand-chip-de-la-camara.patch")
     # la palanca del vigilante (193) es de depuración y vive en experimental/, fuera de la pila
     # (tests/emu/test_vigilante_pausa.py)
-    assert pila[-1] == "190-termistor-imager-adc.patch"
+    assert pila[-1] == "194-snapshot-dispositivos.patch"
     assert pila.index("184-nand-chip-de-la-camara.patch") < pila.index("189-sd-capacidad-de-la-camara.patch")
     assert pila.index("127-nand-huecos.patch") < pila.index("184-nand-chip-de-la-camara.patch")
     assert "188-rtc-hora-puesta.patch" in pila and pila.index("187-submicro-memoria.patch") < pila.index("188-rtc-hora-puesta.patch")
