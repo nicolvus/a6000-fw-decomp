@@ -1509,3 +1509,9 @@ solicita a ModelRoot el apagado BIS. Los tramos hasta UPM del 4.11 coinciden con
 - Verificadas por bytes la vtable `CmnViewProcessDataMgr` (`viewUnified2+0x452e80`) y la página Setup p. 6 (`+0x4c63b0`); EFCS vivo en `CautionConfig+0x1ca490` (props `+0x1bff7c`, lista `+0x168f54`, ProcId 0x46).
 - `scripts/gui/menu_ram/fila_ram.py` añade la fila en la cola libre de la `.bss` de libObj (`+0x10e2c80`) por `/proc/PID/mem`: visible, escribe `0x107086e` por la ruta de serie, `revert` limpio. `memhex.c` suple la falta de `od` en el busybox de la cámara. `setup.sh` del arnés: `linux-libc-dev` 7.3.8-1 (la 7.3.5-1 ya no está en Debian).
 - **Próximo paso exacto:** E26-R94-EXC-SILENT (exclusiones de Silent en `libObj`/`libSysDef` 3.21).
+
+## 07-12-2026 — E26-R94-EXC-SILENT: exclusiones y gris de Silent en 3.21
+- PARAMID = 0x9500 + índice (`libObj+0xfe4144`), VALUEID = índice (`+0xfe565c`); los mismos números que en la A6400.
+- `ExcMgr`: evaluadoras `libObj+0xa783cc` y `+0x9c0d40` barridas con Unicorn (`scripts/gui/exc_silent.py`): Silent ON solo fuerza NR larga OFF; nada fuerza Silent.
+- Gris: VALUEID→FactorId en `libObj+0xaf0f24`/`0xe32c30` (Silent ON = `0xa83`); `DefInh::sm_refTbl` es una matriz de bits 0x50f × 420 B; `0xa83` inhibe las FeatureId `0x16`, `0x146`, `0x148` (nombres pendientes: E26-R94-INH-FEAT).
+- **Próximo paso exacto:** E26-R94-INH-FEAT o E26-R94-BKPROP.
