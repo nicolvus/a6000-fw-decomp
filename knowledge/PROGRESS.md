@@ -1,5 +1,45 @@
 # Progreso — sistema de conocimiento Sony A6000
 
+## EMU-FID — EMU-FID-LIRO-WBI cerrada: el cero es de la cámara y la carga es determinista (08-12-2026, noche)
+
+Los cuatro pasos del encargo, con evidencia:
+
+* **(a) 16 arranques con la copia en sha256** (palanca `199`, `runs/liro-wbi-16-20261208-1140`, `hilos=2`): el
+  bloque del registro (`X = 0x43f7f5ee`, origen `PA 0x8303B515` = `PA 0x82FFF000 + 0x3c515`) es **idéntico y a
+  cero en los 16** (`sha256 ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7`, el de 4 096 ceros)
+  y la página del registro en el **destino** es idéntica en los 16 (`60ed437e…`).  6 de 16 con oops.
+* **(b) el escritor, con watchpoint físico**: `.bss` de la etapa 1 (ceros, `pc=0x4017a8e0`), el `memcpy` del
+  `cp_backup` (ceros, `pc=0x4017c514`) y el relleno de av-cam (`pc=0x438fb0e6`, valores `0x1000`, `0x15e8`,
+  `0x10ff`…).  **Ningún dispositivo**; el último en escribir es el relleno, 22-24 ms por delante en los limpios.
+* **(c) la carga del WBI es determinista**: el origen entero cambia en **20 B** entre arranques, todos en dos
+  registros de `log` del propio invitado (`0xc2100..0xc2110`, `0xe4148..0xe4150`), **fuera del bloque**.
+* **(d) el cero es de la cámara**, medido sin QEMU: el `nflasha5` de la cámara (repo principal,
+  `analysis/camera-dumps/nand-20261020/dev_nflasha5.bin`, `sha256 fe080cda9f330537f36d7e9e283ecd69e4e8096d974dbdd16d598a8cbdcf3f04`)
+  es byte a byte el del actualizador 3.21 (`WBI1`+1 164 secciones) y, decodificado con `fwtool`, da el bloque y
+  la página entera **a cero** (`runs/liro-wbi-wbi-camara-20261208/wbi-camara.json`).  Contra el volcado del
+  emulador: 51 508 B distintos, **0 en el bloque**; 80 páginas de 4 KiB no cero contra 82 (las dos de más son los
+  `log` del invitado).  El volcado del 05-11 es idéntico.  Ojo: el `nflasha5` de la maestra **no** es ése — es
+  `WBI1`+**999** secciones (`runs/esc184/nflasha5.bin`, `sha256 11baa397…`), lo selló **el invitado** en el
+  `SSBI Create Completed!` de la escalera (`LD3: Load Image WBI0 MODE#11 … 999 sections`), y la cámara también
+  resella (su volcado del 27-11 es `prof`+1 397, sin la región del bloque).
+* **(e) el cierre no llega a 0 y se dice por qué**: `completa.arranques_perfil(16, …, hilos=2)` sin palancas
+  (`runs/liro-wbi-16-limpio-20261208-1305`) → **`{"total": 16, "vigilante": 7, "oops": 8, "oops_trampa": 7,
+  "sin_pantalla": 2, "sin_foto": 4}`**: es una **carrera del invitado** entre el relleno del imager y el cliente
+  de LIRO, y el modelo no escribe en ese bloque, no decide el orden y no puede ordenar hilos del invitado.  El
+  octavo oops es de otra familia (`0x436c5142`, `b6`, 23,8 s).
+
+`EMU-FID-LIRO-OOPS` queda **abierta** con la causa y los escritores medidos; `C-30` pasa de provisional a
+**petición firme** pidiendo (1) oops de la cámara con su `Code:` y (2) los tiempos del imager tras reanudación
+cálida.  Herramienta nueva: palanca `199` (`scripts/emu/maquina/199-copia-calida-y-escritor.patch`, apagada por
+omisión) y `env_extra` por arranque en `completa.arranques_perfil`.  Tests `tests/emu`: 240 verdes, 21 saltados;
+ruff sin avisos nuevos.  Informe §17.28 y `docs/emu/informe-liro-wbi-20261208.md`.
+
+**Próximo paso exacto:** pedir **C-30** en su forma nueva (oops de la cámara con `Code:` + tiempos del imager) y,
+mientras llega, comparar sección por sección el `nflasha5` que sella el invitado (`WBI1`+999) con el de la cámara
+(`WBI1`+1 164) decodificando los dos con `fwtool`: si al sello del invitado le faltan secciones que la cámara sí
+guarda, la fidelidad de la escalera tiene trabajo ahí.  No volver a mirar el `cxd4115-wdt` (fiel, §17.27) ni el
+`memcpy` del `cp_backup` (copia lo que hay, y lo que hay es de la cámara).
+
 ## EMU-FID — D-37 cerrada: el vigilante es fiel y la sección del invitado no tiene final (08-12-2026, tarde)
 
 D-37 dejaba escrito un límite sin medir («la sección de `errind` cae alrededor de los 500 ms porque TCG tarda más»).

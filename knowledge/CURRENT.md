@@ -1,3 +1,20 @@
+> **Cierre del 08-12-2026 (5): EMU-FID-LIRO-WBI cerrada — el cero es de la cámara; el oops es una carrera del
+> invitado.** Los 16 arranques del perfil con `hilos=2` (palanca **`199`**, apagada por omisión) dejan el bloque
+> `X = 0x43f7f5ee` **idéntico y a cero en los 16** en el origen del `memcpy` del `cp_backup` (`PA 0x82FFF000`,
+> `+0x3c515`, `sha256 ad7facb2…`) y la página del destino idéntica en los 16; el único cambio del origen son **20 B**
+> de sellos de tiempo del `log` del invitado, fuera del bloque → **carga determinista** (el paso (c) no aplica).  El
+> cero **no** es del sellado emulado: el `nflasha5` de la cámara (repo principal,
+> `analysis/camera-dumps/nand-20261020/dev_nflasha5.bin`, `sha256 fe080cda…`) es byte a byte el del actualizador 3.21
+> (`WBI1`+1 164 secciones) y, decodificado con `fwtool`, tiene ese bloque y la página entera a cero, con 80 páginas de
+> 4 KiB no cero contra 82 del emulador (51 508 B de diferencia, 0 en el bloque).  Y el oops es una **carrera del
+> invitado**: el relleno de parámetros del imager (`FUN_438fb0cc`, `pc=0x438fb0e6`) llega 22-24 ms **después** que la
+> primera conversión que divide (`FUN_43b28d88` dentro de `osal_snd_sync_msg`, hilo `liro-kliro_99`); ningún
+> dispositivo escribe ese bloque (watchpoint físico).  Cierre sin palancas: **7 reinicios y 8 oops de 16**
+> (`runs/liro-wbi-16-limpio-20261208-1305`).  **C-30 pasa a petición firme** (oops de la cámara con su `Code:` y
+> tiempos del imager); lo que queda abierto es comparar sección por sección el `nflasha5` que sella el invitado
+> (`WBI1`+999, `SSBI Create Completed!`) con el de la cámara.  Informe §17.28 y
+> `docs/emu/informe-liro-wbi-20261208.md`.
+>
 > **Cierre del 08-12-2026 (4): D-37 cerrada con números — el vigilante es fiel y la sección del invitado no tiene
 > final.** El parche **`198-vigilante-trabajo-del-invitado`** (último de `orden.txt`, apagado por omisión) cuenta las
 > **instrucciones del invitado** (`include/hw/arm/a6k_instr.h` + `accel/tcg/cpu-exec.c`) y el vigilante las anota con
