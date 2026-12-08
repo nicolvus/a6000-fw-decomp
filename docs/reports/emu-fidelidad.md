@@ -3604,3 +3604,20 @@ cierre no es determinista: la misma pila da 13 de 16 pantallas y 2 de 3 tiempos 
 En las **nueve** corridas de hoy: **3 verdes, 3 sin pantalla y sin foto, 1 con pantalla y sin JPEG, 2 muertas por OOM**. Las dos muertas por OOM **no son del invitado**: QEMU termina con `código -9` y el `journalctl -k` nombra el PID que el núcleo mató por falta de memoria; van a la cuenta del anfitrión, no a una divergencia. De las tres que no llegan a la pantalla, las tres tienen la **misma firma medida** en el `qemu.log`: `grep -c S2REQ` = **0** y `grep -c CAIF` = **0** — la conversación con el sub-micro no empieza nunca —, mientras que un arranque bueno del mismo perfil deja `S2REQ high` → `CAIF micro -> CPU` → `EXP_READY high` y llega a la pantalla en **18,1 s** (`runs/d38-1qemu-20261208/b1/vm/qemu.log`, `S2REQ` = 2). Hay dos variantes del corte: el registro se para tras `sub-micro: primera medida disponible` **sin ningún reinicio** (17 líneas) o tras `sub-micro off data … cold` con **1** `watchdog expired` a 8 638 ms (28 líneas), y una tercera en la que, después del reinicio, el cargador vuelve con `Load Image WBI1 MODE#11 (RMEM kept)` y el vigilante **reinicia cada ~40 s** (5 reinicios: 20,3 / 62,9 / 102,6 / 143,6 s). Los tres «sin pantalla» de (a) con `hilos=2` (`b9`, `b11`, `b14`, con 2-3 reinicios cada uno) son el mismo desenlace. Es **D-39**; el mecanismo no está separado (no se ha medido si el invitado está parado o sólo lento: el test de tiempos no instrumenta el PC) y por eso entra con la evidencia y sin causa.
 
 **(D-38, medido aparte y con un solo QEMU.)** Seis arranques del mismo perfil, **de uno en uno** (`runs/d38-1qemu-20261208/medida.json`, con la carga del anfitrión anotada en cada uno: 3,62-7,95 y 2,7-4,0 GB disponibles): **6 de 6 con foto** (3,2-4,0 s, todas al primer intento), **los seis con el mismo último `zma0` = 127** y 5 de 6 con la pantalla de disparo a **18,1 s** clava. **El modo «pantalla y sin JPEG» de `b10`/`b13` no se reproduce con un QEMU (0 de 6)**, y el sexto arranque enseña por qué hay que mirar más de una cosa: `b0` no confirmó pantalla en 60 s (capturas negras) **pero disparó en 4,0 s**, su `PC` de la CPU0 avanzó de `0x4005274c` a `0x40049e9c` (el reposo del núcleo, el mismo valor que dejó la cámara en el volcado de §17.34) y la imagen volvió con brillo 9,3: **una captura negra no prueba un invitado parado**, es el monitor apagado de D-24/D-29. Lo que no está demostrado es por qué con dos QEMU el invitado deja de atender el disparo: no se ha medido ni la entrega de la tecla ni su consumo, así que **D-38 pasa a `ACOTADA` con el factor medido (2 de 16 con `hilos=2` contra 0 de 6 con uno) y el mecanismo sigue sin medir**. Cotas y esperas, otra vez, sin tocar.
+
+**(j) La auditoría del coordinador, dos corridas más de tiempos (14:16-14:21).** Para no dar por bueno el
+«no se cumple» de (i) sin comprobarlo, se repitieron las corridas desde fuera del subagente, con el
+`A6000_COMPLETO` de esta caché y sin ningún `qemu-system-arm` vivo antes de cada una:
+
+| corrida | carga (1/5/15 min) al empezar | resultado | detalle |
+|---|---|---|---|
+| 1 | 1,13 / 2,28 / 3,72 | **1 failed, 2 passed** en 183,6 s | el invariante de (d) otra vez: `sin pantalla` en 120 s |
+| 2 | 11,79 / 7,20 / 5,38 | **3 passed** en 29,8 s | pantalla y foto dentro de cota |
+
+El anfitrión no estaba libre en ninguna de las dos: en el momento de la corrida 2 había **dos `python3`
+ajenos** (PID 927606 al 99,6 % de CPU y 924623 con 861 MB) y `Swap:` **16 375 de 16 383 MB usados**, o sea
+la swap llena y 725 MB libres. Es la misma presión de memoria que mató dos QEMU por OOM en (i). Conclusión
+honesta: **la serie de tres verdes seguidas no está demostrada**, y las dos causas candidatas están
+medidas pero no separadas — (1) el atasco del invitado con `S2REQ=0`/`CAIF=0` antes de hablar con el
+sub-micro (**D-39**, que es del invitado o del arnés) y (2) la falta de memoria del anfitrión, que mata
+QEMU y alarga el arranque. Hasta que el anfitrión esté solo, la serie no se puede dar por buena.
