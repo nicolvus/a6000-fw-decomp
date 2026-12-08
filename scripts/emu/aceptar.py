@@ -350,7 +350,11 @@ def main() -> int:
     ap.add_argument("nand", type=Path, nargs="?")
     ap.add_argument("carpeta", type=Path, nargs="?", default=Path("build/emu/aceptar"))
     ap.add_argument("--paquete", type=Path, help="firmware_packed.dat o firmware.tar que se dice estar probando")
-    ap.add_argument("--segundos", type=int, default=180)
+    # 300 y no 180: con la tarjeta de la cámara (CSD v2, 30 GiB) el invitado se pasa más de 180 s
+    # construyendo el índice de imágenes de la tarjeta y hasta que no llega a la pantalla de disparo el
+    # disparador no hace nada (medido el 07-12: `runs/bis-e-camara-largo`, foto a los 16 s de pulsar
+    # tras 300 s de espera; con 90-180 s, ninguna)
+    ap.add_argument("--segundos", type=int, default=300)
     ap.add_argument("--dialogos", type=int, default=4)
     ap.add_argument("--solo-offline", action="store_true")
     ap.add_argument("--json", action="store_true", help="imprime el informe JSON en lugar del resumen")

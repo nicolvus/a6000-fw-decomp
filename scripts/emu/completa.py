@@ -617,7 +617,7 @@ def listo(s: Sesion, carpeta: Path, dialogos: int = 0) -> int:
     return pulsadas
 
 
-def prueba(nand: Path, carpeta: Path, *, sensor: Path | None = None, segundos: int = 150,
+def prueba(nand: Path, carpeta: Path, *, sensor: Path | None = None, segundos: int = 300,
            dialogos: int = 4) -> dict:
     """Autoprueba de la máquina completa (equivalente a autoprueba.py del arnés de UI): arranca con SD y sensor,
     comprueba que MENU abre y cierra el menú y que el disparador deja una foto en la SD. PASS/FAIL con evidencia."""

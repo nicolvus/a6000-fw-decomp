@@ -62,6 +62,12 @@
 > `runs/bis-c-sin190-4gb`. Descartados `190`, la NAND y el FAT. Queda ver qué campo del CSD/OCR/SCR consulta el
 > driver para no escribir; las verificaciones de D-04 y D-34 y la aceptación quedan pendientes de repetir
 > (`EMU-FID-RE-VERIF`).
+> (10) **D-36 cerrada y la aceptación sin rojos (`runs/acept-190d`).** La causa era el **índice de la tarjeta**:
+> con la de la cámara el invitado tarda más de 180 s en construirlo y hasta la pantalla de disparo `spc` no hace
+> nada; con **300 s** de espera (defecto nuevo de `aceptar.py` y `completa.prueba`) la foto sale a los 16 s
+> (`runs/bis-e-camara-largo`). Con el detector por contenido: **14 pasos medidos en verde y 0 rojos**
+> (`foto`, `cola`, `fn`, `menu`, `apagado` incluidos); solo 3 bloqueados ajenos al modelo (arranque en frío
+> opt-in, `verifica` sin la referencia 3.80 y `funcion_pp` por D-08).
 
 > **Revisión del 07-12-2026 (§17.9).** (1) **D-33 cerrada en caliente (parche `188`)**: el aviso volvía porque las
 > corridas lo **cancelaban** (la fecha quedaba «No ajustado») y porque el modelo seguía en `DATE[1]` tras poner la hora;

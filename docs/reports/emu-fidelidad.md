@@ -1466,3 +1466,12 @@ la medida era el `DSC04308.JPG` de la plantilla) y **D-34/`190`** (`runs/temp-ve
 el mismo fichero). Ninguna de las dos prueba ya lo que decía: la foto de verdad, con el detector por
 contenido, **no sale con la tarjeta de la cámara** y sí con una de 4 GiB. La aceptación `build-acept-sd`
 (12 verdes) queda en la misma duda: su paso `foto` usaba la detección por nombre.
+
+**(h) La aceptación, sin rojos (`runs/acept-190d`).** Con la espera en **300 s** (el defecto nuevo de
+`aceptar.py`) y los detectores por contenido, la aceptación completa con la pila actual y la tarjeta de la
+cámara da **14 pasos medidos en verde y 0 rojos**: `pila`, `devinfo`, `inject`, `arranque`, `ui`, `estado`,
+**`foto` (`DCIM/10040101/DSC04309.JPG`)**, `cola` (a ceros como la cámara, C-19), `pantallas`, `fn`, `menu`,
+`funciones`, `apagado`. Quedan **tres bloqueados, ninguno del modelo**: `arranque_frio` (opt-in, 3 saltados),
+`verifica` (falta la referencia 3.80, `analysis/gui/g22/base-380.tar`, que no está versionada) y
+`funcion_pp` (**D-08**: el ISP emulado no aplica el Picture Profile). El veredicto sale `NO LISTO` y no
+`LISTO` solo por esos bloqueos: no hay ni un `FAIL`.

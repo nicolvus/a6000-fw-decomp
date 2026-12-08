@@ -1730,3 +1730,14 @@ traza `sdcard_*` **no registra un solo CMD24/CMD25** (`runs/bis-b-camara-traza`)
 de la NAND (la sellada no cambia) y el FAT (BPB sano en las dos). D-36 queda **ACOTADA** con el siguiente paso
 (qué campo del CSD/OCR/SCR lee el driver) y las verificaciones de D-04 (`runs/sd-camara`), D-34
 (`runs/temp-verifica`) y la aceptación `build-acept-sd` quedan marcadas para repetir (`EMU-FID-RE-VERIF`).
+
+### 07-12-2026 (noche, 3) — D-36 cerrada: el índice de la tarjeta; aceptación sin rojos
+
+La causa del «el disparador no escribe» era el **índice de imágenes de la tarjeta**: con la de la cámara
+(CSD v2, 30 GiB) el invitado se pasa más de 180 s construyéndolo y hasta la pantalla de disparo `spc` no
+hace nada; con 300 s de espera la foto sale a los 16,0 s de pulsar (`runs/bis-e-camara-largo`). El defecto
+de `aceptar.py`/`completa.prueba` pasa a 300 s. Con el detector por contenido (`sd_fotos` sha256) y
+`foto_valida` (>1 s), la aceptación completa con la pila actual y la tarjeta de la cámara da **14 pasos en
+verde y 0 rojos** (`runs/acept-190d`: `foto` = `DSC04309.JPG`, `cola`, `fn`, `menu`, `apagado`), con solo
+tres bloqueados ajenos al modelo (`arranque_frio` opt-in, `verifica` sin la referencia 3.80 y `funcion_pp`
+por D-08).
