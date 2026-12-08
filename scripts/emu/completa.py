@@ -1258,6 +1258,21 @@ def vuelca(nand: Path, salida: Path) -> Path:
 # Un `stage 1` normal tarda ~1 s y el `stage 2` del actualizador 1,8 s, así que 4 min sin mover
 # `klog`/`ulog` es un atasco y no una etapa lenta.
 UMBRAL_ATASCO_S = 240.0
+# Tope del arnés, no umbral que tape el rojo: cuando el `atasco` salta se espera esta gracia por si
+# era una etapa lenta y **se cierra la corrida como NO sellada** (`corte: "atasco"`, con su
+# `atasco.json`). Sin esto, una escalera USB atascada gastaba los 30 min del tope de la escalera
+# esperando un `SSBI` que no iba a llegar: medido el 08-12, 28,6 de los 53,8 min de `runs/d35/usb1`
+# (la última escritura en la NAND es de las 04:39:46 y la corrida acabó a las 05:08:21).
+GRACIA_ATASCO_S = 90.0
+
+
+def corta_por_atasco(t_atasco: float | None, ahora: float) -> bool:
+    """¿Ya se puede cerrar la corrida porque el encendido no avanza? (D-35)
+
+    `t_atasco` es cuándo saltó el `atasco`; se deja pasar `GRACIA_ATASCO_S` por si era una etapa
+    lenta. Es un tope del arnés: la corrida se cierra **no sellada**, no se da por buena.
+    """
+    return t_atasco is not None and ahora - t_atasco >= GRACIA_ATASCO_S
 
 
 def marcas_cargador(qemu_log: str, tope: int = 12) -> list[str]:
@@ -1381,7 +1396,13 @@ def escalera(paquete: Path | None, carpeta: Path, *, setting: list[Path] = (), m
              updater: bool = False) -> dict:
     """Instala, deja correr la escalera BIS sin tocar nada hasta `SSBI Create Completed!` y vuelca nflasha5.
     usb=True instala el .dat por el cable USB virtual con el actualizador de Sony (Darwin) sobre la NAND de la cámara,
-    en vez de escribir las particiones desde el PC; la escalera arranca sola al reiniciar, como en la cámara."""
+    en vez de escribir las particiones desde el PC; la escalera arranca sola al reiniciar, como en la cámara.
+
+    Topes del arnés (no umbrales que tapen el rojo; un cierre por tope deja la corrida NO sellada y
+    se apunta en `corte`): `minutos` es el tope de la escalera ya instalada; si el encendido deja de
+    avanzar, `UMBRAL_ATASCO_S` (240 s sin mover el anillo del núcleo) marca el atasco y
+    `GRACIA_ATASCO_S` (90 s) después la corrida se cierra con `corte: "atasco"` y su `atasco.json`.
+    """
     carpeta.mkdir(parents=True, exist_ok=True)
     # por USB se parte de la cámara tal como está (reanudando su WBI, como la cámara real)
     n = nand(None if usb else paquete, carpeta / "escalera.nand", dump=dump, setting=setting,
@@ -1405,7 +1426,7 @@ def escalera(paquete: Path | None, carpeta: Path, *, setting: list[Path] = (), m
             fin = time.time() + minutos * 60
         # Cada 15 s se anota el avance y cada minuto se guarda la pantalla del invitado: la escalera pinta su
         # propio progreso, y el anillo de klog por sí solo ya engañó una vez (D-12).
-        avance, ultimo_png, ultimo_cambio, ev_atasco = [], 0.0, time.time(), None
+        avance, ultimo_png, ultimo_cambio, ev_atasco, t_atasco, corte = [], 0.0, time.time(), None, None, None
         while time.time() < fin and s.vivo():
             time.sleep(15)
             klog = s.klog()
@@ -1426,13 +1447,18 @@ def escalera(paquete: Path | None, carpeta: Path, *, setting: list[Path] = (), m
                     ev["marcas"] = marcas_cargador(s.qemu_log())
                 except OSError as e:      # el monitor ya no contesta: se guarda lo que haya
                     ev["cpus"] = f"no: {e}"
-                ev_atasco = ev
+                ev_atasco, t_atasco = ev, time.time()
                 (carpeta / "atasco.json").write_text(json.dumps(ev, indent=1, ensure_ascii=False))
+            # Tope del arnés (D-35): un encendido atascado se detecta en minutos, no en la hora del
+            # tope de la escalera. Se cierra NO sellada y con `atasco.json`, no se da por buena.
+            if corta_por_atasco(t_atasco, time.time()):
+                corte = "atasco"
+                break
             if time.time() - ultimo_png > 60:
                 ultimo_png = time.time()
                 s.captura(carpeta / f"pantalla-{int(ultimo_png) % 100000}.png")
             if any(SELLADO.decode() in ln for ln in klog):
-                sellado = True
+                sellado, corte = True, "sellada"
                 time.sleep(20)          # que termine pm_finish y el arranque
                 s.captura(carpeta / "pantalla.png")
                 break
@@ -1446,7 +1472,7 @@ def escalera(paquete: Path | None, carpeta: Path, *, setting: list[Path] = (), m
     # valor de la cámara. Se dice en el JSON para que ningún veredicto de sellado se lea como fiel.
     devinfo_usado = os.environ.get("A6K_DEVINFO", "camara")
     fiel = devinfo_usado.strip().lower() in ("camara", "cámara", "real")
-    res = {"sellada": sellado, "pasos": pasos, "nand": str(n), "atasco": ev_atasco,
+    res = {"sellada": sellado, "corte": corte, "pasos": pasos, "nand": str(n), "atasco": ev_atasco,
            "esperando_pc": esperando_pc(s.qemu_log()),
            "devinfo": devinfo_usado, "devinfo_fiel": fiel,
            "nota_fidelidad": None if fiel else

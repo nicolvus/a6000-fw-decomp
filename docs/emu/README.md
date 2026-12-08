@@ -309,6 +309,14 @@ A6000_ESCALERA=1 A6000_PAQUETE=... $M/.venv/bin/python -m pytest tests/emu/test_
 `SSBI Create Completed!`; luego vuelca `nflasha5` a `CARPETA/nflasha5.bin`. Con `--usb` instala por el
 cable USB virtual con el actualizador de Sony (Darwin), como la cámara.
 
+**Topes del arnés** (ninguno tapa el rojo: si se agotan, la corrida queda NO sellada y se apunta en
+`corte`): `--minutos` es el tope de la escalera ya instalada (20 por defecto); y, para un encendido que
+deja de avanzar, `UMBRAL_ATASCO_S` = 240 s sin mover el anillo del núcleo (`klog`) más
+`GRACIA_ATASCO_S` = 90 s, tras los cuales la corrida se cierra con `corte: "atasco"` y su
+`atasco.json` (CPU y marcas del cargador). Medido el 08-12 en `runs/d35/usb1`: 28,6 de los 53,8 min de
+una escalera `--usb` eran esa espera muerta —la NAND no se escribía desde las 04:39:46 y la corrida
+acabó a las 05:08:21—, mientras que la instalación de Darwin, que sí hace trabajo, son 23,3 min.
+
 Con `--updater` (o `--usb`) deja `/setting/updater/mode`, que es lo que el actualizador escribe antes de
 reiniciar: Loader3 entonces arranca el **núcleo del actualizador** (`nflasha1:/boot/vmlinux.bin`, 977 KB)
 en vez del de la cámara (3,4 MB), que es el camino real de la escalera.

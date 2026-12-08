@@ -90,3 +90,30 @@ def test_escalera_apunta_el_atasco():
     assert "atasco.json" in trozo
     assert '"atasco"' in trozo
     assert trozo.index("atasco.json") < trozo.index("escalera.json")
+
+
+def test_la_gracia_del_atasco_cierra_la_corrida():
+    """El atasco no se queda esperando el tope de la escalera: 90 s de gracia y se corta."""
+    assert K.corta_por_atasco(None, 1e9) is False                  # sin atasco no se corta nada
+    t = 1000.0
+    assert K.corta_por_atasco(t, t + K.GRACIA_ATASCO_S - 1) is False   # la gracia se respeta
+    assert K.corta_por_atasco(t, t + K.GRACIA_ATASCO_S) is True
+
+
+def test_el_tope_de_un_encendido_atascado_se_mide_en_minutos():
+    """Medido en `runs/d35/usb1`: 28,6 de 53,8 min eran la espera muerta del tope de la escalera.
+
+    El tope del arnés para un encendido que no avanza son `UMBRAL_ATASCO_S` + `GRACIA_ATASCO_S`; si
+    sube de 10 min, un encendido atascado vuelve a costar la hora que se midió.
+    """
+    assert K.UMBRAL_ATASCO_S + K.GRACIA_ATASCO_S <= 600.0
+
+
+def test_escalera_corta_por_atasco_y_lo_dice_en_su_json():
+    """`escalera` cierra la corrida con `corte: "atasco"`: tope del arnés, no un sello."""
+    fuente = (RAIZ / "scripts/emu/completa.py").read_text(encoding="utf-8")
+    trozo = fuente[fuente.index("def escalera("):fuente.index("class Servicio:")]
+    assert "if corta_por_atasco(t_atasco, time.time()):" in trozo
+    assert 'corte = "atasco"' in trozo
+    assert '"corte": corte' in trozo
+    assert trozo.index('corte = "atasco"') < trozo.index("escalera.json")
