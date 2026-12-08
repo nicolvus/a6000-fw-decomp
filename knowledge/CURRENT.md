@@ -104,6 +104,12 @@
 > 5 de 16 arranques → nueva ficha **EMU-FID-LIRO-OOPS**. La cámara también reinicia con un oops (`WDT:RSTREQ_STAT` +
 > `BUG at wdt.c:182` + `WARMBOOT` en su volcado), así que el vigilante se queda fiel y el límite escrito es la velocidad
 > de TCG (la sección de `errind` cae alrededor de los 500 ms). §17.16; `tests/emu/test_vigilante_pausa.py`.
+> (15) **Aceptación completa sobre el perfil «cámara en uso», sin rojos (08-12, §17.18).** `runs/acept-perfil-20261208`:
+> **15 PASS, 0 FAIL** y sólo los bloqueos conocidos (`arranque_frio` opt-in, `funcion_pp` por D-08); `verifica`
+> mide en esta ruta (36 comprobaciones, `todo_ok`) y `foto` deja `DSC03046.JPG` 6000×4000 con la cola a ceros.
+> Tres corridas **seguidas** de `A6K_TIEMPOS=1 pytest tests/emu/test_tiempos_camara.py`: pantalla **18,1 / 16,1 /
+> 24,6 s** y foto **3,2 s** (cotas 60 s y 4,0 s, intactas). El reinicio de `EMU-FID-LIRO-OOPS` salió **2 de 5**
+> arranques sin poner rojo ningún paso; el arreglo sigue en `EMU-FID-LIRO-WBI`.
 
 > **Revisión del 07-12-2026 (§17.9).** (1) **D-33 cerrada en caliente (parche `188`)**: el aviso volvía porque las
 > corridas lo **cancelaban** (la fecha quedaba «No ajustado») y porque el modelo seguía en `DATE[1]` tras poner la hora;

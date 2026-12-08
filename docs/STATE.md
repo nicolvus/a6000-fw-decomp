@@ -910,3 +910,15 @@ sola vez en toda la bota, en ese `memcpy` del núcleo. No hay dispositivo del mo
 **el vigilante sigue siendo fiel** (D-37) y lo que queda abierto es el contenido del WBI →
 `EMU-FID-LIRO-WBI`. Medido: 16 arranques, 8 reinicios, 6 oops y **los 6 son la trampa**; 14 con foto.
 Detalle y direcciones en `docs/reports/emu-fidelidad.md` §17.17.
+
+**Con la pila hasta `190`, la aceptación completa sobre el perfil «cámara en uso» no tiene rojos**
+(08-12-2026, §17.18): 15 pasos en verde y **sólo** los dos bloqueos conocidos (`arranque_frio`, opt-in sin
+`A6000_FRIO`/`A6000_NAND`; `funcion_pp`, el ISP emulado no aplica el Picture Profile, D-08). `verifica` mide
+en esta ruta (**36 comprobaciones, `todo_ok`**, base 3.80 rehecha del 3.38, juego de funciones del
+`container.json`) y `foto` deja `DSC03046.JPG` de 6000×4000 con la cola a ceros. Las tres corridas seguidas
+de `tests/emu/test_tiempos_camara.py` dan **18,1 / 16,1 / 24,6 s** a la pantalla de disparo y **3,2 s** de
+foto (cotas 60 s y 4,0 s: no se tocan). Lo que queda como límite es de antes: el oops de LIRO reinicia el
+vigilante en **2 de 5** arranques de esta sesión (`EMU-FID-LIRO-OOPS`/D-37), y aun así **0 de 5** sin
+pantalla y **5 de 5** con foto. Un `watchdog expired` en el `qemu.log` de una corrida no invalida el paso
+—se lee con su log— pero mientras `EMU-FID-LIRO-WBI` siga abierto cualquier paso puede caer en un reinicio
+y hay que repetir la corrida entera, no bajar esperas.

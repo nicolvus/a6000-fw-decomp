@@ -1885,3 +1885,18 @@ Cambio de código: `completa.TRAMPA_DIV0`, `oops_pc()` y `arranques_perfil()[oop
 `tests/emu/test_liro_oops_div0.py` (falla antes). Cierre: **8 de 16** reinicios, 6 oops y los 6 de la
 trampa, 14 con foto (`runs/liro-oops-16.out`) — el criterio de 0 reinicios **no** se alcanza y el arreglo
 pasa a `EMU-FID-LIRO-WBI` con tres medidas exactas escritas. §17.17.
+
+### 08-12-2026 (03:20) — aceptación completa sobre el perfil sin rojos y tres corridas de tiempos seguidas
+
+Rama `cfw/emu-fidelidad`, pila hasta `190`, `A6000_COMPLETO=~/.cache/a6000-emu/emu-fidelidad`. La orden del
+encargo entera (offline + máquina + `primera_vez`) sobre `runs/esc184/escalera.nand` y copias de
+`runs/esc184/perfil-camara`, con el `.dat` de `cfw428-listo2`: `runs/acept-perfil-20261208` da **15 PASS, 0
+FAIL** y los dos bloqueos conocidos (`arranque_frio` opt-in; `funcion_pp`, D-08). `verifica` en verde en esta
+ruta (36 comprobaciones, `todo_ok`), `foto` `DSC03046.JPG` 6000×4000 con la cola a ceros y `apagado` limpio;
+`runs/liro-oops-…` no se repitió: el reinicio del vigilante salió **2 de 5** arranques de la sesión y no puso
+rojo ningún paso. Tres corridas **seguidas** de `A6K_TIEMPOS=1 pytest tests/emu/test_tiempos_camara.py`:
+**18,1 / 16,1 / 24,6 s** de pantalla y **3,2 s** de foto, con las cotas intactas (60 s y 4,0 s). Cambio de
+código: `A6K_TIEMPOS_JSON` en el test (`8234bbe6`), que escribe la medida antes de juzgarla para que un rojo
+también deje números. Trampa medida: `--basetemp` dentro de `runs/` rompe el arranque con `AF_UNIX path too
+long` (145 > 108 caracteres). Fichas: `EMU-FID-ACEPTACION` cerrada y `EMU-FID-LIRO-OOPS` con la frecuencia
+nueva. §17.18.

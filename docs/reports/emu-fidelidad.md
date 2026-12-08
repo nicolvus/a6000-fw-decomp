@@ -1932,3 +1932,94 @@ sesión sirvió para confirmar `FUN_4379bb90` como productor YC/VD (ya documenta
 `TypeError: string indices must be integers`) y una conexión que se cierra sin enviar la línea deja el bucle
 `while not data.endswith(b"\n"): data += c.recv(...)` girando para siempre y bloquea el `listen(4)` (matado por
 PID; la siguiente sesión hay que abrirla con un cliente que siempre mande la línea).
+
+### 17.18 La aceptación completa sobre el perfil «cámara en uso», sin rojos, y tres corridas de tiempos (08-12-2026)
+
+**(a) Qué se corrió.** La orden del encargo, entera (pasos offline + máquina + `primera_vez`), sobre la
+pila que termina en `190` y el `.dat` entregado del 4.28:
+
+```bash
+A6000_COMPLETO=~/.cache/a6000-emu/emu-fidelidad python scripts/emu/aceptar.py \
+  $A6000_COMPLETO/runs/esc184/escalera.nand \
+  $A6000_COMPLETO/runs/acept-perfil-20261208 \
+  --paquete /home/nicolas/Documents/a6000/work/camara-integrado/build/cfw428-listo2/package-4.28/firmware_packed.dat \
+  --segundos 180 --json
+```
+
+La NAND que se le pasa es la **maestra de solo lectura** `runs/esc184/escalera.nand` y sólo la usa el paso
+`primera_vez` (copia con `cp --reflink=auto` para medir el arranque con el reloj perdido); el resto de la
+máquina corre sobre `completa.copia_perfil()`, es decir sobre una copia de `runs/esc184/perfil-camara`
+(`rtc-persist` + `submicro-mem`).
+
+**(b) Veredicto paso a paso** (`runs/acept-perfil-20261208/aceptacion.json`): **0 rojos**, 15 verdes y los
+2 bloqueos conocidos. `veredicto: NO LISTO` con `causa: bloqueados: ['arranque_frio', 'funcion_pp']` — el
+veredicto del arnés exige que no quede **ningún** bloqueo, así que la palabra «LISTO» no se toca; lo que se
+mide es que no hay ningún paso en rojo.
+
+| paso | ok | detalle medido |
+|---|---|---|
+| `pila` | PASS | `ORDEN: todo cumple` (la pila termina en `190`) |
+| `devinfo` | PASS | 6 pruebas (bytes del chip de la cámara) |
+| `inject` | PASS | 4 pruebas (equivalencia con el `.dat`) |
+| `arranque_frio` | BLOQ | 3 `skipped`: es opt-in (`A6000_FRIO`/`A6000_NAND`) y necesita una NAND de fábrica provisionada. **Bloqueo conocido**, no rojo |
+| `verifica` | PASS | **36 comprobaciones, `todo_ok`**, con la base 3.80 rehecha del 3.38 y el juego de funciones sacado del `container.json` del paquete (nada de banderas) |
+| `arranque` | PASS | userland hablando (`ulog` 254); `init (1)` **no** está en el anillo porque el reinicio del vigilante lo borró, y el criterio del paso es llegar a uno de los dos |
+| `ui` | PASS | pantalla de disparo no negra (18 971 B) |
+| `estado` | PASS | firma `adb06739050359fd`, Backup leído sin OCR, `klog` con `mmca10: p1` |
+| `foto` | PASS | `DCIM/10140102/DSC03046.JPG`, 708 710 B, sha256 `3290d6997afd572e…`, 6000×4000, `EOI=ffd9` |
+| `primera_vez` | PASS | con el reloj perdido pide área/fecha/hora (fiel: es una cámara recién instalada) |
+| `cola` | PASS | la cola del JPEG hasta 819 200 B queda a ceros y la relectura no cambia nada (C-19) |
+| `pantallas` | PASS | 2 despertares del monitor, brillos 9,3 y 10,0 (D-24) |
+| `funcion_pp` | BLOQ | PP1 → Off (`09`) leído del Backup y segunda foto `DSC03047.JPG` con el **mismo** hash de píxeles (`58e5c175d6a72168`): el ISP emulado no aplica el ajuste. **Bloqueo conocido (D-08)** |
+| `fn` | PASS | rejilla de Fn con la celda 1 resaltada, cerrada con `f` |
+| `menu` | PASS | se abre en la pestaña 3 y la flecha derecha la lleva a la 4 con firma distinta |
+| `funciones` | PASS | selectores del CFW en el Backup de la cámara que corre (`pp 09`, `film_kodak 00`, `nr 02`); el gancho de `0x438C6F68` se informa (`00000000`) y **no** decide |
+| `apagado` | PASS | apagado limpio (`OFF_BY_KEY`) |
+
+**(c) Las tres corridas de tiempos, seguidas y sin tocar cotas**
+(`A6K_TIEMPOS=1 pytest tests/emu/test_tiempos_camara.py`, un QEMU solo):
+
+| corrida | resultado | pantalla de disparo | del disparo al JPEG | foto | reinicios del vigilante |
+|---|---|---|---|---|---|
+| `tiempos-1` | **3 passed** en 21,9 s | **18,1 s** | **3,2 s** | `DSC03046.JPG` | 0 |
+| `tiempos-2` | **3 passed** en 20,0 s | **16,1 s** | **3,2 s** | `DSC03046.JPG` | 0 |
+| `tiempos-3` | **3 passed** en 28,4 s | **24,6 s** | **3,2 s** | `DSC03046.JPG` | **1** (8 225 ms) |
+
+Las tres dentro de las cotas del test (60 s de pantalla y 4,0 s de foto, las de `runs/d33-final`): el
+peor caso medido es **24,6 s** y **3,2 s**, con el anfitrión sin carga. La tercera corrida arrancó dos
+veces por el vigilante y aun así salió verde, con la pantalla 6-8 s más tarde — que es exactamente la
+firma del suceso conocido, no un fallo del CFW. Los números de cada corrida los deja el propio test en
+`tiempos-<i>.json` (ver (f)).
+
+**(d) El límite conocido, contado en esta sesión.** `EMU-FID-LIRO-OOPS` / D-37: el invitado toma un oops
+en `liro-kliro_99` (trampa de división `0/0` de `av-cam` en `0x43a3aa5a`), su camino de error se queda con
+las interrupciones cortadas más de 500 ms y el `cxd4115-wdt` reinicia. Frecuencia ya medida el 08-12 con
+dos QEMU a la vez: **8 de 16** arranques con reinicio, **1 de 16** sin pantalla, **14 de 16** con foto.
+En esta sesión, cinco arranques en total (2 de la aceptación + 3 de los tiempos) y **2 con reinicio**
+(`acept-perfil-20261208/vm/qemu.log`, 8 771 ms; `tiempos-3`, 8 225 ms), **0 sin pantalla** y **5 con foto**.
+No se ha tocado ninguna espera ni ninguna cota, y el paso `foto` de la aceptación salió en verde en el
+primer arranque **a pesar** del reinicio (el JPEG llega a los ~11 s del arranque de la interfaz, muy lejos
+de los 180 s del paso). Donde se cuenta el suceso es en `completa.arranques_perfil()` (`vigilante`,
+`oops_pc`, `oops_trampa`); en la aceptación se lee del `vm/qemu.log` que se guarda al lado del JSON.
+
+**(e) Lo que sigue abierto.** (1) `EMU-FID-LIRO-WBI`: el cero del bloque de parámetros que LIRO restaura de
+su copia cálida — es lo que dispara el oops y, con él, el reinicio; mientras no se cierre, la aceptación
+puede caer en un reinicio y hay que repetirla (por eso el paso `foto` reintenta y el informe de la corrida
+se lee con su `qemu.log`). (2) `EMU-FID-TEMP-IMAGER-VALOR`: el 655 del ADC es el termistor de caja, no el
+del imager. (3) `arranque_frio` sigue siendo opt-in: medirlo en la aceptación exige pasar `A6000_FRIO=1` y
+una NAND de fábrica. (4) `funcion_pp` seguirá bloqueado hasta que el ISP emulado aplique el Picture
+Profile (D-08).
+
+**(f) Una trampa del arnés, medida y evitada.** Las tres corridas de tiempos escriben su medida en
+`tiempos-<i>.json` (`A6K_TIEMPOS_JSON`, añadido al test en `8234bbe6`; no cambia ninguna cota) y su salida
+de pytest en `tiempos-<i>.txt`. La primera tentativa de guardar además la VM dentro de la carpeta de la
+corrida (`--basetemp=runs/acept-perfil-20261208/tmp-tiempos-i`) murió en **12 s** con
+`OSError: AF_UNIX path too long`: el socket del monitor es `…/tiempos/vm/mon.sock`, 145 caracteres frente
+al máximo de 108, y el fallo es del arnés, no de la cámara. Por eso la VM vive en `/tmp/a6kt-<i>` y lo que
+se guarda junto a la corrida son los números, la salida y el `qemu.log` de cada arranque
+(`tiempos-<i>-qemu.log`).
+
+**(g) Rutas.** `runs/acept-perfil-20261208/{aceptacion.json,aceptacion.out,offline.json,verifica.json,
+sd-fotos.json,tiempos-{1,2,3}.{json,txt},tiempos-{1,2,3}-qemu.log,vm/qemu.log,*.png}` — los `*.nand` y los
+`sd.img` de la corrida se borraron al cerrar, como pide la regla (eran 61 GB aparentes y 162 MB
+exclusivos, `btrfs filesystem du`). Maestras intactas: `runs/esc184/{escalera.nand,perfil-camara/}`.
