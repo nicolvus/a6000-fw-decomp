@@ -64,6 +64,26 @@
 > invitado entra y reescribe `0xF3015300`, pero falla por trama en `rcct_DistCorrectionV` (142 en 100 s; 0 en P) y
 > no graba fichero. Petición a la cámara: **C-28** y **C-29**. Informe §17.26; tests 224 verdes.
 >
+> **Cierre del 08-12-2026 (7): `-icount` no arranca por la reanudación con la MMU, y la palanca del reloj no
+> mueve el oops.** `-icount shift=0`, `shift=3` y `auto` paran el invitado en el mismo sitio y el **monitor sí
+> responde** (`info status` 0,3-0,5 ms; `screendump` 4-56 ms, PNG negro de 973 B): la nota vieja («el monitor deja
+> de responder») era una inferencia del PNG congelado. CPU0 en modo ABT en el vector de *data abort* `0xffff0010`
+> (`b 0xffff0280`) con `sp_abt=0`, `DFSR_S=0x817` (*translation fault* de escritura, `DFAR_S=0`) e `IFSR_S=0x2d`
+> (*permission fault*, `IFAR_S=0x80052484`), justo después de que el código de reanudación (`0x400523bc`) vuelva a
+> encender la MMU en `0x40052460`; las otras tres CPU se quedan en el reposo de la etapa 1 (`0x8004e738`), los 16
+> canales del `cxd4115` leen 0 y no hay ningún `cxd4115_fire` nuevo tras el salto `LD3` → **no hay dispositivo en
+> el camino: límite de `-icount` con esta máquina**, no se toca el modelo (`runs/icount-f1-{s0,s3,auto}`,
+> `runs/icount-fase1-ref`). La palanca nueva **`200`** (`A6K_RELOJ_DILATA=<factor>`, apagada por omisión, factor 1
+> = no se crea nada) escala la base de tiempo del bloque `cxd4115` —reloj, `udelay` y vigilante, con
+> `cmp`/IRQ/reinicio sin tocar— solo de la línea `liro resume` a 1 s después de `liro resume complete`; la ventana
+> la abre un **gancho de escritura** sobre el klog (el latido de 2 ms se retrasa 607-1 737 ms con dos QEMU y
+> abriría tarde). 16 arranques por factor con `hilos=2`: defecto **8 oops / 7 trampas / 7 reinicios**, factor 1
+> **6/6/4** (idéntico), 0,5 **6/6/8**, 2 **9/7/13** → con n=16 (horquilla 4-12 de 16) **ningún factor mueve la
+> carrera y la hipótesis cae**: D-37 se queda como está (carrera del invitado, modelo sin tocar) y lo que se tacha
+> es la vía «límite de TCG demostrado». La palanca no es gratis: los avisos `hwtimer_on: … has caught up expire(…)`
+> pasan de mediana 11,5 a 55,5 por klog con factor 2. Informe §17.32 y
+> `docs/emu/informe-reloj-reanudacion-20261208.md`; `tests/emu/test_palanca_reloj_dilata.py` (11 verdes).
+>
 # Estado actual — léeme primero
 
 > **Cierre del 08-12-2026 (2): D-06/D-10 acotadas y medidas, D-05 con palancas que reproducen el apagado

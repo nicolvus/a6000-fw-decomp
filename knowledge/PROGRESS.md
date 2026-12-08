@@ -1,5 +1,46 @@
 # Progreso — sistema de conocimiento Sony A6000
 
+## EMU-FID — `-icount` no arranca por la MMU de la reanudación; la palanca del reloj no mueve el oops (08-12-2026, noche, 4)
+
+Encargo doble: (1) por qué `-icount` no llega a la pantalla de disparo y si es del modelo; (2) una palanca que
+cambie cuánto trabajo del invitado cabe por ms virtual **solo** en la ventana de la reanudación, y medir si eso
+mueve la carrera del oops de `liro-kliro_99` (D-37 / EMU-FID-LIRO-OOPS).
+
+* **`-icount` no arranca, y no es el monitor.** Sonda con gdbstub (`-s`), klog volcado por gdb, `thread apply all`
+  de las 4 CPU y `info status`/`screendump` cronometrados: `shift=0` (211 s de muestreo), `shift=3` (60 s) y
+  `auto` (60 s) paran el invitado en el mismo sitio; el monitor contesta en **0,3-0,5 ms** (la nota vieja «deja de
+  responder» venía del PNG congelado). CPU0 en modo **ABT** en el vector de *data abort* `0xffff0010`
+  (`b 0xffff0280`), `sp_abt=0`, `DFSR_S=0x817` (translation fault de escritura, `DFAR_S=0`), `IFSR_S=0x2d`
+  (permission fault) e `IFAR_S=0x80052484`: el *fetch* falla justo después de que el código de reanudación
+  (`0x400523bc`) vuelva a encender la MMU en `0x40052460`, y el manejador escribe en la dirección 0 (sp=0) y
+  re-entra para siempre. Las otras tres CPU se quedan en el reposo de la etapa 1 (`0x8004e738`), los 16 canales del
+  `cxd4115` leen 0 y no hay **ningún** `cxd4115_fire` nuevo tras el `LD3` → no hay dispositivo en el camino.
+  **Dictamen: límite de `-icount` con esta máquina**, no se toca el modelo. `runs/icount-f1-{s0,s3,auto}`,
+  `runs/icount-fase1-ref`.
+* **Palanca `200`** (`scripts/emu/maquina/200-palanca-reloj-dilata.patch`, apagada por omisión):
+  `A6K_RELOJ_DILATA=<factor>` escala la base de tiempo del bloque `cxd4115` (reloj del núcleo, `udelay` y
+  vigilante — `cmp`/IRQ/reinicio sin tocar; con factor 2 vence a los 250 ms virtuales, los mismos 500,5 ms del
+  invitado) solo de la línea `liro resume` del klog a 1 s después de `liro resume complete`, con rebasado del
+  contador al abrir y cerrar. La ventana la abre un **gancho de escritura** sobre el anillo del klog (región de E/S
+  solapada que reenvía a la RAM byte a byte, el patrón de la `199`), no el latido: medido, el latido de 2 ms se
+  retrasa **607-1 737 ms** con dos QEMU. Guardia: `tests/emu/test_palanca_reloj_dilata.py` (11 verdes, 261 en
+  `tests/emu`).
+* **Medida** (`arranques_perfil(16, …, hilos=2)`, perfil «cámara en uso»): defecto **8 oops / 7 trampas / 7
+  reinicios** (`runs/liro-wbi-16-limpio-20261208-1305`); factor 1 **6 / 6 / 4** (`runs/f2-f1-16`, idéntico por
+  construcción —cada boot deja `es el factor 1: no se enciende ningún gancho`— y por conducta); 0,5 **6 / 6 / 8**
+  (`runs/f2-f05-16`, con `sin pantalla` 8/16 por el tope de 60 s); 2 **9 / 7 / 13** (`runs/f2-f2-16`). Con n=16 la
+  horquilla del 95 % de una proporción del 50 % es 4-12 de 16 → **ningún factor mueve la carrera y la hipótesis
+  cae**. La palanca no es gratis: `hwtimer_on: … has caught up expire(…)` pasa de mediana 11,5 a 55,5 por klog con
+  factor 2. **D-37 se queda como está** (carrera del invitado, modelo sin tocar) y se tacha la vía «límite de TCG
+  demostrado».
+* **Cierre.** Informe §17.32 y `docs/emu/informe-reloj-reanudacion-20261208.md`; D-37 y D-06 de
+  `docs/emu/DIVERGENCIAS.md` y `EMU-FID-LIRO-OOPS` de `docs/PENDIENTES.md` al día. Commits
+  `feat(emu)…(parche 200)` y `docs(emu)…`.
+
+**Próximo paso exacto:** nada de esta ficha. Lo que sigue abierto es de la cámara: **C-30** (oops reales con su
+`Code:`) y la comparación sección por sección del `nflasha5` que sella el invitado (`WBI1`+999) con el de la
+cámara; ninguna de las dos se puede hacer con QEMU.
+
 ## EMU-FID — D-29 cerrada: la pantalla negra de después de la foto es el autoapagado de la cámara (08-12-2026, noche, 3)
 
 El encargo (T-E) pedía saber si la cámara se queda negra 2 min después de cada foto, medir el emulador con la

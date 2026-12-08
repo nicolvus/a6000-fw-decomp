@@ -3060,3 +3060,40 @@ Para repetir: `tf_mide_rc.py SALIDA --dial movie|p --segundos 30 [--estricto] [-
 vez; en esta sesión había además dos QEMU de otra tanda en el anfitrión, `runs/f2-f1-16/b10` y `b11`, y las
 medidas se tomaron con ese ruido encima).  Los `*.nand` y el `sd.img` de cada corrida se borran al
 terminar; quedan el `medida.json`, el `ulog.txt` y las capturas.
+
+
+### 17.32 `-icount` no arranca por la reanudación con la MMU, y la palanca del reloj no mueve el oops (08-12-2026)
+
+**`-icount`.** Con `shift=0`, `shift=3` y `auto` el invitado se para en el mismo sitio y el monitor
+**sí** contesta (`info status` en 0,3-0,5 ms; el `screendump` en 4-56 ms, PNG negro de 973 B): la
+nota de §17.27(f) («el monitor deja de responder») era una inferencia del PNG congelado. CPU0 queda
+en modo ABT en el vector de *data abort* `0xffff0010` (`b 0xffff0280`) con `sp_abt=0`,
+`DFSR_S=0x817` (*translation fault* de escritura, `DFAR_S=0`), `IFSR_S=0x2d` (*permission fault*,
+sección) e `IFAR_S=0x80052484`, justo después de que el código de reanudación del núcleo
+(`0x400523bc`) vuelva a encender la MMU en `0x40052460`; el manejador escribe en la dirección 0
+(sp=0) y se re-entra para siempre. Las otras tres CPU se quedan en el reposo de la etapa 1
+(`0x8004e738`), los 16 canales del bloque `cxd4115` leen 0 y no hay **ningún** `cxd4115_fire` nuevo
+tras el salto `LD3`: **no hay dispositivo en el camino**, así que es un límite de `-icount` con esta
+máquina y no se toca el modelo. Corridas `runs/icount-f1-{s0,s3,auto}` (211 s, 60 s, 60 s de
+muestreo) y el control sin `-icount`, `runs/icount-fase1-ref`.
+
+**La palanca `200`.** `A6K_RELOJ_DILATA=<factor>` (apagada por omisión, factor 1 = no se crea nada)
+escala la base de tiempo del bloque `cxd4115` —reloj del núcleo, `udelay` y vigilante, con
+`cmp`/IRQ/reinicio sin tocar— solo entre la línea `liro resume` del klog y 1 s después de
+`liro resume complete`. La ventana la abre un **gancho de escritura** sobre el anillo del klog
+(región de E/S solapada que reenvía a la RAM byte a byte, el patrón de la `199`) porque el latido de
+2 ms se retrasa **607-1 737 ms** con dos QEMU y abriría la ventana después de la carrera (medido, 48
+arranques). 16 arranques del perfil por factor con `hilos=2`: **defecto 8 oops / 7 trampas /
+7 reinicios**; **factor 1: 6 / 6 / 4** (idéntico por construcción —cada boot deja `200
+A6K_RELOJ_DILATA=1 es el factor 1: no se enciende ningún gancho`— y por conducta); **factor 0,5:
+6 / 6 / 8** (y `sin pantalla` 8/16 por el tope de 60 s: el invitado va la mitad de rápido en su
+propio tiempo); **factor 2: 9 / 7 / 13**. Con n=16 la horquilla del 95 % de una proporción del 50 %
+es 4-12 de 16 → **ningún factor mueve la carrera y la hipótesis cae**: el 0 de 16 no se alcanza sin
+inventar conducta y D-37 se queda como está (carrera del invitado, modelo sin tocar). La palanca
+tampoco es gratis: los avisos `hwtimer_on: counter(…) has caught up expire(…)` pasan de mediana
+11,5 (defecto) y 12,5 (factor 1) a 18,0 (0,5) y 55,5 (2), y las líneas de
+`clocksource`/`timekeeping` de 16 y 10 a 24 y 40.
+
+Detalle, disassembly del camino de reanudación, tabla por arranque y guardia
+(`tests/emu/test_palanca_reloj_dilata.py`, 11 verdes) en
+[`docs/emu/informe-reloj-reanudacion-20261208.md`](../emu/informe-reloj-reanudacion-20261208.md).
