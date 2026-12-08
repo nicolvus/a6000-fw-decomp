@@ -20,8 +20,8 @@ ISO, que devuelve `0x4383c7c4` (`movw r0,#0x801`) y que el cálculo usa como sue
 `Sv ≤ 0x7ff` ⇒ **ISO ≤ 25 500** (el tope de ISO AUTO de la A6000, 25 600). El gancho lo compara con ese
 mismo valor leído de `[sp,#0x10]`, así que mide contra el techo real del firmware, sin constantes.
 
-El límite se refresca cada `REFRESCO` llamadas (≈1 vez por segundo a 30 Hz) para no meter una lectura de
-Backup en cada ciclo de la AE; el valor cacheado va en la propia cueva.
+El límite se relee del Backup en cada llamada (`REFRESCO = 1`), como hace el gancho de NR: medido en QEMU con la 4.30,
+la decisión corre una vez por foto, así que con la caché de 30 llamadas un cambio del menú tardaba ~30 fotos en valer.
 
 Cueva: `ZONA_G18 + 0x2d0 = 0x43fb8150` (304 B; Film acaba en `+0x2d0`, ISO en `+0x400`, NR en `+0x500`,
 OpenGate en `0x43fb8580`/`0x43fb8640`) — comprobado a cero y sin solape.
@@ -52,7 +52,7 @@ HOOK_SAT, ORIG_SAT = 0x437B07DE, bytes.fromhex("c8f58053")       # rsb.w r3,r8,#
 FUNC, FUNC_FIN = 0x437B061C, 0x437B07F2                          # decisión del par (SS, ISO)
 BACKUP_READ = 0x435613B0                # av-cam 3.21: Backup_read(r0 = id, r1 = búfer de 1 B)
 ID_BACKUP = 0x1070205                   # G56 §2 sobre el volcado: 1 B = 0, sin literal, fuera de PP
-REFRESCO = 30                           # una lectura de Backup cada 30 llamadas (≈1 Hz)
+REFRESCO = 1                            # relee el Backup en cada llamada: en QEMU la decisión corre una vez por foto (4.30), no a 30 Hz
 SLOT_VENTANA = 0x10                     # `[sp,#0x10]` del cálculo: suelo de la ventana del eje ISO
 
 
@@ -182,11 +182,12 @@ def _stub_backup(opcion: int) -> bytes:
 def emular(modo: int = 1, a: int = 0x1400, b: int = 0x1000, presupuesto: int = 0x1000,
            opcion: int = 0, ae: dict | None = None, con_parche: bool = True,
            saturado: int = 0, datos: bytes | None = None,
-           devolver_memoria: bool = False):
+           devolver_memoria: bool = False, contador: int = 1):
     """Ejecuta la decisión real (bytes del av-cam, con o sin parche) y devuelve `(out0, out1, out2, out3)`.
 
     `opcion` = índice de «Vel. mín. A» (0 = Off); `saturado` siembra la marca de saturación (el cuadro
-    anterior); `ae` = `{"ae": {desplazamiento: u16}, "p4_112": …, "p4_328": …}` para sembrar el estado.
+    anterior); `ae` = `{"ae": {desplazamiento: u16}, "p4_112": …, "p4_328": …}` para sembrar el estado;
+    `contador` siembra el contador de relectura (1 = relee el Backup en esta llamada).
     """
     from unicorn import UC_ARCH_ARM, UC_MODE_THUMB, Uc
     from unicorn.arm_const import (
@@ -208,7 +209,7 @@ def emular(modo: int = 1, a: int = 0x1400, b: int = 0x1000, presupuesto: int = 0
     mu.mem_write(BASE, datos)
     if parcheado:
         mu.mem_write(SAT, struct.pack("<I", saturado))
-        mu.mem_write(CNT, struct.pack("<I", 1))
+        mu.mem_write(CNT, struct.pack("<I", contador))
         out = bytearray(datos[BACKUP_READ - BASE:BACKUP_READ - BASE + 0x10])
         stub = _stub_backup(opcion)
         out[:len(stub)] = stub

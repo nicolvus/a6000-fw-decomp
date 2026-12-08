@@ -58,6 +58,12 @@ def test_el_limite_se_lee_del_backup_y_se_cachea():
     assert mem["lim"] == L125 and mem["cnt"] == M.REFRESCO              # leyó el Backup y reinició el contador
 
 
+def test_un_cambio_del_menu_vale_en_la_llamada_siguiente():
+    """Medido en QEMU (4.30): la decisión corre una vez por foto, no a 30 Hz. Con el contador tal como queda tras una
+    llamada previa y el límite cacheado en Off, elegir 1/125 tiene que aplicarse ya, no 30 fotos después."""
+    assert M.emular(opcion=3, contador=M.REFRESCO, **OSCURA) == M.emular(opcion=3, **OSCURA) != M.emular(con_parche=False, **OSCURA)
+
+
 def test_los_valores_de_la_fila_son_codigos_de_tv():
     """`0x1000 + 256·log2(n)`: 1/60 = 0x15E8 (el suelo de fábrica de A) y 1/1000 = 0x19F7."""
     assert M.tv(60) == 0x15E8 and M.tv(125) == 0x16F7 and M.tv(1000) == 0x19F7
