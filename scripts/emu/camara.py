@@ -381,6 +381,30 @@ def huella_jpeg(datos: bytes) -> dict:
             "media": [round(x, 1) for x in ImageStat.Stat(im).mean]}
 
 
+def lee_xp(texto: str, palabras: int | None = None) -> list[int]:
+    """Palabras de un volcado `xp /Nxw` del monitor de QEMU (`palabras` recorta o deja tal cual).
+
+    Sirve para **vigilar un registro** sin gdb: el monitor lee la memoria física por el espacio de
+    direcciones de la máquina, así que un bloque MMIO devuelve lo que el modelo tenga latchado. Es lo
+    que se usó el 08-12-2026 para ver que el invitado escribe una curva de tono de 96 palabras en
+    `0xF3215300` (D-08) y que **no** la reescribe al cambiar el selector del Picture Profile en el
+    Backup: cuatro volcados idénticos palabra a palabra con PP1, PP10 y Off (`runs/d08-isp2`).
+
+    No inventa: sin líneas con dirección devuelve la lista vacía, para que quien llame distinga «el
+    monitor no contestó» de «el registro vale 0».
+    """
+    fuera: list[int] = []
+    for linea in texto.splitlines():
+        if ":" not in linea:
+            continue
+        for trozo in linea.split(":", 1)[1].split():
+            try:
+                fuera.append(int(trozo, 16))
+            except ValueError:
+                pass
+    return fuera if palabras is None else fuera[:palabras]
+
+
 def celda_resaltada(png: Path, y0: int = 280, celdas: int = 6, minimo: int = 200) -> int | None:
     """Celda seleccionada de la rejilla de Fn (0 = la de más a la izquierda), sin OCR.
 

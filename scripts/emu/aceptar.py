@@ -266,6 +266,15 @@ def maquina(nand: Path, carpeta: Path, segundos: int = 180, dialogos: int = 4) -
             lector = C.lector_backup(s)
             actual = C.backup(s, 0x107031C, lector=lector)
             perfil, nuevo = pp.otro(actual)   # PP1…PP9 = 00…08, Off = 09, PP10 = 0A (medido en la cámara)
+            # REGISTRO VIGILADO (D-08). El Picture Profile no llega al JPEG de dos formas distintas y
+            # conviene no confundirlas: el invitado puede **no reprogramar el ISP** (su cargador del
+            # PP, `av-cam+0x327494`, arma un mensaje 0x4066 que este arnés no dispara) o puede
+            # reprogramarlo y el modelo del codificador no mirarlo (pinta el fotograma desde su propia
+            # fuente). Se vigila la curva de tono del CamCore: 96 palabras en `0xF3215300`, que el
+            # invitado deja escritas al arrancar (medido el 08-12-2026, `runs/d08-isp2`).
+            def tono_isp() -> list[int]:
+                return C.lee_xp(s.hmp("xp /96xw 0xf3215300"), 96)
+            isp_antes = tono_isp()
             antes2 = K.sd_fotos(sd)
             puesto = C.pon_en_ram(s, 0x107031C, nuevo)
             leido = C.backup(s, 0x107031C)
@@ -288,15 +297,32 @@ def maquina(nand: Path, carpeta: Path, segundos: int = 180, dialogos: int = 4) -
             distintas = bool(jpeg.get("base") and jpeg.get("tras")
                              and jpeg["base"].get("pixeles") != jpeg["tras"].get("pixeles"))
             # Si los píxeles no cambian, el emulador **no puede** demostrar el efecto: el ISP es
-            # sintético (D-08) y el ajuste solo llega al EXIF. Se dice BLOQUEADO, no verde.
+            # sintético (D-08) y el ajuste solo llega al EXIF. Se dice BLOQUEADO, no verde. El volcado
+            # del ISP dice **dónde** se pierde: si el invitado no movió la curva de tono, el eslabón
+            # que falta es suyo (el mensaje 0x4066 que no se envía); si la movió, el que no mira es el
+            # modelo del codificador.
             sin_efecto = bool(jpeg.get("base") and jpeg.get("tras")) and not distintas
+            isp_despues = tono_isp()
+            isp = {"pa": "0xf3215300", "palabras": 96,
+                   "antes": hashlib.sha256(str(isp_antes).encode()).hexdigest()[:16],
+                   "despues": hashlib.sha256(str(isp_despues).encode()).hexdigest()[:16],
+                   "cambia": isp_antes != isp_despues, "leidas": len(isp_antes), "muestra": isp_antes[:6]}
+            causa = None
+            if not distintas:
+                if not sin_efecto:
+                    causa = "no se pudo disparar la segunda foto"
+                elif not isp["cambia"]:
+                    causa = ("los píxeles no cambian y el invitado no reescribió la curva de tono del ISP "
+                             f"({len(isp_antes)} palabras en 0xF3215300): el cambio del Backup no llega a "
+                             "av-cam (D-08); falta el mensaje 0x4066 del cargador del PP")
+                else:
+                    causa = ("el invitado sí reescribió la curva de tono del ISP y los píxeles siguen "
+                             "iguales: el modelo del codificador pinta su propio fotograma (D-08)")
             paso_pp = {"ok": bool(distintas), "bloqueado": actual is None or sin_efecto,
                        "pp_etiqueta_antes": pp.nombre(actual), "pp_etiqueta_puesta": perfil,
                        "pp_antes": actual.hex() if actual is not None else None,
                        "pp_puesto": nuevo.hex(), "pp_leido": leido.hex() if isinstance(leido, bytes) else leido,
-                       "fotos": fotos2, "jpeg": jpeg, "distintas": distintas,
-                       "causa": None if distintas else ("los píxeles no cambian al cambiar el PP: el ISP emulado no lo aplica (D-08)"
-                                                        if sin_efecto else "no se pudo disparar la segunda foto")}
+                       "fotos": fotos2, "jpeg": jpeg, "distintas": distintas, "isp": isp, "causa": causa}
         pasos["funcion_pp"] = paso_pp
         # Fn: desde la vista en vivo `f` abre la rejilla (medido el 06-12, `runs/fn-vivo`): la celda
         # seleccionada se lee por el naranja de la rejilla (`celda_resaltada`, la del flash = 1) y `ret` cierra.
