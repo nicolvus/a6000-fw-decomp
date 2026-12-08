@@ -2094,3 +2094,60 @@ primero, sube a 600 en los reintentos y espera siempre el evento `sub-micro powe
 fijo). Regresión: `tests/emu/test_palanca_reintenta.py`. El resto de la ficha —el aviso de PlayMemories en
 cada arranque, el `m` que se perdía y el monitor que se apaga solo— ya estaba mitigado en el arnés y no
 cambia.
+
+**(e) D-35: ocho encendidos en frío tras instalar, cero atascos en `stage 1` — y el sellado no llega
+cuando se pide la consola de depuración.** El atasco de `runs/esc-sin113` (1 de 4 encendidos en frío
+después de instalar, parado en `stage 1 (loader)` con `klog` 0) no se reprodujo: **8 de 8 encendidos en
+frío tras instalar** llegaron a `stage 2`. Se probaron las dos formas de dejar la NAND como la deja una
+instalación, porque el encendido que sigue es el mismo en las dos:
+
+| tanda | cómo se instala | corridas | qué pasó |
+|---|---|---|---|
+| A | desde el PC (`escalera - CARPETA --updater`, deja `/setting/updater/mode`) | 4 (`upd1..upd4`, 4,3 min cada una) | las cuatro `stage 1 (loader)` → `stage 2 — kernel 977820 B @0x81528000 from NAND` → `Darwin: state 4` (esperando al PC, D-18); **0 atascos**, 0 vigilante, `esperando_pc: true` |
+| B | por el cable USB virtual (`escalera <…>.dat CARPETA --usb`, el camino de la cámara) | 4 (`usb1..usb4`, 53,8 min cada una) | las cuatro instalan al 100 % («Done») y encadenan **5 pasos** (`stage 1` ×5, `stage 2` ×4, `LD3: Load Image` ×4, `R_REQ`/`OFF_BY_BIS`): **0 atascos en `stage 1`** … y **ninguna sella** |
+
+El sellado que no llega tiene firma propia y está medida. La corrida que sella lo hace **en 60-75 s** y
+deja `klog` de **1 574-1 710** líneas (`runs/esc184`, `runs/esc-h1`, `runs/esc-h2`). Las de la tanda B
+llegan al último paso —`LD3: Load Image WBI0 MODE#11 … resume vector 0x800523b4`— y ahí se quedan: el
+anillo del núcleo clavado en **344-345 líneas** con `[ 4.4] Restarting system.` como última línea
+durante los 30 min de la ventana, CPU0 en reposo (`0x40052f44`, `0x40049e9c`), `SSBI Create Completed!`
+nunca. `usb2/atasco.json` es la evidencia que ahora deja el arnés sola: `quieto_s 240,1`, `filas 27`,
+`ultima` repetida y las cinco marcas del cargador.
+
+**Lo que cambia entre las que sellan y las que no es la consola.** Las ocho corridas de hoy llevaban
+`A6K_DEBUG_CONSOLE=1` (la receta de esta ficha, para ver la consola del cargador) y las tres que sellaron
+no lo llevaban (`grep -c a6k-loader` = 0 en `esc184`, `esc-h1` y `esc-h2`; con la consola puesta el
+cargador escribe `a6k-loader: entering stage 2` en el `qemu.log`). O sea: **pedir la consola no es gratis**
+—cambia el `console=` de la línea de órdenes del invitado—, y con ella la escalera completa sus cinco
+pasos pero el invitado no imprime el sellado.
+
+**La prueba que faltaba está hecha y la causa es la consola:** cuatro escaleras USB **sin**
+`A6K_DEBUG_CONSOLE` y **dos a la vez** (o sea, con la misma carga en paralelo que las que no sellaban)
+sellan las **cuatro**, a los **90 s** de instalar (`avance.json` con la última fila en `t` = 90,1-90,2 s) y
+con `klog` de **1 586-1 639** líneas, `corte: "sellada"` y `nflasha5` de 62 914 560 B
+(`runs/d35c/{A1,B1,A2,B2}`, `d35c.json`). La carga en paralelo no era la causa; la consola sí. Queda
+abierto *por qué* lo impide (`EMU-FID-ESCALERA-CONSOLA`, con la sospecha puesta en el `ttyAM1` del
+reinicio: el invitado se queda en `[ 4.4] Restarting system.`), y el arnés lo dice solo en el JSON de la
+corrida (`aviso_consola`) y en `docs/emu/README.md` §4. Lo que pedía la ficha queda cerrado: el atasco de
+`stage 1` no se reproduce en doce encendidos y el arnés guarda la evidencia sola si vuelve.
+
+**Y el tope que se comía la hora.** Los 53,8 min de una escalera USB no eran trabajo: en `runs/d35/usb1`
+la NAND se escribió por última vez a las 04:39:46 y la corrida acabó a las 05:08:21, con el invitado
+parado desde el último `LD3` y el bucle esperando un `SSBI` que no iba a llegar. Desglose medido: provisión
+0,4 min, pantalla de disparo 1 min, **instalación de Darwin 23,3 min** (`usb-1.log`, 04:14:53→04:38:13,
+5 %→100 %) y **28,6 min de espera muerta**. `completa.corta_por_atasco()` cierra la corrida 90 s después de
+que el detector marque el atasco (`GRACIA_ATASCO_S`, sobre el `UMBRAL_ATASCO_S` de 240 s) y la deja **NO
+sellada** con `corte: "atasco"` y su `atasco.json`: es tope del arnés, no un umbral que tape el rojo. Con
+él, la escalera completa —instalar, arrancar y sellar— son **25,5-25,7 min** (`runs/d35c`), y una atascada
+se cerraría en ~31 min en vez de 53,8. Las cuatro corridas de `runs/d35c` no se atascaron, así que el
+recorte no se ha ejercitado en vivo: lo cubre `tests/emu/test_escalera_atasco.py` (la gracia, el tope de
+10 min y el `corte: "atasco"` en el JSON de `escalera`).
+
+Y dos averías del arnés que mataban corridas, encontradas al hacer esto: (1) el **puerto del cable USB
+virtual** estaba fijo en 7643, así que con dos escaleras a la vez la segunda no conseguía su cable y moría
+al arrancar (`runs/d35` primera tanda: `vm/qemu.log` cortado en el `power-on` y `terminating on signal 15`
+en la salida); ahora `completa.puerto_libre()` elige uno y `--puerto` lo fuerza
+(`tests/emu/test_escalera_puerto.py`). (2) El **detector de atasco** contaba el `ulog`, que es un anillo
+que se reescribe y cuya cuenta oscila sola (313-317 en `usb1`): un encendido parado contaba como vivo y
+no se apuntaba nada. `completa.avanza()` decide con el anillo del núcleo (cuenta de líneas o última
+línea) y `escalera` lo usa para el reloj del atasco (`tests/emu/test_escalera_atasco.py`).

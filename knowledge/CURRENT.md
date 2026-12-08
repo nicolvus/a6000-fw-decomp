@@ -19,7 +19,18 @@
 > `completa.PALANCA_MS = (300, 600, 600)`. (5) **D-35:** el arnés ya apunta `atasco.json` (PC de las cuatro
 > CPU, avance y cola del cargador) cuando un encendido no avanza, y las escaleras en paralelo ya no comparten
 > el puerto del cable USB (`completa.puerto_libre()`, que mataba una de cada dos corridas). Ocho encendidos en
-> frío tras instalar en `runs/d35` (`d35.json`).
+> frío tras instalar en `runs/d35` (`d35.json`): **0 atascos en `stage 1`** (4 desde el PC con `--updater` y 4
+> por USB) — el 1 de 4 de `runs/esc-sin113` no se reproduce — y, en cambio, las cuatro USB **no sellan**: el
+> anillo del núcleo se queda en 344-345 líneas con `[ 4.4] Restarting system.` tras el último `LD3`. La
+> diferencia medida con las tres que sellan (`esc184`, `esc-h1`, `esc-h2`, en 60-75 s y `klog` 1 574-1 710) es
+> que estas ocho llevaban `A6K_DEBUG_CONSOLE=1`: **la consola de depuración impide sellar**. Ya separado de
+> la carga en paralelo: 4 escaleras USB **sin** consola y **dos QEMU a la vez** sellan las **4**, a los 90 s
+> de instalar y con `klog` 1 586-1 639 (`runs/d35c/d35c.json`) → `EMU-FID-ESCALERA-CONSOLA`, donde solo queda
+> el porqué. Y el **tope del arnés**: de los 53,8 min de una escalera USB, **28,6 eran espera muerta** del
+> tope (instalación de Darwin 23,3, `runs/d35/usb1`: NAND sin escribir desde las 04:39:46 y corrida hasta las
+> 05:08:21); `completa.corta_por_atasco()` la cierra 90 s después del atasco, NO sellada con
+> `corte: "atasco"`, y la corrida completa queda en **25,6 min**. **D-35 cerrada: 0 atascos en `stage 1` en 12
+> encendidos en frío tras instalar.**
 
 > **Cierre del 07-12-2026 (§17.10).** (1) **La parada de `184` era una página**: `pg_de_grupo` repartía la tirada como
 > `page + i/planos`, y la tirada del descompresor **arranca en el plano 1** (`soff 2`: el `TPZL` ocupa 1 024 B). Con
