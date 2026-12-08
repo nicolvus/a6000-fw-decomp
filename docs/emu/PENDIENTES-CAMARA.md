@@ -564,7 +564,7 @@ Las dos son lo único que separa al emulador de poder probar un ajuste de imagen
      petición:** el oops del emulador cae **0,32 s después de `liro resume complete`** (`cp_backup` 4,599749,
      `entry_resume` 4,604151, `complete` 4,710967, `Restarting tasks` 4,719, oops 5,030813;
      `runs/liro-wbi-16-20261208-1140/b1/klog.txt`), o sea **fuera** de la ventana de la reanudación (la cámara la
-     hace en 30,5 ms: `analysis/camera-dumps/senser-shell-20261020-180946/shell.txt:27536-27552`, `cp_backup`
+     hace en **30,469 ms** (medido: `2.991383` → `3.021852`): `analysis/camera-dumps/senser-shell-20261020-180946/shell.txt:27553-27555`, `cp_backup`
      2,991383 → `complete` 3,021852).  Lo que hay que cronometrar es la **primera iteración de los dos bucles de
      15 Hz** después de `Restarting tasks ... done.`, no el `memcpy`.
 * **Subsistema:** LIRO / `av-cam` y el vigilante del SoC (D-37, EMU-FID-LIRO-OOPS).

@@ -2814,7 +2814,7 @@ Evidencia: `runs/tcg-aceptacion-20261208/{aceptacion.json,offline.json,verifica.
 
 **(g) C-30, en su estado final.** La petición a la cámara no cambia de forma, pero sí de motivo: ya no es «¿el
 cero viene de tu copia cálida?» (viene, §17.28) sino «¿pierdes tú también esta carrera?».  Lo que sabemos de su
-lado, del `klog` de `analysis/camera-dumps/senser-shell-20261020-180946/shell.txt:27536-27552`: `cp_backup` en
+lado, del `klog` de `analysis/camera-dumps/senser-shell-20261020-180946/shell.txt:27553-27555`: `cp_backup` en
 **2,991383**, `entry_resume:43541078(1)` en **3,008867** (17,5 ms) y `liro resume complete` en **3,021852**
 (**30,5 ms** de ventana, contra 111-167 ms del emulador), `Restarting tasks ... done.` en 3,033268 y **ningún
 oops** en todo el volcado.  Y sigue sin haber `43a3aa5a` en ninguno de los volcados del repo: los oops de la
