@@ -45,7 +45,10 @@ def test_el_modelo_pone_el_termistor_del_imager():
     assert "cxd90014_adc_set_idle(s->adc[1], 11, 0x28f)" in parche
     orden = [x.strip() for x in (MAQ / "orden.txt").read_text().splitlines()
              if x.strip() and not x.startswith("#")]
-    assert orden[-1] == PARCHE.name and orden.index("189-sd-capacidad-de-la-camara.patch") < orden.index(PARCHE.name)
+    # No tiene que ser el último de la pila (194 y los de D-05/D-06/D-07 van detrás): lo que se
+    # comprueba es que esté y en qué orden.
+    assert PARCHE.name in orden
+    assert orden.index("189-sd-capacidad-de-la-camara.patch") < orden.index(PARCHE.name)
 
 
 def test_655_cuentas_son_provisionales_y_dan_una_temperatura_plausible():

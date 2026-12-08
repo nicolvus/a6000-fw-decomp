@@ -453,3 +453,25 @@ Estos datos ya están en el repo y no hay que volver a medirlos:
   ya no hace (0 de 12); el arnés guarda `atasco.json` con las cuatro CPU y la cola del cargador si vuelve,
   así que lo que falta para comparar es el recuento de la cámara.
 
+### C-27. El bloque de 0x100 B de `0xF3015700` que el invitado copia en el arranque (D-06)
+
+* **Qué falta:** el contenido de **`0xF3015700..0xF30157FF`** (256 B) tal como está en la cámara **con
+  la pantalla de disparo puesta**. Es el bloque que `av-cam` se trae de una vez con `ldm.w`/`stm.w` de
+  16 B (`0x439C5350/58`, **549 lecturas × 64** en la corrida de §17.21) y en el emulador son **ceros**:
+  ningún dispositivo de la máquina lo reclama, así que QEMU devuelve 0.
+* **Por qué importa:** es la única de las direcciones sin modelar que el invitado copia **entera** a su
+  memoria (las demás son *getters* de un bit o de un campo). Con los 357 registros a 0 el invitado
+  arranca y dispara, pero con **todos a `0xFFFFFFFF`** (prueba de sensibilidad `A6K_REGFILE_VENENO=1`)
+  arranca igual y **no dispara** (`runs/d06-veneno2` frente a `runs/d04-197`): el valor de alguno de
+  esos registros sí cambia la conducta, y este bloque es el candidato.
+* **Cómo, en la cámara:** con Telnet/REA ya abierto y la cámara en la pantalla de disparo, leer 256 B
+  desde la PA `0xF3015700` (o desde la VA que la mapea, si el mapa de la 4.20 la desplaza) y guardarlas
+  en un fichero; repetir con el objetivo tapado y en el menú, para ver si cambia. Si el acceso directo
+  no está permitido, sirve el volcado del *userland* que ya se toma para otras fichas **mientras la
+  copia esté hecha** (la copia ocurre en el arranque; lo que vale es el contenido en esa ventana).
+* **Formato:** 256 B en hexadecimal, 16 por línea, con la PA de origen y la marca de tiempo; y una
+  segunda copia con el menú abierto. Nada más.
+* **Riesgo:** nulo (sólo lectura).
+* **Qué desbloquea:** decidir si ese bloque se modela con los bytes de la cámara (y con qué
+  comportamiento) o si se queda documentado como «se lee 0 y no cambia nada»; hoy es lo único que
+  impide cerrar D-06 y D-10 con dato medido en vez de con la sensibilidad del veneno.

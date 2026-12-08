@@ -2223,3 +2223,71 @@ bloque (hoy es un `mmap` del fichero que el modelo lee y escribe) o un `-drive` 
 instantánea: no se hizo porque la migración a fichero ya cumple la medida y no cambia la fidelidad de nada
 observable. `cxd90014_regfile` queda fuera por su `GHashTable`: migrarlo es un `VMStateInfo` a mano y
 ninguna medida de esta ficha lo necesita.
+
+### 17.21 D-06/D-10: el inventario de MMIO sin modelar, medido y con lector (08-12-2026)
+
+**(a) El instrumento no medía lo que parecía.** `-d unimp` **no** sirve para esto en QEMU 10.1: un acceso
+a memoria no asignada no imprime nada (`system/memory.c:1334` sólo escribe con `DEBUG_UNASSIGNED`, que es
+de compilación). Lo que sí imprime son los **registro-basura** (`cxd90014-regfile`, `qemu_log_mask(LOG_UNIMP)`
+por acceso) y la **trampa** del parche `119` (`estricto=trampa`, prioridad `INT32_MIN`: sólo ve lo que
+ningún dispositivo reclama). Y la traza de esa trampa topaba a **135 líneas** en una corrida entera: 64
+parejas `(pa, pc)` para la trampa y 32 por registro-basura, y luego una de cada 4 096. O sea que la
+medida de §17.11 («`-d unimp`: 0 accesos sin decodificar») era cierta y **no significaba nada**.
+
+Parche **`195-mmio-inventario`**: sube las tablas (512 parejas en la trampa, 4 096 por registro-basura) y
+anota **una línea por pareja** en la traza, con el mismo nombre de evento y el mismo formato. No cambia ni
+un byte de lo que ve el invitado; el recuento por dirección sale del `-d unimp` de los registro-basura
+(que ya existía) y la traza pone el lector. Test: `tests/emu/test_mmio_inventario.py`.
+
+**(b) Lo medido** (`runs/d06-traza-2`, copia del perfil «cámara en uso», tarjeta de la cámara,
+`-M …,estricto=trampa,trazas=…` y `-d unimp,guest_errors`; fases separadas por el **desplazamiento** del
+fichero de traza en cada frontera, no por tiempo):
+
+| fase | accesos sin modelar | direcciones distintas | parejas (pa,pc) en la traza |
+|---|---|---|---|
+| arranque hasta la pantalla | **807 324** | 21 336 | 7 350 |
+| UI (menú, navegación) | **423 972** | 1 461 | — |
+| foto | **75 201** | 3 812 | — |
+
+De los 918 registros que el invitado **lee**, **357 se leen como 0 y no se escriben nunca** (estado puro);
+el resto son *eco* (el registro-basura devuelve lo último escrito, y el invitado escribe antes de leer:
+13 000 lecturas y 13 000 escrituras en `0xF3003C28`, 4 353 en `0xF2A30034/38/B4`…) o **sólo escritura**
+(`0xF3C08280/84/88/8C`, 9 762 escrituras y 0 lecturas en el arranque: no hay valor que modelar).
+
+**(c) Quién los lee** (VA de av-cam; desensamblado con capstone sobre `av-cam.bin` de fábrica,
+sha256 `b60c845c…`, base `0x43541000` — la sesión REA se abrió una vez para esta ficha y el proveedor
+Ghidra agotó su presupuesto de 60 s en `read_bytes`, así que el desensamblado se hizo contra bytes):
+
+| registro | lecturas | lector | qué hace con el 0 |
+|---|---|---|---|
+| `0xF3003300` | 6 098 | `0x43AD06E4` | `ldr r0,[r0]` + `and r0,#1` + `bx lr`: **getter del bit 0**. El setter (`0x43AD06EC`, `bfi/st`) no se usa en toda la corrida |
+| `0xF3003538..0xF3003560` | 1 652 × 9 | `0x43B69EE2`… | nueve getters de campo (`ldr` + `lsls/lsrs` o `ubfx`): bits 0-12, bits 0-8, bits 16-24. Devuelven 0 = campo a cero |
+| `0xF3015600/04` | 1 445 | `0x43B672AA/BA` | lectura de dos palabras de estado en un lazo de 3 s |
+| `0xF3015700..0xF30157FC` | 549 × 64 | `0x439C5350/58` | **copia en bloque** (`ldm.w`/`stm.w` de 16 B): el invitado se trae 0x100 B de tabla que en la cámara existen y aquí son ceros |
+| `0xF3015Fxx`, `0xF30A0xxx`, `0xF389xxxx` | 100-2 500 | varios | getters de campo del mismo estilo |
+
+**(d) ¿Cambia la conducta? Sí, en la ruta del disparo — y por eso no se modela a ciegas.** La corrida de
+la tabla arranca, llega a la pantalla de disparo y deja la foto con esos 357 registros a 0, pero eso no
+prueba que el valor dé igual. Prueba de sensibilidad: `A6K_REGFILE_VENENO=1` (parche `195`, sólo con
+`estricto`) devuelve **`0xFFFFFFFF`** en cada registro sin modelar que se lee; misma sesión, mismo perfil y
+misma tarjeta, sin `-d` (la primera pasada sí llevaba `-d unimp` y escribió **1 GB** de log, así que se
+repitió sin él):
+
+| corrida | no modelados | pantalla | brillo | klog/ulog | foto |
+|---|---|---|---|---|---|
+| `runs/d04-197` (control de la misma configuración) | **0** | 18,1 s | 10,0 | 111/362 | `DSC03046.JPG` 6000×4000 en **3,0 s** |
+| `runs/d06-veneno2` (sin `-d`) | **0xFFFFFFFF** | 18,1 s | 10,0 | 119/347 | **ninguna en 90,3 s** |
+| `runs/d06-veneno` (con `-d unimp`) | 0xFFFFFFFF | 22,6 s | 9,3 | 117/336 | ninguna en 91,7 s |
+
+Con el veneno el invitado arranca **igual** (18,1 s, mismo brillo, misma pantalla de UI: `ui.png` 23,3 en
+las tres) y **no dispara**. O sea: el valor de esos registros **no es inocuo en la ruta del disparo**, y
+modelarlos con un número inventado sí puede cambiar la conducta. Cuál de los 357 lo decide no se ha
+identificado (habría que repetir el veneno por bloques; el candidato es la copia en bloque de 0x100 B de
+`0xF3015700`, que es lo que pide **C-27**). Regla que sale de aquí: **lo que no tiene dato medido se queda
+documentado, no modelado**.
+
+**(e) D-10 (`-M virt` frente a máquina completa).** La ficha pedía «correr la misma prueba en las dos
+máquinas». La parte que se puede cerrar con lo medido: la aceptación de este repositorio ya **no** usa el
+arnés `-M virt` (`aceptar.py` arranca `run.sh`, la máquina completa) y el arranque/UI/foto de esta ficha
+se midió en la máquina completa, o sea que el límite queda en la herramienta vieja (`build/emu425/
+aceptacion428.py`, no versionada) y no en la aceptación de hoy. Queda `ACOTADA` con eso escrito.

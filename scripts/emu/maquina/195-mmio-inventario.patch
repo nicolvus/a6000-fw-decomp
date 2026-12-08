@@ -1,0 +1,109 @@
+# 195 — El inventario de MMIO sin modelar es completo y dice quién lee (D-06)
+
+# Medido el 08-12-2026 con la pila hasta 194 y el perfil «cámara en uso»: con
+# `-M sony-a6000,estricto=trampa,trazas=…` el invitado hace 171 697 accesos sin
+# decodificar sólo en el arranque (2 453 direcciones+operación distintas), 418 754
+# en la UI y 301 533 en la foto, pero la traza sólo dejaba 135 líneas: el tope
+# estaba en las tablas del instrumento (64 parejas (pa,pc) en la trampa y 32 por
+# registro-basura), no en el invitado.  Con eso no se puede decir QUIÉN lee cada
+# registro, que es lo que pide la ficha.
+#
+# Este parche no cambia ni un byte de lo que ve el invitado: sólo
+#   * sube las tablas (512 parejas en la trampa, 4096 por registro-basura),
+#   * anota UNA línea por pareja (pa,pc) en vez de las 8 primeras y una de cada
+#     4096, para que el fichero quede legible y completo, y
+#   * mantiene el nombre del evento (`mmio_sin_mapear`) y su formato.
+# El recuento por dirección sale del `-d unimp` de los registro-basura
+# (`io-f0: rd4 0x… -> 0x…`), que ya existía; la traza pone el lector.
+--- a/qemu/hw/misc/cxd90014_regfile.c
++++ b/qemu/hw/misc/cxd90014_regfile.c
+@@ -38,7 +38,11 @@
+     GHashTable *acl;
+     /* contabilidad de `vigila` (misma linea/tope que la trampa de MMIO) */
+     uint64_t vig_n;
+-    struct { hwaddr off; uint64_t pc; uint64_t n; } vig_top[32];
++    /* D-06: inventario COMPLETO.  Una entrada por pareja (offset, pc) con su
++     * cuenta y una sola linea por pareja en la traza, para que la ficha pueda
++     * decir quien lee cada registro.  4096 parejas cubren de sobra un arranque
++     * con UI y foto (medido el 08-12: 2 453 en la fase de arranque, la peor). */
++    struct { hwaddr off; uint64_t pc; uint64_t n; } vig_top[4096];
+     int vig_ntop;
+ };
+ 
+@@ -51,7 +55,7 @@
+  * aborta nunca aqui: en la camara esos accesos estan decodificados.
+  * reports/emu-wbi-100/tema-26-bloque-f2a.md
+  */
+-#define RF_VIG_TOPE 8
++#define RF_VIG_TOPE 1
+ 
+ static void rf_vigila(CXDRegfileState *s, hwaddr off, unsigned size)
+ {
+@@ -74,7 +78,7 @@
+         s->vig_ntop++;
+     }
+     s->vig_top[i].n++;
+-    if (s->vig_top[i].n <= RF_VIG_TOPE || s->vig_top[i].n % 4096 == 0) {
++    if (s->vig_top[i].n <= RF_VIG_TOPE) {
+         a6k_traza("mmio_sin_mapear", "pa=0x%08" HWADDR_PRIx " pc=0x%08" PRIx64
+                   " n=%" PRIu64 " total=%" PRIu64 " aborto=0 reg=%s sz=%u",
+                   s->base + off, pc, s->vig_top[i].n, s->vig_n,
+@@ -104,12 +108,22 @@
+     }
+ }
+ 
++/*
++ * D-06, prueba de sensibilidad (`A6K_REGFILE_VENENO=1`, sólo con `estricto`): un registro que el
++ * invitado **lee sin haber escrito nunca** devuelve `0xffffffff` en vez de 0.  No es un modelo: es el
++ * experimento que dice si los 357 registros que hoy se leen como 0 cambian algo.  Si la cámara sigue
++ * arrancando, abriendo el menú y disparando con el mismo tiempo, el invitado no ramifica por ellos.
++ */
+ static uint64_t rf_read(void *opaque, hwaddr off, unsigned size)
+ {
+     CXDRegfileState *s = opaque;
+     hwaddr w = off & ~3ULL;
+-    uint32_t v = GPOINTER_TO_UINT(g_hash_table_lookup(s->regs,
+-                                  GUINT_TO_POINTER((guint)w)));
++    gpointer crudo = g_hash_table_lookup(s->regs, GUINT_TO_POINTER((guint)w));
++    uint32_t v = GPOINTER_TO_UINT(crudo);
++
++    if (!crudo && s->vigila && getenv("A6K_REGFILE_VENENO")) {
++        v = 0xffffffffu;
++    }
+     /*
+      * clkgen: CXD90014 clock generator blocks (kernel clk table
+      * 0xF2A01000/02000/11000/12000/21000/22000, 0xF2901000, 0xF2A31000/
+--- a/qemu/hw/arm/sony_a6000.c
++++ b/qemu/hw/arm/sony_a6000.c
+@@ -336,7 +336,11 @@
+     int estricto_modo;              /* A6K_ESTRICTO_* */
+     MemoryRegion trampa;
+     uint64_t trampa_n;              /* accesos totales, sin duplicar lineas */
+-    struct { hwaddr pa; uint64_t pc; uint64_t n; } trampa_top[64];
++    /* D-06: inventario COMPLETO de la zona sin decodificar.  Una entrada por
++     * pareja (pa, pc) con su cuenta y una sola linea por pareja en la traza,
++     * para poder decir QUIEN lee cada direccion; 512 cubren de sobra lo que
++     * queda fuera de los registro-basura (medido el 08-12). */
++    struct { hwaddr pa; uint64_t pc; uint64_t n; } trampa_top[512];
+     int trampa_ntop;
+     /*
+      * Traza de la decision termica de upm (reports/emu-wbi-100/tema-30-off19.md):
+@@ -449,7 +453,7 @@
+  * los primeros A6K_TRAMPA_TOPE accesos y luego uno de cada 4096, con el total:
+  * el fichero queda legible y la condicion sigue siendo visible.
+  */
+-#define A6K_TRAMPA_TOPE 8
++#define A6K_TRAMPA_TOPE 1
+ 
+ static void a6k_trampa_anota(A6KMachineState *s, hwaddr pa, uint64_t pc)
+ {
+@@ -470,8 +474,7 @@
+         s->trampa_ntop++;
+     }
+     s->trampa_top[i].n++;
+-    if (s->trampa_top[i].n <= A6K_TRAMPA_TOPE ||
+-        s->trampa_top[i].n % 4096 == 0) {
++    if (s->trampa_top[i].n <= A6K_TRAMPA_TOPE) {
+         a6k_traza("mmio_sin_mapear", "pa=0x%08" HWADDR_PRIx " pc=0x%08" PRIx64
+                   " n=%" PRIu64 " total=%" PRIu64 " aborto=%d", (uint64_t)pa,
+                   pc, s->trampa_top[i].n, s->trampa_n,

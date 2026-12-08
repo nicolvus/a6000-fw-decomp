@@ -32,10 +32,10 @@ def texto() -> str:
     return (RAIZ / "scripts/emu/maquina" / PARCHE).read_text()
 
 
-def test_la_palanca_esta_fuera_de_la_pila_y_la_pila_termina_en_194():
+def test_la_palanca_esta_fuera_de_la_pila_y_la_pila_pasa_de_194():
     """193 es de depuración («sin subir»): vive en experimental/ y 191/192 tampoco están en la pila."""
     p = pila()
-    assert p[-1] == "194-snapshot-dispositivos.patch"
+    assert p.index("194-snapshot-dispositivos.patch") < p.index("195-mmio-inventario.patch")
     assert not any("191" in x or "192" in x or "193" in x for x in p)
     assert (RAIZ / "scripts/emu/maquina" / PARCHE).exists()
     assert "PALANCA DE DEPURACION, FUERA DE LA PILA" in texto()
