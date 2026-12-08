@@ -2368,3 +2368,28 @@ cámara: qué escribe en el anillo `[BL]` al fallar el objetivo y con qué valor
 
 Test: `tests/emu/test_palancas_lente.py` (las tres propiedades, el rango de `lens-firmware-error` y que
 el bloque 7 lleve el byte pedido).
+
+### 17.24 D-11: OpenGate cabe en el paquete; el diferencial exige la escalera, no la inyección
+
+**(a) El paquete lleva lo que dice.** Construido con `scripts/gui/build_cfw_film.py --version 4.28
+--funciones film,pp,exfine,nr,fb,minss,og` (`$A/d11/build-og`), y el **mismo** constructor sin `og`
+(`$A/d11/build-sin-og`) como control. El `av-cam` del control da sha256 `3eb75ad684bd8e82`, **idéntico al
+4.28 entregado** (`analysis/gui/…/camara-integrado/build/cfw428-listo2`): el diferencial entre los dos
+paquetes es exactamente `og`, y no una versión distinta de otra función. En bytes, el paquete de `og` lleva
+los dos ganchos (`0x4354ab06` → `b.w` a la cueva `0x43fb8580`; `0x437937c2` → `bl` a `0x43fb8640`), las dos
+cuevas escritas y la tabla de seis cuerpos despachada desde la cueva de A1.
+
+**(b) La vía de inyección no da una NAND arrancable.** Inyectado con
+`scripts/gui/instala_paquete_nand.instala` sobre copia del perfil «cámara en uso» (preservando `nflasha5`
+y sin los miembros `0800_appli/setting/*`, que son del perfil): **`og` y el control `sin-og` se cuelgan los
+dos igual**, parados en `stage 1 (loader)`, con el `klog` cortado a 173 líneas que acaban en
+`WBI partition[5]`, `ulog` vacío, las cuatro CPU en `0x40049e9c` (`mov pc, lr`) y CPSR `0x93`
+(`runs/d11-og/`, `runs/d11-sin-og/`). El síntoma es idéntico con y sin `og`, así que no dice nada de
+OpenGate: la NAND que sale de `instala()` no arranca (no escribe `part_image.sum`, que el loader comprueba
+antes de saltar a la partición 5).
+
+**(c) El control que lo cierra.** La **misma** copia del perfil, sin inyectar, arranca a pantalla de disparo
+en **20,4 s** con `klog` 113, `ulog` 353 y sin oops (`runs/d11-base/arranque.json`). O sea: el arnés, la SD
+y el perfil están bien; lo que no arranca es la NAND inyectada. Para decidir si el parche se cuelga en la
+cámara hay que instalar el paquete por la **vía de la escalera/actualizador** (la que usa el propio
+`aceptar.py`), no por inyección directa.
