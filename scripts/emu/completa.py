@@ -1039,6 +1039,19 @@ def atasco(avance: list[dict], quieto_s: float, umbral: float = UMBRAL_ATASCO_S)
             "umbral_s": umbral}
 
 
+def esperando_pc(qemu_log: str) -> bool:
+    """El actualizador está en modo actualización esperando al PC, no sellando (D-18).
+
+    `Darwin: state 4 (update mode)` es la petición del invitado al sub-micro para entrar en
+    actualización (protocolo de `ud_darwin_init`, E24-02 §2) y la repite mientras nadie le manda el
+    paquete; el que instala es el PC (`0x14`/`0x15`). Medido: `runs/dev-viejo` (443 `state 4` en 8 min,
+    0 `Kernel Jump`, 0 `SSBI Create`) frente a `runs/esc184` (`--usb`, con PC: sella y encadena `LD3`).
+    """
+    if "Darwin: state 4" not in qemu_log:
+        return False
+    return "SSBI Create Completed!" not in qemu_log and "LD3: Load Image" not in qemu_log
+
+
 def instala_usb(s: Sesion, dat: Path, puerto: int, log: Path, minutos: float = 40) -> bool:
     """Instalación como en la cámara: `pmca-console.py firmware -f DAT` por el cable USB virtual. La cámara pasa al
     núcleo del actualizador (nflasha1, Loader3 lo elige por /setting/updater/mode) y Darwin escribe las particiones."""
@@ -1160,10 +1173,17 @@ def escalera(paquete: Path | None, carpeta: Path, *, setting: list[Path] = (), m
     devinfo_usado = os.environ.get("A6K_DEVINFO", "camara")
     fiel = devinfo_usado.strip().lower() in ("camara", "cámara", "real")
     res = {"sellada": sellado, "pasos": pasos, "nand": str(n), "atasco": ev_atasco,
+           "esperando_pc": esperando_pc(s.qemu_log()),
            "devinfo": devinfo_usado, "devinfo_fiel": fiel,
            "nota_fidelidad": None if fiel else
            "el devinfo NO es el de la cámara: la escalera se corre con `antiguo` porque con el real no "
            "sella (D-30, C-17); el sellado no predice la cámara en este punto"}
+    if res["esperando_pc"]:
+        # D-18: esto es el modo actualización del actualizador esperando al PC, no una escalera rota.
+        res["nota_updater"] = (
+            "el actualizador está en `Darwin: state 4 (update mode)` esperando al PC: sin host no "
+            "instala ni corre la escalera. El camino que instala es `escalera <…>.dat <CARPETA> --usb` "
+            "(Darwin por el cable USB virtual, como la cámara con el PC conectado)")
     if sellado:
         res["nflasha5"] = str(vuelca(n, carpeta / "nflasha5.bin"))
     (carpeta / "escalera.json").write_text(json.dumps(res, indent=1, ensure_ascii=False))
@@ -1311,7 +1331,9 @@ def main() -> int:
             a.add_argument("--minutos", type=float, default=20)
             a.add_argument("--usb", action="store_true", help="instalar el .dat por el cable USB virtual (Darwin)")
             a.add_argument("--updater", action="store_true",
-                           help="deja /setting/updater/mode y corre la escalera BIS (el camino real tras instalar)")
+                           help="deja /setting/updater/mode y arranca el núcleo del actualizador: Darwin se "
+                                "queda esperando al PC (`Darwin: state 4`) e informa `esperando_pc`; para "
+                                "instalar de verdad, `--usb`")
     a = sub.add_parser("arrancar")
     a.add_argument("nand", type=Path)
     a.add_argument("carpeta", type=Path)
