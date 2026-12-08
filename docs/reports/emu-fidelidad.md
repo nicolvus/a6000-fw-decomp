@@ -2385,8 +2385,9 @@ y sin los miembros `0800_appli/setting/*`, que son del perfil): **`og` y el cont
 dos igual**, parados en `stage 1 (loader)`, con el `klog` cortado a 173 líneas que acaban en
 `WBI partition[5]`, `ulog` vacío, las cuatro CPU en `0x40049e9c` (`mov pc, lr`) y CPSR `0x93`
 (`runs/d11-og/`, `runs/d11-sin-og/`). El síntoma es idéntico con y sin `og`, así que no dice nada de
-OpenGate: la NAND que sale de `instala()` no arranca (no escribe `part_image.sum`, que el loader comprueba
-antes de saltar a la partición 5).
+OpenGate: la NAND que sale de `instala()` no arranca. Sospecha fundada —no comprobada—: `instala()` no escribe
+`part_image.sum`, que el loader comprueba antes de saltar a la partición 5, y eso es lo primero que hay que mirar
+al rehacerlo por la escalera.
 
 **(c) El control que lo cierra.** La **misma** copia del perfil, sin inyectar, arranca a pantalla de disparo
 en **20,4 s** con `klog` 113, `ulog` 353 y sin oops (`runs/d11-base/arranque.json`). O sea: el arnés, la SD
