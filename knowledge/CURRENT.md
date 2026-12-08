@@ -89,6 +89,10 @@
 > `rtc-persist` + `submicro-mem`). Medido: pantalla **18-49 s** y foto **3,5-4,5 s** con `86231875`, `189` y HEAD, con
 > 4 GiB y con la tarjeta de la cámara; `189`/`190` no cambian el tiempo. Queda **2 de 7** corridas sin JPEG (tecla
 > perdida). §17.13(d).
+> (13) **D-36 cerrada (08-12).** Sobre el perfil «cámara en uso», 8/8 arranques dan pantalla de disparo (22-41 s) y
+> foto al primer intento (3,6-4,4 s con dos QEMU, 2,8-3,2 s con uno); los «sin JPEG» eran reinicios del vigilante en la
+> ventana del disparo → **D-37 / EMU-FID-WDT** (abierta). Aceptación `runs/acept-perfil`: 14 verdes, 0 rojos.
+> `EMU-FID-RE-VERIF` cerrado: D-34 0 errores en 2 min y D-04 foto real con la SD de la cámara (`runs/reverif-perfil`).
 
 > **Revisión del 07-12-2026 (§17.9).** (1) **D-33 cerrada en caliente (parche `188`)**: el aviso volvía porque las
 > corridas lo **cancelaban** (la fecha quedaba «No ajustado») y porque el modelo seguía en `DATE[1]` tras poner la hora;

@@ -1537,3 +1537,21 @@ binarios y las dos tarjetas, en línea con los 3,2 s de `runs/d33-final`; los «
 en 2 de 7 corridas (`d`, `f`) el disparador **no produce JPEG** —la tecla perdida que `aceptar.py` ya reintenta
 tres veces— y es lo único que le queda a D-36. `zma0` no discrimina: 127 trabajos en todas las corridas (254 en
 una), y el codificador de la cámara (`cxd90014-sa`) cachea el escaneo por tamaño y tablas, así que no es él.
+
+**(e) Cierre del 08-12: 8 de 8 sobre el perfil, la aceptación sin rojos y los «sin JPEG» eran el vigilante.**
+Bucle de 8 arranques en frío sobre copias del perfil «cámara en uso» con la tarjeta de la cámara, dos QEMU a la vez
+(`runs/d36-bucle/bucle.json`, guion de un solo uso): **8/8** llegan a la pantalla de disparo (confirmada: ni negra ni
+diálogo) en **22-41 s** y hacen la foto **al primer intento** en **3,6-4,4 s** (uno solo: 2,8-3,2 s, `runs/d36-tiempos.json`).
+Los dos arranques lentos (38 y 41 s) son los que tuvieron un reinicio del vigilante a los 11 s. Y los dos «sin JPEG» de
+la tabla anterior tienen un `cxd4115-wdt: watchdog expired` en la ventana del disparo (`runs/d-head-camara` a 35,5 s,
+`runs/f-sin190-camara` a 33,0 s): la máquina se reinicia y la pulsación cae en el arranque. No hay tecla perdida; hay
+un vigilante que salta donde la cámara no lo hace → **D-37** (24 de 222 `qemu.log` de `runs/` lo tienen).
+
+| medida | resultado |
+|---|---|
+| aceptación sobre el perfil (`runs/acept-perfil`) | 14 PASS, 0 FAIL; BLOQ `arranque_frio`, `verifica`, `funcion_pp`; `foto` `DSC03046.JPG`; `primera_vez` pide la fecha |
+| D-34 reverificado (`runs/reverif-perfil`) | 0 `GetImagerTemperature` en 2 min |
+| D-04 reverificado (misma corrida, SD de 31 374 336 KiB) | foto nueva 6000×4000 en 4,0 s, sin vigilante |
+
+D-36 y `EMU-FID-RE-VERIF` quedan cerrados; lo que sigue es `EMU-FID-WDT` (D-37). La cota del test de tiempos es
+4,0 s (la referencia `runs/d33-final` da 3,2 s; con el anfitrión cargado sale 4,4 s, así que se mide con un QEMU solo).

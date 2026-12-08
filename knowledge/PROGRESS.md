@@ -1784,3 +1784,11 @@ Creada la maestra «cámara en uso» `runs/esc184/perfil-camara/` (perfil.nand +
 `runs/d*`, `runs/f-sin190-camara`). No hay regresión de 20×: los «64 s» eran el aviso. Queda una tecla perdida
 intermitente: 2 de 7 corridas sin JPEG (`runs/d-head-camara`, `runs/f-sin190-camara`), que es lo único que le
 queda a D-36.
+
+### 08-12-2026 — D-36 cerrada; el vigilante (D-37) era lo que se comía los disparos
+
+Bucle de 8 arranques en frío sobre copias de `runs/esc184/perfil-camara` (dos QEMU, tarjeta de la cámara):
+8/8 pantalla de disparo en 22-41 s y foto al primer intento en 3,6-4,4 s (`runs/d36-bucle/bucle.json`). Los dos
+«sin JPEG» del 07-12 tienen `watchdog expired` en la ventana del disparo; 24 de 222 `qemu.log` de `runs/` lo tienen
+→ D-37 / `EMU-FID-WDT`. Aceptación sobre el perfil `runs/acept-perfil`: 14 PASS, 0 FAIL (bloqueados los tres de
+siempre). `EMU-FID-RE-VERIF` cerrado con `runs/reverif-perfil` (D-34: 0 errores; D-04: foto 6000×4000 en 4,0 s).
