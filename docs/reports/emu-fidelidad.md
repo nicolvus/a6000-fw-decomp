@@ -2708,3 +2708,134 @@ QEMU de vez en cuando y `arranques_perfil` se cae con `ConnectionRefusedError`; 
 porque exige `references/external/a6k-emulator` en `28455f9` y el árbol está en `7082b40` — la palanca se
 aplicó con el mismo `patch -p1 -N --fuzz=0` de `orden.txt` y `ninja qemu-system-arm`, y el árbol queda con la
 pila entera, `01`…`199`.
+\n
+### 17.29 D-37 / EMU-FID-LIRO-OOPS: el disparador **no** es el reparto de hilos de TCG (08-12-2026)
+
+**La pregunta que quedaba.** §17.28 dejó el oops de `liro-kliro_99` reducido a una carrera entre dos tareas
+del invitado: el **relleno de parámetros del imager** (`pc=0x438fb0e6`, `FUN_438fb0cc`, `cpu=2`) y el *callback*
+de la **conversión** que divide (`pc=0x43b28dd2`, `FUN_43b28d88`, `cpu=0`, dentro de un `osal_snd_sync_msg`),
+que lee el bloque `0x43f7f5ee`. Si esa primera lectura cae **antes** del primer relleno lee ceros, hace `0/0` y
+salta la trampa de Sony (`0x43a3aa5a`). Quedaba una hipótesis razonable sin medir: que el orden lo decidiera **el
+anfitrión**. `run.sh` no pasa `-accel`, así que QEMU arranca TCG en su defecto (`thread=multi`), y la máquina
+`sony-a6000` declara `default_cpus = 4` (`qemu-overlay/hw/arm/sony_a6000.c`): **cuatro hilos del anfitrión**
+ejecutando las cuatro vCPU a la vez. La ablación es `-accel tcg,thread=single`, que ejecuta los vCPU de uno en
+uno.
+
+**La palanca, y por qué no cambia nada por omisión.** `completa.accel_tcg(reparto)` traduce `single`/`multi` a
+`-accel tcg,thread=…`, y `Sesion`, `tiempos_arranque` y `arranques_perfil` lo aceptan. **Sin `accel` no se pasa
+`-accel`**, con lo que la línea de órdenes de todas las corridas anteriores de este informe se reproduce igual
+(lo fija `tests/emu/test_accel_tcg.py`, que falla antes del cambio; la prueba además comprueba que `run.sh`
+sigue sin pasar `-accel`, que es lo que hace que la palanca mande).
+
+**(a) Las dos tandas de 16, sin palancas.** Mismo perfil «cámara en uso», mismas copias de
+`runs/esc184/perfil-camara`, misma tarjeta de la cámara, dos QEMU a la vez (`arranques_perfil(16, …, hilos=2)`),
+16 arranques por configuración. `thread=multi` es la tanda de cierre de §17.28(e)
+(`runs/liro-wbi-16-limpio-20261208-1305`); `thread=single` es nueva
+(`runs/tcg-single-16-20261208`, 897,8 s de reloj de anfitrión, 8 tandas de 2 con reintento).
+
+| medida | `thread=multi` | `thread=single` |
+|---|---|---|
+| **oops** (cualquier familia) | **8 de 16** | **8 de 16** |
+| **trampa `0x43a3aa5a`** (`oops_trampa`) | **7 de 16** | **7 de 16** |
+| `watchdog expired` (reinicios) | 7 de 16 | 8 de 16 |
+| sin pantalla de disparo en 60 s | 2 de 16 | 5 de 16 |
+| sin foto | 4 de 16 | 3 de 16 |
+| foto, mediana (rango) | **3,8 s** (3,2-4,4) | **8,5 s** (6,8-10,1) |
+| pantalla, mediana (rango) | 27,5 s (22,2-46,4) | 34,5 s (32,2-57,7) |
+| familias de oops vistas (arranques) | `0x43a3aa5a` en 7, `0x436c5142` en 1 | `0x43a3aa5a` en 7, `0x439c539c` en **8** (los mismos que reinician), `0x43aeb6b6` en 1 |
+
+Es decir: **el mismo número de trampas con los vCPU de uno en uno que con cuatro hilos en paralelo** (7 de 16 en
+las dos). El paralelismo de MTTCG **no** es el disparador; si lo fuera, quitar el paralelismo habría bajado el
+oops a cero. Lo único que cambia con `single` es **el precio**: la foto pasa de 3,2-4,4 s a 6,8-10,1 s (las 13
+fotos de la tanda están por encima de la cota de 4 s), hay 5 arranques sin pantalla en 60 s en vez de 2, y
+aparecen dos familias de oops que en `multi` no salieron en esa tanda: `0x439c539c` en los **8** arranques
+que reinician (`r2=0xfffffffc`, `LR=0x438102cb`, después de la trampa y con CPSR.I=1) y `0x43aeb6b6` en uno.
+Eso no cambia el recuento de trampas, pero dice que `single` **también cambia la forma del camino de error**, y
+es otra razón para no ponerlo por defecto.
+
+**(b) El orden exacto, con la palanca `199`, en los dos repartos.** La misma ablación con el watchpoint físico
+(`A6K_WATCH_CALIDA=0x83f7f5ee:0x28`, `A6K_WATCH_CALIDA_LECTURAS=200`) deja, por arranque, el ms de reloj virtual
+del primer relleno (`0x438fb0e6`) y de la primera lectura de la conversión (`0x43b28dd2`). Las dos tandas de 16
+(`runs/liro-wbi-16-20261208-1140` para `multi`, `runs/tcg-single-199-20261208` para `single`):
+
+| tanda | pares orden/valor medidos | conversión primero | trampa con conversión primero | trampa con relleno primero | delta (conversión − relleno) |
+|---|---|---|---|---|---|
+| `multi` + `199` | 16 de 16 | **5** | **5 de 5** | 1 de 11 | −45, −42, −42, −42, −40, +4, +15, +22, +22, +23, +24, +25, +26, +26, +33, +126 ms |
+| `single` + `199` | 16 de 16 | **6** | **6 de 6** | 1 de 10 | −138, −115, −108, −73, −66, −44, +9, +10, +15, +19, +25, +30, +30, +33, +108, +195 ms |
+
+Dos cosas salen de aquí, y las dos son la misma conclusión por caminos distintos:
+
+1. **El signo del orden se da la vuelta en los dos repartos** (5 de 16 con la conversión primero en `multi`, 6 de
+   16 en `single`), así que el orden **no** lo fija el paralelismo del anfitrión: se invierte igual con un solo
+   hilo de TCG.  Lo que cambia es **el tamaño del hueco**: ±40-45 ms en `multi`, −66…−138 y +108…+195 en `single`
+   (las tareas tardan más, todo se estira).
+2. **El orden predice la trampa**: los **11** arranques que leen el `0x0` (conversión por delante) son los
+   **11** que toman la trampa primero, sin una sola excepción en las dos tandas, y de los 21 con el relleno por
+   delante solo 2 la toman.  Las dos excepciones dicen lo mismo que la regla: `b13` de `multi` (relleno 33 ms
+   antes, primera lectura `0x1000`, trampa después, así que el bucle de 66 ms vuelve a leer) y `p2/b1` de
+   `single` (relleno 30 ms antes, primera lectura `0x1000` y el primer oops es de **otra** familia;
+   `0x439c539c`, `r2=0xfffffffc`).  O sea que la carrera, medida con ticks y PC, sigue siendo la de §17.28 y no
+   tiene nada de MTTCG.
+
+**(c) Qué la dispara entonces, con lo medido.** No hay ningún evento del modelo que decida el orden: los dos
+únicos escritores del bloque siguen siendo del invitado (`.bss` de la etapa 1, `memcpy` del `cp_backup`, relleno
+de av-cam), ninguno es un dispositivo, y el reparto de hilos del anfitrión no cambia el resultado.  Lo que el
+modelo aporta es **tiempo** —TCG es 8-12× más lento que el Cortex-A5 y con el anfitrión cargado la ventana se
+abre—, y el único mecanismo que ordenaría las dos tareas de forma determinista sería un planificador por
+instrucciones (`-icount`), que **esta máquina no puede correr** (§17.27(f): el invitado no pasa del cargador).
+La campaña de la cámara, con sus propios tiempos, es la que puede decidir si el firmware pierde la misma carrera
+(C-30); mientras no llegue, **0 oops en 16 no se alcanza sin inventar conducta del invitado** (escribir el bloque
+desde la placa o retrasar la tarea del cliente).
+
+**(d) El límite, con las cifras del punto anterior.** Medido en 4 tandas de 16 (64 arranques del perfil, dos QEMU
+a la vez): **7 trampas de 16 con `thread=multi` y 7 de 16 con `thread=single`** sin palancas; **6 de 16 y 7 de 16**
+con la palanca `199`.  El número de cierre que se puede sostener hoy es el de la configuración por omisión:
+`{"total": 16, "vigilante": 7, "oops": 8, "oops_trampa": 7, "sin_pantalla": 2, "sin_foto": 4}`
+(`multi`, sin palancas).  La cláusula del encargo —«si depende de la velocidad de TCG, documenta el límite y deja
+el vigilante fiel»— se cumple así: **depende de la velocidad, no del paralelismo**, el vigilante no se toca (§17.27)
+y el umbral queda escrito con las dos tablas.
+
+**(e) Dónde queda la opción.** `thread=multi` **sigue siendo el defecto** del arnés (no se pasa `-accel`, la línea
+de órdenes no cambia) porque con `single` la máquina deja de servir para lo que se mide: la foto se va a 6,8-10,1 s
+(la cota es 4,0 s), 5 de 16 arranques no llegan a la pantalla de disparo en 60 s y dos corridas de
+`tiempos_arranque` dan **7,2 s de foto** y **ninguna foto** (`runs/tcg-tiempos-single-20261208`), contra
+**3,2 s y 3,2 s** con `multi` (`runs/tcg-tiempos-multi-20261208`).  La opción queda como **palanca documentada**
+(`accel="single"` en `Sesion`/`arranques_perfil`/`tiempos_arranque`) para el día que haga falta ejecutar los vCPU
+de uno en uno, no como defecto.
+
+**(f) La máquina sigue sirviendo, y la aceptación sigue sin rojos.** Con el defecto (`multi`):
+`completa.tiempos_arranque("perfil", …)` dos veces → pantalla **28,2 s y 46,3 s** (cota 60 s) y foto **3,2 s y
+3,2 s** (cota 4,0 s), `DCIM/10140102/DSC03046.JPG` con sha256 nuevo.  La aceptación completa (`aceptar.py` sobre
+`runs/esc184/escalera.nand` + el paquete 4.28, `--segundos 180`) cierra con **15 pasos PASS, 0 FAIL** y los
+mismos dos bloqueos conocidos de §17.18 (`arranque_frio`, opt-in sin `A6000_FRIO`; `funcion_pp`, ISP sintético
+D-08); `verifica` en verde (**36 comprobaciones, `todo_ok`**) y la foto `DCIM/10140102/DSC03046.JPG` en la
+tarjeta de la cámara.  El veredicto sigue diciendo `NO LISTO` porque cuenta los bloqueos, y eso no se toca.
+Evidencia: `runs/tcg-aceptacion-20261208/{aceptacion.json,offline.json,verifica.json,pantalla.png,klog.txt}`.
+
+**(g) C-30, en su estado final.** La petición a la cámara no cambia de forma, pero sí de motivo: ya no es «¿el
+cero viene de tu copia cálida?» (viene, §17.28) sino «¿pierdes tú también esta carrera?».  Lo que sabemos de su
+lado, del `klog` de `analysis/camera-dumps/senser-shell-20261020-180946/shell.txt:27536-27552`: `cp_backup` en
+**2,991383**, `entry_resume:43541078(1)` en **3,008867** (17,5 ms) y `liro resume complete` en **3,021852**
+(**30,5 ms** de ventana, contra 111-167 ms del emulador), `Restarting tasks ... done.` en 3,033268 y **ningún
+oops** en todo el volcado.  Y sigue sin haber `43a3aa5a` en ninguno de los volcados del repo: los oops de la
+cámara que hay son `free_block+0x4c` y `memcpy+0xcc`.  Lo que falta de la cámara es, por tanto, (1) el `Code:` de
+dos o más de sus oops y (2) **los tiempos del imager** —cuánto tarda el relleno del bloque y cuánto la primera
+conversión tras una reanudación cálida—, que es la magnitud que decide la carrera.  El dato nuevo del emulador que
+afina la petición: **el oops cae 0,32 s después de `liro resume complete`** (`runs/liro-wbi-16-20261208-1140/b1`:
+`cp_backup` 4,599749, `entry_resume` 4,604151, `complete` 4,710967, `Restarting tasks` 4,719, oops 5,030813), o
+sea **fuera** de la ventana de la reanudación: lo que hay que cronometrar es la **primera iteración de los dos
+bucles de 15 Hz** después de que el invitado reanude las tareas, no el `memcpy`.
+
+**Evidencia.** `runs/tcg-single-16-20261208/{perfil.json,avance.txt,p*/b*/klog.txt}` (los 16 con
+`thread=single`), `runs/liro-wbi-16-limpio-20261208-1305/` (los 16 con `thread=multi`, §17.28),
+`runs/tcg-single-199-20261208/{perfil.json,avance.txt,p*/b*/watch.txt}` (los 16 con `single` y la palanca `199`),
+`runs/liro-wbi-16-20261208-1140/` (los 16 con `multi` y la palanca `199`, §17.28),
+`runs/tcg-comparacion-20261208/comparacion.json` (las cuatro tablas por arranque y los contrastes orden/trampa),
+`runs/tcg-tiempos-{multi,single}-20261208/tiempos.json`, `runs/tcg-aceptacion-20261208/aceptacion.json`;
+`tests/emu/test_accel_tcg.py`; `scripts/emu/completa.py` (`accel_tcg`).
+
+**Método, para el que repita.** Igual que en §17.28(g): las tandas van de dos en dos con reintento porque el
+`oom-killer` del anfitrión (15 GB, canje lleno) mata un QEMU de vez en cuando y `arranques_perfil` se cae con
+`ConnectionRefusedError`; en esta sesión cayeron así 4 tandas de 16 (una se reintentó dos veces).  Y el árbol de
+QEMU **no** se toca: la palanca es de línea de órdenes, así que el árbol sigue igual que `orden.txt` (la pila
+`01`…`199`) sin parche nuevo.

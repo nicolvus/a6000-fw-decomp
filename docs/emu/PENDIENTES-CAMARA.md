@@ -539,7 +539,12 @@ Las dos son lo único que separa al emulador de poder probar un ajuste de imagen
 > `sha256 fe080cda…`: bloque `0x3c515` a cero, página entera a cero y 80 páginas de 4 KiB no cero contra 82 del
 > emulador, con 51 508 B de diferencia y **0 en el bloque**).  Los 16 arranques con la copia y el destino en sha256, el determinismo
 > de la carga y el escritor del bloque están en §17.28 de `docs/reports/emu-fidelidad.md` y en
-> `docs/emu/informe-liro-wbi-20261208.md`.
+> `docs/emu/informe-liro-wbi-20261208.md`.  **Y 08-12 (noche) queda descartado el otro candidato del lado del
+> emulador: el reparto de hilos de TCG.**  Con `-accel tcg,thread=single` (los cuatro vCPU de uno en uno) los
+> 16 arranques del perfil dan **las mismas 7 trampas `0x43a3aa5a` que con `thread=multi`**, y el orden de las dos
+> tareas se invierte igual sin paralelismo; `single` además cuesta caro (foto 6,8-10,1 s contra 3,2-4,4 s, 5 de
+> 16 arranques sin pantalla en 60 s).  §17.29.  O sea: lo que queda de la carrera es **el firmware**, y la cámara
+> es la única que puede decir si lo pierde ella también.
 
 * **Qué hace falta, y es distinto de lo que se pensaba:** ya **no** hace falta la copia cálida (el cero viene de
   Sony).  Hacen falta dos cosas:
@@ -552,15 +557,24 @@ Las dos son lo único que separa al emulador de poder probar un ajuste de imagen
      tiempo suyo falta.
   2. **Cuánto tarda el imager en rellenar el bloque de parámetros** (`0x43f7f5ee`, `FUN_438fb0cc`) después de una
      reanudación cálida, y cuánto tarda la primera conversión que lo lee (`FUN_43b28d88`).  En el emulador las dos
-     llegan ~430-530 ms después del `cp_backup` y a **20-45 ms** una de otra, y ese orden decide el oops (6 de 16).
+     llegan ~430-530 ms después del `cp_backup` y a **9-195 ms** una de otra, y ese orden decide el oops (medido
+     con ticks y PC: **5 de 5 y 6 de 6** de los arranques con la conversión por delante toman la trampa, §17.29(b)).
      Con los dos tiempos de la cámara se sabe cuál de los dos órdenes es el suyo.  Sirve cualquier traza: los
-     mensajes del `klog` alrededor de `liro resume (WBI)` con sus marcas de tiempo.
+     mensajes del `klog` alrededor de `liro resume (WBI)` con sus marcas de tiempo.  **El dato que afina la
+     petición:** el oops del emulador cae **0,32 s después de `liro resume complete`** (`cp_backup` 4,599749,
+     `entry_resume` 4,604151, `complete` 4,710967, `Restarting tasks` 4,719, oops 5,030813;
+     `runs/liro-wbi-16-20261208-1140/b1/klog.txt`), o sea **fuera** de la ventana de la reanudación (la cámara la
+     hace en 30,5 ms: `analysis/camera-dumps/senser-shell-20261020-180946/shell.txt:27536-27552`, `cp_backup`
+     2,991383 → `complete` 3,021852).  Lo que hay que cronometrar es la **primera iteración de los dos bucles de
+     15 Hz** después de `Restarting tasks ... done.`, no el `memcpy`.
 * **Subsistema:** LIRO / `av-cam` y el vigilante del SoC (D-37, EMU-FID-LIRO-OOPS).
 * **Por qué:** en el emulador, `liro-kliro_99` toma un oops de **división 0/0** (`PC 0x43a3aa5a`, `strb r3,[r3]`,
   `r0=0 r1=0`) porque lee el bloque de parámetros **antes** de que la tarea del imager lo rellene: el `memcpy` del
   `cp_backup` lo deja a cero (lo que trae la copia cálida, que es la de fábrica) y el relleno llega ~430 ms
   después.  Cada oops deja al invitado en el camino de error de Sony con las interrupciones cortadas y **el
-  vigilante reinicia a los 500,5 ms** (§17.27: ese camino no tiene final).  El modelo **no escribe** en ese
+  vigilante reinicia a los 500,5 ms** (§17.27: ese camino no tiene final).  **El reparto de hilos de TCG está
+  descartado con número** (7 trampas de 16 con `thread=single` y 7 con `thread=multi`; §17.29), así que la
+  única pregunta que queda es la de la cámara.  El modelo **no escribe** en ese
   bloque: sus únicos escritores son el `.bss` de la etapa 1, el `memcpy` del núcleo y el relleno de av-cam, todos
   del invitado.  El binario de la cámara sí está en el repo principal
   (`analysis/camera-dumps/{nand-20261020,nand-20261105}/dev_nflasha5.bin`, 60 MB cada uno, y las `wbi1`

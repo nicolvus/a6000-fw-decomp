@@ -294,3 +294,25 @@ Lo que queda abierto, y por qué no se toca el modelo:
 * Imagen de fábrica: `$A6000_COMPLETO/a6000-qemu/data/wbi/{ram.bin,map.tsv}`.
 * Herramienta: `scripts/emu/maquina/199-copia-calida-y-escritor.patch`; informe §17.28 de
   `docs/reports/emu-fidelidad.md`.
+
+## 9. El reparto de hilos de TCG **no** es el disparador (08-12-2026, noche)
+
+Este informe cerró el origen del cero y dejó la carrera del orden como única causa.  La pregunta que
+quedaba era si esa carrera la decidía el **anfitrión**: `run.sh` no pasa `-accel`, así que QEMU arranca TCG
+en `thread=multi` y la máquina `sony-a6000` declara `default_cpus = 4` (cuatro hilos del anfitrión para
+cuatro vCPU).  Medido con la ablación `-accel tcg,thread=single` (los vCPU de uno en uno):
+
+| medida | `thread=multi` | `thread=single` |
+|---|---|---|
+| trampas `0x43a3aa5a` en 16 arranques del perfil | **7** | **7** |
+| oops de cualquier familia | 8 | 8 |
+| orden con la palanca `199` (16 arranques) | conversión primero en **5** (5 de 5 → trampa) | conversión primero en **6** (6 de 6 → trampa) |
+| foto, mediana (rango) | 3,8 s (3,2-4,4) | 8,5 s (6,8-10,1) |
+
+El paralelismo del anfitrión no cambia el número de trampas ni el hecho de que el orden se invierta, así que
+la carrera es del firmware y el modelo solo aporta tiempo; `single` además deja la foto fuera de la cota de
+4 s y 5 de 16 arranques sin pantalla en 60 s, por lo que **`multi` sigue siendo el defecto** y `single` queda
+como palanca documentada (`completa.accel_tcg`).  Detalle, tablas por arranque y C-30 en §17.29 de
+`docs/reports/emu-fidelidad.md`; evidencia en `runs/tcg-single-16-20261208/`, `runs/tcg-single-199-20261208/`,
+`runs/tcg-tiempos-multi-20261208/`, `runs/tcg-tiempos-single-20261208/`, `runs/tcg-aceptacion-20261208/` y
+`runs/tcg-comparacion-20261208/comparacion.json`.

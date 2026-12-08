@@ -19,8 +19,13 @@
 > **`{"total": 16, "vigilante": 7, "oops": 8, "oops_trampa": 7}`** — no se llega a 0 sin inventar conducta.
 > Queda abierto comparar sección por sección el `nflasha5` que **sella el invitado** en la escalera
 > (`WBI1`+999, `SSBI Create Completed!`) con el de la cámara, y **C-30** pasa a petición firme: oops de la
-> cámara con su `Code:` y tiempos del imager.  Informe:
-> [emu-fidelidad](reports/emu-fidelidad.md) §17.28 · [divergencias](emu/DIVERGENCIAS.md) (D-37).
+> cámara con su `Code:` y tiempos del imager.  **Y el disparador no es el reparto de hilos de TCG (08-12,
+> noche):** con `-accel tcg,thread=single` (los cuatro vCPU de uno en uno) salen **las mismas 7 trampas de 16**
+> que con `thread=multi`, y el orden de las dos tareas se invierte igual sin paralelismo (con la palanca `199`:
+> la conversión primero en 5 de 16 y 6 de 16, y **5 de 5** y **6 de 6** de esos arranques toman la trampa).  El
+> paralelismo no decide nada; `single` solo cuesta (foto 6,8-10,1 s contra 3,2-4,4 s, 5 de 16 sin pantalla en
+> 60 s), así que `multi` sigue siendo el defecto y `single` es palanca (`completa.accel_tcg`).  Informe:
+> [emu-fidelidad](reports/emu-fidelidad.md) §17.28 y §17.29 · [divergencias](emu/DIVERGENCIAS.md) (D-37).
 
 ## Emulador: el vigilante es fiel y la sección del invitado no tiene final (08-12-2026, medido)
 
