@@ -588,6 +588,27 @@ def sd_nuevas(antes: dict[str, str], despues: dict[str, str]) -> list[str]:
     return [f for f, h in despues.items() if antes.get(f) != h]
 
 
+# PC de la trampa de división por cero de av-cam (`movs r3,#0; strb r3,[r3]`), medida en
+# EMU-FID-LIRO-OOPS: todos los oops de `liro-kliro_99` de este perfil salen ahí, y el
+# `cxd4115-wdt` que reinicia (D-37) es su consecuencia.  Se compara con el `PC is at` del anillo.
+TRAMPA_DIV0 = "0x43a3aa5a"
+
+
+def oops_pc(klog: list[str]) -> list[str]:
+    """`PC is at 0x…` de cada oops del anillo klog: dice de qué familia es el fallo sin leer 16 klogs.
+
+    El anillo se borra en cada reinicio, así que un `watchdog expired` puede no traer su oops; cuando
+    lo trae, este campo es lo que separa «oops de la trampa de av-cam» (`0x43a3aa5a`, EMU-FID-LIRO-OOPS)
+    de cualquier otro fallo del invitado.  Medido el 08-12-2026: `runs/d37-pausa-…/w{0,1}-klog.txt`.
+    """
+    fuera = []
+    for linea in klog:
+        if "PC is at " not in linea:
+            continue
+        fuera.append(linea.split("PC is at ", 1)[1].split()[0].rstrip(":,."))
+    return fuera
+
+
 FOTO_MINIMO_S = 1.0
 
 
@@ -933,6 +954,9 @@ def arranques_perfil(n: int, raiz: Path, hilos: int = 2) -> dict:
                 klog = []
             r["oops"] = [x.strip() for x in klog if "Unable to handle kernel" in x
                          or "Internal error: Oops" in x]
+            # EMU-FID-LIRO-OOPS: la familia del oops, para no confundir la trampa de av-cam
+            # (`0x43a3aa5a`, la que dispara el vigilante) con otro fallo del invitado.
+            r["oops_pc"] = oops_pc(klog)
             r["cruces"] = [x.split("(peor del arranque ")[-1].split(" ms)")[0] for x in avisos
                            if "peor del arranque" in x]
         finally:
@@ -945,6 +969,7 @@ def arranques_perfil(n: int, raiz: Path, hilos: int = 2) -> dict:
         res = list(ex.map(uno, range(n)))
     salida = {"total": n, "vigilante": sum(bool(r["vigilante"]) for r in res),
               "oops": sum(bool(r["oops"]) for r in res),
+              "oops_trampa": sum(TRAMPA_DIV0 in r["oops_pc"] for r in res),
               "sin_pantalla": sum(r["pantalla_s"] is None for r in res),
               "sin_foto": sum(r["foto_s"] is None for r in res), "res": res}
     (raiz / "perfil.json").write_text(json.dumps(salida, indent=1, ensure_ascii=False))
