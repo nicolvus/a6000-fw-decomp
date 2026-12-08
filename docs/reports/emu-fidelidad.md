@@ -2023,3 +2023,74 @@ se guarda junto a la corrida son los números, la salida y el `qemu.log` de cada
 sd-fotos.json,tiempos-{1,2,3}.{json,txt},tiempos-{1,2,3}-qemu.log,vm/qemu.log,*.png}` — los `*.nand` y los
 `sd.img` de la corrida se borraron al cerrar, como pide la regla (eran 61 GB aparentes y 162 MB
 exclusivos, `btrfs filesystem du`). Maestras intactas: `runs/esc184/{escalera.nand,perfil-camara/}`.
+
+### 17.19 Cinco fichas menos: el maestro de solo lectura, el actualizador que espera al PC, `/setting` por fichero y la palanca corta (08-12-2026)
+
+Cinco fichas de `docs/emu/DIVERGENCIAS.md`, cada una con lo medido, lo arreglado y su regresión. Dos se
+cierran como **no divergencia** (el emulador ya hacía lo que la cámara y el fallo era del arnés), una con
+**causa explicada y herramienta nueva**, dos con el arnés arreglado y la medida delante.
+
+**(a) D-21: el maestro no se arranca, se copia.** El invitado escribe la NAND en cada arranque —sella la
+WBI y deja marcas—, así que una maestra ya arrancada no vuelve a arrancar igual: el maestro recién
+provisionado llega a `init` (364 líneas de `klog`, `runs/acept-cfw4`) y el mismo fichero, tras un
+arranque, se queda en 107 (`Restarting tasks … done.` y nada más, `runs/acept-cfw3`). El arnés ya
+trabajaba sobre copias (`cp --reflink=auto`, `copia_perfil`), pero nada impedía arrancar la maestra «para
+mirar». Hecho: `completa.revisa_maestra()` conoce las dos maestras (`runs/esc184/escalera.nand` y
+`runs/esc184/perfil-camara/perfil.nand`), falla con un `SystemExit` que dice cuál es y qué copiar, y
+`Sesion.__init__` lo llama **antes** de lanzar QEMU. Regresión: `tests/emu/test_maestra_solo_lectura.py`
+(5 casos: la lista, las dos maestras, que una copia pasa y que `Sesion` pasa por el control antes de
+`subprocess.Popen`).
+
+**(b) D-18: `escalera --updater` sin PC no instala, y es fiel.** Con `/setting/updater/mode`, Loader3
+arranca el núcleo del actualizador (`stage 2 — kernel 977820 B @0x81528000 from NAND`) y su userland pide
+el modo actualización al sub-micro: `Darwin: state 4 (update mode)` **443 veces en 8 min**, 0
+`Kernel Jump`, 0 `SSBI Create`, `klog` parado en 180 líneas y `escalera.json` = `{"sellada": false}`
+(`runs/dev-viejo`). Ese `0x11 [1]=4` es la petición de `ud_darwin_init` y **el que instala es el PC** que
+manda las tramas `0x14`/`0x15` (`ud_darwin_firmup`; en el modelo, `a6k_darwin_upd`). El mismo camino
+**con** PC —`escalera <…>.dat <CARPETA> --usb`, que también deja `updater/mode`— instala al 100 % y sella
+(`runs/esc184`, `runs/esc-h1`, `runs/esc-h2`: `SSBI Create Completed!`, cinco pasos). Lo único que
+difería era el **arnés**: la ayuda del flag prometía «corre la escalera BIS» y la corrida salía como un
+`sellada: false` a secas. Ahora `escalera` informa `esperando_pc` y `nota_updater` (con el camino que sí
+instala) y la ayuda dice que para instalar hace falta `--usb`. Regresión:
+`tests/emu/test_updater_espera_pc.py` (5 casos, con el log real recortado de `runs/dev-viejo` y el de
+`runs/esc184`).
+
+**(c) D-25: `/setting` no está «en otro sitio»; el fichero es el chip.** La cámara pone `nflasha2` en
+`0x00640000` **del dispositivo lógico** (`partinf.conf:16-17`: `0x00640000,0x00D00000`, 13 MiB; tabla BOS
+de `dev_nflasha.bin`), y ahí escribe `instala_paquete_nand.instala()` cuando trabaja sobre un volcado
+lógico. La NAND del modelo es el **chip** del parche `184`: `DATA(512 MiB) + XTRA(2 MiB) + BMAP(32 KiB)`,
+página en `(blk·64 + pg)·2048`, bloque físico `2·par + plano`, y el reparto lógico→físico lo hace
+`mumin_map_tulist` con la lista de tuplas del eSRAM. Un desplazamiento lógico no existe en el fichero, y
+se midió dónde cae de verdad:
+
+| Qué se buscó | Dónde está | Cuentas |
+|---|---|---|
+| sector de arranque de `nflasha2` de la cámara (los mismos 64 B, con su número de volumen) en `runs/esc184/escalera.nand` | **`0x14440000`** | bloque físico **2594** (par 1297, plano 0), página 166 016 |
+| los 26 624 sectores del volumen a partir de ahí | **10 007** coinciden en el mismo desplazamiento relativo | el volumen está **repartido**: por eso `mcopy` de la FAT cruda lista el directorio y devuelve un `Backup.bin` de 852 647 B **sin** `BK4` en `+0xC` |
+| la misma FAT con el chip anterior (4096 B de página, bloques de 256 KiB) | `0x12D00000` | bloque 1204 — **cambia con la geometría**: luego es el reparto, no una constante de la cámara |
+
+Herramienta nueva, `completa.setting_lee/escribe` (CLI `completa.py setting lee|escribe|lista`): saca
+`/dev/nflasha2` a RAM con `a6kcopy` en su initramfs de provisión, lo lee/escribe con `mtools` **sobre una
+copia** y lo vuelve a programar por la ventana `provision=` del modelo. Medido sobre una copia de la
+maestra: `Backup.bin` de 852 647 B con la PA `0x82EC0000` en `+0` y `BK4` en `+0xC`, y la escritura ida y
+vuelta sale idéntica (`igual: true`; `runs/d25-medida`). Regresión: `tests/emu/test_setting_fichero.py`
+(la constante contra `partinf.conf`, `mtools` sobre un volumen de 1 MiB y la ida y vuelta real, opt-in
+`A6K_SETTING=1`). Límite declarado: `mcopy -i NAND@@0x640000` no puede funcionar nunca sobre el chip.
+
+**(d) D-24: la palanca no necesita 600 ms; 300 bastan (medido).** El arnés mantenía la palanca 600 ms
+porque una pulsación de 300 ms se había perdido una vez (`runs/d33-final-1`, 07-12). Medido el 08-12 con
+el chip de la cámara, en los dos estados que importan:
+
+| corrida | estado | 300 ms | 600 ms | 1 200 ms |
+|---|---|---|---|---|
+| `runs/d24` | perfil «cámara en uso», pantalla de disparo | **apaga en 4,0 s** | apaga en 3,5 s | **no apaga** — ese arranque tomó el reinicio del vigilante (dos `LD3: Load Image`, `klog` 1 012, CPU0 en `0x40049e9c`) |
+| `runs/d24b` | NAND sellada, **justo al aceptar el aviso de PlayMemories** | **apaga en 3,5 s** | apaga en 3,5 s | — |
+
+La cadena del sub-micro es la misma en todos los que apagan: `stay off (poff=auto, off data latched, next
+0x21, sus_error 0)` → `sub-micro power off (factor 7, warm, wake 81 81 81)`, y el `klog` pasa de 107 a 119
+líneas. Es decir: la pérdida histórica no fue de duración sino de **arranque** (el oops que reinicia,
+`EMU-FID-LIRO-OOPS`). Hecho: `completa.PALANCA_MS = (300, 600, 600)` y `Sesion.apaga` pulsa **300 ms**
+primero, sube a 600 en los reintentos y espera siempre el evento `sub-micro power off` (no un tiempo
+fijo). Regresión: `tests/emu/test_palanca_reintenta.py`. El resto de la ficha —el aviso de PlayMemories en
+cada arranque, el `m` que se perdía y el monitor que se apaga solo— ya estaba mitigado en el arnés y no
+cambia.

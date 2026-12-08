@@ -394,3 +394,60 @@ Estos datos ya están en el repo y no hay que volver a medirlos:
 * **Qué desbloquea:** la ficha **`EMU-FID-TEMP-IMAGER-VALOR`** (el modelo usa hoy 655, el código de la caja,
   como valor **provisional**) y una foto fiel del estado térmico del sensor.
 
+### C-24. ¿La cámara escribe su NAND en cada arranque? (lo que sostiene D-21)
+
+* **Qué falta:** confirmar en la cámara que un encendido **escribe** la NAND, que es la premisa de
+  D-21 (por eso el maestro del arnés es de solo lectura y se copia). En el modelo está medido: la misma
+  NAND recién provisionada da 364 líneas de `klog` en el primer arranque y 107 en el segundo
+  (`runs/acept-cfw4` frente a `runs/acept-cfw3`), con la WBI y las marcas de arranque escritas.
+* **Cómo, en la cámara (lectura, con el telnet que ya se usa):** con la cámara apagada y la batería
+  puesta, `md5sum` de las particiones que el invitado escribe, antes y después de **un** encendido:
+  ```sh
+  # antes de encender (o tras apagar limpio) y otra vez tras un encendido completo a la pantalla de disparo
+  for p in 1 2 5; do dd if=/dev/nflasha$p bs=64k 2>/dev/null | md5sum; done
+  dd if=/dev/nflasha bs=512 count=262144 2>/dev/null | md5sum     # primeras 128 MiB, incluida la WBI
+  ```
+* **Formato:** los tres `md5sum` por partición y el del primer tramo del dispositivo, antes y después.
+  Lo que decide es si **cambian**; cuánto (en bytes) se puede acotar con `cmp -l` de los volcados.
+* **Riesgo:** nulo, es lectura (`dd if=`), y no se toca `/setting` ni la WBI.
+* **Qué desbloquea:** si la cámara **no** escribiera en cada arranque, D-21 sería una divergencia del
+  modelo (y el maestro podría arrancarse sin consecuencias); si escribe, queda confirmado que el «no
+  arranca igual la segunda vez» es fiel y que la única salida es copiar la maestra.
+
+### C-25. La palanca: cuánto tarda la cámara en apagarse y con qué `OffFactor` (D-24)
+
+* **Qué falta:** el tiempo, desde que se lleva la palanca a OFF hasta que la pantalla se apaga, en el
+  estado **justo después de aceptar el aviso de PlayMemories**; y el factor que el userland registra.
+  En el modelo son **3,5 s** con `stay off (poff=auto, off data latched, next 0x21, sus_error 0)` →
+  `sub-micro power off (factor 7, warm, wake 81 81 81)`, igual con 300 ms que con 600 ms de pulsación
+  (`runs/d24b`).
+* **Cómo, en la cámara:** cronómetro (o el reloj del log) desde la palanca hasta que la pantalla queda
+  negra, tras aceptar el aviso de PlayMemories; y el anillo del *userland* de `0x83430000` volcado en
+  ese momento (la receta de C-14: 4 MiB desde PA `0x83400000`, y el anillo empieza en `0x83430000`).
+  En ese anillo la línea a buscar es `[M_ROOT] setCautionOffFactor() OffFactor : OFF_BY_KEY`
+  (en el modelo: `runs/d33g1`, `runs/d33-final`).
+* **Formato:** un `u32` de segundos (o décimas) y las líneas `OffFactor`/`power-off line p0.10` del
+  anillo; si se puede, el valor de `factor` con el que el sub-micro apaga.
+* **Riesgo:** nulo (cronómetro y un volcado de RAM ya permitido).
+* **Qué desbloquea:** poner el número de `Sesion.apaga` (`PALANCA_MS`) y el tiempo de apagado del arnés
+  contra el de la cámara, en vez de contra lo que el modelo tarda.
+
+### C-26. Después de una actualización por USB, ¿necesita la cámara un segundo encendido? (D-35)
+
+* **Qué falta:** un dato de usuario sobre el encendido que sigue a una instalación por USB: si la
+  cámara **alguna vez** se quedó en la pantalla del cargador (o en negro) y hubo que apagarla y
+  encenderla otra vez. En el modelo pasó **1 de 4** encendidos en frío tras instalar (`runs/esc-sin113`:
+  se quedó en `stage 1 (loader)`, sin una línea más en 5 min y con `klog`/`ulog` a cero).
+* **Cómo, en la cámara:** anotar, en cada actualización por USB que se haga, (1) si la cámara llegó
+  sola a la pantalla de disparo, (2) si se quedó en la pantalla del actualizador/cargador o en negro,
+  (3) qué LED hacía y (4) si un apagado/encendido la recuperó. Con el telnet ya abierto, el mismo dato
+  queda en el anillo del cargador (PA `0x834E0000`, la receta de `completa.Sesion.klog`).
+* **Formato:** un recuento «N actualizaciones, M encendidos que no llegaron», y por cada uno la marca
+  del cargador donde se quedó (`stage 1 (loader)`, `stage 2 — kernel … from NAND`, `LD3: Load Image`)
+  leída del anillo o del LED.
+* **Riesgo:** nulo: no se flashea nada para esto, solo se anota lo que pase en la próxima
+  actualización que se haga por USB.
+* **Qué desbloquea:** saber si D-35 es una divergencia del modelo (un 1 de 4 que la cámara no tiene) o
+  una rareza compartida; hoy el arnés ya guarda `atasco.json` con las cuatro CPU y la cola del cargador
+  cuando ocurre, así que el dato de la cámara es el que falta para comparar.
+

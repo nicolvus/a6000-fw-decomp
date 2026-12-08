@@ -1,5 +1,26 @@
 # Estado actual — léeme primero
 
+> **Cierre del 08-12-2026 (§17.19): cinco fichas del emulador, dos de ellas «no divergencia».** (1) **D-21
+> cerrada:** el invitado escribe la NAND en cada arranque (364 líneas de `klog` la primera vez, 107 la
+> segunda: `runs/acept-cfw4` frente a `runs/acept-cfw3`), así que `completa.revisa_maestra()` —llamada desde
+> `Sesion.__init__`— se niega a arrancar la sellada (`runs/esc184/escalera.nand`) o el perfil maestro y dice
+> qué copiar (`tests/emu/test_maestra_solo_lectura.py`). (2) **D-18 a NO_DIVERGENCIA:** `escalera --updater`
+> sin PC no instala porque el actualizador está en `Darwin: state 4 (update mode)` esperando al PC (443
+> líneas en 8 min, `runs/dev-viejo`); con PC (`--usb`) instala y sella. El arnés ahora lo nombra
+> (`esperando_pc`, `nota_updater`) y la ayuda del flag ya no promete una escalera. (3) **D-25 cerrada:** el
+> `/setting` de la cámara está en `0x640000` del dispositivo **lógico**, y la NAND del modelo es el **chip**
+> del `184`, así que el reparto lo hace el invitado: medido, la FAT de `nflasha2` está en `0x14440000`
+> (bloque 2594) y repartida (10 007 de 26 624 sectores en su sitio), y con el chip de 4096 B estaba en
+> `0x12D00000`. Nuevo `completa.py setting lee|escribe|lista` (`completa.setting_lee/escribe`): saca
+> `/dev/nflasha2` con `a6kcopy` y lo lee/escribe con mtools sobre una copia; ida y vuelta idéntica
+> (`tests/emu/test_setting_fichero.py`). (4) **D-24 cerrada:** la palanca **no** necesita 600 ms —300 ms
+> apagan 3 de 3 veces medidas, en la pantalla de disparo y justo al aceptar PlayMemories
+> (`runs/d24`, `runs/d24b`, 3,5-4,0 s; la única pérdida fue un arranque con el reinicio del vigilante)—;
+> `completa.PALANCA_MS = (300, 600, 600)`. (5) **D-35:** el arnés ya apunta `atasco.json` (PC de las cuatro
+> CPU, avance y cola del cargador) cuando un encendido no avanza, y las escaleras en paralelo ya no comparten
+> el puerto del cable USB (`completa.puerto_libre()`, que mataba una de cada dos corridas). Ocho encendidos en
+> frío tras instalar en `runs/d35` (`d35.json`).
+
 > **Cierre del 07-12-2026 (§17.10).** (1) **La parada de `184` era una página**: `pg_de_grupo` repartía la tirada como
 > `page + i/planos`, y la tirada del descompresor **arranca en el plano 1** (`soff 2`: el `TPZL` ocupa 1 024 B). Con
 > `plane0 = 1` se quedaba una página atrás y el bloque de 64 KiB de `dnflasha3` descomprimía 1 251 B en vez de 65 536
