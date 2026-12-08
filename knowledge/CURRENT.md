@@ -1,3 +1,24 @@
+> **Cierre del 08-12-2026 (8): T-G, el cierre global — 13 de 16 arranques llegan a la pantalla, 8 reinician, 6 toman
+> la trampa, la aceptación sigue sin rojos y la primera de las tres corridas de tiempos se cae.** Medida con
+> `completa.arranques_perfil(16, runs/cierre-20261208, hilos=2)` sobre copias de `runs/esc184/perfil-camara` y la SD
+> de la cámara, pila hasta `202`: **13 de 16 con pantalla de disparo** (mediana 28,8 s; 24,6-50,1), **13 de 16 con
+> foto** (mediana 4,0 s; 3,2-4,4), **8 de 16 con reinicio del vigilante** (13 avisos), **7 de 16 con oops** y **6 de 16
+> con la trampa `0x43a3aa5a`**; sin pantalla `b9`, `b11` y `b14` (los tres con reinicio). **D-37 sigue abierta** con la
+> causa ya medida (la carrera del invitado entre el lector de LIRO y el relleno de av-cam): la cifra de hoy es la misma
+> de §17.18 y no se ha maquillado. **Dos modos nuevos, contados:** (1) **2 de 16 pierden el disparo sin caerse**
+> (`b10`, `b13`: pantalla puesta con brillo 10,0, tres pulsaciones sin JPEG, `qemu.log` parado en `zma0` y sin
+> `JPEG 125 strips`; ni oops ni `watchdog expired`) → **D-38** y fila `EMU-FID-DISPARO-PERDIDO`; (2) la **primera de
+> las tres corridas de tiempos se cae** (sin pantalla en 120 s, 17 líneas de `qemu.log`, sin vigilante) y las otras dos
+> salen verdes con **20,1/3,6 s** y **18,1/3,2 s**. La **aceptación completa** sobre el perfil «cámara en uso» y el
+> paquete 4.28 (`runs/acept-cierre-20261208`) da **15 PASS, 0 FAIL, 2 BLOQ** (`arranque_frio` opt-in y `funcion_pp` por
+> D-08), con `ulog` 254, captura de disparo de 18 971 B y brillo 10,0, dos JPEG de 708 710 B con `ffd9` y **0 reinicios**
+> en ese arranque. Suite: **361 passed, 20 skipped, 2 failed** antes de regenerar el triaje y **362 passed, 20 skipped, 1 failed**
+> después (`extend_triage.py` pone en verde la cita `EMU-428`); el que queda es el `sha256` de `docs/capture/`, que es
+> preexistente. `ruff`: **8 avisos preexistentes** (dos de `b7dd10ae`, uno de `9a018391`, uno de `55f557cc` y cuatro
+> del `f83aad1f` de ayer). Caché 21,40 → 23,47 GiB y `pgrep qemu-system-arm` = 0.
+> Informe §17.38.
+>
+
 > **Cierre del 08-12-2026 (7): D-29 / EMU-FID-SEGUNDO-DISPARO — la pantalla negra de después de la foto es el
 > autoapagado de la cámara.** Con la pila actual, sobre una copia de `runs/esc184/perfil-camara` y la SD de la
 > cámara (`runs/d29-tras-foto-20261208`, capturas cada 5 s), la foto sale en **3,6 s** y la pantalla de disparo

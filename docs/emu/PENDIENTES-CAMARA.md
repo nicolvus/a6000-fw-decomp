@@ -568,6 +568,10 @@ estado del motor (`201-rc-estado-motor.patch`) **no cambia el síntoma**: 83-84 
 > tareas se invierte igual sin paralelismo; `single` además cuesta caro (foto 6,8-10,1 s contra 3,2-4,4 s, 5 de
 > 16 arranques sin pantalla en 60 s).  §17.29.  O sea: lo que queda de la carrera es **el firmware**, y la cámara
 > es la única que puede decir si lo pierde ella también.
+> **T-G (cierre global, 08-12-2026):** la cifra no se ha movido — **8 de 16 arranques con reinicio del
+> vigilante y 6 de 16 con la trampa `0x43a3aa5a`** con `hilos=2` (`runs/cierre-20261208/perfil.json`), más
+> **2 de 16 que pierden el disparo sin caerse** (`b10` y `b13`: pantalla puesta, ningún JPEG, ni oops ni
+> reinicio, D-38) y **una de tres corridas de tiempos que no llega a la pantalla** en 120 s. §17.38.
 
 * **Qué hace falta, y es distinto de lo que se pensaba:** ya **no** hace falta la copia cálida (el cero viene de
   Sony).  Hacen falta dos cosas:

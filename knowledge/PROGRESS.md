@@ -2167,3 +2167,68 @@ Próximo paso exacto: con lo que devuelva **C-28** (la tabla de 96 palabras de `
 modelo del codificador aplica **la tabla del invitado** —leerla por `address_space_read` en `cxd90014_sa.c` al
 pintar el fotograma, sin tocar nada más— y escribir el parche `198` en `scripts/emu/maquina/` + `orden.txt` con su
 prueba; si C-28 no llega, no se modela (el paso queda BLOQUEADO con la causa medida).
+
+## 08-12-2026 (4) — T-G: el cierre global, medido (16 arranques, aceptación, tres tiempos, suite y disco)
+
+Cierre de la rama `cfw/emu-fidelidad` con la pila que termina en **`202-veneno-por-bloque`** (200, 201 y 202 son
+palancas/instrumentos apagados por omisión, con test de que apagados no cambian nada). No se tocó código: esta sesión
+sólo mide, documenta y commitea. Informe **§17.38** de `docs/reports/emu-fidelidad.md`.
+
+**(a) Dónde estamos.** `completa.arranques_perfil(16, runs/cierre-20261208, hilos=2)` sobre copias de
+`runs/esc184/perfil-camara` y la SD de la cámara: **13 de 16 con pantalla** de disparo (mediana 28,8 s, 24,6-50,1),
+**13 de 16 con foto** (mediana 4,0 s, 3,2-4,4), **8 de 16 con reinicio del vigilante** (13 avisos), **7 de 16 con oops**
+y **6 de 16 con la trampa `0x43a3aa5a`** (9 avisos; el otro oops es `0x439c539c`, NULL deref 17, en `b0` y `b14`). Los
+tres sin pantalla (`b9`, `b11`, `b14`) son los que acumulan reinicios. **D-37 sigue abierta** con la causa ya medida
+(§17.28/§17.29) y la cifra de hoy coincide con la de §17.18: 8 de 16.
+
+**(b) Un modo nuevo: 2 de 16 pierden el disparo sin caerse.** `b10` y `b13` tienen la pantalla de disparo (brillo 10,0,
+la misma que el `b2` que dispara) y en tres pulsaciones de 20 s no dejan JPEG, **sin oops, sin `watchdog expired` y sin
+`power off`**: el `qemu.log` se queda en los `zma0` (`#29` y `#101`) y no llega a `JPEG 125 strips, 665627 bytes`. No se
+sabe aún si se pierde la pulsación (arnés) o el invitado no la atiende: entra como **D-38** (`ABIERTA`) y como fila
+`EMU-FID-DISPARO-PERDIDO`. La petición a la cámara no cambia.
+
+**(c) Aceptación completa, sin tocar esperas ni cotas.** `scripts/emu/aceptar.py` sobre el perfil «cámara en uso» y
+`work/camara-integrado/build/cfw428-listo2/package-4.28/firmware_packed.dat` (`runs/acept-cierre-20261208`):
+**15 PASS, 0 FAIL, 2 BLOQ** (`arranque_frio` opt-in y `funcion_pp` por D-08), `veredicto: NO LISTO` por los bloqueos.
+Los pasos que admitían duda, con prueba: `ui` deja 18 971 B y brillo 10,0 (no negra), `arranque` deja **254 cadenas** de
+`ulog` en `0x83430000` (el `init (1)` no está en el anillo porque el anillo estaba vacío), las dos fotos de la SD se leen
+enteras (708 710 B, `ffd9`, 6000×4000) y el apagado es `sub-micro power off (factor 7, warm)`. En este arranque **no hubo
+ningún reinicio del vigilante** (0 `watchdog expired`), a diferencia de la aceptación de §17.18.
+
+**(d) Los tiempos: una de tres se cae.** Tres corridas seguidas de `A6K_TIEMPOS=1 pytest
+tests/emu/test_tiempos_camara.py` (`runs/tiempos-cierre-20261208/tiempos-{1,2,3}.json`): **1 failed, 2 passed**;
+`tiempos-1` no llega a la pantalla en 120 s (17 líneas de `qemu.log`, última `sub-micro: primera medida disponible`,
+`pantalla.png` y `final.png` negras, **sin** `watchdog expired`), `tiempos-2` da **20,1 s / 3,6 s** y `tiempos-3`
+**18,1 s / 3,2 s**. La corrida 1 arrancó 1 min después de la aceptación (que creó y borró una SD dispersa de ~30 GiB y
+una NAND de 539 MB); la carga del anfitrión al terminar las tres era 0,49/1,77/3,95 (1/5/15 min). No se ha demostrado
+que la causa sea la carga, así que no se atribuye.
+
+**(e) Suite y estilo.** `env -u CI pytest tests/emu tests/knowledge -q`: **361 passed, 20 skipped, 2 failed** en 46,86 s
+antes de regenerar el triaje y **362 passed, 20 skipped, 1 failed** en 44,83 s después. Los dos rojos del primer pase son
+de `tests/knowledge/test_open_questions_triage.py` y **preexistentes**: 15 evidencias de `docs/capture/` y
+`analysis/s116_sfrs/sfrs.md` con `sha256` distinto al que congeló `41d853fe`, y la fila `EMU-428` de
+`docs/PENDIENTES.md:1159` que cita `reports/emu-428-arnes-20261203.md` sin estar en el índice; el segundo lo arregla
+`extend_triage.py` (8 candidatas nuevas, `triage.json` 1821 → 1829) y sólo queda el de los `sha256`. `ruff check scripts/emu
+tests/emu`: **8 avisos, todos preexistentes** (`mide_foto.py:27,92` de `b7dd10ae`; `mmio_inventario.py:1,55,100` de
+`f83aad1f`; `muestrea_pc.py:28` ×2 de `9a018391`; `test_nand_geometria.py:76` de `55f557cc`). Ninguno nuevo: no se tocó
+Python.
+
+**(f) Los derivados del conocimiento.** `index_docs.py` (1467 archivos, 13 447 secciones; 4 actualizados y 1 eliminado),
+`build_graph.py` (**1461 entidades, 3720 relaciones**, 999 `CORRECTS/SUPERSEDES`), `export_corrections.py`
+(`docs/CORRECTIONS.md` 994 filas y `docs/OPEN-QUESTIONS.md` 839) y otra vez `index_docs.py` (2 archivos) y
+`build_graph.py`, que da **el mismo total** (1461/3720). Luego `analysis/s400_open_questions_triage/extend_triage.py`,
+que añade 8 candidatas y deja `triage.json` en 1829 filas (1252 `VIGENTE`, 408 `FALSO_POSITIVO`, 169
+`CORRECCION_APLICADA`).
+
+**(g) Disco y limpieza.** `btrfs filesystem du -s` de la caché: **21,40 GiB / 7,80 exclusivos** antes y **23,47 GiB /
+7,84 exclusivos** después; de las corridas sólo queda lo que se guarda (`perfil.json`, `klog.txt`, capturas, `qemu.log`):
+`runs/cierre-20261208` 820 KiB, `runs/tiempos-cierre-20261208` 24 KiB. `runs/acept-cierre-20261208` (61 GiB aparentes,
+161 MiB exclusivos) pierde sus `*.nand` y `sd.img` al cerrar, igual que los dos QEMU sueltos que había de sesiones
+anteriores (muertos por PID, no con `pkill -f`). `pgrep -ax qemu-system-arm` = 0. Las maestras
+`runs/esc184/{escalera.nand,perfil-camara/}` intactas (sólo se copian).
+
+**Próximo paso exacto.** (1) Cerrar D-38 con instrumento: registrar en el modelo la entrega de la tecla `spc` (o el
+evento del sub-micro) y repetir los 16 arranques para saber si la pulsación llega al invitado; si llega,
+la carrera es la de D-37 y la petición es C-30. (2) Repetir `A6K_TIEMPOS=1` con el anfitrión en reposo (y anotar la
+carga de 1 min antes de cada corrida) para separar la caída de `tiempos-1` de la carga. (3) Los dos bloqueos conocidos
+siguen: `arranque_frio` es opt-in y `funcion_pp` espera C-28/D-08.

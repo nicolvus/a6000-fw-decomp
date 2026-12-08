@@ -3427,3 +3427,166 @@ sin lector anotado y el resto está topado; subir la tabla es un cambio de instr
 (4) Los lectores son los que aparecen en la
 traza (`pc`), sin nombre de función salvo los que ya estaban nombrados en §17.21; nombrar los 214 getters
 del bloque `0xF3021000` exige una sesión REA más.
+
+### 17.38 T-G, el cierre: 13 de 16 arranques llegan a la pantalla, 8 reinician y 6 toman la trampa; la aceptación sigue sin rojos y la primera de las tres corridas de tiempos se cae (08-12-2026)
+
+**(a) La medida del cierre.** `completa.arranques_perfil(16, runs/cierre-20261208, hilos=2)` con la pila
+actual (termina en `202`) y la **SD de la cámara**, sobre copias de la maestra
+`runs/esc184/perfil-camara`: dos QEMU a la vez, la pantalla de disparo confirmada por captura no negra y
+no diálogo (≤ 60 s), hasta tres disparos de 20 s y los `watchdog expired` del `qemu.log`. No se tocó
+ninguna espera. Los 16 arranques, uno a uno (`runs/cierre-20261208/perfil.json`):
+
+| arranque | pantalla (s) | foto (s) | oops (`oops_pc`) | reinicios |
+|---|---|---|---|---|
+| `b0` | 50,1 | 4,4 | `0x439c539c` (NULL, 17) | 1 |
+| `b1` | 46,3 | 3,6 (3.er intento) | `0x43a3aa5a` | 2 |
+| `b2` | 26,2 | 4,0 | — | 0 |
+| `b3` | 28,8 | 4,0 | — | 0 |
+| `b4` | 30,6 | 3,6 | — | 0 |
+| `b5` | 38,2 | 4,0 | `0x43a3aa5a` | 1 |
+| `b6` | 26,2 | 4,0 | — | 0 |
+| `b7` | 38,5 | 4,0 | `0x43a3aa5a` | 1 |
+| `b8` | 26,2 | 3,2 (3.er intento) | — | 1 |
+| `b9` | — | 4,0 (2.º intento) | `0x43a3aa5a` ×3 | 3 |
+| `b10` | 24,6 | — | — | 0 |
+| `b11` | — | 4,4 (2.º intento) | `0x43a3aa5a` ×2 | 2 |
+| `b12` | 35,1 | 4,0 | — | 0 |
+| `b13` | 28,4 | — | — | 0 |
+| `b14` | — | — | `0x43a3aa5a` + `0x439c539c` | 2 |
+| `b15` | 28,2 | 4,0 | — | 0 |
+| **total** | **13 de 16** (mediana 28,8; 24,6-50,1) | **13 de 16** (mediana 4,0; 3,2-4,4) | **7 de 16**, **6 con la trampa** (9 avisos) | **8 de 16** (13 avisos) |
+
+Los tres arranques sin pantalla (`b9`, `b11`, `b14`) son los que acumulan reinicios (3, 2 y 2): el
+vigilante reinicia en mitad del arranque y la pantalla no llega a confirmarse en 60 s. **D-37 sigue
+abierta** con la misma causa medida (la carrera del invitado entre el lector de LIRO y el relleno de
+av-cam, §17.28/§17.29): los números de hoy —**8 de 16 con reinicio y 6 de 16 con la trampa
+`0x43a3aa5a`**— son los mismos de §17.18 (8 de 16) y no se han maquillado a 0.
+
+**(b) Un modo que no estaba contado: 2 de 16 pierden el disparo sin caerse.** `b10` y `b13` llegan a la
+pantalla de disparo (misma imagen que `b2`: brillo 10,0, ni negra ni diálogo) y en 60 s de pulsaciones
+—tres intentos— no aparece JPEG, pero **no hay oops, ni `watchdog expired`, ni `power off`**: el
+invitado no se cae. El `qemu.log` de `b10` se queda en 60 líneas (`zma0: job` del `#1` al `#29`) y el de
+`b13` en el `#101`; ninguno llega a la línea `cxd90014-sa0: JPEG 125 strips, 665627 bytes` que sí deja
+`b2`, así que el disparo no llegó al codificador. No se ha separado todavía si la pulsación no llega
+(arnés) o el invitado no la atiende: entra como **D-38** (`ABIERTA`, con esa firma) y como fila
+`EMU-FID-DISPARO-PERDIDO`, sin atribuirlo al modelo.
+
+**(c) La aceptación completa, de principio a fin.** La orden del encargo, sobre el perfil «cámara en
+uso» y el paquete entregado del 4.28, con la espera original (`--segundos 180`) y sin tocar cotas:
+
+```bash
+A6000_COMPLETO=~/.cache/a6000-emu/emu-fidelidad python scripts/emu/aceptar.py \
+  $A6000_COMPLETO/runs/esc184/escalera.nand \
+  $A6000_COMPLETO/runs/acept-cierre-20261208 \
+  --paquete /home/nicolas/Documents/a6000/work/camara-integrado/build/cfw428-listo2/package-4.28/firmware_packed.dat \
+  --segundos 180 --json
+```
+
+`runs/acept-cierre-20261208/aceptacion.json`: **15 PASS, 0 FAIL, 2 BLOQUEADOS**, `veredicto: NO LISTO`
+con `causa: ; bloqueados: ['arranque_frio', 'funcion_pp']` (los dos bloqueos conocidos, los mismos de
+§17.18; el veredicto del arnés no dice «LISTO» si queda un bloqueo, y no se ha tocado).
+
+| paso | veredicto | detalle medido |
+|---|---|---|
+| `pila` | PASS | `ORDEN: todo cumple` (la pila termina en `202`) |
+| `devinfo` | PASS | 6 pruebas |
+| `inject` | PASS | 5 pruebas |
+| `arranque_frio` | BLOQ | 3 `skipped`: es opt-in (`A6000_FRIO`/`A6000_NAND`) |
+| `verifica` | PASS | 36 comprobaciones, `todo_ok` (base 3.80 y funciones del `container.json` del paquete) |
+| `arranque` | PASS | **`ulog` 254** cadenas del userland (`0x83430000`); `init (1)` fuera del anillo (`klog` 0 líneas), que es el otro camino que acepta el paso |
+| `ui` | PASS | `pantalla.png` **18 971 B, brillo 10,0, no negra** (la misma firma que §17.18) |
+| `estado` | PASS | firma `adb06739050359fd`, Backup leído sin OCR (`0x107031C` = `00`) |
+| `foto` | PASS | `DCIM/10140102/DSC03046.JPG`, **708 710 B, `EOI=ffd9`**, 6000×4000 |
+| `primera_vez` | PASS | con el reloj perdido pide área/fecha/hora |
+| `cola` | PASS | la cola del JPEG hasta 819 200 B a ceros y la relectura no la cambia (C-19) |
+| `pantallas` | PASS | 2 despertares del monitor, brillo 9,3 en los dos |
+| `funcion_pp` | BLOQ | PP1 → Off (`09`) leído del Backup y segunda foto `DSC03047.JPG` con el **mismo** hash de píxeles (`58e5c175d6a72168`): el ISP emulado no aplica el ajuste (D-08) |
+| `fn` | PASS | rejilla de Fn con la celda 1 resaltada |
+| `menu` | PASS | se abre en la pestaña 3 y la flecha derecha la lleva a la 4 |
+| `funciones` | PASS | selectores en el Backup de la cámara en marcha (`pp 09`, `film_kodak 00`, `nr 02`); el gancho `0x438C6F68` se informa (`00000000`) y no decide |
+| `apagado` | PASS | `sub-micro power off (factor 7, warm)` tras la pulsación |
+
+En este arranque de la aceptación **no hubo ningún reinicio del vigilante** (`grep -c "watchdog expired"
+vm/qemu.log` = 0) —a diferencia de §17.18, donde hubo uno de 8 771 ms—, y las dos fotos de la SD se
+leyeron enteras (708 710 B cada una, `ffd9`).
+
+**(d) Las tres corridas de tiempos, seguidas y sin tocar cotas**
+(`A6K_TIEMPOS=1 pytest tests/emu/test_tiempos_camara.py`, un QEMU solo; los números en
+`runs/tiempos-cierre-20261208/tiempos-{1,2,3}.json`):
+
+| corrida | resultado | pantalla de disparo | del disparo al JPEG | brillo final |
+|---|---|---|---|---|
+| `tiempos-1` | **1 failed, 2 passed** en 181,66 s | **nunca** (`null` en 120 s) | **nunca** | 0,0 (negra) |
+| `tiempos-2` | **3 passed** en 24,43 s | **20,1 s** | **3,6 s** | 10,0 |
+| `tiempos-3` | **3 passed** en 21,80 s | **18,1 s** | **3,2 s** | 9,3 |
+
+La primera **se cae y se deja caer**: el invitado no pasó de **17 líneas** de `qemu.log` en 120 s (la
+última, `sub-micro: primera medida disponible`), `pantalla.png` salió negra y `final.png` también, y
+**no hay `watchdog expired`** —no es el reinicio de D-37—. Las otras dos, ya con el anfitrión en reposo,
+salen verdes y por debajo de las cotas (60 s y 4,0 s). La corrida 1 arrancó 1 minuto después de la
+aceptación, que acababa de crear y borrar una SD dispersa de ~30 GiB y una NAND de 539 MB (carga del
+anfitrión: 1 min 0,49 · 5 min 1,77 · 15 min 3,95 al terminar las tres); no se ha demostrado que la causa
+sea la carga, y por eso queda escrito como lo que se midió: **una de tres no arranca**, con la misma
+firma de «sin pantalla y sin vigilante» que 2 de los 16 arranques de (a).
+
+**(e) `pytest` y `ruff`, clasificados.** `env -u CI pytest tests/emu tests/knowledge -q`, tal como se pidió y
+**antes** de regenerar el triaje (paso (f)): **361 passed, 20 skipped, 2 failed** en 46,86 s. Después de regenerar el
+índice en (f) —que añade las 8 candidatas nuevas a `triage.json`— la misma orden da **362 passed, 20 skipped, 1 failed**
+en 44,83 s: el verde que cambia es el de la cita `EMU-428`, y el `sha256` de `docs/capture/` sigue rojo. Los dos rojos
+del primer pase son del mismo fichero y **preexistentes**
+(no se ha tocado código en T-G; sólo `.gitignore` y documentación):
+
+* `tests/knowledge/test_open_questions_triage.py::test_review_evidence_is_exact_and_has_not_changed`:
+  **15 evidencias** de `docs/capture/` y `analysis/` ya no cuadran con el `sha256` que congeló la
+  revisión manual (`41d853fe`, 04-12): `s164-camera-is.md`, `s156-tp-r.md`, `s166-adc-debug.md`,
+  `s116-sfrs.md`, `s130-new-modules.md`, `s605-jpeg.md`, `s607-cam_cmd.md`, `s616-lens_pdr.md`,
+  `s625-adr.md`, `s627-eo_sw.md` y `analysis/s116_sfrs/sfrs.md`. Es el rojo que el encargo ya daba por
+  preexistente; se deja y se dice.
+* `tests/knowledge/test_open_questions_triage.py::test_current_index_matches_full_citations_contexts_and_relation_types`:
+  la fila `EMU-428` de `docs/PENDIENTES.md:1159` genera una cita a `reports/emu-428-arnes-20261203.md`
+  que no está en el índice de triaje. La fila nació en `32bda7da` y el índice en `41d853fe`, así que
+  también es anterior a esta sesión; **se pone en verde en (f)** al correr `extend_triage.py`.
+
+`ruff check scripts/emu tests/emu`: **8 avisos, todos preexistentes** y ninguno de esta sesión (aquí no
+se ha tocado Python):
+
+| fichero:línea | regla | nació en |
+|---|---|---|
+| `scripts/emu/mide_foto.py:27` | `RUF100` (noqa de `E402` sin usar) | `b7dd10ae` (06-12) |
+| `scripts/emu/mide_foto.py:92` | `S110` (`try`/`except`/`pass`) | `b7dd10ae` (06-12) |
+| `scripts/emu/mmio_inventario.py:1` | `EXE001` (shebang sin `+x`) | `f83aad1f` (08-12, T-C) |
+| `scripts/emu/mmio_inventario.py:55` | `RUF059` (`wval` sin usar) | `f83aad1f` (08-12, T-C) |
+| `scripts/emu/mmio_inventario.py:100` | `PLC0206` (diccionario sin `.items()`) | `f83aad1f` (08-12, T-C) |
+| `scripts/emu/muestrea_pc.py:28` | `I001` (imports sin ordenar) | `9a018391` (06-12) |
+| `scripts/emu/muestrea_pc.py:28` | `RUF100` (noqa de `E402` sin usar) | `9a018391` (06-12) |
+| `tests/emu/test_nand_geometria.py:76` | `FURB167` (`re.S` → `re.DOTALL`) | `55f557cc` (06-12) |
+
+**(f) Los derivados del conocimiento.** En el orden de la skill `knowledge-maintenance`: `index_docs.py` (1467
+archivos, 13 447 secciones; 4 actualizados y 1 eliminado en el primer pase), `build_graph.py` (**1461 entidades y
+3720 relaciones**, 999 `CORRECTS/SUPERSEDES`), `export_corrections.py` (`docs/CORRECTIONS.md` 994 filas y
+`docs/OPEN-QUESTIONS.md` 839) y otra vez `index_docs.py` (2 archivos) y `build_graph.py` para confirmar que el total
+**no cambia** (1461/3720, el grafo excluye los dos documentos generados). Después,
+`analysis/s400_open_questions_triage/extend_triage.py` añade **8 candidatas** nuevas al índice de triaje
+(`triage.json` 1821 → 1829: 1252 `VIGENTE`, 408 `FALSO_POSITIVO`, 169 `CORRECCION_APLICADA`), que es lo que pone en
+verde la cita `EMU-428`.
+
+**(g) Limpieza y disco.** `btrfs filesystem du -s` de la caché: **21,40 GiB (7,80 exclusivos)** antes de
+empezar y **23,47 GiB (7,84 exclusivos)** al cerrar; lo que queda de las corridas es lo que se guarda
+(`perfil.json`, `klog.txt`, capturas y `qemu.log`): `runs/cierre-20261208` 820 KiB, `runs/tiempos-cierre-20261208`
+24 KiB y `runs/acept-cierre-20261208` 161 MiB exclusivos **antes** de borrar su `*.nand` y sus `sd.img`
+(61 GiB aparentes), que se borran al cerrar. `pgrep -ax qemu-system-arm` = **0**. Las maestras
+`runs/esc184/escalera.nand` y `runs/esc184/perfil-camara/` no se tocaron (sólo se copian).
+
+Lo que se deja **sin commitear a propósito**: las transcripciones de sesiones REA
+`analysis/rea-independent/out/tf-lote{1..6}.{json,jsonl}` (12 ficheros nuevos) pasan al `.gitignore`
+(`analysis/rea-independent/out/tf-lote*`) en vez de versionarse, y
+`analysis/rea-independent/out/exp2-session-log.jsonl` **ya estaba versionado** (38 ficheros de ese
+directorio lo están), así que su cambio de esta sesión se queda sin commitear: `.gitignore` no
+destrackea lo que ya está en el índice.
+
+**(h) Lo que sigue abierto y lo que solo puede dar la cámara.** (1) **D-37** con la cifra de hoy (8 de 16
+reinicios, 6 de 16 trampas) y su petición **C-30** (el oops de la cámara con su `Code:` y los tiempos del
+imager). (2) **D-38** (2 de 16 disparos perdidos sin reinicio, `b10` y `b13`): falta separar arnés de
+invitado. (3) `arranque_frio` sigue opt-in. (4) `funcion_pp` seguirá bloqueado hasta que el ISP emulado
+aplique el Picture Profile (D-08). (5) La primera corrida de tiempos de hoy es el recordatorio de que el
+cierre no es determinista: la misma pila da 13 de 16 pantallas y 2 de 3 tiempos verdes.
