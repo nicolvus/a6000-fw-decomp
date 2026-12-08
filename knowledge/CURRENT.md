@@ -83,6 +83,16 @@
 > es la vía «límite de TCG demostrado». La palanca no es gratis: los avisos `hwtimer_on: … has caught up expire(…)`
 > pasan de mediana 11,5 a 55,5 por klog con factor 2. Informe §17.32 y
 > `docs/emu/informe-reloj-reanudacion-20261208.md`; `tests/emu/test_palanca_reloj_dilata.py` (11 verdes).
+
+> **T-B, la otra mitad (medido intercalado, 08-12-2026 noche).** Con la palanca puesta, la ventana del invitado
+> `cp_backup`→`liro resume complete` sale **150,2 ms sin palanca · 138,7 con factor 1 · 149,6 con 0,5 · 144,1 con
+> 2** (4,5-4,9× los 30,469 ms de la cámara; `runs/tb-inter`, 4 arranques por brazo, 1 QEMU) y `tiempos_arranque`
+> pantalla/foto **20,1/4,4 · 18,1/3,2 · 38,7/3,2 · 18,2/4,0 s**. Con **0,5** los tiempos de pared se acercan a
+> los 45 s de la cámara sin empeorar el oops (20 arranques por brazo: **10/20 · 10/20 · 7/19 · 10/20**) pero la
+> ventana del invitado **no se mueve** y el reloj del invitado se hace más ruidoso → **«el límite de TCG» no queda
+> demostrado**: lo que mueve el tramo es la **carga del anfitrión** (el mismo brazo dio mediana 117 y 224 ms en dos
+> ventanas del mismo día) y casi todo él es salto del reloj del invitado (mismo ms virtual). La palanca se queda en
+> `orden.txt`, **apagada por omisión**. §17.32(c).
 >
 # Estado actual — léeme primero
 

@@ -191,3 +191,47 @@ A6K_RELOJ_DILATA=2 A6K_RELOJ_DILATA_FICHERO=$PWD/runs/x/b{i}/reloj.txt \
 
 Los `.nand` y el `sd.img` de cada corrida se borran al terminar; quedan `perfil.json`, `klog.txt` y
 `reloj.txt`.
+
+## 3. T-B: cuánto se acercan los tiempos a la cámara con la palanca puesta
+
+La pregunta de T-B no es el oops sino la **fidelidad del tiempo**: la cámara hace el tramo
+`cp_backup`→`liro resume complete` en **30,469 ms**
+(`analysis/camera-dumps/senser-shell-20261020-180946/shell.txt:27553→27555`) y aquí se hacen 111-279 ms.
+¿Algún factor de la palanca lo acerca?
+
+Se midió **intercalado** —una vuelta = un arranque de cada brazo, 4 vueltas, un QEMU a la vez,
+`runs/tb-inter/{medidas.jsonl,resumen_tb.json}`— porque la tanda secuencial ya había delatado el
+confusor: el **mismo** brazo (factor 1, idéntico al defecto por construcción) dio mediana de tramo
+**117 ms** a las 12:10 (`runs/tb--`, 6 arranques) y **224 ms** a las 12:12-12:20 (`runs/tb-1`, 6
+arranques) con el otro subagente corriendo dos QEMU.
+
+| brazo | tramo (ms del invitado) | mediana | oops | reinicios | pantalla (s) | foto (s) |
+|---|---|---|---|---|---|---|
+| sin palanca | 118,7 · 130,8 · 169,5 · 199,8 | **150,2** | 2/4 | 1 | 33,2 · 18,1 · — · 24,1 | — · 3,2 · — · 4,0 |
+| factor 1 | 92,5 · 100,0 · 177,4 · 209,2 | **138,7** | 4/4 | 4 | 32,6 · 41,1 · 28,7 · — | — · 3,6 · 3,2 · — |
+| factor 0,5 | 95,8 · 149,6 · 270,2 | **149,6** | 1/3 | 2 | — · — · 30,7 | — · — · 4,0 |
+| factor 2 | 108,6 · 118,1 · 170,0 · 193,1 | **144,1** | 1/4 | 3 | 30,4 · 42,9 · 26,2 · 20,1 | 2,8 · 3,6 · — · 3,6 |
+
+`tiempos_arranque("perfil", …)` (cotas del test: pantalla ≤ 60 s, foto ≤ 4,0 s): **20,1 / 4,4** sin
+palanca (la foto **fuera de cota**), **18,1 / 3,2** con 1, **38,7 / 3,2** con 0,5 y **18,2 / 4,0** con 2
+(justo en la cota). Cámara: 45 s a pantalla y 3,2 s de foto (`runs/d33-final`).
+
+**Veredicto.** La palanca no acerca la ventana del invitado: las cuatro medianas están en 4,5-4,9× los
+30,469 ms y el brazo que más se acerca (138,7 ms) es el que no hace nada; el rango dentro de un brazo
+(92,5-270,2) es más ancho que la diferencia entre brazos. Y no puede acercarla: dentro de un arranque
+las dos líneas caen en el **mismo ms virtual** (`runs/f2-humo-hook`, t=8734), o sea que casi todo lo
+medido es el **salto del reloj del invitado** al restaurar su base de tiempo, que no depende de la
+pendiente (con 0,5 no se reduce a la mitad: 149,6 ms). Con **0,5** sí se acercan los **tiempos de
+pared** (38,7 s a pantalla contra los 45 s de la cámara, foto 3,2 s) **sin empeorar el oops** (20
+arranques por brazo: 10/20, 10/20, 7/19, 10/20), pero es porque el invitado va la mitad de rápido en su
+propio tiempo, no porque el emulador se parezca más a la cámara; el coste es un reloj del invitado más
+ruidoso (`hwtimer_on` ×1,6 y `timekeeping` ×1,5).
+
+**«El límite de TCG está demostrado»: NO.** Lo que mueve el tramo es la **carga del anfitrión** (el
+mismo brazo da 117 y 224 ms según cuántos QEMU haya, y el tramo de cada arranque sigue su tiempo de
+pared: 18,1 s → 118,7 ms, 33,2 s → 169,5 ms), así que haría falta anfitrión descargado, más repeticiones
+y una sonda que separe el salto de reloj del tiempo ejecutado (la buena sería `-icount`, que no arranca:
+§1). **Decisión:** la palanca `200` se queda en `orden.txt`, **apagada por omisión** —sin variable no
+crea nada (ni región de E/S, ni temporizador, ni multiplicación; lo único de más es un `getenv`)— porque
+es el único instrumento que mueve la proporción reloj del invitado / reloj virtual y el que ha dejado
+medido el confusor de la carga. §17.32(c) de `docs/reports/emu-fidelidad.md`.

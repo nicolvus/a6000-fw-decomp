@@ -33,6 +33,16 @@ mueve la carrera del oops de `liro-kliro_99` (D-37 / EMU-FID-LIRO-OOPS).
   cae**. La palanca no es gratis: `hwtimer_on: … has caught up expire(…)` pasa de mediana 11,5 a 55,5 por klog con
   factor 2. **D-37 se queda como está** (carrera del invitado, modelo sin tocar) y se tacha la vía «límite de TCG
   demostrado».
+* **T-B (la otra mitad): cuánto acercan los tiempos a la cámara.** Medido **intercalado** —un arranque de cada
+  brazo por vuelta, 4 vueltas, un QEMU a la vez— porque el **mismo** brazo (factor 1) dio mediana de tramo 117 ms a
+  las 12:10 (`runs/tb--`) y 224 ms a las 12:12-12:20 (`runs/tb-1`) con el otro subagente ocupando la máquina: tramo
+  `cp_backup`→`liro resume complete` **150,2 ms sin palanca · 138,7 con 1 · 149,6 con 0,5 · 144,1 con 2**, o sea
+  4,5-4,9× los **30,469 ms** de la cámara (`runs/tb-inter`), y el que más se acerca es el que no hace nada.
+  `tiempos_arranque` pantalla/foto **20,1/4,4 · 18,1/3,2 · 38,7/3,2 · 18,2/4,0 s** (el defecto deja la foto en
+  4,4 s, fuera de la cota de 4,0). Con **0,5** los tiempos de pared se acercan a los 45 s de la cámara sin empeorar
+  el oops, pero es porque el invitado va la mitad de rápido en su propio tiempo: la ventana del invitado no se mueve
+  y `hwtimer_on`/`timekeeping` se multiplican por 1,6/1,5. **Veredicto: el límite de TCG no queda demostrado**;
+  falta anfitrión descargado, más repeticiones y una sonda que separe el salto de reloj del tiempo ejecutado.
 * **Cierre.** Informe §17.32 y `docs/emu/informe-reloj-reanudacion-20261208.md`; D-37 y D-06 de
   `docs/emu/DIVERGENCIAS.md` y `EMU-FID-LIRO-OOPS` de `docs/PENDIENTES.md` al día. Commits
   `feat(emu)…(parche 200)` y `docs(emu)…`.

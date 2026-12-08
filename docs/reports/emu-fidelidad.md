@@ -3094,6 +3094,71 @@ tampoco es gratis: los avisos `hwtimer_on: counter(…) has caught up expire(…
 11,5 (defecto) y 12,5 (factor 1) a 18,0 (0,5) y 55,5 (2), y las líneas de
 `clocksource`/`timekeeping` de 16 y 10 a 24 y 40.
 
+#### 17.32(c) T-B: cuánto se acercan los tiempos a la cámara, con la palanca puesta
+
+Se midió **intercalado** —una vuelta = un arranque de cada brazo, 4 vueltas, un QEMU a la vez,
+`runs/tb-inter/{medidas.jsonl,resumen_tb.json}`— porque la primera tanda secuencial ya delató el
+confusor: **el mismo brazo** (factor 1, idéntico al defecto por construcción) dio mediana de tramo
+**117 ms** a las 12:10 (`runs/tb--`, 6 arranques) y **224 ms** en `runs/tb-1` (6 arranques, 12:12-12:20)
+con el otro subagente corriendo dos QEMU.
+
+| brazo | tramo `cp_backup`→`liro resume complete` (ms del invitado) | mediana | oops | reinicios | pantalla (s) | foto (s) |
+|---|---|---|---|---|---|---|
+| sin palanca | 118,7 · 130,8 · 169,5 · 199,8 | **150,2** | 2/4 | 1 | 33,2 · 18,1 · — · 24,1 | — · 3,2 · — · 4,0 |
+| factor 1 | 92,5 · 100,0 · 177,4 · 209,2 | **138,7** | 4/4 | 4 | 32,6 · 41,1 · 28,7 · — | — · 3,6 · 3,2 · — |
+| factor 0,5 | 95,8 · 149,6 · 270,2 | **149,6** | 1/3 | 2 | — · — · 30,7 | — · — · 4,0 |
+| factor 2 | 108,6 · 118,1 · 170,0 · 193,1 | **144,1** | 1/4 | 3 | 30,4 · 42,9 · 26,2 · 20,1 | 2,8 · 3,6 · — · 3,6 |
+
+La cámara hace **30,469 ms** (`analysis/camera-dumps/senser-shell-20261020-180946/shell.txt:27553→27555`).
+
+**1) La ventana del invitado no se acerca con ningún factor.** Las cuatro medianas caen entre **138,7 y
+150,2 ms**, o sea **4,5-4,9×** los 30,469 ms, y el brazo que más se acerca es el **factor 1 (138,7 ms)**,
+justo el que no hace nada. El rango dentro de un brazo (92,5-270,2 ms) es **más ancho que la diferencia
+entre brazos** (138,7-150,2). Y la ventana no es tiempo transcurrido: dentro de un arranque las dos líneas
+caen en el **mismo ms virtual** (§17.32(b), `runs/f2-humo-hook`), así que casi todo lo que se mide es el
+**salto del reloj del invitado** al restaurar su base de tiempo, una cantidad en tiempo del invitado que
+no depende de la pendiente — por eso con factor 0,5 no se reduce a la mitad (149,6 ms).
+
+**2) `tiempos_arranque("perfil", …)` por factor** (cotas del test: pantalla ≤ 60 s, foto ≤ 4,0 s):
+
+| factor | pantalla (s) | foto (s) | ¿dentro de cota? |
+|---|---|---|---|
+| sin palanca | 20,1 | **4,4** | pantalla sí; **foto NO** (4,4 > 4,0) |
+| 1 | 18,1 | 3,2 | sí |
+| 0,5 | **38,7** | 3,2 | sí |
+| 2 | 18,2 | 4,0 | sí (justo en la cota) |
+
+Con **factor 0,5** la pantalla de disparo pasa de 20,1 s a **38,7 s**, más cerca de los **45 s** de la
+cámara (`runs/d33-final`), la foto se queda en el valor de referencia (**3,2 s**) y el brazo **no empeora
+el oops** (1 de 3 en la intercalada y 6 de 16 en la de 16; el defecto, 2 de 4 y 8 de 16). Pero **no es una
+ganancia de fidelidad**: lo que se acerca es el **reloj de pared**, porque el invitado va la mitad de
+rápido en su propio tiempo; la ventana del invitado —el número que pide T-B— **no se mueve** (149,6 contra
+150,2 ms) y el coste es un reloj del invitado más ruidoso (avisos `hwtimer_on` ×1,6 y líneas de
+`timekeeping` ×1,5 con 0,5; ×5 y ×2,5 con factor 2).
+
+**3) Veredicto: «el límite de TCG está demostrado» NO; no lo está**, por estas cifras:
+
+* la palanca **no mueve el oops**: 20 arranques por brazo (16 con `hilos=2` + 4 intercalados) dan **10/20
+  sin palanca, 10/20 con factor 1, 7/19 con 0,5 y 10/20 con 2**, todos dentro de la horquilla 7-13 de 20
+  de una proporción del 50 %;
+* la palanca **no acerca la ventana del invitado** a los 30,469 ms de la cámara (4,5-4,9× en todos los
+  brazos) y el que más se acerca es el que no hace nada;
+* lo que **sí** mueve la ventana es la **carga del anfitrión**: el mismo brazo da mediana 117 ms en una
+  ventana y 224 ms media hora después, y el tramo de cada arranque sigue al tiempo de pared del arranque
+  (18,1 s de pantalla → 118,7 ms; 33,2 s → 169,5 ms);
+* y como la ventana es casi toda **salto del reloj del invitado** (las dos líneas en el mismo ms virtual),
+  ni siquiera es «tiempo que TCG no llega a ejecutar».
+
+Demostrarlo exigiría lo que este equipo no da hoy: el anfitrión **descargado** —los dos subagentes
+comparten máquina y el otro corrió dos QEMU durante toda la medida—, más repeticiones y una sonda que
+separe el salto de reloj del tiempo ejecutado; `-icount` sería la buena y no arranca (§17.32(a)).
+
+**Decisión sobre la palanca `200`.** Se queda en `orden.txt`, **apagada por omisión**: (a) su test
+demuestra que sin variable no se crea **nada** —ni región de E/S, ni temporizador, ni una multiplicación,
+`tests/emu/test_palanca_reloj_dilata.py`—, así que no cuesta tiempo (lo único de más es un `getenv` en
+`a6k_init`), y (b) es el único instrumento que mueve la proporción reloj del invitado / reloj virtual y el
+que ha dejado medido el confusor de la carga. Su coste **encendida** está en la tabla de arriba.
+
 Detalle, disassembly del camino de reanudación, tabla por arranque y guardia
 (`tests/emu/test_palanca_reloj_dilata.py`, 11 verdes) en
 [`docs/emu/informe-reloj-reanudacion-20261208.md`](../emu/informe-reloj-reanudacion-20261208.md).
