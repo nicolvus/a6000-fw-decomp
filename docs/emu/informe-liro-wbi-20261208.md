@@ -169,8 +169,8 @@ decodificado en secciones (`data/wbi/map.tsv`, 1 164 secciones, 172 998 656 B; `
 `analysis/camera-dumps/nand-20261020/dev_nflasha5.bin` (el volcado del repo principal, el que
 `completa.py` usa como `DUMP`) son **byte a byte** el miembro `0700_part_image/dev/nflasha5` del
 paquete (`sha256 fe080cda9f330537f36d7e9e283ecd69e4e8096d974dbdd16d598a8cbdcf3f04`, cabecera `WBI1` +
-1 164 secciones); la cola hasta los 62 914 560 B de la partición es relleno de la partición, no del
-contenedor.  Decodificados con `fwtool` (`fwtool.sony.wbi` + LZ77; los sellados de la cámara dicen
+1 164 secciones); la cola hasta los 62 914 560 B de la partición es contenido de la partición (los
+20 621 440 B son todos no cero), no del contenedor.  Decodificados con `fwtool` (`fwtool.sony.wbi` + LZ77; los sellados de la cámara dicen
 `prof`, así que se lee la cabecera sin mirar la magia), la región que copia el `memcpy` sale
 **idéntica** en los tres (misma sha256,
 `d439a92c8c77f7029aced843442ac180c616b14ca7b81c4530d8fe36e77eac34`), leída en el mismo reparto
