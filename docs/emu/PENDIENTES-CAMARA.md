@@ -436,8 +436,10 @@ Estos datos ya están en el repo y no hay que volver a medirlos:
 
 * **Qué falta:** un dato de usuario sobre el encendido que sigue a una instalación por USB: si la
   cámara **alguna vez** se quedó en la pantalla del cargador (o en negro) y hubo que apagarla y
-  encenderla otra vez. En el modelo pasó **1 de 4** encendidos en frío tras instalar (`runs/esc-sin113`:
-  se quedó en `stage 1 (loader)`, sin una línea más en 5 min y con `klog`/`ulog` a cero).
+  encenderla otra vez. En el modelo pasó **1 de 4** encendidos en frío tras instalar el 07-12
+  (`runs/esc-sin113`: se quedó en `stage 1 (loader)`, sin una línea más en 5 min y con `klog`/`ulog` a
+  cero) y **no ha vuelto a pasar en 12** el 08-12 (4 desde el PC y 8 por el cable; D-35 cerrada con
+  0 atascos), así que lo que falta es el numerador de la cámara para saber si es una rareza compartida.
 * **Cómo, en la cámara:** anotar, en cada actualización por USB que se haga, (1) si la cámara llegó
   sola a la pantalla de disparo, (2) si se quedó en la pantalla del actualizador/cargador o en negro,
   (3) qué LED hacía y (4) si un apagado/encendido la recuperó. Con el telnet ya abierto, el mismo dato
@@ -447,7 +449,7 @@ Estos datos ya están en el repo y no hay que volver a medirlos:
   leída del anillo o del LED.
 * **Riesgo:** nulo: no se flashea nada para esto, solo se anota lo que pase en la próxima
   actualización que se haga por USB.
-* **Qué desbloquea:** saber si D-35 es una divergencia del modelo (un 1 de 4 que la cámara no tiene) o
-  una rareza compartida; hoy el arnés ya guarda `atasco.json` con las cuatro CPU y la cola del cargador
-  cuando ocurre, así que el dato de la cámara es el que falta para comparar.
+* **Qué desbloquea:** saber si aquel 1 de 4 es una rareza compartida con la cámara o algo que el modelo
+  ya no hace (0 de 12); el arnés guarda `atasco.json` con las cuatro CPU y la cola del cargador si vuelve,
+  así que lo que falta para comparar es el recuento de la cámara.
 
