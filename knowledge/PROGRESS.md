@@ -1,5 +1,48 @@
 # Progreso — sistema de conocimiento Sony A6000
 
+## EMU-FID — D-29 cerrada: la pantalla negra de después de la foto es el autoapagado de la cámara (08-12-2026, noche, 3)
+
+El encargo (T-E) pedía saber si la cámara se queda negra 2 min después de cada foto, medir el emulador con la
+pila actual (pantalla + PC de las cuatro vCPU + `klog`/`ulog` cada 5 s durante 150 s) e identificar a quién espera
+el invitado.  Respuesta corta: **a nadie; la cámara se apaga sola a los ~60 s y el modelo hace lo mismo, con el
+mismo valor.**
+
+* **Cámara, con fichero:línea.** Revisión de la foto de **2 s** por ajuste
+  (`cmnViewSettingNodeCustomAutoReviewTwo_Seconds`, `reports/elf-atlas.json:32411`; opciones 2/5/10 s y Off en
+  `:32408-32410`; nodo por defecto `:34949`).  Ciclo de disparo medido **1,446 s** a 1/1000 y **5,633 s** a 4 s
+  (`docs/capture/e25-22-protocolo-transporte-fisico.md:35-38`) y `lastMs=3362` en la serie de color
+  (`analysis/camera-dumps/20261206-serie-color/serie.log:1`).  Admite la toma siguiente en **≤ 1 s**: dos fotos de
+  6000×4000 a 1/250 con el mismo `DateTimeOriginal` (`analysis/camera-dumps/20261206-sd-usb/DCIM/DSC04305.JPG` y
+  `DSC04306.JPG`).  **Autoapagado: APO1 a 59,7 s** en una 3.21 sana (`knowledge/PROGRESS.md:1515`), coherente con
+  la opción de 1 minuto del firmware (`cmnViewSettingNodeSetupStartPowerSaveOne_Minutes`,
+  `reports/elf-atlas.json:34584`).
+* **Emulador** (`scripts/emu/mide_segundo_disparo.py`, nuevo; copia de `perfil-camara` + SD de la cámara):
+  `runs/d29-tras-foto-20261208` — foto **3,6 s**, pantalla de disparo (45 colores) de **+5 a +56 s**, negro de
+  **+61,2 s** a +154,9 s sin volver; `klog` 114 → 220 con `PM: Syncing filesystems ... done`,
+  `Freezing user space processes ... done`, `Suspending console(s)`.  `runs/d29-apagado-20261208` (con
+  `--despierta`) — negro a **+61,0 s**, `system_wakeup` a 61,0 y 66,2, `power-on, HOT resume (DDR kept) ->
+  0x800523cc` y `LD3: Kernel Jump MODE#2`, pantalla otra vez a **+71,4 s** y viva hasta +122 s.
+* **A quién espera: a nadie.** Pila por el gdbstub (`-gdb tcp::`, `gdb` 18.1): a +61,0 s las cuatro CPU `halted`
+  en `0x40049e9c` (el reposo del núcleo de la cámara, el mismo PC de
+  `analysis/camera-dumps/20261107-swd-339-pantalla-negra/estado-cpu.txt`); a +66,2 s CPU0 en `0xc00200dc` (la ruta
+  del sub-micro, el `pc ~0xc00200d8` del `power-off line p0.10 low`) y CPU1-3 en `0x40283cf8`.  Ni MMIO sondeado
+  ni IRQ que falte: el invitado pide el apagado con el factor 8 (`OFF_BY_APO1`) y el modelo obedece.
+* **Sin parche de máquina.** El valor del modelo (59-61 s) es el de la cámara (59,7 s); no se toca
+  `scripts/emu/maquina/`.  El arreglo es de lectura y de arnés: después de una foto, o se dispara antes del
+  minuto, o se enciende con `system_wakeup`/la palanca (`aceptar.py:despierta()`, que ya lo hacía).
+* **Cierre.** `runs/d29-cierre-20261208` y `runs/d29-segundo-disparo-20261208`: segunda toma a los 5 s de la
+  primera, **2,0 s**, `DCIM/10140102/DSC03047.JPG` con sha `cb14ce684b1d2aa3` ≠ `d74fac10ee0cf83e` de
+  `DSC03046.JPG`, **cero** muestras negras y un solo `power-on`.  Guardia: `tests/emu/test_segundo_disparo.py`
+  (opt-in `A6K_SEGUNDO_DISPARO=1`), que además falla si alguien reabre D-29 sin cambiar la causa.
+
+**Próximo paso exacto:** nada pendiente de esta ficha.  Lo que queda abierto y es de la cámara son dos medidas de
+LCD que ahora están en `docs/emu/PENDIENTES-CAMARA.md` como **C-31**: (1) el vídeo de 30 s del LCD desde el
+disparo hasta la segunda toma, para tener el cronómetro del panel (la ficha se apoya en el ajuste de 2 s y en
+EXIF, no en una medida del LCD), y (2) el valor que tiene el menú «Ahorro de energía → Inicio ahorro energía» en
+esa cámara, que es el número que fija la ventana de 60 s (medido APO1 59,7 s; el emulador lo toma de la NAND del
+perfil).
+
+
 ## EMU-FID — D-37: el disparador del oops no es el reparto de hilos de TCG (08-12-2026, noche, 2)
 
 La pregunta que §17.28 dejó abierta era si la carrera del orden la decidía el **anfitrión**: `run.sh` no pasa

@@ -591,3 +591,28 @@ Las dos son lo único que separa al emulador de poder probar un ajuste de imagen
   `completa.arranques_perfil(16, …, hilos=2)` (D-37).  El vigilante ya está medido y **no se toca**; el modelo
   de LIRO tampoco, porque el bloque es RAM del invitado.
 
+### C-31. El cronómetro del LCD después de una foto y la ventana del segundo disparo (D-29)
+
+* **Qué falta:** (1) el **tiempo que la foto está en el LCD** y el que tarda en volver la vista en vivo desde que
+  se pulsa el disparador; (2) cuánto tarda en admitir **otra toma**; (3) el valor de dos ajustes del menú, que es
+  el número contra el que se compara el emulador: **Ajustes de disparo → Revisión automática** (2 s / 5 s / 10 s /
+  Off) y **Ajustes → Ahorro de energía → Inicio ahorro energía** (10 s / 20 s / 1 min / 2 min / 5 min / 30 min /
+  Off).
+* **Subsistema:** captura y pantalla (D-29, `EMU-FID-SEGUNDO-DISPARO`).
+* **Cómo:** con la cámara en la pantalla de disparo (M, 1/250, ISO 100, JPEG, trípode o apoyada), grabar el LCD
+  con un móvil a ≥ 30 fps **sin tocar la cámara**: 2 s de vista en vivo, **un disparo**, 10 s sin tocar nada,
+  **segundo disparo**, 5 s más y parar.  Con el vídeo se mide: la foto en pantalla (fotogramas), la vuelta de la
+  vista en vivo, y el hueco entre las dos tomas.  Si no se puede grabar, basta con los **dos valores del menú** y
+  el tiempo a ojo entre las dos tomas.
+* **Formato:** el vídeo tal cual (mp4/mov, sin recodificar ni audio) con su nombre de fichero, más una línea con
+  los dos ajustes leídos en el menú y el firmware.  Nada de volcados.
+* **Riesgo:** **nulo**: es una grabación del LCD y dos fotos normales; no se toca RAM, NVRAM ni firmware.
+* **Por qué se pide si la ficha está cerrada:** el cierre de D-29 compara el emulador con la cámara por el ajuste
+  de **2 s** de Revisión automática (`reports/elf-atlas.json:32411`), el APO1 medido de **59,7 s**
+  (`knowledge/PROGRESS.md:1515`) y el EXIF de dos tomas en el mismo segundo
+  (`analysis/camera-dumps/20261206-sd-usb/DCIM/DSC04305.JPG` y `DSC04306.JPG`); el cronómetro del **panel** no
+  está medido en la cámara.  Con el vídeo, `runs/d29-*` se contrasta fotograma a fotograma en vez de por ajuste.
+* **Desbloquea:** cerrar el último hueco de la ficha (D-29 en `docs/emu/DIVERGENCIAS.md` y §17.30 de
+  `docs/reports/emu-fidelidad.md`) y el criterio de `tests/emu/test_segundo_disparo.py` con el número del LCD
+  (hoy: segundo disparo ≤ 10 s, que es una cota, no la medida de la cámara).
+

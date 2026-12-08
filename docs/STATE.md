@@ -1,5 +1,33 @@
 # Estado vigente — Sony A6000 reverse engineering
 
+## Emulador: la pantalla negra de después de la foto es el autoapagado de la cámara (08-12-2026, medido)
+
+> `D-29` **cerrada** y `EMU-FID-SEGUNDO-DISPARO` **cerrado**: lo que se leía como «cuelgue de ~2 min después de
+> cada foto» es el **autoapagado de la cámara** por inactividad. Con la pila actual, sobre una copia de
+> `runs/esc184/perfil-camara` y la SD de la cámara (`runs/d29-tras-foto-20261208`, capturas cada 5 s): la foto
+> llega a la tarjeta en **3,6 s** y la pantalla de disparo (45 colores, brillo 10,0) sigue intacta de **+5 a
+> +56 s**; a **+61 s** el panel pasa a **1 color** (973 B, brillo 0) y el `qemu.log` trae
+> `sub-micro off data: factor 8, next 0x21 (off), warm` → `sub-micro power off (factor 8, warm)` → `warm off,
+> sus_error 0: DDR kept (self-refresh)`, con el `klog` cerrando en `PM: Syncing filesystems ... done` /
+> `Freezing user space processes` / `Suspending console(s)`: **lo pide el invitado** con el factor 8 de su
+> temporizador de inactividad (`OFF_BY_APO1`, `k_upm_mss_apo_cb` de `upm.ko`).  **No hay espera de dispositivo ni
+> de registro MMIO**: la pila por el gdbstub da las cuatro CPU `halted` en el reposo del núcleo (`0x40049e9c`) y,
+> ya en el apagado, CPU0 en `0xc00200dc` (la ruta del sub-micro) y CPU1-3 en `0x40283cf8`
+> (`runs/d29-apagado-20261208/pila-t061.0.txt` y `pila-t066.2.txt`).  El valor **es el de la cámara**: su APO1
+> llega a **59,7 s** en una 3.21 sana (`knowledge/PROGRESS.md:1515`) y el ajuste de 1 minuto existe en el
+> firmware (`cmnViewSettingNodeSetupStartPowerSaveOne_Minutes`, `reports/elf-atlas.json:34584`), así que **no hay
+> parche** que poner en `scripts/emu/maquina/` — inventar otra latencia sería la divergencia.  `system_wakeup`
+> (lo que ya hace `aceptar.py:despierta()`) la reenciende por la vía cálida en **~5 s** (`power-on, HOT resume
+> (DDR kept) -> 0x800523cc` + `LD3: Kernel Jump MODE#2`, +66,2 → +71,4 s).  **Cierre:** segundo disparo 5 s
+> después de la primera foto, **2,0 s** y `DSC03047.JPG` con sha distinto de `DSC03046.JPG`, **cero** muestras
+> negras y un solo `power-on` (`runs/d29-cierre-20261208`, `runs/d29-segundo-disparo-20261208`); la cámara hace
+> **2 s** de revisión (`reports/elf-atlas.json:32411`), admite dos tomas en el mismo segundo de EXIF
+> (`analysis/camera-dumps/20261206-sd-usb/DCIM/DSC04305.JPG` y `DSC04306.JPG`) y su ciclo es de **1,4-3,4 s**
+> (`docs/capture/e25-22-protocolo-transporte-fisico.md:35-38`).  Instrumento:
+> `scripts/emu/mide_segundo_disparo.py`; guardia: `tests/emu/test_segundo_disparo.py` (`A6K_SEGUNDO_DISPARO=1`).
+> Informe: [emu-fidelidad](reports/emu-fidelidad.md) §17.30 · [divergencias](emu/DIVERGENCIAS.md) (D-29).
+
+
 ## Emulador: el cero del oops de LIRO es de la cámara; el oops es una carrera del invitado (08-12-2026, medido)
 
 > `EMU-FID-LIRO-WBI` **cerrada** y `EMU-FID-LIRO-OOPS` **abierta con la causa en bytes**. El oops de

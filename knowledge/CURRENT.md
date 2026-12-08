@@ -1,3 +1,16 @@
+> **Cierre del 08-12-2026 (7): D-29 / EMU-FID-SEGUNDO-DISPARO — la pantalla negra de después de la foto es el
+> autoapagado de la cámara.** Con la pila actual, sobre una copia de `runs/esc184/perfil-camara` y la SD de la
+> cámara (`runs/d29-tras-foto-20261208`, capturas cada 5 s), la foto sale en **3,6 s** y la pantalla de disparo
+> (45 colores) aguanta de **+5 a +56 s**; a **+61 s** pasa a 973 B / **1 color** / brillo 0 con
+> `sub-micro power off (factor 8, warm)` en el `qemu.log` y `Suspending console(s)` en el `klog`: es el
+> **autoapagado del invitado** (`OFF_BY_APO1`), no una espera. Las cuatro CPU están `halted` en el reposo del
+> núcleo en la pila de gdb —ni MMIO ni IRQ— y el valor es el de la cámara (**APO1 59,7 s**,
+> `knowledge/PROGRESS.md:1515`; opción de 1 min en `reports/elf-atlas.json:34584`): **no hay parche** que poner.
+> `system_wakeup` la reenciende en ~5 s (`power-on, HOT resume (DDR kept)`).  **Segundo disparo de cierre:** a
+> los 5 s de la primera foto, **2,0 s** y `DSC03047.JPG` con sha distinto, cero muestras negras y un solo
+> `power-on` (`runs/d29-cierre-20261208`). Instrumento `scripts/emu/mide_segundo_disparo.py`, guardia
+> `tests/emu/test_segundo_disparo.py` (`A6K_SEGUNDO_DISPARO=1`), informe §17.30.
+>
 > **Cierre del 08-12-2026 (6): D-37 / EMU-FID-LIRO-OOPS — el disparador no es el reparto de hilos de TCG.**
 > `run.sh` no pasa `-accel`, así que QEMU usa `thread=multi` y `sony-a6000` declara `default_cpus = 4` (cuatro
 > hilos del anfitrión para cuatro vCPU).  Ablación medida: **16 arranques del perfil con

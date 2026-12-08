@@ -2839,3 +2839,99 @@ bucles de 15 Hz** después de que el invitado reanude las tareas, no el `memcpy`
 `ConnectionRefusedError`; en esta sesión cayeron así 4 tandas de 16 (una se reintentó dos veces).  Y el árbol de
 QEMU **no** se toca: la palanca es de línea de órdenes, así que el árbol sigue igual que `orden.txt` (la pila
 `01`…`199`) sin parche nuevo.
+
+### 17.30 D-29 / EMU-FID-SEGUNDO-DISPARO: la pantalla negra de después de la foto es el autoapagado de la cámara (08-12-2026)
+
+**La pregunta.** D-29 decía que tras cada foto la pantalla se quedaba negra ~2 min y que en ese rato no había
+ni segundo disparo ni menú; la ficha quedó **ACOTADA** esperando a que volviera sola. Faltaban dos cosas: si la
+cámara hace lo mismo y, si no, **a quién espera** el invitado en el negro.
+
+**(a) La cámara, con fichero:línea.** Lo que se puede medir en los volcados que hay, sin cámara.  Los
+`analysis/camera-dumps/` que se citan están en el **repo principal**
+(`/home/nicolas/Documents/a6000/sony-a6000-electronic-shutter`), no en este worktree; `reports/elf-atlas.json`,
+`docs/capture/` y `knowledge/` sí están aquí.
+
+| Qué | Dato | Fuente |
+|---|---|---|
+| Tiempo que la foto se queda en pantalla | **2 s** por ajuste (opciones 2/5/10 s y Off) | `reports/elf-atlas.json:32411` (`cmnViewSettingNodeCustomAutoReviewTwo_Seconds`), `:32408-32410`, nodo por defecto `:34949` |
+| Ciclo de un disparo RAW+JPEG | **1,446 s** a 1/1000 y **5,633 s** a 4 s (callback de RemoteShutter) | `docs/capture/e25-22-protocolo-transporte-fisico.md:35-38` |
+| Ciclo medido en la serie de color | `lastMs=3362` (3,36 s) | `analysis/camera-dumps/20261206-serie-color/serie.log:1` |
+| Admite la toma siguiente | **≤ 1 s**: dos fotos con el mismo `DateTimeOriginal` (`2014:01:01 00:04:44`), 6000×4000 a 1/250 | `analysis/camera-dumps/20261206-sd-usb/DCIM/DSC04305.JPG` y `DSC04306.JPG` (EXIF leído con PIL) |
+| **Autoapagado por inactividad** | **59,7 s** en una 3.21 sana (`OFF_BY_APO1`) | `knowledge/PROGRESS.md:1515`; opción de 1 minuto en `reports/elf-atlas.json:34584` (`cmnViewSettingNodeSetupStartPowerSaveOne_Minutes`; las demás, `:34581-34594`) |
+
+O sea: la cámara vuelve a la pantalla viva en ~2 s, admite el segundo disparo en 1-3 s y **a los ~60 s sin
+teclas se apaga sola**. Su «pantalla negra» de ≥ 60 s no es un cuelgue: es el ahorro de energía.
+
+**(b) El emulador, con la pila actual.** Tres corridas sobre copias de `runs/esc184/perfil-camara` con la SD de la
+cámara (`completa.sd_crea`), pantalla capturada cada 5 s y el PC de las cuatro CPU por el monitor:
+
+| Corrida | Pantalla de disparo | Foto | Negro | Qué dice el log de QEMU |
+|---|---|---|---|---|
+| `runs/d29-tras-foto-20261208` | 20,2 s (45 colores) | **3,6 s** (`DSC03046.JPG`) | **+61,2 s → +154,9 s**, 1 color / 973 B / brillo 0, y ahí se queda | el `klog` pasa de 114 a 220 líneas y acaba en `Suspending console(s)` |
+| `runs/d29-apagado-20261208` (con `--despierta`) | 16,1 s | 3,6 s | **+61,0 s**, y a **+71,4 s** vuelve (45 colores) hasta +122 s | `sub-micro off data: factor 8, next 0x21 (off), warm` → `sub-micro power off (factor 8, warm)` → `warm off, sus_error 0: DDR kept (self-refresh)` → `power-on, HOT resume (DDR kept) -> 0x800523cc` + `LD3: Kernel Jump MODE#2` |
+| `runs/d29-segundo-disparo-20261208` | 18,1 s | 3,2 s | **ninguno** (9 muestras) | un solo `power-on`; segundo disparo **2,0 s** |
+
+En el negro el `klog` da la cadena de suspensión entera (`klog-t066.2.txt`): `PM: Syncing filesystems ... done`,
+`Freezing user space processes ... (elapsed 0.02 seconds) done`, `Freezing remaining freezable tasks ... done`,
+`Suspending console(s) (use no_console_suspend to debug)`. Y el `qemu.log` dice **quién** lo pidió: el invitado, con el
+factor 8 (`OFF_BY_APO1`, el `k_upm_mss_apo_cb` de `upm.ko`, `reports/elf-atlas.json:28634`). El modelo solo
+obedece; el apagado es el mismo que el de la palanca, con `warm` y la DDR en self-refresh.
+
+**(c) A quién espera: a nadie.** La pila por el gdbstub en las dos muestras negras
+(`runs/d29-apagado-20261208/pila-t061.0.txt` y `pila-t066.2.txt`) no enseña ninguna espera de dispositivo:
+
+* **+61,0 s**: las cuatro CPU `[halted]` en **`0x40049e9c`**, la rutina de reposo del núcleo de la cámara (el
+  mismo PC que dejó la cámara en `analysis/camera-dumps/20261107-swd-339-pantalla-negra/estado-cpu.txt`), con la
+  pila en `0x4003ed58` / `0x40283a30`;
+* **+66,2 s**: CPU0 en **`0xc00200dc`** —la ruta del sub-micro; es el `pc ~0xc00200d8` que el modelo imprime en
+  `power-off line p0.10 low`— y CPU1-3 en `0x40283cf8` (`0x4027c254` → `0x4003ed30`), el `WFI` del núcleo ya
+  congelado.
+
+Ni un bucle sobre un registro MMIO, ni un IRQ que falte, ni el hilo del visor: el invitado **apagó la cámara** y
+el modelo la apagó. Tampoco es «dibuja y nadie compone»: el panel pasa a uniforme (1 color) porque el `VPH` deja
+de recibir el plano de luma, que es lo que hace la cámara al suspender.
+
+**(d) El arreglo: en el arnés, no en el modelo.** El valor del modelo (**59-61 s**) es el de la cámara
+(**59,7 s**), así que **no hay parche nuevo en `scripts/emu/maquina/`**: inventar aquí una latencia distinta sería
+la divergencia. Lo que estaba mal era leer el negro como si fuera a curarse solo:
+
+* quien necesite la cámara después de una foto la enciende como un usuario: `system_wakeup` del monitor (lo que
+  ya hace `aceptar.py:despierta()`) o la palanca; medido, la vía cálida vuelve a la pantalla viva en **~5 s**
+  (`power-on, HOT resume (DDR kept)`, +66,2 → +71,4 s);
+* o dispara **antes** del minuto: el cierre de esta ficha lo hace a los 5 s.
+
+`completa.prueba`, `listo` y `despierta` ya esperan por evento y no a ciegas; lo que cambia es que ahora está
+medido **por qué** hay que despertar y cuánto tarda.
+
+**(e) El cierre: el segundo disparo.** `runs/d29-cierre-20261208` y `runs/d29-segundo-disparo-20261208`: con la
+primera foto en la tarjeta (`DSC03046.JPG`, 3,2-3,6 s), se pulsa el disparador **5 s después** y la segunda foto
+(`DCIM/10140102/DSC03047.JPG`) está en **2,0 s**, con sha256 distinto del de la primera; la pantalla es la de
+disparo (45 colores) en **todas** las muestras de la ventana y el `qemu.log` tiene **un solo** `power-on`. Es el
+tiempo de la cámara (2 s de revisión + 1,4-3,4 s de ciclo) dentro del margen del sondeo. Lo vigila
+`tests/emu/test_segundo_disparo.py` (opt-in con `A6K_SEGUNDO_DISPARO=1`): segundo disparo ≤ 10 s, sha distinto,
+ninguna muestra negra, un solo `power-on`, y la fila D-29 cerrada con la palabra `autoapagado`.  El propio test,
+medido en esta sesión con el anfitrión cargado, da **4,8 s** la primera foto y **2,8 s** la segunda
+(`sha a3b04643…` ≠ `48eb2b43…`, `runs/d29-cierre-20261208/test-segundo-disparo.json`), 0 muestras negras y un solo
+`power-on`.
+
+**(f) Lo que queda abierto.** (1) El minuto del APO **es un ajuste de la cámara**, no una constante del modelo:
+viene en la NAND del perfil (1 min); con otro perfil la ventana cambia y la medida hay que repetirla. (2) No está
+medido si la cámara **atenúa o apaga el panel antes** de pedir el apagado; en el emulador el panel se apaga con la
+suspensión. (3) El `hwtimer_on: counter(…) has caught up expire(…)` del `klog` (cada 0,1-1,5 s) sigue ahí y es otra
+ficha: dice que el temporizador del anfitrión llega tarde al compararlo con el del invitado, y no tiene que ver con
+este negro (aparece también con la pantalla viva). (4) Una de las seis corridas de esta medida cayó en
+`[DMM] err: Memory shortage(code=fffffeff type=e0b00)` del invitado (`[CAMERA_MAIN_SYNC] Can't get sds face mem`) y
+el segundo disparo no salió; coincidió con otro QEMU en el mismo anfitrión (`load` 3,8) y la pantalla se quedó en 16
+colores / brillo 1,2. Es **otra ficha** —`EMU-FID-DMM-SHORTAGE`, con la evidencia en `runs/d29-dmm-20261208`— y
+`tests/emu/test_segundo_disparo.py` repite **una** vez cuando la corrida sale marcada (`dmm: true`), anotando el
+reintento.
+
+**(g) Evidencia.** `runs/d29-tras-foto-20261208/` (JSON + 30 capturas), `runs/d29-apagado-20261208/`
+(`segundo-disparo.json`, `vm/qemu.log`, `pila-t061.0.txt`, `pila-t066.2.txt`, `klog-t*.txt`, `ulog-t*.txt`),
+`runs/d29-segundo-disparo-20261208/`, `runs/d29-cierre-20261208/`; `scripts/emu/mide_segundo_disparo.py`;
+`tests/emu/test_segundo_disparo.py`; los datos de la cámara citados en (a).
+
+**(h) Para repetirlo.** `python3 scripts/emu/mide_segundo_disparo.py runs/d29-<fecha> --ventana 150 --muestreo 5`
+(mide el negro y toma pila por el gdbstub), `… --despierta` (prueba `system_wakeup`) y `… --segundo 5`
+(el cierre); el test, `A6K_SEGUNDO_DISPARO=1 pytest tests/emu/test_segundo_disparo.py`. Los `.nand` y el `sd.img`
+de cada corrida se borran al terminar; quedan el JSON y las capturas.
