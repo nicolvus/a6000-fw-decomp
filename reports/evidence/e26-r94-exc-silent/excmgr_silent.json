@@ -1,0 +1,40 @@
+{
+ "libObj+0xa783cc": {
+  "silent_origen": [
+   {
+    "silent": "VALUEID_SILENT_SHUTTER_ON",
+    "destino": "PARAMID_LONG_EXP_NR_MODE",
+    "forzado": "VALUEID_LONG_EXP_NR_OFF"
+   }
+  ],
+  "silent_destino": [],
+  "salidas_de_la_funcion": []
+ },
+ "libObj+0x9c0d40": {
+  "silent_origen": [
+   {
+    "silent": "VALUEID_SILENT_SHUTTER_ON",
+    "destino": "PARAMID_LONG_EXP_NR_MODE",
+    "forzado": "VALUEID_LONG_EXP_NR_OFF"
+   }
+  ],
+  "silent_destino": [],
+  "salidas_de_la_funcion": []
+ },
+ "inhibiciones": {
+  "SILENT_OFF": {
+   "factor": "0xa82",
+   "features": [
+    "0x16"
+   ]
+  },
+  "SILENT_ON": {
+   "factor": "0xa83",
+   "features": [
+    "0x16",
+    "0x146",
+    "0x148"
+   ]
+  }
+ }
+}

@@ -160,3 +160,48 @@ escribe `/proc/PID/mem` en hexadecimal; `push.py` lo sube por telnet con `echo -
 ruta de menú → respaldo. En la cámara haría falta telnet (OpenMemories Tweak) y repetir las comprobaciones de bytes de
 `install`; no se ha hecho. La fila es un duplicado de EFCS; una fila con ProcId propio (Silent) necesitaría el gancho de
 vtable de Kagander o el espacio de pids de G28. Al reiniciar desaparece (nada persiste).
+
+## 6. Resultado E26-R94-EXC-SILENT (07-12-2026): qué bloquea Silent en la A6000 3.21
+
+**Estado:** CERRADO para `ExcMgr`; capa de gris PARCIAL (factor y características localizados, nombres sin verificar).
+Estático y por emulación (Unicorn) sobre `libObj.so` y `libSysDef.so` 3.21; sin cámara ni arnés.
+Script: `scripts/gui/exc_silent.py`; resultado: [`excmgr_silent.json`](../../reports/evidence/e26-r94-exc-silent/excmgr_silent.json).
+
+**Ids.** Tabla PARAMID `libObj+0xfe4144` (1350 entradas): id de mensaje = `0x9500 + índice`, igual que en la A6400
+(Silent `0x9983`, EFCS `0x9776`, NR larga `0x95a4`, exposición `0x95c8`…). Tabla VALUEID `+0xfe565c` (1288): el
+valor es el índice (Silent OFF `0x450`, ON `0x451`; NR larga OFF `0xd6`, NORM `0xd7`).
+
+**Capa 1: `ExcMgr` (exclusiones entre ajustes).** Dos evaluadoras con la firma `(self, src, src_val, dst, dst_val,
+out)`: `libObj+0xa783cc` (≈320 KB, puntero a miembro `+0x34` del objeto de reglas que inicializa `0xa10300`) y
+`libObj+0x9c0d40`. Barrido completo en las dos (Silent OFF/ON contra los 1350 destinos; los 1350 × 1288 orígenes contra
+Silent), con control positivo (EZOOM OFF fuerza Zoom Drive OFF):
+
+| Sentido | Reglas | Detalle |
+|---|---|---|
+| Silent → otro ajuste | **1** | Silent ON fuerza `PARAMID_LONG_EXP_NR_MODE` = OFF (`0xd6`; con NR en NORM devuelve `0x38`, excluido) |
+| otro ajuste → Silent | **0** | Ningún modo, efecto ni formato fuerza Silent |
+
+La tabla de dependencias de `0xa11b34` (puntero a miembro `+0x2c`) lo confirma: Silent solo tiene un ajuste
+relacionado, `0x95a4`. **Matiz frente a la A6400:** allí Silent excluye PP, efectos, HDR/DRO, Multi Frame NR y los
+modos automáticos; en la A6000 3.21 nada de eso está en `ExcMgr`.
+
+**Capa 2: gris de la UI (`DefInh`).**
+- `libObj+0xaf0f24` (miembro `+0x1c`) traduce VALUEID → FactorId con la tabla `0xe32c30`: **Silent ON = `0xa83`**,
+  OFF = `0xa82` (el mismo número que da bionz para la A6400).
+- `DefInh::sm_refTbl` (`libSysDef+0x1bb6c`) es una matriz de bits FeatureId × FactorId: `GetFeatureIdMax` = `0x50f` filas
+  de 420 B (FactorIdMax `0xd02`), que ocupan exactamente toda la `.data`.
+- El factor `0xa83` está activo en **3 características: `0x16`, `0x146`, `0x148`**; el `0xa82`, solo en `0x16`.
+- `CmnRecUtil::isInhOn(producto, FeatureId, FactorId)` lee esa máscara por `getModelInfo`. Sus 23 llamadores, en
+  `viewUnified2`/`viewUnified4`/`recUtil`/`cmn_view_processDataMgr`, consultan todos `(0x16, factor 3)`.
+
+**Consecuencia para nuestro CFW.** La fila Silent del CFW (pid `0x12`) llega a `libObj` como el mensaje de serie `0x768e`
+(miembro `+0x4`: `0x9983 → 0x768e`), así que con Silent ON la cámara pone la NR de larga exposición en OFF y no bloquea
+nada más. El gris de EFCS con Silent ON no sale de la tabla de serie; por eso hace falta el gancho de `isGrayedOut` de G30.
+Si el FeatureId de EFCS fuera su aviso `0x83f6` − `0x8000` (hipótesis), la característica `0x3f6` no lleva el factor `0xa83`.
+
+**Límites.**
+- No se ha medido en el arnés ni en la cámara que la NR larga cambie al activar Silent.
+- Nombres de `0x16`/`0x146`/`0x148` y FeatureId de la fila EFCS: NO_VERIFICADO. Las 49 llamadas a `GetInhInfo` de
+  `libObj` con constante no usan esos ids, y el aviso `0x8148` solo sale una vez en `CautionConfig`, sin contexto claro.
+- Que `libObj` active `0xa83` al poner Silent ON se infiere de la ruta genérica `0x968dbc` → `0xa10572` →
+  `ChangeInhFactorStatus`; no se ha trazado en vivo.
