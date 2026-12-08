@@ -1050,6 +1050,9 @@ def _initramfs(nombre: str, guion: str) -> Path:
     hace `lee_particiones.sh` con `init-ro.sh`).  Se rehace cada vez: son 100 ms y evita quedarse con
     un initramfs viejo.
     """
+    if not PROVISION.is_dir():
+        raise SystemExit(f"falta el initramfs de provisión del arnés: {PROVISION}\n"
+                         f"móntalo con: scripts/emu/montar.sh")
     sh, cpio = PROVISION / f"{nombre}.sh", PROVISION / f"{nombre}.cpio"
     sh.write_text(guion, encoding="utf-8")
     subprocess.run([sys.executable, "-I", str(PROVISION / "mkinitramfs.py"), str(cpio), sh.name],
