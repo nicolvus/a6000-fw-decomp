@@ -828,6 +828,142 @@ def copia_perfil(destino: Path) -> dict:
     return {"nand": nand, "props": props, "reloj": reloj, "micro": micro}
 
 
+COTA_RESTAURAR_S = 2.0
+"""Cuánto puede tardar en volver una cámara guardada (D-23, fase 3: «en un segundo»)."""
+
+def snapshot_guardar(s: Sesion, mig: Path, *, tope: float = 180) -> dict:
+    """Guarda la cámara **entera** en MIG con `migrate "exec:cat > MIG"`.
+
+    `savevm` no existe en esta máquina: la NAND es un `mmap` de un fichero crudo y la tarjeta es
+    `raw`, así que no hay ningún dispositivo de bloque donde meter la instantánea (`bdrv_all_can_snapshot`
+    la rechaza).  La migración a un fichero es el mismo código de QEMU y se restaura con `-incoming`
+    en otro proceso (`snapshot_restaura`).  Mientras el `migrate` corre, QEMU para la máquina: la
+    fuente queda en `paused (postmigrate)` y la NAND y la SD no se tocan.
+    """
+    mig.unlink(missing_ok=True)
+    t0 = time.time()
+    s.hmp(f'migrate "exec:cat > {mig}"')
+    estado = ""
+    for _ in range(int(tope * 2)):
+        time.sleep(0.5)
+        estado = s.hmp("info migrate")
+        if "completed" in estado or "failed" in estado:
+            break
+    lineas = estado.splitlines()
+    return {
+        "mig": str(mig),
+        "bytes": mig.stat().st_size if mig.exists() else 0,
+        "guardar_s": round(time.time() - t0, 1),
+        "completado": "completed" in " ".join(ln for ln in lineas if ln.strip().startswith("Status")),
+        "status": [ln.strip() for ln in lineas if ln.strip().startswith(("Status", "total time", "downtime"))],
+    }
+
+
+def snapshot_restaura(nand: Path, carpeta: Path, mig: Path, props: str, sd: Path, *,
+                      dispara: bool = True, ventana_ms: int = 700) -> dict:
+    """Arranca un QEMU con `-incoming` y mide el `load`: segundos, pantalla, IRQ, vigilante y foto.
+
+    `restaurar_s` es tiempo **real** desde el `Popen` hasta que el monitor dice `VM status: running`
+    (lo que tarda la cámara en volver a estar en marcha, driver incluido).  Después se abre una
+    ventana de `-d int` con la orden `log int` del monitor —sin `-d` de arranque, para no leer
+    ejecuciones anteriores al load— que es lo que distingue «vuelve y atiende interrupciones» de
+    «vuelve sorda»: antes de `194` esa ventana daba **0 IRQ** y 112 000 abortos de prefetch en
+    `runs/d23-antes`.  Con `dispara`, la prueba de la foto es la del arnés: `sd_fotos` por contenido
+    (sha256) y `foto_valida` (>1 s).
+    """
+    fuera: dict = {}
+    t0 = time.time()
+    s = Sesion(nand, carpeta, sd=sd, rtc_lost=False,
+               extra=("-M", props, "-incoming", f"exec:cat {mig}"))
+    try:
+        estado = ""
+        for _ in range(2400):
+            try:
+                estado = s.hmp("info status")
+            except OSError:
+                pass
+            if "running" in estado:
+                break
+            time.sleep(0.05)
+        fuera["restaurar_s"] = round(time.time() - t0, 2)
+        fuera["estado"] = sorted({ln.strip() for ln in estado.splitlines() if ln.strip()})
+        marca = s.marca()
+        s.hmp("log int")
+        time.sleep(ventana_ms / 1000)
+        s.hmp("log int")
+        ventana = s.qemu_log()[marca:]
+        fuera["irq"] = ventana.count("[IRQ]")
+        fuera["abortos"] = ventana.count("Prefetch Abort") + ventana.count("Data Abort")
+        png = s.captura(carpeta / "restaurado.png")
+        fuera["firma"] = hashlib.sha256(png.read_bytes()).hexdigest()[:16]
+        fuera["brillo"] = brillo(png)
+        fuera["nand_sha256"] = hashlib.sha256(nand.read_bytes()).hexdigest()[:16]
+        avisos = [ln for ln in s.qemu_log().splitlines() if "watchdog expired" in ln]
+        fuera["vigilante"] = [ln.split("warning: ")[-1][:140] for ln in avisos]
+        if dispara:
+            antes = sd_fotos(sd)
+            for intento in range(3):
+                t = time.time()
+                s.tecla("spc", 1500)
+                while time.time() - t < 20:
+                    time.sleep(0.4)
+                    nuevas = sd_nuevas(antes, sd_fotos(sd))
+                    if foto_valida(nuevas, time.time() - t):
+                        fuera.update(foto_s=round(time.time() - t, 1), intento=intento,
+                                     fotos=nuevas, antes=len(antes))
+                        break
+                if fuera.get("foto_s") is not None:
+                    break
+                try:
+                    s.hmp("system_wakeup")
+                except OSError:
+                    break
+        fuera["vigilante_total"] = [ln.split("warning: ")[-1][:140]
+                                    for ln in s.qemu_log().splitlines() if "watchdog expired" in ln]
+    finally:
+        s.para()
+    return fuera
+
+
+def snapshot_prueba(carpeta: Path, *, tope_pantalla: float = 90, dispara: bool = True) -> dict:
+    """Ciclo entero de D-23 sobre una copia del perfil: arranca, guarda, restaura y dispara.
+
+    Devuelve los dos lados con sus números: `pantalla_s` (lo que cuesta llegar a la pantalla de
+    disparo, que es lo que se ahorra), `guardar_s`/`bytes` (`snapshot_guardar`) y todo lo del `load`
+    (`snapshot_restaura`: `restaurar_s`, `firma`, `brillo`, `irq`, `vigilante`, `foto_s`).  La NAND y
+    la tarjeta se quedan en CARPETA para que la corrida sea reproducible; el `.mig` se borra al final
+    salvo que se pida conservarlo con `A6K_SNAPSHOT_MIG=1`.
+    """
+    carpeta.mkdir(parents=True, exist_ok=True)
+    perfil = copia_perfil(carpeta / "perfil")
+    sd = sd_crea(carpeta / "sd.img")
+    mig = carpeta / "estado.mig"
+    res: dict = {}
+    s = Sesion(perfil["nand"], carpeta / "vm1", sd=sd, rtc_lost=False,
+               extra=("-M", perfil["props"]))
+    try:
+        t0 = time.time()
+        while time.time() - t0 < tope_pantalla:
+            time.sleep(2)
+            png = s.captura(carpeta / "pantalla.png")
+            if not negra(png) and not dialogo(png):
+                break
+        res["pantalla_s"] = round(time.time() - t0, 1)
+        res["firma_listo"] = hashlib.sha256((carpeta / "pantalla.png").read_bytes()).hexdigest()[:16]
+        res["brillo_listo"] = brillo(carpeta / "pantalla.png")
+        res.update({f"guardar_{k}": v for k, v in snapshot_guardar(s, mig).items()})
+    finally:
+        s.para()
+    if not res.get("guardar_completado"):
+        return res
+    res.update({f"load_{k}": v for k, v in
+                snapshot_restaura(perfil["nand"], carpeta / "vm2", mig, perfil["props"], sd,
+                                  dispara=dispara).items()})
+    if not os.environ.get("A6K_SNAPSHOT_MIG"):
+        mig.unlink(missing_ok=True)
+    return res
+
+
 def tiempos_arranque(nand: Path | str, carpeta: Path, *, tope: int = 120) -> dict:
     """Tiempos con la cámara **en uso**: a pantalla de disparo y del disparo al JPEG completo.
 

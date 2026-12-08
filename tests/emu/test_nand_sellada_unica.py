@@ -33,7 +33,9 @@ def test_la_referencia_es_la_sellada_con_184():
 
 def test_los_scripts_piden_la_nand_a_completa():
     """Cada script que toma la NAND sellada por defecto la pide con `K.nand_sellada()`."""
-    who = ["prueba_snapshot.py", "probe_menu.py", "explora_menu.py", "prueba_reanudar.py",
+    # `prueba_snapshot.py` mide sobre el perfil «cámara en uso» y delega en `completa.snapshot_prueba`,
+    # que copia la maestra con `copia_perfil` (D-23): no pide la NAND sellada y por eso no está aquí.
+    who = ["probe_menu.py", "explora_menu.py", "prueba_reanudar.py",
            "caliente.py", "prepara_arranque.py", "prueba_d33_rearranque.py", "prueba_d33_bk4.py",
            "prueba_d33_apagado.py", "prueba_d33_smem.py", "prueba_d33_ram.py", "prueba_d33_intro.py",
            "prueba_cfw_nuevo_pide_fecha.py"]
