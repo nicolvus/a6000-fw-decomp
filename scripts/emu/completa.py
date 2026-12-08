@@ -198,7 +198,7 @@ class Sesion:
 
     def __init__(self, nand: Path, carpeta: Path, extra: tuple[str, ...] = (), sd: Path | None = None,
                  sensor: Path | None = None, rtc_lost: bool = True, cmdline_extra: str = "",
-                 nueva_sesion: bool = False) -> None:
+                 nueva_sesion: bool = False, env_extra: dict[str, str] | None = None) -> None:
         """`rtc_lost`: el reloj del sub-micro se perdió (arranque en frío con la pila fuera).
 
         Es el valor con el que la cámara arranca tras sacar la batería, y es lo que su propio
@@ -206,6 +206,10 @@ class Sesion:
         `rtc_lost=False` el invitado toma la hora del sub-micro emulado y el udate no cuadra con la
         cámara; además, con una NAND de fábrica, la cadena térmica acaba en `SUS_ERROR` y apagado
         (D-01 en `docs/emu/DIVERGENCIAS.md`).
+
+        `env_extra` se mezcla **después** de `entorno()`: es lo que enciende una palanca del
+        modelo (`A6K_COPIA_CALIDA`, `A6K_WATCH_CALIDA`, `A6K_WDT_INSTR`…) en una corrida
+        concreta sin tocar el entorno del proceso que la lanza.  Sin él no cambia nada.
         """
         revisa_maestra(nand)          # D-21: la maestra no se arranca, se copia
         self.dir = carpeta
@@ -226,6 +230,8 @@ class Sesion:
         self.sock.unlink(missing_ok=True)
         self.qmp.unlink(missing_ok=True)
         env = entorno(nand, sd)
+        if env_extra:
+            env.update(env_extra)
         self.p = subprocess.Popen(["./run.sh", "-display", "none", "-monitor", f"unix:{self.sock},server,nowait",
                                    "-qmp", f"unix:{self.qmp},server,nowait", *extra], cwd=E, env=env, stdout=(carpeta / "qemu.log").open("wb"),
                                   stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
@@ -1076,7 +1082,8 @@ def arranques_frios(n: int = 8, tope: float = 180, hilos: int = 1, raiz: Path | 
     return salida
 
 
-def arranques_perfil(n: int, raiz: Path, hilos: int = 2) -> dict:
+def arranques_perfil(n: int, raiz: Path, hilos: int = 2,
+                     env_extra: dict[str, str] | None = None) -> dict:
     """`n` arranques en frío del perfil «cámara en uso» con la SD de la cámara: pantalla, foto y vigilante.
 
     D-36/D-37: cada arranque espera la pantalla de disparo confirmada (≤ 60 s, ni negra ni diálogo), dispara
@@ -1088,6 +1095,10 @@ def arranques_perfil(n: int, raiz: Path, hilos: int = 2) -> dict:
     (`die` → `em_exception_monitor` → `errind`) se queda con las interrupciones cortadas más de 500 ms.
     Sin mirar el klog, un `watchdog expired` parece del modelo y es del invitado.  Y el `peor_sin_atender_ms`
     del propio aviso del modelo dice cuánto aguantó la CPU0 sin atender su tic de 10 ms.
+
+    `env_extra` enciende una palanca del modelo en los n arranques; sus valores admiten `{i}`,
+    que se sustituye por el índice del arranque, para que cada uno deje su evidencia aparte
+    (p. ej. `{"A6K_COPIA_CALIDA": str(raiz) + "/b{i}/calida"}`).
     """
     import concurrent.futures
 
@@ -1097,7 +1108,9 @@ def arranques_perfil(n: int, raiz: Path, hilos: int = 2) -> dict:
         c = raiz / f"b{i}"
         p = copia_perfil(c / "perfil")
         sd = sd_crea(c / "sd.img")
-        s = Sesion(p["nand"], c / "vm", sd=sd, rtc_lost=False, extra=("-M", p["props"]))
+        entorno_palanca = {k: v.replace("{i}", str(i)) for k, v in env_extra.items()} if env_extra else None
+        s = Sesion(p["nand"], c / "vm", sd=sd, rtc_lost=False, extra=("-M", p["props"]),
+                   env_extra=entorno_palanca)
         t0, r = time.time(), {"i": i, "pantalla_s": None, "foto_s": None}
         try:
             while time.time() - t0 < 60:
@@ -1132,6 +1145,9 @@ def arranques_perfil(n: int, raiz: Path, hilos: int = 2) -> dict:
             r["oops_pc"] = oops_pc(klog)
             r["cruces"] = [x.split("(peor del arranque ")[-1].split(" ms)")[0] for x in avisos
                            if "peor del arranque" in x]
+            # evidencia por arranque: el anillo tal cual, para poder fechar el oops y el resume
+            # sin volver a arrancar la máquina (lo leen las fichas D-37 / EMU-FID-LIRO-*)
+            (c / "klog.txt").write_text("\n".join(klog))
         finally:
             s.para()
             for f in (p["nand"], sd):
