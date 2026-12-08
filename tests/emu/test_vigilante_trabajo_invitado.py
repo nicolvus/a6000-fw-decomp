@@ -28,10 +28,11 @@ def texto() -> str:
     return PARCHE.read_text()
 
 
-def test_el_parche_va_el_ultimo_de_la_pila_y_trae_su_cabecera_cabeza():
+def test_el_parche_va_detras_de_197_y_antes_de_199_y_trae_su_cabecera_cabeza():
     p = pila()
-    assert p[-1] == PARCHE.name
     assert p.index("197-palancas-lente.patch") < p.index(PARCHE.name)
+    # 199 (la copia cálida de LIRO) va detrás: la pila no es alfabética, es de contexto
+    assert p.index(PARCHE.name) < p.index("199-copia-calida-y-escritor.patch")
     t = texto()
     assert t.startswith("# 198 — El vigilante mide cuánto trabajó el invitado")
     # fuera de la pila sigue estando la palanca que pausa: esta mide, aquella pausa

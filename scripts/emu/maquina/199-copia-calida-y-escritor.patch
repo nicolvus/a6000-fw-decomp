@@ -1,0 +1,340 @@
+# 199 — La copia cálida de LIRO: sus bytes y quién escribe (EMU-FID-LIRO-WBI)
+#
+# El oops de `liro-kliro_99` es la trampa de división 0/0 de Sony (`PC 0x43a3aa5a`,
+# `strb r3,[r3]` con `r3=0`) y lo dispara el registro `0x43f7f5ee`, que LIRO recibe de su
+# **copia cálida**: `cp_backup c2fff000 size:1416487 (43f430d9-4409ce00)` en `liro resume
+# (WBI)`.  Con `gva2gpa` sobre la máquina en marcha, el reparto es `PA = VA + 0x40000000`:
+# la copia sale de `PA 0x82FFF000` y aterriza en `PA 0x83F430D9`, y el registro cae en el
+# desplazamiento `0x3c515` de las dos (origen `PA 0x8303B515`, destino `PA 0x83F7F5EE`).
+#
+# Faltaba lo que decide la ficha: **qué hay en la copia** y **quién escribe ahí**.  Lo que
+# un watchpoint de gdb no puede ver es una escritura que no venga de la CPU (DMA del
+# `dmac`/`ldec`), y la región viva la escriben también dispositivos; por eso esta palanca
+# pone el watchpoint en el **mapa físico** de la máquina y no en la MMU.
+#
+# Todo apagado por omisión, sin efecto sin las variables:
+#
+#   A6K_COPIA_CALIDA=<prefijo>
+#       Latido de 2 ms sobre el anillo klog (`klog.addr=0x834E0000`).  Al ver la línea
+#       `cp_backup` del propio LIRO vuelca `<prefijo>-origen.bin` (1 416 487 B de la copia
+#       cálida, PA 0x82FFF000) y `<prefijo>-origen-x.bin` (4 KiB del bloque del registro,
+#       PA 0x8303B000) — eso es «justo antes del memcpy», porque la línea la imprime LIRO
+#       antes de copiar.  Al ver `liro resume complete` vuelca `<prefijo>-destino.bin`
+#       (PA 0x83F430D9) y `<prefijo>-destino-x.bin` (PA 0x83F7F000).  Deja los ms de cada
+#       volcado en `<prefijo>-eventos.txt`.  Son lecturas de RAM física: el invitado no ve
+#       nada y no se escribe ni un byte.
+#
+#   A6K_WATCH_CALIDA=<pa>:<tam>[,<pa>:<tam>…]  A6K_WATCH_CALIDA_FICHERO=<prefijo>
+#       Watchpoint físico de escritura: cada ventana se sirve con una región de E/S
+#       solapada sobre la DDR que anota el acceso (ms de reloj virtual, PA, tamaño, valor,
+#       CPU y PC de quien escribe) en `@prefijo.txt` y **reenvía el acceso a la RAM byte a
+#       byte**, así que el invitado ve exactamente lo mismo.  Si el que escribe no es una
+#       CPU (DMA, temporizador) se anota `cpu=dispositivo`.  `A6K_WATCH_CALIDA_LECTURAS=n`
+#       anota además las `n` primeras **lecturas** de la ventana con su PC: es la otra mitad
+#       de la cronología (quién lee el bloque con los ceros dentro).
+#
+# Lo que se mide con ella está en el informe §17.28 y en las fichas D-37 /
+# EMU-FID-LIRO-WBI: la copia cálida es la misma en los 16 arranques, el cero del registro
+# viene en ella (y está también en la WBI de la cámara), y el memcpy del `cp_backup` **no
+# es el único escritor** del bloque: el invitado lo reescribe después de reanudar.
+--- a/qemu/hw/arm/sony_a6000.c
++++ b/qemu/hw/arm/sony_a6000.c
+@@ -4620,6 +4620,287 @@
+     }
+ }
+ 
++/*
++ * 199 — La copia cálida de LIRO, en bytes y con su escritor (EMU-FID-LIRO-WBI).
++ *
++ * LIRO reanuda la WBI copiando 1 416 487 B de la copia cálida a la región viva
++ * (`cp_backup c2fff000 size:1416487 (43f430d9-4409ce00)`).  El reparto medido con
++ * `gva2gpa` sobre la máquina en marcha es `PA = VA + 0x40000000`, así que el origen es
++ * `PA 0x82FFF000` y el destino `PA 0x83F430D9`; el registro que divide 0/0
++ * (`0x43f7f5ee`, EMU-FID-LIRO-OOPS) cae en el desplazamiento 0x3c515 de los dos.
++ *
++ * Apagada por omisión (`A6K_COPIA_CALIDA` y `A6K_WATCH_CALIDA` vacías): sin ellas no se
++ * crea el latido, no se solapa ninguna región y el invitado no ve diferencia.
++ *
++ *   * latido de 2 ms sobre el klog: al ver `cp_backup` vuelca la copia cálida entera y el
++ *     bloque del registro (**justo antes** del memcpy, porque esa línea la imprime LIRO
++ *     antes de copiar) y al ver `liro resume complete` vuelca el destino y la página del
++ *     registro.  Son lecturas de RAM física.
++ *   * watchpoint **físico** de escritura: región de E/S solapada sobre la DDR que anota
++ *     quién escribe y reenvía el acceso a la RAM byte a byte.  Atrapa también el DMA, que
++ *     un watchpoint de gdb (de MMU) no ve.
++ */
++#define A6K_C199_RING_PA      0x834E0000ULL   /* klog.addr=0x834E0000, 128 KiB */
++#define A6K_C199_RING_TAM     0x20000
++#define A6K_C199_ORIGEN_PA    0x82FFF000ULL   /* c2fff000 - PAGE_OFFSET */
++#define A6K_C199_LARGO        1416487         /* `size:` del propio LIRO */
++#define A6K_C199_X_PA         0x8303B000ULL   /* 4 KiB con los 0x28 B del registro (origen) */
++#define A6K_C199_DESTINO_PA   0x83F430D9ULL   /* VA 0x43f430d9 + 0x40000000 */
++#define A6K_C199_DESTINO_X_PA 0x83F7F000ULL   /* página del registro en el destino */
++#define A6K_C199_BLOQUE       0x1000
++#define A6K_C199_PERIODO_MS   2
++#define A6K_C199_TOPE_MS      40000           /* el latido se apaga si no ve la línea */
++
++static QEMUTimer *a6k_c199_t;
++static unsigned a6k_c199_lecturas;      /* tope de lecturas anotadas por ventana, 0 = ninguna */
++static char *a6k_c199_pref;
++static unsigned a6k_c199_paso;
++static int64_t a6k_c199_t0_ms;
++
++static void a6k_c199_apunta(const char *texto)
++{
++    g_autofree char *ruta = g_strdup_printf("%s-eventos.txt", a6k_c199_pref);
++    FILE *f = fopen(ruta, "a");
++
++    if (f) {
++        fprintf(f, "%" PRId64 " %s\n",
++                (qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) / 1000000) - a6k_c199_t0_ms, texto);
++        fclose(f);
++    }
++    info_report("sony-a6000: 199 %s: %s", a6k_c199_pref, texto);
++}
++
++static void a6k_c199_vuelca(const char *que, const char *sufijo, uint64_t pa, uint32_t len)
++{
++    g_autofree uint8_t *buf = g_malloc(len);
++    g_autofree char *ruta = g_strdup_printf("%s-%s.bin", a6k_c199_pref, sufijo);
++    g_autofree char *nota = g_strdup_printf("%s pa=0x%" PRIx64 " len=%u -> %s", que, pa, len,
++                                            ruta);
++
++    if (address_space_read(&address_space_memory, pa, MEMTXATTRS_UNSPECIFIED, buf,
++                           len) != MEMTX_OK) {
++        g_autofree char *mal = g_strdup_printf("%s pa=0x%" PRIx64 ": lectura fallida", que, pa);
++
++        a6k_c199_apunta(mal);
++        return;
++    }
++    g_file_set_contents(ruta, (const char *)buf, len, NULL);
++    a6k_c199_apunta(nota);
++}
++
++/* ¿Está `aguja` en los primeros `n` bytes de `p`?  (el anillo es circular, pero a los 3,4 s
++ * de arranque cabe entero, así que buscarla en todo el búfer es suficiente) */
++static bool a6k_c199_esta(const uint8_t *p, size_t n, const char *aguja)
++{
++    size_t l = strlen(aguja);
++
++    if (n < l) {
++        return false;
++    }
++    return memmem(p, n, aguja, l) != NULL;
++}
++
++static void a6k_c199_tick(void *opaque)
++{
++    g_autofree uint8_t *ring = g_malloc(A6K_C199_RING_TAM);
++    int64_t ahora = qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL);
++
++    if (ahora - a6k_c199_t0_ms > A6K_C199_TOPE_MS) {
++        a6k_c199_apunta("sin `cp_backup` en el anillo: latido apagado");
++        a6k_c199_paso = 3;
++        return;
++    }
++    if (address_space_read(&address_space_memory, A6K_C199_RING_PA, MEMTXATTRS_UNSPECIFIED,
++                           ring, A6K_C199_RING_TAM) != MEMTX_OK) {
++        timer_mod(a6k_c199_t, ahora + A6K_C199_PERIODO_MS);
++        return;
++    }
++    if (a6k_c199_paso == 0 && a6k_c199_esta(ring, A6K_C199_RING_TAM, "cp_backup")) {
++        a6k_c199_apunta("visto `cp_backup`: volcado previo a la copia");
++        a6k_c199_vuelca("copia calida", "origen", A6K_C199_ORIGEN_PA, A6K_C199_LARGO);
++        a6k_c199_vuelca("bloque del registro en la copia", "origen-x", A6K_C199_X_PA,
++                        A6K_C199_BLOQUE);
++        a6k_c199_paso = 1;
++        timer_mod(a6k_c199_t, ahora + A6K_C199_PERIODO_MS);
++        return;
++    }
++    if (a6k_c199_paso == 1 && a6k_c199_esta(ring, A6K_C199_RING_TAM, "liro resume complete")) {
++        /* `else` de facto: el paso 0 acaba de volcar el origen y **no** se sigue aquí, o los dos
++         * volcados saldrían con la copia ya hecha */
++        a6k_c199_apunta("visto `liro resume complete`: volcado del destino");
++        a6k_c199_vuelca("region restaurada", "destino", A6K_C199_DESTINO_PA, A6K_C199_LARGO);
++        a6k_c199_vuelca("pagina del registro restaurada", "destino-x", A6K_C199_DESTINO_X_PA,
++                        A6K_C199_BLOQUE);
++        a6k_c199_paso = 2;
++        return;                       /* ya está todo: el latido no vuelve */
++    }
++    timer_mod(a6k_c199_t, ahora + A6K_C199_PERIODO_MS);
++}
++
++/* --- watchpoint físico de escritura ------------------------------------------------ */
++
++typedef struct A6K199Watch {
++    MemoryRegion io;
++    MemoryRegion *ddr;
++    hwaddr pa;
++    uint32_t len;
++    uint8_t *ram;                     /* puntero a la RAM de la DDR en `pa` */
++    FILE *log;
++    uint64_t n;
++    uint64_t nr;
++    struct A6K199Watch *sig;
++} A6K199Watch;
++
++static A6K199Watch *a6k_c199_watches;
++static char *a6k_c199_wpref;
++
++static void a6k_c199_wapunta(A6K199Watch *w, hwaddr off, unsigned tam, uint64_t valor)
++{
++    int64_t ms = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) / 1000000;
++    CPUState *cpu = current_cpu;
++    uint64_t pc = cpu ? CPU_GET_CLASS(cpu)->get_pc(cpu) : 0;
++
++    w->n++;
++    if (w->log && w->n <= 400) {
++        fprintf(w->log, "%" PRId64 " ms escritura pa=0x%" PRIx64 " tam=%u valor=0x%" PRIx64
++                " %s=%d pc=0x%08" PRIx64 "\n", ms, (uint64_t)(w->pa + off), tam, valor,
++                cpu ? "cpu" : "dispositivo", cpu ? cpu->cpu_index : -1, pc);
++        fflush(w->log);
++    }
++    if (w->n == 401) {
++        fprintf(w->log, "(más escrituras: no se anotan)\n");
++        fflush(w->log);
++    }
++}
++
++static uint64_t a6k_c199_wread(void *opaque, hwaddr off, unsigned tam)
++{
++    A6K199Watch *w = opaque;
++    uint64_t v = 0;
++
++    memcpy(&v, w->ram + off, tam);
++    /*
++     * Lectura opcional (`A6K_WATCH_CALIDA_LECTURAS=n`): es la otra mitad de la cronología.
++     * Quien **escribe** el bloque se ve con las escrituras; quien lo **lee** con los ceros
++     * dentro (la conversión que divide) se ve aquí.  Sin la variable no se anota ninguna.
++     */
++    if (a6k_c199_lecturas && w->log && w->nr < a6k_c199_lecturas) {
++        int64_t ms = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) / 1000000;
++        CPUState *cpu = current_cpu;
++
++        w->nr++;
++        fprintf(w->log, "%" PRId64 " ms lectura   pa=0x%" PRIx64 " tam=%u valor=0x%" PRIx64
++                " %s=%d pc=0x%08" PRIx64 "\n", ms, (uint64_t)(w->pa + off), tam, v,
++                cpu ? "cpu" : "dispositivo", cpu ? cpu->cpu_index : -1,
++                cpu ? CPU_GET_CLASS(cpu)->get_pc(cpu) : 0);
++        fflush(w->log);
++    }
++    return v;
++}
++
++static void a6k_c199_wwrite(void *opaque, hwaddr off, uint64_t valor, unsigned tam)
++{
++    A6K199Watch *w = opaque;
++
++    a6k_c199_wapunta(w, off, tam, valor);
++    memcpy(w->ram + off, &valor, tam);        /* el invitado ve lo mismo que sin la palanca */
++}
++
++static const MemoryRegionOps a6k_c199_wops = {
++    .read = a6k_c199_wread,
++    .write = a6k_c199_wwrite,
++    .endianness = DEVICE_LITTLE_ENDIAN,
++    .valid = {
++        .unaligned = true,
++        .min_access_size = 1,
++        .max_access_size = 8,
++    },
++};
++
++/* A6K_WATCH_CALIDA=0x83f7f5ee:0x28,0x8303b515:0x4 */
++static bool a6k_c199_ventana(const char *p, hwaddr *pa, uint32_t *len)
++{
++    char *fin;
++
++    *pa = strtoull(p, &fin, 0);
++    if (fin == p) {
++        return false;
++    }
++    *len = 4;
++    if (*fin == ':') {
++        *len = strtoul(fin + 1, &fin, 0);
++    }
++    return *len > 0 && *len <= 0x10000;
++}
++
++static void a6k_c199_watch_init(MemoryRegion *ddr_region)
++{
++    const char *lista = getenv("A6K_WATCH_CALIDA");
++    const char *pref = getenv("A6K_WATCH_CALIDA_FICHERO");
++    const char *p;
++
++    if (!lista || !*lista) {
++        return;
++    }
++    const char *lect = getenv("A6K_WATCH_CALIDA_LECTURAS");
++
++    a6k_c199_wpref = g_strdup(pref ? pref : "a6k-watch-calida");
++    a6k_c199_lecturas = lect ? atoi(lect) : 0;
++    p = lista;
++    while (p && *p) {
++        hwaddr pa;
++        uint32_t len;
++        A6K199Watch *w;
++        g_autofree char *nombre = NULL;
++        g_autofree char *ruta = g_strdup_printf("%s.txt", a6k_c199_wpref);
++
++        if (!a6k_c199_ventana(p, &pa, &len)) {
++            warn_report("sony-a6000: 199 A6K_WATCH_CALIDA: ventana ilegible en \"%s\"", p);
++            break;
++        }
++        if (pa < A6K_DDR_BASE || pa + len > A6K_DDR_BASE + A6K_DDR_SIZE) {
++            warn_report("sony-a6000: 199 A6K_WATCH_CALIDA: 0x%" PRIx64 " fuera de la DDR "
++                        "del modelo (0x%" PRIx64 "+0x%" PRIx64 "), se ignora",
++                        (uint64_t)pa, (uint64_t)A6K_DDR_BASE, (uint64_t)A6K_DDR_SIZE);
++            break;
++        }
++        w = g_new0(A6K199Watch, 1);
++        w->ddr = ddr_region;
++        w->pa = pa;
++        w->len = len;
++        w->ram = memory_region_get_ram_ptr(ddr_region) + (pa - A6K_DDR_BASE);
++        w->log = fopen(ruta, "a");
++        nombre = g_strdup_printf("a6k199-watch-0x%" PRIx64, (uint64_t)pa);
++        memory_region_init_io(&w->io, NULL, &a6k_c199_wops, w, nombre, len);
++        memory_region_add_subregion_overlap(get_system_memory(), pa, &w->io, 1);
++        w->sig = a6k_c199_watches;
++        a6k_c199_watches = w;
++        info_report("sony-a6000: 199 watchpoint fisico de escritura 0x%" PRIx64
++                    "+0x%x -> %s", (uint64_t)pa, len, ruta);
++        p = strchr(p, ',');
++        if (p) {
++            p++;
++        }
++    }
++}
++
++/* Una sola entrada para las dos mitades, llamada desde `a6k_init` después de la DDR. */
++static void a6k_c199_init(MemoryRegion *ddr_region)
++{
++    const char *pref = getenv("A6K_COPIA_CALIDA");
++
++    a6k_c199_watch_init(ddr_region);
++    if (!pref || !*pref) {
++        return;
++    }
++    a6k_c199_pref = g_strdup(pref);
++    a6k_c199_t0_ms = qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL);
++    a6k_c199_t = timer_new_ms(QEMU_CLOCK_VIRTUAL, a6k_c199_tick, NULL);
++    timer_mod(a6k_c199_t, a6k_c199_t0_ms + A6K_C199_PERIODO_MS);
++    info_report("sony-a6000: 199 copia calida: latido sobre el klog cada %d ms, "
++                "volcados con prefijo %s", A6K_C199_PERIODO_MS, a6k_c199_pref);
++}
++
+ static void a6k_init(MachineState *ms)
+ {
+     A6KMachineState *s = A6K_MACHINE(ms);
+@@ -4646,6 +4927,10 @@
+     memory_region_init_ram(&s->iram, NULL, "a6k.iram", 16 * MiB, &error_fatal);
+     memory_region_add_subregion(sysmem, 0xC0000000, &s->iram);
+ 
++    /* 199: la copia cálida de LIRO y quién escribe en ella (EMU-FID-LIRO-WBI).  Sin
++     * `A6K_COPIA_CALIDA` / `A6K_WATCH_CALIDA` no hace nada: ni latido ni solape. */
++    a6k_c199_init(ms->ram);
++
+     if (getenv("A6K_BOOTTIME_LOG")) {
+         a6k_boottime_prev = g_malloc0(A6K_BOOTTIME_SIZE);
+         a6k_boottime_t = timer_new_ms(QEMU_CLOCK_REALTIME, a6k_boottime_poll, s);
