@@ -225,10 +225,22 @@ python scripts/emu/ajustes_nand.py get NAND 0x107031C          # selector de Pic
 python scripts/emu/ajustes_nand.py pon NAND 0x107031C 06       # deja una copia NAND-ajustes.nand
 ```
 
-La FAT de `/setting` del **modelo** está en `0x12D00000` (no en el `0x640000` de la cámara, D-25) y su
-`Backup.bin` todavía no se puede leer entero desde el anfitrión: la vista cruda del FAT no coincide con
-lo que ve el invitado. Para el efecto de una función sobre el JPEG, hoy manda el Backup de la RAM
-(`camara.lector_backup`), no el fichero.
+**Ojo: la NAND del modelo no es un volcado lógico.** El `/setting` de la cámara está en `0x640000` del
+dispositivo **lógico** (`partinf.conf`), pero el fichero del modelo es el **chip** (parche `184`), y el
+reparto lógico→físico lo hace el invitado: medido, la FAT de `/setting` de una NAND del modelo aparece
+en `0x14440000` (bloque 2594) y repartida, no en `0x640000` — y en el chip anterior estaba en
+`0x12D00000`. Por eso `ajustes_nand.py` solo sirve sobre un volcado lógico; para la NAND del modelo el
+camino es el del invitado (D-25):
+
+```bash
+python scripts/emu/completa.py setting lista  NAND            # qué hay en /setting (mdir)
+python scripts/emu/completa.py setting lee    NAND --salida Backup.bin
+python scripts/emu/completa.py setting escribe NAND Backup.bin [--salida NAND2]
+```
+
+`saca /dev/nflasha2` a RAM con `a6kcopy` en su initramfs de provisión, lo lee/escribe con `mtools` sobre
+una copia y lo vuelve a programar por la ventana `provision=`. Para el efecto de una función sobre el
+JPEG sigue mandando el Backup de la RAM (`camara.lector_backup`), que es el que lee el userland.
 
 Con la cámara **en marcha** se escribe un ajuste en la copia de RAM del Backup —la tabla que lee el
 userland, igual que cuando la interfaz escribe uno— por la **propiedad `backup`** de la máquina
@@ -299,9 +311,12 @@ cable USB virtual con el actualizador de Sony (Darwin), como la cámara.
 
 Con `--updater` (o `--usb`) deja `/setting/updater/mode`, que es lo que el actualizador escribe antes de
 reiniciar: Loader3 entonces arranca el **núcleo del actualizador** (`nflasha1:/boot/vmlinux.bin`, 977 KB)
-en vez del de la cámara (3,4 MB), que es el camino real de la escalera. Hoy ese núcleo llega a
-`Restarting system.` y el modelo no reinicia el SoC (D-16): la corrida deja `avance.json`, una captura por
-minuto y `klog.txt`/`ulog.txt` para verlo. Ejemplo:
+en vez del de la cámara (3,4 MB), que es el camino real de la escalera.
+
+`--updater` **solo** no instala, y es fiel: el userland del actualizador pide el modo actualización al
+sub-micro (`Darwin: state 4 (update mode)`) y espera al PC que manda el paquete. El JSON de la corrida lo
+dice (`esperando_pc: true` y su `nota_updater`). El camino que instala es `--usb`, con el cable virtual.
+Ejemplo:
 
 ```bash
 M/.venv/bin/python scripts/emu/completa.py escalera - CARPETA --updater --minutos 15
