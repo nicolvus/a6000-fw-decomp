@@ -146,6 +146,31 @@ def cmdline_maquina() -> str:
     return " ".join(" ".join(re.findall(r'"([^"]*)"', trozo[:trozo.index(";")])).split())
 
 
+def maestras() -> list[Path]:
+    """Las NAND de **solo lectura** del arnés: la sellada y el perfil «cámara en uso».
+
+    El invitado escribe la NAND en cada arranque (sella la WBI y deja marcas), así que arrancar una
+    maestra la invalida: medido en D-21, el maestro recién provisionado llega a `init` (364 líneas de
+    `klog`, `runs/acept-cfw4`) y el mismo fichero después de un arranque se queda en 107
+    (`runs/acept-cfw3`). Todo el arnés arranca copias (`cp --reflink=auto`, `copia_perfil`).
+    """
+    return [SELLADA_NAND, PERFIL_CAMARA / "perfil.nand"]
+
+
+def revisa_maestra(nand: Path) -> None:
+    """`SystemExit` si `nand` es una maestra, con el motivo y lo que hay que hacer en vez de eso."""
+    ruta = Path(nand).resolve()
+    for m in maestras():
+        if ruta == m.resolve():
+            que = "el perfil maestro «cámara en uso»" if "perfil" in m.name else "la NAND sellada"
+            raise SystemExit(
+                f"no se arranca {que}: es de solo lectura y el invitado la escribe en cada arranque "
+                f"(D-21), así que la corrida siguiente sale distinta.\n"
+                f"  maestra: {m}\n"
+                f"  arranca una copia: cp --reflink=auto {m} <carpeta>/<nombre>.nand "
+                f"(o `completa.copia_perfil(<carpeta>)`, que además lleva el reloj y el sub-micro)")
+
+
 def entorno(nand: Path, sd: Path | None = None, base: dict | None = None) -> dict:
     """Entorno de QEMU: todo `str` (Popen no admite None) y el nombre del `devinfo` ya expandido.
 
@@ -175,6 +200,7 @@ class Sesion:
         cámara; además, con una NAND de fábrica, la cadena térmica acaba en `SUS_ERROR` y apagado
         (D-01 en `docs/emu/DIVERGENCIAS.md`).
         """
+        revisa_maestra(nand)          # D-21: la maestra no se arranca, se copia
         self.dir = carpeta
         self.sd = sd
         self.rtc_lost = rtc_lost
