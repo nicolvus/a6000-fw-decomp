@@ -2585,3 +2585,126 @@ entrega de la IRQ). Evidencia: `runs/d37-instr-1138/{sonda.json,b*/}`, `runs/d37
 `runs/d37-seccion-entera-20261208/`, `runs/d37-sin-reset-klog-20261208/b0/vm/klog.txt`,
 `runs/d37-icount0-sonda/`, `runs/d37-198-arranques-20261208/`; cifras crudas en
 `runs/d37-instrumentacion-20261208/numeros.json`.
+
+### 17.28 EMU-FID-LIRO-WBI: el cero es de Sony y el oops es una carrera del invitado (08-12-2026)
+
+**De qué se trataba.** §17.17 dejó el oops de `liro-kliro_99` reducido a su última pregunta: el registro
+`0x43f7f5ee` que se divide por sí mismo (`0/0` → trampa `0x43a3aa5a`) llega a cero desde la **copia cálida**
+de LIRO, y un watchpoint de gdb solo veía **una** escritura en toda la bota.  Faltaba (a) saber si el origen y
+el destino de esa copia cambian entre arranques, (b) si lo que cambia es una carrera, (c) si la carga del WBI
+es determinista y (d) si el cero es de **nuestro sellado**.  Los cuatro pasos, con 16 arranques del perfil y
+`hilos=2`, están medidos y el informe completo con la tabla está en
+`docs/emu/informe-liro-wbi-20261208.md`.
+
+**(a) La herramienta: un watchpoint en el mapa físico, no en la MMU.** Lo que un watchpoint de gdb no puede
+ver es una escritura que no venga de la CPU.  El parche **`199-copia-calida-y-escritor`** (último de
+`orden.txt`, apagado por omisión) trae dos mitades: un latido de 2 ms sobre el anillo `klog` que, al ver la
+línea `cp_backup` que LIRO imprime **antes** de copiar, vuelca la copia cálida entera (PA `0x82FFF000`,
+1 416 487 B) y el bloque del registro (PA `0x8303B000`), y al ver `liro resume complete` vuelca el destino
+(PA `0x83F430D9`) y su página del registro (PA `0x83F7F000`); y un **watchpoint de escritura físico** sobre
+una región de E/S solapada a la DDR que anota ms, PA, tamaño, valor, CPU y PC y **reenvía el acceso a la RAM
+byte a byte**, así que el invitado ve lo mismo.  Los repartos son los que midió `gva2gpa` sobre la máquina en
+marcha, **`PA = VA + 0x40000000`**, no una suposición.  Sin las variables no se crea el latido ni se solapa
+nada (`tests/emu/test_copia_calida_escritor.py`).
+
+**(b) Los 16, con el origen y el destino en sha256.** `runs/liro-wbi-16-20261208-1140`, 16 arranques con
+`hilos=2`: **6 oops de 16**, los 6 con reinicio del vigilante.  Lo que dicen los hashes:
+
+| medida | resultado en los 16 arranques |
+|---|---|
+| bloque del registro en el **origen** (4 KiB en `0x8303B000`) | **idéntico en los 16** y todo a cero: `ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7` |
+| página del registro en el **destino** (4 KiB en `0x83F7F000`) | **idéntica en los 16**: `60ed437e3018721321d87e4836d414c6c4750c44cd96c57f1eb9946fd87f4d09` |
+| región del origen entera (1 416 487 B) | 16 sha256 distintos, pero **solo 20 bytes de diferencia** entre arranques: dos registros de `log` del propio invitado (`0xc2100..0xc2110`, `0xe4148..0xe4150`), fuera del bloque |
+| región del destino entera | 16 sha256 distintos: es memoria viva del invitado |
+
+O sea: **el cero viene siempre en la copia y el destino acaba siempre igual**; lo que cambia no es el
+contenido, es **cuándo se lee**.  La tabla por arranque, con los sha256 completos, está en
+`runs/liro-wbi-16-20261208-1140/copia-calida-sha256.json`.
+
+**(c) La cronología, con el escritor de cada byte.** Con dos ventanas estrechas
+(`0x83f7f5ee:0x4`, la palabra que escribe el relleno, y `0x83f7f5f8:0x4`, las que lee la división) la
+historia de un arranque limpio (`b0`, ms de reloj virtual) es: **8 950** el `memcpy` del `cp_backup` escribe
+ceros (`cpu=0 pc=0x4017c514`); **9 483** el **relleno de parámetros de av-cam** escribe los valores buenos
+`0x1000`, `0x15e8`, `0x10ff`, `1`, `1`, `3`, `2` (`cpu=2 pc=0x438fb0e6`, `FUN_438fb0cc`, al que solo llama
+`0x4384d67e`); **9 507** la **conversión** lee `X[0]=0x1000`, `X[0xa]=1`, `X[0xc]=3` y hace `(1<<8)/3`
+(`cpu=0 pc=0x43b28dd2`, `…f4`, `…f8`); y a partir de ahí las dos se repiten cada **66 ms** (15 Hz) con el
+relleno **22-24 ms por delante**.  En un arranque que oopsea (`b1`) las dos tareas salen **al revés**: la
+primera conversión es a los **9 482** y lee `X[0]=0`, `X[0xa]=0`, `X[0xc]=0` → `0/0`; el primer relleno llega
+a los **9 527**, ya tarde.  Con los tiempos del invitado: `cp_backup` en `[4.600]`, `liro resume complete` en
+`[4.711]`, `Restarting tasks ... done.` en `[4.719]` y el oops en `[5.031]`, o sea **312 ms** después de
+reanudar las tareas y **431 ms** después de la copia.  Y **en 5 de los 6 oops** la primera lectura de la
+conversión es con `X[0]=0`; en los 10 limpios el relleno va delante.
+
+**De quién es cada escritura.**  En toda una bota el bloque `0x43f7f5ee` solo lo escriben tres cosas, todas
+del invitado: el `.bss` de la etapa 1 con ceros (`pc=0x4017a8e0`), el `memcpy` del `cp_backup` con ceros
+(`pc=0x4017c514`) y el relleno de av-cam con los valores buenos (`pc=0x438fb0e6`).  **Ningún dispositivo
+escribe ahí**, y el `cp_backup` no es el último: lo es el relleno.  La conversión es `FUN_43b28d88`, que no
+tiene llamadas directas —su único rastro es un puntero Thumb en la tabla de datos `0x44024a64`— y corre en el
+hilo `liro-kliro_99` **dentro** de un `osal_snd_sync_msg` (`__default_cb [osal_uipc]` ←
+`__osal_snd_sync_msg+0x14c` ← `osal_snd_sync_msg` ← `0x4356123b` en la traza del oops).  El `Code:` del oops
+lo firma: `r4=43f7f5ee`, `r2=0xb0` (`__aeabi_idiv`), `r0=0 r1=0` y `Code: f0a0 2000 bd08 2300 (701b) b508`.
+
+**(d) El cero es de la cámara.**  `data/wbi/ram.bin` es el `nflasha5` de fábrica del actualizador 3.21
+ya decodificado en secciones (`data/wbi/map.tsv`, 1 164 secciones; `data/README.md`: «factory warm-boot
+image (nflasha5) inside the updater») y **es el mismo fichero que el de la cámara**: los primeros
+42 293 120 B de `analysis/camera-dumps/nand-20261020/dev_nflasha5.bin` (repo principal) son byte a byte el miembro
+`0700_part_image/dev/nflasha5` del paquete (`sha256 fe080cda…`, `WBI1` + 1 164 secciones), y el volcado
+del 05-11 es idéntico (`ade69623…`).  Decodificados con `fwtool` (`fwtool.sony.wbi` + LZ77; los sellados
+de la cámara dicen `prof`, se lee la cabecera sin mirar la magia), la región que copia el `memcpy`
+(`PA 0x82FFF000`, 1 416 487 B) sale **idéntica en la cámara y en el paquete**
+(`sha256 d439a92c8c77f7029aced843442ac180c616b14ca7b81c4530d8fe36e77eac34`): el bloque del registro
+(`+0x3c515`, `0x28` B) es `00…00` (`sha256 2c34ce1d…`), la página `0x3c000..0x3d000` tiene **0 bytes no
+cero** y hay **80 páginas de 4 KiB no cero**.  El volcado del emulador (`b0`) tiene el mismo bloque y la
+misma página, 82 páginas no cero y difiere en **51 508 bytes, 0 de ellos en el bloque**: son punteros ya
+instanciados y los `log` del invitado (`0xc2100..0xc2110`, `0xe4148..0xe4150`), que son justo las dos
+páginas de más.  O sea: **el cero no es del sellado emulado, está en la imagen cálida de la cámara.**
+Dos correcciones a lo que decía la primera versión de este apartado: el «82 zonas no cero, las mismas»
+era el número **del emulador** (el de fábrica y el de la cámara es 80), y el `nflasha5` que hornea la
+maestra **no** es el del paquete —`runs/esc184/nflasha5.bin` dice `WBI1` + **999** secciones
+(`sha256 11baa397…`) y lo escribió **el invitado** en la escalera (`SSBI Create Completed!` a 3,65 s y
+`LD3: Load Image WBI0 MODE#11 … 999 sections, 0xa576000 bytes`); la cámara también resella (su volcado
+del 27-11 es `prof` + 1 397 secciones y ni siquiera mapea la región del bloque)—.  Eso no cambia (d),
+pero deja abierto comparar sección por sección el sello del invitado con el de la cámara.  Las `wbi1`
+versionadas en este repo solo traen `SHA256SUMS` y los `pull.log`, pero el binario de la cámara sí está
+en el repo principal (`analysis/camera-dumps/{nand-20261020,nand-20261105,20261127-wbi-nflasha5}/`), que
+es de donde `completa.py` toma `DUMP`.
+
+**(e) Qué se concluye, y qué no se toca.**  El oops es una **carrera del invitado**: dos tareas de av-cam se
+despiertan a la vez tras la reanudación de LIRO, la que rellena los parámetros del imager (cada 66 ms) y la que
+ejecuta el *callback* de la conversión dentro de un mensaje síncrono; si la segunda llega primero, lee `0/0` y
+se mata.  El modelo no participa en ninguno de los dos caminos: no escribe el bloque, no decide el orden y no
+puede ordenar hilos del invitado.  Lo único que aporta es el tiempo —TCG es 8-12× más lento que el Cortex-A5 y
+con el anfitrión cargado la ventana se abre más (con dos QEMU 6-8 de 16, con uno 0-2 de 8)—, y eso no se
+arregla sin inventar conducta: las dos únicas maneras de bajar el oops a 0 son escribir valores buenos en el
+bloque desde la placa (es RAM del invitado, no un registro) o retrasar la tarea del cliente.  **El número de
+cierre medido, sin palancas, es `{"total": 16, "vigilante": 7, "oops": 8, "oops_trampa": 7, "sin_pantalla": 2,
+"sin_foto": 4}`** (`runs/liro-wbi-16-limpio-20261208-1305`): **7 reinicios del vigilante y 8 oops de 16**, 7 de
+ellos la trampa `0x43a3aa5a` y uno de **otra familia** (`0x436c5142`, `b6`, a los 23,8 s, `ldr` con `r6=0`
+sobre la dirección `0x20`).  Es la misma proporción que con la palanca puesta (6 de 16).  El vigilante sigue
+como estaba (§17.27) y no se toca.
+
+**(f) Lo que queda abierto, y por qué la ficha cambia de forma.**  `EMU-FID-LIRO-WBI` se **cierra**: el cero
+viene de la imagen de fábrica y la carga del WBI es determinista.  `EMU-FID-LIRO-OOPS` se queda **abierto**
+con la causa y los escritores medidos, y el ojo puesto en las otras dos familias que han aparecido una vez
+cada una (`0x439c539c` en `b8` de la tanda con palanca y `0x436c5142` en `b6` de la de cierre).  **C-30 pasa de provisional a petición firme**, pero pide otra
+cosa de la que pedía: ya no la copia cálida, sino (1) **dos o más volcados de oops de la cámara con su línea
+`Code:`** para ver si alguna vez es **esta** trampa (`PC 0x43a3aa5a`, `r0=0 r1=0 r2=0xb0 r4=43f7f5ee`,
+`Code: f0a0 2000 bd08 2300 (701b) b508`) o son siempre las suyas, y (2) **los tiempos del imager** —cuánto
+tarda en rellenar el bloque tras una reanudación cálida y cuánto la primera conversión—, que es la magnitud
+que decide la carrera.  Si la cámara pierde también esa carrera, el emulador está siendo fiel a un fallo del
+firmware y `EMU-FID-LIRO-OOPS` se cierra como NO_DIVERGENCIA.
+
+**(g) Evidencia y método.**  `runs/liro-wbi-16-20261208-1140/` (los 16 con la palanca: `copia-calida.json`,
+`copia-calida-sha256.json`, `b*/calida-*.bin`, `b*/watch.txt`, `b*/klog.txt`),
+`runs/liro-wbi-16-limpio-20261208-1305/` (los 16 de cierre), `runs/liro-wbi-una-20261208-0946/` (la primera
+bota con `gva2gpa`), `runs/liro-wbi-199-20261208-1000/`; `runs/liro-wbi-wbi-camara-20261208/` ((d) sin QEMU:
+`wbi-camara.json` con la región decodificada de la cámara, del paquete y del emulador) y
+`runs/liro-wbi-nflasha5-20261208/esc-nflasha5.bin` (`WBI1`+999 de la maestra);
+`$A6000_COMPLETO/a6000-qemu/data/wbi/{ram.bin,map.tsv}`; los `nflasha5` de la cámara en el repo principal
+(`analysis/camera-dumps/{nand-20261020,nand-20261105,20261127-wbi-nflasha5}/dev_nflasha5.bin`); informe
+`docs/emu/informe-liro-wbi-20261208.md`.  Dos cosas del método, para el que repita: los 16 se
+corrieron en **8 tandas de 2 con reintento** porque el `oom-killer` del anfitrión (15 GB, canje lleno) mata un
+QEMU de vez en cuando y `arranques_perfil` se cae con `ConnectionRefusedError`; y `montar.sh` no sirve hoy
+porque exige `references/external/a6k-emulator` en `28455f9` y el árbol está en `7082b40` — la palanca se
+aplicó con el mismo `patch -p1 -N --fuzz=0` de `orden.txt` y `ninja qemu-system-arm`, y el árbol queda con la
+pila entera, `01`…`199`.

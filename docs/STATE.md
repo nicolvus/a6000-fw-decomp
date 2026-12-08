@@ -1,5 +1,27 @@
 # Estado vigente — Sony A6000 reverse engineering
 
+## Emulador: el cero del oops de LIRO es de la cámara; el oops es una carrera del invitado (08-12-2026, medido)
+
+> `EMU-FID-LIRO-WBI` **cerrada** y `EMU-FID-LIRO-OOPS` **abierta con la causa en bytes**. El oops de
+> `liro-kliro_99` (trampa `0x43a3aa5a`, `strb r3,[r3]`) es la ruta de **divisor cero** de `__aeabi_idiv` con
+> dividendo 0 (`r0=0 r1=0 r2=0xb0 r4=43f7f5ee`): el bloque de parámetros (`X = 0x43f7f5ee`) está a cero porque
+> el `memcpy` del `cp_backup` de `liro resume` (PA `0x82FFF000`, `+0x3c515`) copia ceros de la copia cálida, y
+> la tarea del imager de av-cam lo rellena **~430 ms después** (cada 66 ms).  Si la conversión
+> (`FUN_43b28d88`, en `liro-kliro_99` dentro de un `osal_snd_sync_msg`) lee antes del primer relleno → `0/0` →
+> oops → el vigilante reinicia (D-37).  **El cero no es nuestro**: el `nflasha5` de la cámara
+> (`analysis/camera-dumps/nand-20261020/dev_nflasha5.bin`, repo principal, `sha256 fe080cda…`) es byte a byte
+> el del actualizador 3.21 (`WBI1`+1 164 secciones) y, decodificado con `fwtool`, tiene el bloque y la página
+> entera **a cero** (`runs/liro-wbi-wbi-camara-20261208/`).  El volcado del emulador coincide en el bloque y
+> difiere en 51 508 B (punteros y los `log` del invitado; 82 páginas de 4 KiB no cero contra 80).  Medido y
+> **descartado** el modelo: ningún dispositivo escribe ese bloque (watchpoint físico, palanca `199`), la carga
+> es determinista (20 B de sellos de tiempo del `log`, fuera del bloque) y el orden de las dos tareas lo decide
+> el planificador del invitado.  `completa.arranques_perfil(16, …, hilos=2)` sin palancas:
+> **`{"total": 16, "vigilante": 7, "oops": 8, "oops_trampa": 7}`** — no se llega a 0 sin inventar conducta.
+> Queda abierto comparar sección por sección el `nflasha5` que **sella el invitado** en la escalera
+> (`WBI1`+999, `SSBI Create Completed!`) con el de la cámara, y **C-30** pasa a petición firme: oops de la
+> cámara con su `Code:` y tiempos del imager.  Informe:
+> [emu-fidelidad](reports/emu-fidelidad.md) §17.28 · [divergencias](emu/DIVERGENCIAS.md) (D-37).
+
 ## Emulador: el vigilante es fiel y la sección del invitado no tiene final (08-12-2026, medido)
 
 > D-37 queda cerrada sin tocar el modelo del vigilante. Sin `-icount` el reloj virtual de QEMU **es** el del

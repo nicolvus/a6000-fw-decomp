@@ -530,34 +530,50 @@ Las dos son lo único que separa al emulador de poder probar un ajuste de imagen
 * **Desbloquea:** D-09 y la prueba de grabación; junto con **C-03** (el clip y su audio) es todo lo que falta
   para decir si el vídeo se puede probar en el emulador o hay que seguir fabricándolo en el anfitrión.
 
-### C-30. La copia cálida de LIRO (WBI) y los oops de la cámara, con su `Code:`
+### C-30. Los oops de la cámara con su `Code:` y el tiempo del relleno de parámetros del imager
 
-> **PROVISIONAL (08-12-2026):** pendiente de descartar el sellado emulado. Antes de pedir esto a la cámara hay que
-> agotar las medidas del modelo (fuente y destino del `memcpy` de `cp_backup` por sha256 en 16 arranques,
-> determinismo de la carga del WBI, comparación con una escalera nueva). Solo si esas medidas dejan el cero en
-> nuestro sellado, esta ficha pasa a petición firme.
+> **PETICIÓN FIRME (08-12-2026, tarde):** las cuatro medidas que la dejaban en provisional están hechas y con
+> evidencia, y **el cero no es del sellado emulado**: está en la imagen cálida de **la propia cámara**, que es byte a
+> byte la que el actualizador 3.21 trae en su `nflasha5` (repo principal,
+> `analysis/camera-dumps/nand-20261020/dev_nflasha5.bin`,
+> `sha256 fe080cda…`: bloque `0x3c515` a cero, página entera a cero y 80 páginas de 4 KiB no cero contra 82 del
+> emulador, con 51 508 B de diferencia y **0 en el bloque**).  Los 16 arranques con la copia y el destino en sha256, el determinismo
+> de la carga y el escritor del bloque están en §17.28 de `docs/reports/emu-fidelidad.md` y en
+> `docs/emu/informe-liro-wbi-20261208.md`.
 
-* **Qué falta:** (1) una **copia cálida del WBI de la cámara** —la que LIRO restaura al reanudar— o, si no se
-  puede entera, los **0x28 B** del bloque de parámetros que en el emulador sale a cero (`0x43f7f5ee` con la
-  base de LIRO `0x43541000`, gemelo `0x43f7f5c6`, origen PA `0x82FFF000` + delta dentro de
-  `wbimem=0x500000@0x82FC0000`); y (2) **dos o más volcados de oops de la cámara con su línea `Code:`**, del
-  anillo `klog` de un arranque con la cámara en la pantalla de disparo (0x20000 B en PA `0x834E0000`, la misma
-  que lee el emulador).
-* **Subsistema:** LIRO / `av-cam` y el vigilante del SoC (D-37, EMU-FID-LIRO-OOPS, EMU-FID-LIRO-WBI).
-* **Por qué:** en el emulador, `liro-kliro_99` toma un oops de **división 0/0** (`PC 0x43a3aa5a`, `strb
-  r3,[r3]`, `r0=0 r1=0`) porque el bloque de parámetros que restaura de su copia cálida está **todo a cero**;
-  cada oops deja al invitado en el camino de error de Sony con las interrupciones cortadas y **el vigilante
-  reinicia a los 500,5 ms** (8 de 16 arranques). Ya está medido que el camino de error **no tiene final**
-  (§17.27), así que el único arreglo posible es quitar el oops: hace falta saber **qué contiene ese bloque en
-  la cámara** o, si la cámara también se escribe en 0, **que su oops es el mismo** (entonces el modelo está
-  bien y el arreglo es del firmware, no del emulador). Las `wbi1` versionadas
-  (`analysis/camera-dumps/20261128-{411,412}-wbi1`, `20261128-wbi1-sellada`) **no** traen los patrones de LIRO
-  y la NAND la guarda comprimida, así que con lo que hay en el árbol no se puede decidir.
-* **Cómo:** con la cámara apagada por el interruptor y la pila puesta (para que el apagado sea cálido), volcar
-  por SWD o por consola los 0x28 B de arriba y la página de hand-off `0x80021000`; y, en un arranque normal,
-  volcar el anillo `klog` (`0x20000@0x834E0000`) tras cualquier oops, **antes** de apagarla. **Formato:**
-  hexadecimal crudo, con la dirección del volcado y el firmware (3.21 o 4.27).
-* **Riesgo:** bajo (lectura). El apagado cálido tiene que ser con el interruptor, no sacando la batería: sacarla
-  invalida la copia.
-* **Desbloquea:** EMU-FID-LIRO-WBI y, con él, el criterio de **0 reinicios por vigilante en 16 arranques** de
-  `completa.arranques_perfil(16, …, hilos=2)` (D-37). El vigilante ya está medido y **no se toca**.
+* **Qué hace falta, y es distinto de lo que se pensaba:** ya **no** hace falta la copia cálida (el cero viene de
+  Sony).  Hacen falta dos cosas:
+  1. **Dos o más volcados de oops de la cámara con su línea `Code:`**, del anillo `klog` de un arranque normal
+     (`0x20000 B` en PA `0x834E0000`, la misma que lee el emulador).  La pregunta concreta: ¿alguno de sus oops es
+     **esta trampa** — `PC is at 0x43a3aa5a`, `LR is at 0x43a3aa69`, `r0=0 r1=0 r2=0xb0 r4=43f7f5ee` y
+     `Code: f0a0 2000 bd08 2300 (701b) b508` — o son siempre las suyas (`free_block+0x4c`, `memcpy+0xcc`)?  Si sale
+     la trampa, el emulador está siendo **fiel a un fallo del firmware** y la ficha se cierra como
+     NO_DIVERGENCIA; si no sale nunca, la cámara gana una carrera que el emulador pierde y hay que buscar qué
+     tiempo suyo falta.
+  2. **Cuánto tarda el imager en rellenar el bloque de parámetros** (`0x43f7f5ee`, `FUN_438fb0cc`) después de una
+     reanudación cálida, y cuánto tarda la primera conversión que lo lee (`FUN_43b28d88`).  En el emulador las dos
+     llegan ~430-530 ms después del `cp_backup` y a **20-45 ms** una de otra, y ese orden decide el oops (6 de 16).
+     Con los dos tiempos de la cámara se sabe cuál de los dos órdenes es el suyo.  Sirve cualquier traza: los
+     mensajes del `klog` alrededor de `liro resume (WBI)` con sus marcas de tiempo.
+* **Subsistema:** LIRO / `av-cam` y el vigilante del SoC (D-37, EMU-FID-LIRO-OOPS).
+* **Por qué:** en el emulador, `liro-kliro_99` toma un oops de **división 0/0** (`PC 0x43a3aa5a`, `strb r3,[r3]`,
+  `r0=0 r1=0`) porque lee el bloque de parámetros **antes** de que la tarea del imager lo rellene: el `memcpy` del
+  `cp_backup` lo deja a cero (lo que trae la copia cálida, que es la de fábrica) y el relleno llega ~430 ms
+  después.  Cada oops deja al invitado en el camino de error de Sony con las interrupciones cortadas y **el
+  vigilante reinicia a los 500,5 ms** (§17.27: ese camino no tiene final).  El modelo **no escribe** en ese
+  bloque: sus únicos escritores son el `.bss` de la etapa 1, el `memcpy` del núcleo y el relleno de av-cam, todos
+  del invitado.  El binario de la cámara sí está en el repo principal
+  (`analysis/camera-dumps/{nand-20261020,nand-20261105}/dev_nflasha5.bin`, 60 MB cada uno, y las `wbi1`
+  versionadas solo traen `SHA256SUMS` y los `pull.log`): decodificado con `fwtool` tiene el bloque **a cero**, así
+  que la copia cálida ya no es lo que hay que pedir.  Lo que sigue abierto del lado del emulador es que el
+  `nflasha5` que sella el invitado (`WBI1`+**999** secciones) no es el de fábrica (`WBI1`+1 164): compararlos
+  sección por sección no se ha hecho.
+* **Cómo:** en un arranque normal, volcar el anillo `klog` (`0x20000@0x834E0000`) tras cualquier oops, **antes**
+  de apagarla; y una traza con marcas de tiempo de los mensajes entre `liro resume (WBI)` y 1 s después (el
+  `klog` sirve).  **Formato:** hexadecimal crudo para el anillo, con la dirección del volcado y el firmware
+  (3.21 o 4.27); las trazas, en texto con sus marcas.
+* **Riesgo:** bajo (lectura).  No hace falta apagar en cálido ni sacar la batería.
+* **Desbloquea:** EMU-FID-LIRO-OOPS y, con él, el criterio de **0 reinicios por vigilante en 16 arranques** de
+  `completa.arranques_perfil(16, …, hilos=2)` (D-37).  El vigilante ya está medido y **no se toca**; el modelo
+  de LIRO tampoco, porque el bloque es RAM del invitado.
+
