@@ -888,6 +888,12 @@ def arranques_perfil(n: int, raiz: Path, hilos: int = 2) -> dict:
     D-36/D-37: cada arranque espera la pantalla de disparo confirmada (≤ 60 s, ni negra ni diálogo), dispara
     hasta tres veces (foto nueva por sha256, `foto_valida`) y cuenta los `watchdog expired` del `qemu.log`.
     Con `hilos=2` el anfitrión va cargado, que es cuando el vigilante saltaba sin `191`.
+
+    Desde D-37 también se guarda el **oops** del anillo klog de la cámara (`Unable to handle kernel …`): el
+    vigilante solo vence en los arranques en los que el invitado toma un fallo y su camino de error
+    (`die` → `em_exception_monitor` → `errind`) se queda con las interrupciones cortadas más de 500 ms.
+    Sin mirar el klog, un `watchdog expired` parece del modelo y es del invitado.  Y el `peor_sin_atender_ms`
+    del propio aviso del modelo dice cuánto aguantó la CPU0 sin atender su tic de 10 ms.
     """
     import concurrent.futures
 
@@ -916,8 +922,19 @@ def arranques_perfil(n: int, raiz: Path, hilos: int = 2) -> dict:
                         r["foto_s"], r["intento"], r["fotos"] = round(time.time() - t, 1), intento, nuevas
                 if r["foto_s"] is not None:
                     break
-            r["vigilante"] = [x.split("warning: ")[-1][:120] for x in s.qemu_log().splitlines()
-                              if "watchdog expired" in x]
+            avisos = [x for x in s.qemu_log().splitlines() if "watchdog expired" in x]
+            r["vigilante"] = [x.split("warning: ")[-1][:160] for x in avisos]
+            # D-37: el vigilante no salta solo; salta cuando el invitado se queda con las
+            # interrupciones cortadas en su camino de error (medido: `errind` tras un oops
+            # de `liro-kliro_99`).  El anillo klog lo dice y sobrevive a la corrida.
+            try:
+                klog = s.klog()
+            except OSError:
+                klog = []
+            r["oops"] = [x.strip() for x in klog if "Unable to handle kernel" in x
+                         or "Internal error: Oops" in x]
+            r["cruces"] = [x.split("(peor del arranque ")[-1].split(" ms)")[0] for x in avisos
+                           if "peor del arranque" in x]
         finally:
             s.para()
             for f in (p["nand"], sd):
@@ -927,6 +944,7 @@ def arranques_perfil(n: int, raiz: Path, hilos: int = 2) -> dict:
     with concurrent.futures.ThreadPoolExecutor(max_workers=hilos) as ex:
         res = list(ex.map(uno, range(n)))
     salida = {"total": n, "vigilante": sum(bool(r["vigilante"]) for r in res),
+              "oops": sum(bool(r["oops"]) for r in res),
               "sin_pantalla": sum(r["pantalla_s"] is None for r in res),
               "sin_foto": sum(r["foto_s"] is None for r in res), "res": res}
     (raiz / "perfil.json").write_text(json.dumps(salida, indent=1, ensure_ascii=False))

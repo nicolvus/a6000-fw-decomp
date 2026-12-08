@@ -1,0 +1,510 @@
+# 193 — El vigilante se pausa (y el tic dice cuánto lleva sin atender) — D-37
+#
+# Medido sobre el perfil «cámara en uso» con dos QEMU a la vez (runs/d37-repro-*, runs/d37-pausa-*):
+# el vigilante salta 8 de 16 arranques y NO es el modelo: los disparos del temporizador llegan a su
+# hora (peor atraso del arranque 2,5 ms), el GIC tiene la IRQ 153 enabled, con destino CPU0 y el
+# nivel alto, y la CPU0 la tiene con las interrupciones cortadas (CPSR.I=1) dentro del camino de
+# error de la cámara (die -> em_exception_monitor -> errind_work -> errind_delay/set_led) después de
+# un oops que el invitado toma en todos los arranques (klog: «Unable to handle kernel NULL pointer
+# dereference … PC 0x43a3aa5a», proceso liro-kliro_99).  Con las interrupciones cortadas no corre
+# watchdog_tick (el que refresca, pc 0x4004f420, 898 veces en 10,4 s = uno cada 11,6 ms) y a los
+# 500,5 ms vence el vigilante.  La cámara hace lo mismo con un oops (analysis/camera-dumps/
+# mem-20261020-log/log.txt: oops -> WDT:RSTREQ_STAT=0x0 -> «kernel BUG at wdt.c:182» -> WARMBOOT),
+# así que el vigilante se queda fiel y lo que hay que cerrar es el oops (EMU-FID-LIRO-OOPS).
+#
+# Este parche añade lo que hizo falta para medirlo, todo apagado por omisión:
+#
+#  - A6K_WDT_PAUSA=1: al vencer el vigilante PAUSA la VM en vez de reiniciarla y deja en el log los
+#    registros de las cuatro CPU (con la CPSR completa: `uncached_cpsr` no lleva I/A/F, viven en
+#    `daif`, y sin eso el volcado decía «irq-mascarada=0» con la CPU en una sección cortada), la
+#    cadena de marcos y la pila de la CPU0 leídas de la memoria del invitado, el estado del GIC para
+#    la IRQ 153 (enable, pendiente, activa, nivel, destino, prioridad, PMR y RPR de la CPU0) y el de
+#    los canales del temporizador.  Con A6K_WDT_PAUSA_FICHERO=<prefijo> deja además el anillo klog
+#    de la cámara en <prefijo>-klog.bin (con la VM parada el monitor HMP no responde) y la pila.
+#  - el atraso de cada disparo (reloj virtual menos el plazo armado) y el hueco entre el disparo y la
+#    atención del invitado, por canal: en el aviso del vigilante sale «tic cpu0 sin atender N ms
+#    (peor del arranque M ms)», que es la duración de la sección con las interrupciones cortadas.
+#  - el PC del invitado que refresca el vigilante y la CPU desde la que lo hace.
+#
+# Sin la variable de entorno el invitado no ve ninguna diferencia y el vigilante reinicia como en la
+# cámara: la palanca es de depuración, no comportamiento del modelo.
+#
+--- a/qemu/hw/timer/cxd4115_timer.c
++++ b/qemu/hw/timer/cxd4115_timer.c
+@@ -38,6 +38,7 @@
+ #include "qemu/module.h"
+ #include "qom/object.h"
+ #include "system/runstate.h"
++#include "hw/arm/a6k_wdt_pausa.h"
+ #include "trace.h"
+ 
+ #define TYPE_CXD4115_TIMER "cxd4115-timer"
+@@ -67,6 +68,10 @@
+     uint32_t cmp;
+     uint32_t base_count;   /* count at base_ns */
+     int64_t base_ns;
++    int64_t prox_ns;       /* 193: deadline of the armed timer (for lateness) */
++    int64_t fuego_ns;      /* 193: when it asked for the interrupt */
++    int64_t atencion_ns;   /* 193: when the guest acknowledged it */
++    int64_t peor_espera_ns;/* 193: worst fire -> acknowledge gap */
+     bool running;
+     bool pending;
+     QEMUTimer *timer;
+@@ -81,6 +86,52 @@
+     bool wdt;          /* watchdog instance: CTRL bit31 = reset on match */
+ };
+ 
++/*
++ * 193 — D-37: lo que hace falta para decidir por qué el invitado deja de
++ * alimentar al vigilante.  Dos medidas, las dos del anfitrión:
++ *
++ *  - el **atraso** de cada disparo (reloj virtual menos el plazo que se armó).
++ *    Si el bucle principal está parado —un manejador de dispositivo que
++ *    retiene el BQL, el anfitrión sin CPU— el tic de 10 ms de la CPU0 llega
++ *    tarde lo mismo que el vigilante; si el invitado está dentro de una
++ *    sección con las interrupciones cortadas, el tic llega a su hora y el
++ *    invitado no lo atiende.  Es la medida que separa las dos causas.
++ *  - el **PC del invitado** que escribe el refresco y la CPU desde la que lo
++ *    escribe: nombra al que alimenta al vigilante con el kallsyms de la cámara.
++ */
++#define A6K_WDT_FUEGOS 32
++
++typedef struct A6KFuego {
++    int chan;
++    bool wdt;
++    int64_t atraso_us;
++} A6KFuego;
++
++static A6KFuego a6k_wdt_fuego[A6K_WDT_FUEGOS];
++static int a6k_wdt_nfuego;
++static int64_t a6k_wdt_peor_us;
++static int a6k_wdt_tarde_n;            /* disparos con más de 5 ms de atraso */
++static uint64_t a6k_wdt_refresco_pc;   /* PC del último refresco */
++static int a6k_wdt_refresco_cpu = -1;
++static int64_t a6k_wdt_refresco_n;     /* refrescos desde el arranque */
++static int64_t a6k_wdt_refresco_ns;    /* cuándo fue el último */
++
++static void a6k_wdt_apunta_fuego(CXDChan *c, int64_t atraso_us)
++{
++    A6KFuego *f = &a6k_wdt_fuego[a6k_wdt_nfuego % A6K_WDT_FUEGOS];
++
++    f->chan = c->idx;
++    f->wdt = c->s->wdt;
++    f->atraso_us = atraso_us;
++    a6k_wdt_nfuego++;
++    if (atraso_us > a6k_wdt_peor_us) {
++        a6k_wdt_peor_us = atraso_us;
++    }
++    if (atraso_us > 5000) {
++        a6k_wdt_tarde_n++;
++    }
++}
++
+ static uint64_t chan_hz(CXDChan *c)
+ {
+     return CXD_BASE_HZ >> (c->ctrl & 3);
+@@ -118,7 +169,69 @@
+         }
+     }
+     int64_t ns = muldiv64(delta, NANOSECONDS_PER_SECOND, chan_hz(c));
+-    timer_mod(c->timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + MAX(ns, 1));
++    c->prox_ns = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + MAX(ns, 1);
++    timer_mod(c->timer, c->prox_ns);
++}
++
++/*
++ * 193 — registro de las instancias para poder volcar los dos bloques (el del
++ * tic de la CPU0 y el del vigilante) desde el vencimiento: el vigilante es un
++ * dispositivo aparte y no tiene puntero al otro.
++ */
++#define A6K_TIMER_INSTANCIAS 4
++static CXD4115TimerState *a6k_timer_inst[A6K_TIMER_INSTANCIAS];
++static int a6k_timer_ninst;
++
++static CXDChan *a6k_tic_cpu0(void)
++{
++    for (int j = 0; j < a6k_timer_ninst; j++) {
++        if (!a6k_timer_inst[j]->wdt) {
++            return &a6k_timer_inst[j]->ch[0];
++        }
++    }
++    return NULL;
++}
++
++static void a6k_wdt_volcado_temporizadores(CXDChan *wdt)
++{
++    int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++    int ult = a6k_wdt_nfuego - 1;
++
++    fprintf(stderr, "a6k-wdt: vence a %" PRId64 " ms de reloj virtual; el último "
++            "disparo llegó %" PRId64 " us tarde (peor desde el arranque: %" PRId64
++            " us; %d disparos con más de 5 ms de atraso)\n",
++            now / SCALE_MS,
++            ult >= 0 ? a6k_wdt_fuego[ult % A6K_WDT_FUEGOS].atraso_us : 0,
++            a6k_wdt_peor_us, a6k_wdt_tarde_n);
++    fprintf(stderr, "a6k-wdt: refrescos del invitado: %" PRId64
++            " (el último hace %" PRId64 " ms, desde la CPU %d, pc 0x%08" PRIx64
++            "); la cuenta del vigilante va por %u\n",
++            a6k_wdt_refresco_n,
++            a6k_wdt_refresco_ns ? (now - a6k_wdt_refresco_ns) / SCALE_MS : -1,
++            a6k_wdt_refresco_cpu, a6k_wdt_refresco_pc, chan_count(wdt));
++    fprintf(stderr, "a6k-wdt: últimos disparos (bloque/canal, atraso en us):");
++    for (int i = MAX(0, a6k_wdt_nfuego - A6K_WDT_FUEGOS); i < a6k_wdt_nfuego; i++) {
++        A6KFuego *f = &a6k_wdt_fuego[i % A6K_WDT_FUEGOS];
++        fprintf(stderr, " %s%d/%d:%" PRId64, f->wdt ? "w" : "t", i, f->chan,
++                f->atraso_us);
++    }
++    fputc('\n', stderr);
++    for (int j = 0; j < a6k_timer_ninst; j++) {
++        CXD4115TimerState *s = a6k_timer_inst[j];
++        for (int i = 0; i < (int)s->nch; i++) {
++            CXDChan *c = &s->ch[i];
++            if (!c->ctrl) {
++                continue;
++            }
++            fprintf(stderr, "a6k-wdt: %s canal %d: ctrl=0x%08x cmp=%u cuenta=%u"
++                    " pendiente=%d en-marcha=%d hz=%" PRIu64
++                    " sin-atender=%" PRId64 " ms peor-espera=%" PRId64 " ms\n",
++                    s->wdt ? "vigilante" : "bloque", i, c->ctrl, c->cmp,
++                    chan_count(c), c->pending, c->running, chan_hz(c),
++                    c->pending ? (now - c->fuego_ns) / SCALE_MS : 0,
++                    c->peor_espera_ns / SCALE_MS);
++        }
++    }
+ }
+ 
+ static void chan_tick(void *opaque)
+@@ -126,19 +239,42 @@
+     CXDChan *c = opaque;
+     int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
+ 
++    a6k_wdt_apunta_fuego(c, c->prox_ns ? (now - c->prox_ns) / 1000 : 0);
+     trace_cxd4115_fire(c->idx, c->ctrl);
++    c->fuego_ns = now;
+     c->pending = true;
+     if (c->s->wdt && (c->ctrl & (1u << 31))) {
+         CPUState *cpu0 = first_cpu;
++        CXDChan *tic = a6k_tic_cpu0();
++
++        /* 193: el tic de la CPU0 lleva `sin atender N ms` en la mano; el peor
++         * del arranque dice cuánto se queda el invitado con las interrupciones
++         * cortadas (errind tras un oops, medido en D-37). */
+         warn_report("cxd4115-wdt: watchdog expired at %" PRId64 " ms, %" PRId64
+                     " ms after the last restart (cmp %u at %" PRIu64 " Hz); "
+-                    "CPU0 pc 0x%08" PRIx64 "%s, resetting system",
++                    "CPU0 pc 0x%08" PRIx64 "%s; tic cpu0 sin atender %" PRId64
++                    " ms (peor del arranque %" PRId64 " ms)%s",
+                     now / SCALE_MS, (now - c->base_ns) / SCALE_MS, c->cmp,
+                     chan_hz(c), cpu0 ? CPU_GET_CLASS(cpu0)->get_pc(cpu0) : 0,
+-                    cpu0 && cpu0->halted ? " (halted)" : "");
++                    cpu0 && cpu0->halted ? " (halted)" : "",
++                    tic ? (tic->pending ? (now - tic->fuego_ns) / SCALE_MS : 0) : -1,
++                    tic ? tic->peor_espera_ns / SCALE_MS : -1,
++                    a6k_wdt_pausa_activa() ? ", A6K_WDT_PAUSA=1: la VM se pausa"
++                                           : ", resetting system");
+         a6k_traza("wdt", "expira a %" PRId64 " ms (cmp %u a %" PRIu64
+-                  " Hz) pc=0x%08" PRIx64 " reset", now / SCALE_MS, c->cmp,
+-                  chan_hz(c), cpu0 ? CPU_GET_CLASS(cpu0)->get_pc(cpu0) : 0);
++                  " Hz) pc=0x%08" PRIx64 " %s", now / SCALE_MS, c->cmp,
++                  chan_hz(c), cpu0 ? CPU_GET_CLASS(cpu0)->get_pc(cpu0) : 0,
++                  a6k_wdt_pausa_activa() ? "pausa" : "reset");
++        c->running = false;
++        if (a6k_wdt_pausa_activa()) {
++            /* 193: palanca de depuración (D-37).  Se deja en el log lo que
++             * hace falta para decidir la causa y se para la VM en el sitio en
++             * vez de perder el estado en un reinicio. */
++            a6k_wdt_volcado_temporizadores(c);
++            a6k_wdt_volcado();
++            vm_stop(RUN_STATE_PAUSED);
++            return;
++        }
+         /*
+          * The camera's stage-1 Loader3 logs "R_REQ#1" on the boot after a reset
+          * the SoC asked for (BUG wdt.c:182); the board's power supervisor reads
+@@ -146,7 +282,6 @@
+          */
+         cxd4115_wdt_reset_requested = true;
+         qemu_system_reset_request(SHUTDOWN_CAUSE_GUEST_RESET);
+-        c->running = false;
+         return;
+     }
+     if ((c->ctrl & CTRL_RELOAD) && !(c->ctrl & CTRL_FREE)) {
+@@ -216,11 +351,26 @@
+         break;
+     case 0x4:
+         if (v & 1) {
++            if (c->pending) {
++                /* 193: cuánto ha tardado el invitado en atender la interrupción */
++                int64_t espera = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) - c->fuego_ns;
++
++                c->peor_espera_ns = MAX(c->peor_espera_ns, espera);
++                c->atencion_ns = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++            }
+             c->pending = false;
+         }
+         if (v & 0x10) {
+             c->base_count = 0;
+             c->base_ns = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++            if (s->wdt) {
++                /* 193: quién alimenta al vigilante (se nombra con kallsyms) */
++                a6k_wdt_refresco_pc = current_cpu
++                    ? CPU_GET_CLASS(current_cpu)->get_pc(current_cpu) : 0;
++                a6k_wdt_refresco_cpu = current_cpu ? current_cpu->cpu_index : -1;
++                a6k_wdt_refresco_ns = c->base_ns;
++                a6k_wdt_refresco_n++;
++            }
+             chan_rearm(c);
+         }
+         chan_update_irq(c);
+@@ -324,6 +474,9 @@
+         s->ch[i].timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, chan_tick, &s->ch[i]);
+         sysbus_init_irq(SYS_BUS_DEVICE(obj), &s->ch[i].irq);
+     }
++    if (a6k_timer_ninst < A6K_TIMER_INSTANCIAS) {   /* 193: para el volcado */
++        a6k_timer_inst[a6k_timer_ninst++] = s;
++    }
+ }
+ 
+ static const Property cxd_props[] = {
+--- a/qemu/hw/arm/sony_a6000.c
++++ b/qemu/hw/arm/sony_a6000.c
+@@ -42,6 +42,8 @@
+ #include "hw/misc/unimp.h"
+ #include "hw/arm/boot.h"
+ #include "hw/arm/a6k_traza.h"
++#include "hw/arm/a6k_wdt_pausa.h"
++#include "hw/intc/arm_gic_common.h"
+ 
+ /* set by the CXD4115 watchdog channel when it resets the SoC (R_REQ) */
+ extern bool cxd4115_wdt_reset_requested;
+@@ -364,6 +366,7 @@
+     DeviceState *hdmi_tx, *cec;
+     bool dram_retained;             /* last off kept DDR in self-refresh */
+     DeviceState *wdt;               /* SoC watchdog, unpowered while off */
++    GICState *gic;                  /* 193: para volcar la IRQ del tic */
+     uint32_t hot_entry;             /* resume vector for the HOT reset */
+     uint8_t *handoff_pristine;      /* factory hand-off ROM blob copy */
+     bool handoff_live;              /* blob holds a live page copy */
+@@ -406,6 +409,7 @@
+  * Formato: `t=<ms de reloj virtual> ev=<evento> <detalles>`.
+  */
+ static FILE *a6k_traza_f;
++static A6KMachineState *a6k_maquina;   /* 193: para el volcado del vigilante */
+ static int64_t a6k_traza_t0;
+ 
+ bool a6k_traza_activa(void)
+@@ -4716,6 +4720,11 @@
+         pic[i] = qdev_get_gpio_in(mp, i);
+     }
+ 
++    /* 193 (D-37): el volcado del vencimiento del vigilante necesita el GIC y la
++     * maquina; los dos son de la maquina, no del mundo. */
++    s->gic = ARM_GIC_COMMON(object_resolve_path_component(OBJECT(mp), "gic"));
++    a6k_maquina = s;
++
+     sysbus_create_varargs("l2x0", A6K_L2C_BASE, NULL);
+ 
+     /* UART0..2 = -serial #1..#3.  UART2 can also be a TCP server
+@@ -6086,6 +6095,172 @@
+                 "de la camara, 06-12)", 0x28f, 0x67);
+ }
+ 
++/* ---- 193: modo de depuración del vigilante (D-37) ---- */
++
++/*
++ * Con `A6K_WDT_PAUSA=1` el vencimiento del vigilante **no** reinicia la
++ * máquina: la pausa y deja en el log el estado que decide la causa
++ * (`hw/arm/a6k_wdt_pausa.h`, informe §17.15).  La palanca no va en `orden.txt`
++ * porque no es comportamiento del invitado: sin la variable, el vigilante
++ * reinicia como en la cámara.
++ */
++bool a6k_wdt_pausa_activa(void)
++{
++    static int activa = -1;
++
++    if (activa < 0) {
++        const char *v = getenv("A6K_WDT_PAUSA");
++
++        activa = v && *v && *v != '0';
++    }
++    return activa;
++}
++
++/* IRQ del tic de 10 ms de la CPU0 (el canal 0 del bloque) y primera SPI del
++ * GIC (`GIC_INTERNAL` del modelo arm_gic). */
++#define A6K_WDT_IRQ_TIC 153
++#define A6K_WDT_SPI0    32
++
++/* CPSR.I/A/F en ARMv7-A: con I la CPU no toma IRQ.  `uncached_cpsr` no lleva esos
++ * tres bits (viven en `env.daif`); imprimir solo aquel daba «irq-mascarada=0»
++ * con la CPU dentro de una sección con las interrupciones cortadas. */
++#define A6K_WDT_CPSR_IAF 0xe0
++
++/* Cadena de marcos de la CPU0: [fp] = fp llamador, [fp+4] = direccion de retorno
++ * (prólogo `push {fp, lr}; add fp, sp, #4` del núcleo de la cámara). */
++static void a6k_wdt_marcos(FILE *f, CPUState *cs)
++{
++    uint32_t fp = ARM_CPU(cs)->env.regs[11];
++
++    for (int i = 0; i < 16; i++) {
++        uint32_t par[2];
++
++        if (fp < 0x40000000u || fp >= 0xf0000000u || (fp & 3)) {
++            break;
++        }
++        if (cpu_memory_rw_debug(cs, fp, (uint8_t *)par, sizeof(par), 0) != 0) {
++            break;
++        }
++        fprintf(f, "a6k-wdt:   marco %2d fp=0x%08x ret=0x%08x\n",
++                i, (uint32_t)fp, ldl_le_p(&par[1]));
++        if (ldl_le_p(&par[0]) <= fp) {
++            break;
++        }
++        fp = ldl_le_p(&par[0]);
++    }
++}
++
++/* Pila de la CPU0: las direcciones de retorno que el kallsyms de la cámara
++ * nombra están aquí aunque no haya cadena de marcos. */
++static void a6k_wdt_pila(FILE *f, CPUState *cs)
++{
++    uint32_t sp = ARM_CPU(cs)->env.regs[13];
++    uint8_t pila[256];
++
++    if (cpu_memory_rw_debug(cs, sp, pila, sizeof(pila), 0) != 0) {
++        fprintf(f, "a6k-wdt: cpu0 pila en 0x%08x: no se puede leer\n", sp);
++        return;
++    }
++    for (int i = 0; i < (int)sizeof(pila); i += 4) {
++        fprintf(f, "a6k-wdt:   pila 0x%08x = 0x%08x\n",
++                (uint32_t)(sp + i), ldl_le_p(pila + i));
++    }
++}
++
++/*
++ * Lo que no se puede leer del monitor con la VM parada (el HMP deja de
++ * responder en cuanto se pausa desde el temporizador): con
++ * `A6K_WDT_PAUSA_FICHERO=<prefijo>` el volcado deja el anillo klog de la cámara
++ * —donde `die()` escribe el fallo— y la pila de la CPU0 en
++ * `<prefijo>-klog.bin` y `<prefijo>-pila0.bin`.
++ */
++static void a6k_wdt_fichero(const char *sufijo, uint32_t pa, uint32_t len)
++{
++    const char *prefijo = getenv("A6K_WDT_PAUSA_FICHERO");
++    g_autofree char *ruta = NULL;
++    g_autofree char *datos = NULL;
++
++    if (!prefijo || !*prefijo || !len) {
++        return;
++    }
++    datos = g_malloc0(len);
++    if (address_space_read(&address_space_memory, pa, MEMTXATTRS_UNSPECIFIED,
++                           datos, len) != MEMTX_OK) {
++        fprintf(stderr, "a6k-wdt: no se puede leer 0x%08x+0x%x para el volcado\n",
++                pa, len);
++        return;
++    }
++    ruta = g_strdup_printf("%s-%s.bin", prefijo, sufijo);
++    if (g_file_set_contents(ruta, datos, len, NULL)) {
++        fprintf(stderr, "a6k-wdt: volcado %s (0x%x B de 0x%08x)\n",
++                ruta, len, pa);
++    } else {
++        fprintf(stderr, "a6k-wdt: no se puede escribir %s\n", ruta);
++    }
++}
++
++/* Estado del GIC para la IRQ del tic: enable, pendiente, activa, destino,
++ * prioridad y, en la CPU0, PMR (GICC_PMR) y RPR (GICC_RPR).  Si el GIC la ve
++ * pendiente y la CPU0 no la toma, el problema está en la entrega; si está
++ * activa y sin EOI, el invitado no la ha reconocido. */
++static void a6k_wdt_gic(FILE *f, A6KMachineState *s)
++{
++    int irq = A6K_WDT_IRQ_TIC;
++
++    if (!s->gic) {
++        fprintf(f, "a6k-wdt: gic: no localizado\n");
++        return;
++    }
++    fprintf(f, "a6k-wdt: gic: ctlr=0x%08x cpu0: ctlr=0x%08x pmr=0x%02x rpr=0x%02x "
++            "bpr=%u pendiente-actual=0x%02x\n", s->gic->ctlr,
++            s->gic->cpu_ctlr[0], s->gic->priority_mask[0],
++            s->gic->running_priority[0], s->gic->bpr[0],
++            s->gic->current_pending[0]);
++    fprintf(f, "a6k-wdt: gic irq %d: enable=%d pendiente=0x%02x activa=0x%02x "
++            "nivel=0x%02x flanco=%d destino=0x%02x prioridad=%u\n", irq,
++            s->gic->irq_state[irq].enabled, s->gic->irq_state[irq].pending,
++            s->gic->irq_state[irq].active, s->gic->irq_state[irq].level,
++            s->gic->irq_state[irq].edge_trigger, s->gic->irq_target[irq],
++            s->gic->priority2[irq - A6K_WDT_SPI0]);
++}
++
++void a6k_wdt_volcado(void)
++{
++    A6KMachineState *s = a6k_maquina;
++    FILE *f = stderr;
++    CPUState *cs;
++
++    fprintf(f, "a6k-wdt: ---- estado al vencer (A6K_WDT_PAUSA=1) ----\n");
++    if (!s) {
++        fprintf(f, "a6k-wdt: la maquina no esta localizada\n");
++        return;
++    }
++    CPU_FOREACH(cs) {
++        fprintf(f, "a6k-wdt: cpu%d pc=0x%08" PRIx64 " cpsr=0x%08x lr=0x%08x "
++                "sp=0x%08x fp=0x%08x irq-mascarada=%d halted=%d\n",
++                cs->cpu_index, CPU_GET_CLASS(cs)->get_pc(cs),
++                (uint32_t)(ARM_CPU(cs)->env.uncached_cpsr |
++                          ARM_CPU(cs)->env.daif),
++                (uint32_t)ARM_CPU(cs)->env.regs[14],
++                (uint32_t)ARM_CPU(cs)->env.regs[13],
++                (uint32_t)ARM_CPU(cs)->env.regs[11],
++                !!(ARM_CPU(cs)->env.daif & A6K_WDT_CPSR_IAF),
++                cs->halted);
++        cpu_dump_state(cs, f, CPU_DUMP_FPU);
++    }
++    a6k_wdt_fichero("klog", 0x834E0000, 0x20000);
++    if (first_cpu) {
++        uint32_t sp = ARM_CPU(first_cpu)->env.regs[13] & ~3u;
++
++        a6k_wdt_fichero("pila0", sp, 0x400);
++    }
++    fprintf(f, "a6k-wdt: cadena de marcos de la CPU0\n");
++    a6k_wdt_marcos(f, first_cpu);
++    a6k_wdt_pila(f, first_cpu);
++    a6k_wdt_gic(f, s);
++    fprintf(f, "a6k-wdt: ---- fin del volcado ----\n");
++}
++
+ static const TypeInfo a6k_info = {
+     .name = TYPE_A6K_MACHINE,
+     .parent = TYPE_MACHINE,
+--- /dev/null
++++ b/qemu/hw/arm/a6k_wdt_pausa.h
+@@ -0,0 +1,27 @@
++/*
++ * Modo de depuración del vigilante del SoC (D-37).
++ *
++ * Con la variable de entorno `A6K_WDT_PAUSA=1` la máquina, cuando vence el
++ * vigilante `cxd4115-wdt`, **pausa la VM** en vez de reiniciarla y deja en el
++ * log lo que hace falta para decidir por qué el invitado no lo alimentó:
++ * registros de las cuatro CPU, la cadena de marcos y la pila de la CPU0 y el
++ * estado del GIC para la IRQ 153 (el tic de 10 ms de la CPU0).  Es una palanca
++ * de depuración, no hardware: sin la variable no cambia nada y el vigilante
++ * sigue reiniciando cuando de verdad toca.
++ *
++ * Lo usan los informes de `docs/reports/emu-fidelidad.md` (§17.15) y no entra
++ * en `scripts/emu/maquina/orden.txt` como comportamiento del invitado.
++ */
++#ifndef HW_ARM_A6K_WDT_PAUSA_H
++#define HW_ARM_A6K_WDT_PAUSA_H
++
++#include <stdbool.h>
++
++/* ¿Está puesta la palanca? (se lee el entorno una sola vez) */
++bool a6k_wdt_pausa_activa(void);
++
++/* Vuelca CPU0..CPU3, la cadena de marcos y la pila de la CPU0 y el GIC de la
++ * IRQ 153.  Solo tiene sentido con la VM parada o a punto de pararse. */
++void a6k_wdt_volcado(void);
++
++#endif

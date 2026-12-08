@@ -1681,3 +1681,99 @@ que es lo que debe hacer; (ii) `verifica` sobre el `.dat` del SSD y sobre la NAN
 hoy (el SSD no está montado); (iii) los `.dat` de entrega que ya existen no traen `funciones` en su
 `container.json`, así que se miden con el juego del 4.28 de la tabla — la próxima build lo escribe y ese
 `funciones_de` pasará a decir de dónde viene de verdad.
+
+### 17.16 D-37: el vigilante no miente — el reinicio es el camino de error del invitado (08-12-2026)
+
+**(a) Se reproduce, y no es del modelo.** Con la pila que termina en `190` (sin `191`/`192`), 16 arranques del
+perfil «cámara en uso» sobre copias de la maestra y la tarjeta de la cámara, dos QEMU a la vez
+(`completa.arranques_perfil(16, …, hilos=2)`): **8 de 16** con `watchdog expired` (`runs/d37-repro.out`,
+`runs/d37-repro-20261208-013953/`), en la línea de los 7/16 que ya había medido el orquestador con `191`+`192`
+(`runs/d37-dieciseis.out`). La muestra de 4 arranques (`runs/d37-base2`: 0 de 4) era pequeña, no sana.
+
+**(b) El volcado del vencimiento (palanca `A6K_WDT_PAUSA=1`, parche `193`).** Al vencer, el modelo **pausa la VM**
+en vez de reiniciarla y deja en el `qemu.log` los registros de las cuatro CPU, la cadena de marcos y la pila de la
+CPU0 leídas de la memoria del invitado, el estado del GIC para la IRQ 153 y el de los dos bloques de temporizador
+(`runs/d37-pausa-20261208-014923/b0`, `runs/d37-pausa-20261208-015824/b{0,1}`; anillo klog en
+`w0-klog.bin`/`w1-klog.bin` de esa misma corrida). Lo que dicen los números:
+
+| medida | valor | qué descarta |
+|---|---|---|
+| atraso de los disparos del temporizador | **9 µs** el último, **2 454 µs** el peor del arranque | el bucle principal **no** llega tarde: la carga del anfitrión no es la causa en esa corrida |
+| canal 0 (tic de 10 ms de la CPU0) al vencer | `ctrl=0x1102 cmp=10000` `pendiente=1` | el tic está pedido y sin atender |
+| GIC IRQ 153 | `enable=255 pendiente=0x00 activa=0x00 nivel=0xff destino=0x01 prioridad=0`; CPU0 `pmr=0xf0 rpr=0x100` | está **habilitada, con destino a la CPU0, nivel alto, sin nada activo y por encima del PMR**: el GIC la entrega; no hay EOI perdido ni enmascaramiento |
+| CPU0 al vencer | `psr=0x20000193` (b0) y `0x00000393` (b2) → **CPSR.I=1**, `irq-mascarada=1` | el invitado la tiene cortada: **sección larga con las interrupciones cortadas** |
+| refrescos del vigilante | **898 en 10,4 s** (uno cada 11,6 ms), el último **desde la CPU0 en `watchdog_tick+0x3c` (0x4004f420)**, 500 ms antes del vencimiento | quien alimenta al vigilante es el *timer wheel* del núcleo, no un hilo aparte: si no corre, no hay refresco |
+| PC de la CPU0 | `set_led+0x38`, `cxd4115_read_cycles+0x10`, `sched_clock+0x10`, `hwtimer_read_clock_cpu+0x30`, `cpu_v7_do_idle+0x8` | son el `udelay` de `errind_delay` y el reloj |
+
+La cadena de marcos y la pila de la CPU0, nombradas con el kallsyms de la cámara
+(`analysis/camera-dumps/senser-shell-20261020-180946/shell.txt`), dan el sitio exacto:
+
+```
+pila 0x4ccafc80 = 0x400517ec  errind_delay+0x14
+pila 0x4ccafc98 = 0x400518c8  errind_work+0x60
+                 0x400a69e0  em_exception_monitor+0x234
+                 0x40041610  die+0x158
+                 0x40046bf8  __do_kernel_fault+0x6c
+```
+
+Es decir: un **fallo del núcleo** entra en `die()`, Sony llama a su `em_exception_monitor` y el indicador de error
+(`errind_work` → `errind_delay`/`set_led`) se queda con las interrupciones cortadas. Con CPSR.I=1 no corre el
+*timer wheel*, no corre `watchdog_tick`, no hay refresco y a los **500,5 ms** (`cmp 500500` a 1 MHz) vence el
+vigilante. Con la palanca, además, en una de las corridas el tic se veía atendido (huecos de 0-10 ms) y el
+refresco parado igual: la misma sección, pero con las *softirqs* diferidas en vez de las IRQ cortadas.
+
+**(c) El fallo que dispara todo, en el anillo de la cámara.** El `klog` que deja la palanca
+(`A6K_WDT_PAUSA_FICHERO=<prefijo>` → `<prefijo>-klog.bin`) lo dice palabra por palabra, y sale en **5 de 16**
+arranques (`runs/d37-dieciseis.out`, tabla por arranque):
+
+```
+[    6.467764] Unable to handle kernel NULL pointer dereference at virtual address 00000000
+[    6.469155] Internal error: Oops: 817 [#1] PREEMPT SMP
+[    6.474682] PC is at 0x43a3aa5a
+[    6.479759] Process liro-kliro_99 (pid: 682, stack limit = 0x4ccae128)
+[    6.484591] Backtrace:
+[<3f04b280>] (__default_cb [osal_uipc]) from [<3f04cb5c>] (__osal_snd_sync_msg+0x14c [osal_uipc])
+[<3f04ca10>] (__osal_snd_sync_msg) from [<3f04cbd0>] (osal_snd_sync_msg+0x18 [osal_uipc])
+[<3f04cbb8>] (osal_snd_sync_msg) from [<4356123b>] (av-cam)
+[<3f4183d0>] (tsk_thread_helper [liro]) from [<3f416bac>] (dfl_tsk_entry+0x60 [liro])
+```
+
+`strb r3,[r3]` con `r3=0` (`Code: … (701b) …`) dentro de av-cam, en el hilo `liro-kliro_99`, al enviar un mensaje
+síncrono por `osal_uipc`. Es el mismo fallo que ya estaba en `runs/d33g1/klog.txt` del 07-12 (mismo `PC
+0x43a3aa5a`, mismo `pid`), o sea que **no lo trae `193`**: es una divergencia vieja del camino
+`liro resume (WBI)` → av-cam. Pasa en un tercio de los arranques y no siempre tumba la máquina: de los 16, cuatro
+arranques tienen oops **y** reinicio, uno tiene reinicio sin oops en el anillo (el anillo se reinicia en cada
+reset) y uno tiene oops sin reinicio. Lo que decide es si la sección de error pasa de 500,5 ms.
+
+**(d) La cámara hace lo mismo con un oops, y por eso el vigilante se queda fiel.** En el volcado de la cámara
+(`analysis/camera-dumps/mem-20261020-log/log.txt`) hay un `Unable to handle kernel NULL pointer dereference`
+seguido, 2,3 ms después, de `WDT:RSTREQ_STAT=0x0`, `kernel BUG at arch/arm/mach-cxd90014/wdt.c:182!` y el
+`WARMBOOT` de la vuelta: el vigilante de la cámara también vence y también reinicia cuando el núcleo se queda sin
+alimentarlo. `wdt.c:199` fija `count = ticks_por_ms × timeout` = 500 ms y el `wdt_intr` de `wdt.c:174-182` es el
+que imprime y reinicia. Por eso **no se toca** el modelo: el `cxd4115-wdt` vence a su hora (con `cmp 500500` y
+sin reiniciar antes) y el invitado ve lo que ve la cámara.
+
+**(e) El límite que queda escrito: la velocidad de TCG.** La sección de `errind` mezcla esperas medidas con el
+contador (fieles en tiempo de pared) y trabajo de CPU —`printk` del oops con resolución de símbolos, parpadeo del
+LED— que bajo TCG tarda varias veces más que en el chip. Por eso la sección cae justo **alrededor** de los 500 ms
+del vigilante y el resultado es ~1/3-1/2 de los arranques en vez de 0 o de todos. Y hay un segundo efecto, menor y
+también del anfitrión: en `runs/d37-diecisei-…/b15` un vencimiento llegó **342 ms tarde** (`842 ms after the last
+restart` con `cmp 500500`), o sea el bucle principal parado por el anfitrión; con la máquina sola ese caso no
+aparece (peor atraso 2,5 ms en las corridas de la palanca).
+
+**(f) Lo que hay para volver a medirlo.** `completa.arranques_perfil(n, raiz, hilos=2)` cuenta ahora, además de
+pantalla y foto, el `oops` del anillo klog y el `peor del arranque` de la CPU0 sin atender su tic
+(`tests/emu/test_vigilante_pausa.py` vigila las dos cosas). La palanca, documentada y sin efecto sin ella:
+
+```bash
+A6K_WDT_PAUSA=1 A6K_WDT_PAUSA_FICHERO=$PWD/runs/x/w0 qemu-system-arm -M sony-a6000,…
+# al vencer: pausa la VM, escribe en el log CPU0..3, marcos, pila, GIC 153 y canales, y deja
+# $PWD/runs/x/w0-klog.bin (anillo de la cámara) y w0-pila0.bin
+```
+
+Límite conocido de la palanca: con la VM pausada el monitor HMP **no responde** (`screendump`, `info status` y
+`pmemsave` se quedan esperando), así que el anillo se deja en fichero desde el modelo y no se pide por el monitor.
+
+**Lo que queda abierto, y dónde.** El reinicio del vigilante no se cierra tocando el vigilante: se cierra cuando el
+invitado deje de llevarse ese oops de av-cam/`osal_uipc` en `liro-kliro_99` → ficha **EMU-FID-LIRO-OOPS**
+(`docs/PENDIENTES.md`), con la evidencia de arriba. D-37 queda cerrada como **causa medida y ajena al modelo**.

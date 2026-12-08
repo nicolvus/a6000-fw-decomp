@@ -1,5 +1,28 @@
 # Progreso — sistema de conocimiento Sony A6000
 
+## EMU-FID — D-37: el vigilante no miente; el reinicio es el camino de error del invitado (08-12-2026)
+
+Se reproduce con la pila que termina en `190`: **8 de 16** arranques del perfil «cámara en uso» con dos QEMU a la vez
+(`runs/d37-repro.out`), así que la muestra de 4 arranques era pequeña y no sana. Parche `193` = palanca de depuración
+`A6K_WDT_PAUSA=1` (+`A6K_WDT_PAUSA_FICHERO`) que, al vencer, **pausa** la VM y deja en el log las cuatro CPU (con la CPSR
+completa: `uncached_cpsr` no lleva I/A/F, viven en `daif`), la cadena de marcos y la pila de la CPU0, el GIC de la IRQ 153
+(enable/pendiente/activa/nivel/destino/prioridad/PMR/RPR) y los dos bloques de temporizador, más el anillo klog a fichero
+(con la VM parada el monitor HMP no responde). Medido: los disparos llegan a su hora (9 µs el último, 2 454 µs el peor), la
+IRQ 153 está habilitada/destino CPU0/nivel alto/sin nada activo y **la CPU0 tiene CPSR.I=1** dentro de `die` →
+`em_exception_monitor` → `errind_work` → `errind_delay`/`set_led`; el refresco es `watchdog_tick+0x3c` desde el *timer
+wheel* (898 en 10,4 s) y sin él vence a los 500,5 ms. Lo dispara un **oops de `liro-kliro_99`** (`PC 0x43a3aa5a`, `strb
+r3,[r3]` con `r3=0` en av-cam por `osal_snd_sync_msg`), ya visto el 07-12 en `runs/d33g1` y presente en 5 de 16 arranques →
+ficha nueva **EMU-FID-LIRO-OOPS**. La cámara también reinicia con un oops (`WDT:RSTREQ_STAT=0x0` → `BUG at wdt.c:182` →
+`WARMBOOT`), luego el modelo se queda fiel (D-37 = `NO_DIVERGENCIA`) y el límite escrito es la velocidad de TCG (la sección
+de `errind` cae alrededor de los 500 ms; con el anfitrión cargado además un disparo llegó 342 ms tarde).
+`completa.arranques_perfil` cuenta ahora `oops` y el hueco `peor del arranque` del tic de la CPU0.
+Prueba: `tests/emu/test_vigilante_pausa.py`; informe §17.16.
+
+**Próximo paso exacto:** abrir EMU-FID-LIRO-OOPS desensamblando `av-cam.bin` en `0x43a3aa5a` (el `strb r3,[r3]` del
+`__default_cb` de `osal_uipc`) y viendo qué puntero de la lista de mensajes queda a cero tras `[LIRO]: liro resume (WBI)`
+—comparar con la cámara, que oopsa con otra traza (`free_block`/`drain_array`)—; no volver a tocar el `cxd4115-wdt`, que
+ya está medido como fiel.
+
 ## EMU-FID — el chip de la cámara en el modelo y el frío del reloj (07-12-2026)
 
 **`184` entra en la pila.** La parada del arranque en frío con el chip de la cámara (D-30) no era de

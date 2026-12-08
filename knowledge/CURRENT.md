@@ -94,6 +94,16 @@
 > foto al primer intento (3,6-4,4 s con dos QEMU, 2,8-3,2 s con uno); los «sin JPEG» eran reinicios del vigilante en la
 > ventana del disparo → **D-37 / EMU-FID-WDT** (abierta). Aceptación `runs/acept-perfil`: 14 verdes, 0 rojos.
 > `EMU-FID-RE-VERIF` cerrado: D-34 0 errores en 2 min y D-04 foto real con la SD de la cámara (`runs/reverif-perfil`).
+> (14) **D-37 cerrada (08-12): el vigilante no miente.** Se reproduce con la pila que termina en `190` (**8 de 16**
+> arranques del perfil con dos QEMU, `runs/d37-repro.out`). La palanca `A6K_WDT_PAUSA=1` (parche `193`) pausa la VM al
+> vencer y deja el estado: disparos del temporizador a su hora (9 µs; peor 2 454 µs), IRQ 153 habilitada/destino
+> CPU0/nivel alto/sin nada activo (`pmr=0xf0 rpr=0x100`), canal 0 `pendiente=1` y CPU0 con **CPSR.I=1** dentro de `die`
+> → `em_exception_monitor` → `errind_work` → `errind_delay`/`set_led`. El refresco es `watchdog_tick+0x3c` desde el
+> *timer wheel* (898 en 10,4 s): sin él, 500,5 ms y reinicio. Lo dispara un **oops de `liro-kliro_99`** (klog: `PC
+> 0x43a3aa5a`, `strb r3,[r3]` con `r3=0` en av-cam por `osal_snd_sync_msg`) que ya estaba el 07-12 en `runs/d33g1`, en
+> 5 de 16 arranques → nueva ficha **EMU-FID-LIRO-OOPS**. La cámara también reinicia con un oops (`WDT:RSTREQ_STAT` +
+> `BUG at wdt.c:182` + `WARMBOOT` en su volcado), así que el vigilante se queda fiel y el límite escrito es la velocidad
+> de TCG (la sección de `errind` cae alrededor de los 500 ms). §17.16; `tests/emu/test_vigilante_pausa.py`.
 
 > **Revisión del 07-12-2026 (§17.9).** (1) **D-33 cerrada en caliente (parche `188`)**: el aviso volvía porque las
 > corridas lo **cancelaban** (la fecha quedaba «No ajustado») y porque el modelo seguía en `DATE[1]` tras poner la hora;
