@@ -3305,3 +3305,125 @@ comparar `og` contra `sin-og` con pantalla, klog y ulog. Sin REA en esta sesión
 en la primera descompilación (`procedure_info`/`procedure_pseudo_code` sin respuesta tras 20 min) y se cerró
 por PID; el desensamblado se hizo con capstone sobre los mismos bytes, que es la vía que la ficha permite
 cuando REA no siembra.
+
+### 17.37 D-06 segunda parte: los MMIO sin modelar, clasificados uno a uno (08-12-2026)
+
+**(a) El instrumento que faltaba.** El `195` dejó la prueba de sensibilidad `A6K_REGFILE_VENENO`: con
+la variable puesta, un registro **no modelado** que el invitado lee sin haberlo escrito devuelve
+`0xFFFFFFFF` en vez de 0. Servía para saber que el conjunto **no** es inocuo, no para saber cuál manda,
+y además colgaba de `vigila`: cada tanda obligaba a arrancar con la trampa de MMIO armada, y su tabla es
+una búsqueda **lineal sobre 4 096 parejas por acceso** — el arranque pasaba de **18 s a 151 s**, así que
+una tanda de bloques no cabía en una sesión. El parche **`202-veneno-por-bloque`** (sólo instrumento)
+hace dos cosas: admite **rangos** (`A6K_REGFILE_VENENO=0xf3021000-0xf3021354[, …][=VALOR]`, con
+`0xffffffff` por omisión) y lo **desacopla** de `estricto`. Sin la variable no cambia nada de lo que ve
+el invitado; con ella, una tanda de diez arranques cabe en diez minutos.
+
+**(b) Las tres ventanas.** La corrida es `runs/d06-traza-2` —copia del perfil «cámara en uso»
+(`completa.copia_perfil`), tarjeta de la cámara, `-M sony-a6000,…,estricto=trampa,trazas=…`, `-d unimp`
+y `A6K_DEBUG_CONSOLE=1`—, la misma que publicó §17.21; el inventario en crudo, con el lector de cada
+dirección, lo deja ahora `scripts/emu/mmio_inventario.py` en `analysis/emu-mmio-d06/inventario.json`.
+Las ventanas se cortan por el **desplazamiento** del fichero de traza en cada frontera, no por tiempo:
+en esa corrida la ventana `ui` acaba **en el mismo byte** que el arranque (no hubo ni una pareja
+`(pa,pc)` nueva en el menú), así que el desglose por ventana sale del `-d unimp` y los lectores del
+total.  El menú se ha vuelto a medir en esta sesión con la secuencia «M, bajar×2, derecha, bajar, M»
+sobre la pantalla de disparo (`runs/tc-53-control-corto-unimp`): el invitado sigue moviéndose por el
+mismo conjunto de registros.
+
+| ventana | accesos sin modelar | direcciones distintas | parejas (pa,pc) |
+|---|---|---|---|
+| arranque hasta la pantalla de disparo | **807 324** | 21 336 | 7 350 |
+| menú (abrir, moverse, cerrar) | **423 972** | 1 461 | — |
+| un disparo | **75 201** | 3 812 | — |
+
+**(c) El recuento por clase** (23 677 direcciones distintas en total).  La clase (a) son las que ya
+tienen dispositivo: **12** direcciones caen en `cxd90014-sif` (`qemu/hw/misc/cxd90014_sif.c`, `info mtree`)
+y **ninguna** de ellas se lee como 0; el resto de registros que un dispositivo atiende no aparece en el
+inventario, porque no hay accesos sin decodificar que anotar.  Las otras dos clases se deciden con el
+veneno, y ahí está el resultado incómodo: **no hay ninguna dirección que por sí sola cambie la conducta**.
+
+| clase | direcciones | prueba |
+|---|---|---|
+| (a) modelada | 12 (`cxd90014-sif`) + todo lo que un dispositivo atiende y por eso no sale en el inventario | `qemu/hw/misc/cxd90014_sif.c`; `info mtree` de la corrida |
+| (b) lee 0 y da igual | **358** que se leen como 0 sin escribirse nunca + **161** que se leen como 0 tras escribir 0 + **344** que se leen como 0 antes de la primera escritura | 10 tandas con el veneno por bloques; **todas** arrancan en 16,2-22,2 s y **hacen foto en 3,0-4,0 s**, con klog 110-117 y ulog 361-364 |
+| (c) lee 0 y cambia la conducta | **0** direcciones sueltas | las 10 tandas disparan; ninguna se queda esperando |
+| sólo escritura (no hay valor que decidir) | 22 716 | 0 lecturas en las tres ventanas |
+| eco (lee lo que escribió) | 161 de 0 y 442 con valor | el registro-basura devuelve lo último escrito: `0xF3003C28` 13 000 + 13 000 |
+
+El detalle por bloque, con la corrida de cada uno, está en `analysis/emu-mmio-d06/clase-c.json`. Los
+cinco bloques que reparten las 358 (214 + 40 + 40 + 28 + 36), el bloque de las 161 y los cuatro grupos
+de las 344 se envenenaron por separado, y **los diez** llegan a la pantalla y disparan:
+
+| corrida | veneno | pantalla | foto | klog | ulog |
+|---|---|---|---|---|---|
+| `runs/tc-20-control` (control) | — | 20,3 s | 3,5 s | 110 | 361 |
+| `runs/tc-21-A-f3021` | `0xF3021000-0xF3021354` (214) | 18,2 s | 3,5 s | 111 | 364 |
+| `runs/tc-22-B-f30157-2` | `0xF3015700-0xF301579C` (40) | 18,2 s | 3,5 s | 117 | 361 |
+| `runs/tc-23-C-f31157` | `0xF3115700-0xF311579C` (40) | 22,2 s | 3,5 s | 114 | 363 |
+| `runs/tc-24-D-f3003` | `0xF3003300`, `0xF3003538-58`, `0xF3003E04-48` (28) | 22,2 s | 4,0 s | 112 | 362 |
+| `runs/tc-25-E-resto` | los 36 sueltos | 20,4 s | 3,5 s | 113 | 362 |
+| `runs/tc-31-veneno-161` | las 161 «0 tras escribir» | 16,2 s | 3,0 s | 116 | 363 |
+| `runs/tc-40-g1-f280x` | 97 de `0xF2800/2/4/5/6xxx` | 16,2 s | 3,0 s | 111 | 364 |
+| `runs/tc-41-g2-f30f31` | 136 de `0xF30A/0xF3014/0xF3015/0xF31xx` | 16,2 s | 3,0 s | 110 | 363 |
+| `runs/tc-42-g3-f3c0fc0` | 48 de `0xF3C0x` y `0xFC0x` | 18,2 s | 3,5 s | 110 | 362 |
+| `runs/tc-43-g4-resto` | 63 sueltos | 16,2 s | 3,5 s | 110 | 363 |
+| **`runs/tc-30-veneno-todos`** | **las 733 a la vez** | **18,2 s** | **ninguna en 120 s** | 108 | 354 |
+
+**(d) La conjunción, que es lo que queda abierto.** Con **todo** envenenado la cámara arranca igual
+—18,2 s, klog 108, ulog 354, **cero oops y cero reinicios del vigilante**— y **no dispara**; es la
+tercera vez que se mide (`runs/d06-veneno`, `runs/d06-veneno2` y `runs/tc-30-veneno-todos`), y ahora con
+una corrida limpia por el criterio de (e).  Las direcciones que de verdad llegan a devolver
+`0xFFFFFFFF` son **733** (nunca escritas, o escritas a 0 en el momento de la lectura: 151 894 lecturas
+envenenadas, contadas reproduciendo el `-d unimp` de la corrida del inventario), y **están todas** dentro
+de las 10 tandas de la tabla: cada una se envenenó al menos una vez y **ninguna** de esas corridas perdió
+la foto.  O sea que el valor no es inocuo **en conjunto** y no se ha podido atribuir a una dirección ni a
+un bloque: es una conjunción.
+
+Lo que sí se ve es **por dónde** cambia el camino. Comparando `-d unimp` de un control y del veneno total
+(`runs/tc-53-control-corto-unimp` y `runs/tc-54-veneno-todos-corto-unimp`, arranque + menú; las dos con
+el oops conocido de `liro` porque el anfitrión estaba cargado, así que los recuentos se leen como
+«cuántas veces más», no como cifras absolutas), el veneno **lee 61 direcciones que el control no lee** y
+multiplica los sondeos de los bloques de `campig`/ISP:
+
+| dirección | lecturas control → veneno | qué es |
+|---|---|---|
+| `0xF3003C28` | 1 120 → **20 300** | `campig`, registro de estado más sondeado del arranque |
+| `0xF3003300` | 292 → **3 972** | bit 0 del `campig` (getter `0x43AD06E4`, §17.21) |
+| `0xF3015600/04` | 51 → **974** | las dos palabras del lazo de 3 s (`0x43B672AA/BA`) |
+| `0xF3448034` | 35 → **2 002** | bloque `0xF3448`, el mismo patrón de sondeo |
+| `0xF3122300/04/0C` | 112 → **2 384** | segunda unidad `campig` |
+| `0xF3015B88` | 0 → **200** (y 0 escrituras) | **sólo** se lee con el veneno: el invitado entra en una rama de error que con ceros no toma |
+
+El invitado, con `0xFFFFFFFF`, se queda esperando en los lazos de estado del `campig` y acaba tomando
+ramas de error que con 0 no toma.  Modelar eso exige el valor de la cámara: con un número inventado la
+conducta cambia, y el 0 es lo único que se ha medido como bueno.  La petición concreta —direcciones,
+anchura, momento y para qué las lee el invitado— está en **C-32** de `docs/emu/PENDIENTES-CAMARA.md`, y
+el bloque de 0x100 B que copia la tabla sigue siendo **C-27**.
+
+**(e) Lo que hay que saber para repetir esto: con otro QEMU al lado la medida no vale.** Este invitado
+falla la ruta del disparo **sin ninguna palanca** cuando el anfitrión va cargado: en las ocho corridas
+contaminadas de `runs/tc-contaminadas/` la pantalla de disparo tarda **28-41 s** (18-22 s en limpio),
+aparece el oops conocido de `liro` (`0x43A3AA5A`), salta el vigilante (1-3 veces) y **no hay foto** —
+con y sin veneno, o sea que ese «no dispara» no prueba nada.  Criterio que se usó aquí: la corrida vale
+si la pantalla llega en **≤ 25 s** y el vigilante **no** reinicia; por eso cada bloque tiene su corrida
+aceptada y las contaminadas se guardan aparte.  El veneno no depende de la carga; lo que depende es la
+ruta del disparo.
+
+**(f) Lo que no se modela y por qué.** Nada: no hay ni un dato medido de esos 733 registros en el repo
+(las regiones volcadas por service mode son `0xF1000000`, `0xF2000xxx`, `0xF0200xxx` y el ARM7; los
+bloques que el invitado lee como 0 están en `0xF0/F3/FA`, que el `/proc/iomem` de la cámara no declara).
+Se queda documentado y pedido (C-32), con el instrumento listo para el día que llegue el volcado: basta
+`A6K_REGFILE_VENENO=<rango>=<valor>` para probar el valor medido antes de escribirlo en el modelo.
+
+**Límites.** (0) El inventario por ventanas de esta sesión **no se pudo rehacer**: con otro agente
+corriendo tres o cuatro QEMU a la vez la máquina se queda sin memoria y el núcleo mata el QEMU
+(`runs/tc-52-inventario/vm/qemu.log`: `completa: QEMU terminó con código -9`, dos intentos, y con
+`estricto` el arranque no llega a la pantalla ni en 900 s).  Por eso el JSON sale de la corrida de
+§17.21, que se midió en las mismas condiciones y con el mismo instrumento. (1) No se ha hecho la bisección por parejas que cerraría la conjunción: con 733 direcciones
+son ~268 000 parejas, y el camino barato —envenenar bloques— ya está agotado (10 tandas, todas disparan).
+(2) La ventana del menú se midió con la secuencia «M, bajar×2, derecha, bajar, M» sobre la pantalla de
+disparo; otra navegación da otro inventario de esa ventana.  (3) La traza anota una pareja `(pa,pc)` por registro-basura y su tabla es de 4 096: la corrida del
+inventario la llenó (**8 192** parejas entre las dos instancias), así que **27** de las 358 se quedan
+sin lector anotado y el resto está topado; subir la tabla es un cambio de instrumento de una línea.
+(4) Los lectores son los que aparecen en la
+traza (`pc`), sin nombre de función salvo los que ya estaban nombrados en §17.21; nombrar los 214 getters
+del bloque `0xF3021000` exige una sesión REA más.

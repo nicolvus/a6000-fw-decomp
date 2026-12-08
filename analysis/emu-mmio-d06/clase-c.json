@@ -1,0 +1,62 @@
+{
+ "_que_es": "Clasificación de los MMIO sin modelar de la máquina sony-a6000 (D-06, T-C). Medido el 08-12-2026 con el perfil «cámara en uso» y el instrumento de los parches 195 (inventario) y 202 (veneno por bloques). Generado a mano desde las corridas que se citan; el inventario en crudo lo genera scripts/emu/mmio_inventario.py.",
+ "fecha": "2026-12-08",
+ "instrumento": "A6K_REGFILE_VENENO (195 para el total, 202 para rangos)",
+ "ventanas": ["arranque", "menu", "foto"],
+ "criterio_de_corrida": "pantalla de disparo <= 25 s y 0 reinicios del vigilante: con otro QEMU al lado el invitado falla la ruta del disparo sin ninguna palanca (runs/tc-contaminadas/) y la medida no vale",
+ "corridas": {
+  "control": "runs/tc-20-control",
+  "control_con_unimp": "runs/tc-50-control-unimp",
+  "inventario": "runs/tc-52-inventario",
+  "veneno_todos": "runs/tc-30-veneno-todos",
+  "veneno_todos_con_unimp": "runs/tc-51-veneno-todos-unimp",
+  "contaminadas": "runs/tc-contaminadas/"
+ },
+ "control": {"pantalla_s": 20.3, "foto_s": 3.5, "klog": 110, "ulog": 361, "vigilante": 0},
+ "grupos_probados": [
+  {"nombre": "A", "rango": "0xf3021000-0xf3021354", "n": 214, "clase": "b",
+   "corrida": "runs/tc-21-A-f3021", "pantalla_s": 18.2, "foto_s": 3.5, "klog": 111, "ulog": 364,
+   "lector_pc": ["0x43a3a0b6", "0x43a3a1c6"],
+   "que_es": "214 getters de campo de av-cam, uno por registro (ldr r0,[r3,#off] + asrs/ssat), ~293 lecturas por registro en un arranque"},
+  {"nombre": "B", "rango": "0xf3015700-0xf301579c", "n": 40, "clase": "b",
+   "corrida": "runs/tc-22-B-f30157-2", "pantalla_s": 18.2, "foto_s": 3.5, "klog": 117, "ulog": 361,
+   "lector_pc": ["0x439c5350", "0x439c5358"],
+   "que_es": "copia en bloque de 0x100 B (ldm.w/stm.w de 16 B): la tabla que pide C-27"},
+  {"nombre": "C", "rango": "0xf3115700-0xf311579c", "n": 40, "clase": "b",
+   "corrida": "runs/tc-23-C-f31157", "pantalla_s": 22.2, "foto_s": 3.5, "klog": 114, "ulog": 363,
+   "lector_pc": ["0x439c5350", "0x439c5358"],
+   "que_es": "la misma copia en bloque, del gemelo 0xF3115700 (segunda unidad campig)"},
+  {"nombre": "D", "rango": "0xf3003300-0xf3003300,0xf3003538-0xf3003558,0xf3003e04-0xf3003e48", "n": 28, "clase": "b",
+   "corrida": "runs/tc-24-D-f3003", "pantalla_s": 22.2, "foto_s": 4.0, "klog": 112, "ulog": 362,
+   "lector_pc": ["0x439c5354", "0x439c535c", "0x436ca198"],
+   "que_es": "campig: bit 0 de 0xF3003300 (getter 0x43AD06E4), nueve getters de campo sobre 0xF3003538..60 y el bloque 0x3E04"},
+  {"nombre": "E", "rango": "0xf2401000-0xf240100c,0xf2401024-0xf2401028,0xf2401038-0xf2401038,0xf292b000-0xf292b000,0xf2a31190-0xf2a31190,0xf3000e10-0xf3000e10,0xf3000f10-0xf3000f10,0xf3015600-0xf3015604,0xf3015b80-0xf3015b84,0xf3015b8c-0xf3015ba4,0xf30ad00c-0xf30ad00c,0xf3100d10-0xf3100d10,0xf3115b80-0xf3115b84,0xf3115b8c-0xf3115ba4,0xf380200c-0xf380200c,0xf388e00c-0xf388e00c,0xfc098288-0xfc098288", "n": 36, "clase": "b",
+   "corrida": "runs/tc-25-E-resto", "pantalla_s": 20.4, "foto_s": 3.5, "klog": 113, "ulog": 362,
+   "lector_pc": ["0x3f0995c8", "0x43b672aa", "0x43b68548"],
+   "que_es": "los sueltos: ADC 0xF2401xxx, clkgen 0xF2A31190, estado 0xF3015600/04 y 0xF3015Bxx, y uno de io-fa (0xFC098288)"}
+ ],
+ "grupos_extra": [
+  {"nombre": "161 (0 leído tras escribir 0)", "n": 161, "clase": "b",
+   "corrida": "runs/tc-31-veneno-161", "pantalla_s": 16.2, "foto_s": 3.0, "klog": 116, "ulog": 363,
+   "que_es": "registros que el invitado escribe a 0 y luego lee (bajo el veneno también devuelven 0xFFFFFFFF)"},
+  {"nombre": "G1 f280x", "n": 97, "clase": "b", "corrida": "runs/tc-40-g1-f280x",
+   "pantalla_s": 16.2, "foto_s": 3.0, "klog": 111, "ulog": 364},
+  {"nombre": "G2 f30a/f3014/f3015/f31xx", "n": 136, "clase": "b", "corrida": "runs/tc-41-g2-f30f31",
+   "pantalla_s": 16.2, "foto_s": 3.0, "klog": 110, "ulog": 363},
+  {"nombre": "G3 f3c0/fc0", "n": 48, "clase": "b", "corrida": "runs/tc-42-g3-f3c0fc0",
+   "pantalla_s": 18.2, "foto_s": 3.5, "klog": 110, "ulog": 362},
+  {"nombre": "G4 resto", "n": 63, "clase": "b", "corrida": "runs/tc-43-g4-resto",
+   "pantalla_s": 16.2, "foto_s": 3.5, "klog": 110, "ulog": 363}
+ ],
+ "clase_c": [],
+ "conjuncion": {
+  "n": 733,
+  "corrida": "runs/tc-30-veneno-todos",
+  "pantalla_s": 18.2,
+  "foto_s": null,
+  "klog": 108,
+  "ulog": 354,
+  "vigilante": 0,
+  "nota": "las 733 direcciones que bajo el veneno global llegan a devolver 0xFFFFFFFF (nunca escritas o escritas a 0 en el momento de la lectura; 151 894 lecturas en el arranque). Con todas envenenadas el invitado arranca igual (18,2 s, klog 108, ulog 354, sin oops) y NO dispara en 120 s; pero cada una de las 10 tandas que las reparten (arriba) sí dispara en 3,0-4,0 s. No se ha encontrado ninguna dirección ni bloque que por sí solo cambie la conducta: la que cambia es la conjunción, y queda abierta como EMU-FID-MMIO-CONJUNCION."
+ }
+}

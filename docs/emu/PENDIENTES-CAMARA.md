@@ -638,3 +638,35 @@ estado del motor (`201-rc-estado-motor.patch`) **no cambia el síntoma**: 83-84 
 * **Desbloquea:** cerrar el último hueco de la ficha (D-29 en `docs/emu/DIVERGENCIAS.md` y §17.30 de
   `docs/reports/emu-fidelidad.md`) y el criterio de `tests/emu/test_segundo_disparo.py` con el número del LCD
   (hoy: segundo disparo ≤ 10 s, que es una cota, no la medida de la cámara).
+
+### C-32. Los valores reales de los registros que el invitado lee como 0 sin modelar (D-06, T-C)
+
+* **Qué falta:** el contenido **real** de los bloques de periféricos que el invitado lee y el modelo
+  sirve como **0** porque ningún dispositivo los reclama. No es una dirección suelta: son **733**
+  direcciones (la lista, por bloques y con su lector, en `analysis/emu-mmio-d06/clase-c.json` y
+  `analysis/emu-mmio-d06/inventario.json`), y las que de verdad pesan son cuatro:
+  `0xF3021000..0xF3021354` (214 registros, 214 *getters* de campo de `av-cam` en `0x43A3A0xx`,
+  ~293 lecturas de cada uno por arranque), `0xF3015700..0xF30157FF` y `0xF3115700..0xF31157FF`
+  (0x100 B cada uno, copiados en bloque con `ldm.w`/`stm.w` desde `0x439C5350/58`; el primero es
+  **C-27**), `0xF2804000..0xF2805FFF` (88 registros) y los 344 sueltos de `0xF30A/0xF30B/0xF3014/0xF3015/0xF3114/0xF3115/0xF3C0x/
+  0xFC0x` que están en la lista.
+* **Por qué importa:** con todos a `0xFFFFFFFF` la cámara **arranca igual y no dispara** (18,2 s,
+  klog 108, ulog 354, sin oops: `runs/tc-30-veneno-todos`), pero **cada** uno de los 10 bloques en que
+  se han repartido esas 733 direcciones, envenenado por separado, **sí dispara en 3,0-4,0 s**
+  (§17.37 de `docs/reports/emu-fidelidad.md`). O sea que hay un registro (o una combinación de dos) que
+  decide la ruta del disparo y no se puede modelar sin su valor: inventarlo cambia la conducta, y hoy
+  el 0 es lo único que se ha medido como bueno.
+* **Cómo, en la cámara:** con la cámara en la pantalla de disparo y Telnet/REA ya abierto, leer los
+  bloques de la lista en el orden en que están (4 B por registro), guardarlos y **repetir la lectura en
+  tres momentos**: arranque recién llegado a la pantalla de disparo, con el menú abierto y **después de
+  una foto**.  Si el acceso directo a esas ventanas no está permitido, sirve el volcado de RAM del
+  *userland* que ya se toma para otras fichas **mientras el invitado tiene la copia hecha** (la de
+  `0xF3015700` y la de `0xF3021000` se copian en el arranque).
+* **Formato:** por bloque, un `.bin` del tamaño del bloque (o hexadecimal, 16 B por línea) con la PA de
+  origen, el momento (arranque / menú / después de foto) y el firmware; y una línea por bloque con el
+  ajuste de la cámara (modo, ISO, velocidad) si se tomó en el menú.  Nada más.
+* **Riesgo:** nulo: sólo lectura de registros, no se escribe RAM, NVRAM ni firmware.
+* **Qué desbloquea:** modelar con dato medido (no a ciegas) los dos bloques que el invitado copia
+  enteros y el que más lee, y cerrar D-06 con la ruta del disparo dependiendo de valores de la cámara
+  en vez de ceros.  Es además la condición para poder decir si el modelo sirve para probar un ajuste
+  de imagen (D-08/D-09).
