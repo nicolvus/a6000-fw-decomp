@@ -1785,3 +1785,150 @@ se midió con ella, `orden.txt` vuelve a terminar en `190-termistor-imager-adc.p
 (compilado a las 02:13, sin `A6K_WDT_PAUSA` en `sony_a6000.c`) y `tests/emu/test_vigilante_pausa.py` comprueba las
 dos cosas: que la palanca está fuera y que sin ella el vigilante reinicia como en la cámara. Las cifras de D-37
 siguen siendo las de §17.16 y `runs/d37-repro.out`.
+
+### 17.17 EMU-FID-LIRO-OOPS: el oops de `liro-kliro_99` es una división por cero de av-cam (08-12-2026)
+
+D-37 dejó escrito que el vigilante no miente y que lo que lo tumba es un oops de `liro-kliro_99` con
+`PC 0x43a3aa5a`. Medido en bytes y con gdb sobre la máquina en marcha, **ese oops no es un puntero NULL que
+venga de un registro del modelo: es el invitado escribiéndose a sí mismo en la dirección 0 porque ha hecho
+`0/0`.**
+
+**(a) La instrucción, y la base de LIRO que estaba mal.** El `strb` está en `0x43a3aa5a` y el
+`movs r3,#0` que lo alimenta, dos bytes antes:
+
+```
+0x43a3aa4c: push {r3,lr} / movs r0,#1 / bl 0x43560b94 / movs r0,#0 / pop {r3,pc}
+0x43a3aa58: 00 23        movs r3, #0
+0x43a3aa5a: 1b 70        strb r3, [r3]      <-- PC del oops
+0x43a3aa5c: 08 b5        push {r3,lr}       (cuatro stubs: 0x5c, 0x62, 0x68, 0x6e)
+0x43a3aa5e: ff f7 fb ff  bl 0x43a3aa58
+0x43a3aa74: 70 47        bx lr
+```
+
+La base de LIRO es **`0x43541000`**, no `0x43540000`: con la del encargo el fichero saldría en `0x4FAA5A` y
+allí hay `b2 f5 80 7f` (`cmp.w r2,#0x80`). El sitio bueno es **fichero `0x4F9A58`** y coincide byte a byte con
+el `Code: f0a0 2000 bd08 2300 (701b) b508` que imprime el núcleo y con la memoria del invitado. La base la
+confirma el propio klog (`entry_resume:43541078`, `ft_backup … (435410d8-4354141c)`) y `0x43541078` es la
+entrada que el modelo ya conocía. Los **30 bytes** de la trampa son **idénticos** en el `av-cam` de la A6000
+(3.21, `0x43a3aa58`), de la A7S (3.20, fichero `0x4DEA78`) y de la A6300 (2.00, fichero `0x587DE0`), así que
+no es basura ni un salto perdido: es la rutina de pánico de Sony, escrita a mano y compartida por las tres.
+
+**(b) Cómo se entra, y por qué el `LR` es siempre el mismo.** Se entra por el stub `0x43a3aa62`
+(`push {r3,lr}` + `bl 0x43a3aa58`), que deja `LR = 0x43a3aa69`. Por eso el del 07-12
+(`runs/d33g1/klog.txt`), los dos de la palanca (`runs/d37-pausa-20261208-015824/w{0,1}-klog.txt`) y los de
+gdb traen el mismo `LR`. Barriendo los 11,4 MB del fichero, **las únicas referencias** a ese stub son dos
+`B.W`: `0x4355fd48` y `0x4355fff8`.
+
+**(c) La condición es `0/0`, no «divisor cero».** Esas dos ramas son las de divisor cero de libgcc:
+
+```
+0x4355faf0  __aeabi_uidiv:  subs r2,r1,#1 / it eq / bxeq lr / blo.w 0x4355fd42
+0x4355fd42                  cbz r0, 0x4355fd48   ; dividendo 0 -> trampa
+0x4355fd44                  mov.w r0,#-1         ; dividendo != 0 -> devuelve -1
+0x4355fd48                  b.w  0x43a3aa62
+0x4355ffea  __aeabi_idiv:   cmp r0,#0 / it gt / it lt / b.w 0x43a3aa62
+```
+
+Con divisor 0 y dividendo distinto de 0 el helper **devuelve −1 y no mata**. Sólo el `0/0` cae en la trampa.
+Medido con gdb, punto de parada en `0x43a3aa58` antes del `movs`: `r0=0`, `r1=0`, y `r2=0xffffffff`
+(`__aeabi_uidiv`) o `r2=0xb0` (`__aeabi_idiv`).
+
+**(d) Los dos sitios vivos que dividen cero entre cero.** Con el `LR` de la trampa se identifica el llamante,
+y en 13 botas con gdb salieron dos:
+
+| sitio | función | operación | registro de entrada |
+|---|---|---|---|
+| `0x43b28e08` | `FUN_43b28d88` | `ldrsb X[0xa] << 8` / `ldrb X[0xc]` → `[r5+6]` | `X = FUN_438fb004()` |
+| `0x4379c1d8` | `FUN_4379bb90` (productor YC/VD) | `(ctx[0x2c][0x5c] << 4) / ctx[0x2c][0x58]` → u16 en `[0x43e9f178+0x6c]` | `ctx` |
+
+`FUN_438fb004` es un accesor de dos ranuras del GOT `0x4401eee4` (`+0x7a24` y `+0xba4`) elegidas por el byte
+de `0x43fa28a6`; `FUN_43b28d88` vuelca ese registro en un bloque de registros del imager que acaba en un búfer
+del núcleo (`0x83344…`).
+
+**(e) El registro llega a cero desde el backup cálido del propio invitado, no de un registro del modelo.**
+Con gdb, en el sitio `0x43b28e08`: `X = 0x43f7f5ee` **todo a cero**, su gemelo de la otra rama
+(`0x43f7f5c6`) también, y la bandera que elige rama (`0x43fa28a6`) a 0. Un **watchpoint de escritura** sobre
+`X` durante una bota entera salta **una sola vez**, con `pc=0x4017c518` (núcleo): es el `memcpy` del
+`cp_backup` que LIRO anuncia al reanudar,
+
+```
+[LIRO]: liro resume (WBI)
+ft_backup c2af6000 size:836 (435410d8-4354141c)
+cp_backup c2fff000 size:1416487 (43f430d9-4409ce00)
+```
+
+Nada más escribe ese bloque en toda la bota. Es decir: **no hay un dispositivo del modelo devolviendo cero en
+ese instante; el bloque de parámetros de LIRO ya viene a cero en la copia de arranque cálido que el invitado
+restaura**, y la conversión lo divide por sí mismo. Eso cambia el sitio donde hay que mirar: el WBI
+(`wbimem=0x500000@0x82FC0000` → `0x43f430d9`) y no el GIC, el ADC ni ningún registro del imager. Queda
+**ABIERTO** con esa dirección escrita (ver más abajo).
+
+**(f) Por qué unos arranques sí y otros no.** El registro está a cero **siempre**; lo que cambia es si la
+conversión llega a ejecutarse. En las botas con gdb: 5 de 13 intentos paran en la trampa (38 %), y en las que
+no paran el breakpoint de `0x43b28df4` no se alcanza en la ventana medida. Con la máquina cargada (dos
+análisis de Ghidra a la vez) la proporción baja, así que el «a veces» es de **cuándo se ejecuta el camino**,
+no de qué valor tiene el registro.
+
+**(g) Cierre: 16 arranques con `hilos=2`.**
+
+`completa.arranques_perfil(16, …, hilos=2)` sobre copias de la maestra y la tarjeta de la cámara, con la pila que
+termina en `190` (`runs/liro-oops-16-20261208-024407`, tabla en `runs/liro-oops-16.out`, 382,8 s):
+
+| arranque | pantalla_s | foto_s | intento | `watchdog expired` | oops | `oops_pc` |
+|---|---|---|---|---|---|---|
+| b0 | 20,1 | 4,0 | 0 | 0 | 0 | — |
+| b1 | 20,1 | 4,0 | 0 | 0 | 0 | — |
+| b2 | 36,8 | 4,4 | 0 | 1 | 2 | `0x43a3aa5a` |
+| b3 | 22,1 | 4,0 | 0 | 0 | 0 | — |
+| b4 | 38,3 | 3,6 | 0 | 1 | 2 | `0x43a3aa5a` |
+| b5 | 26,1 | 4,0 | 0 | 0 | 0 | — |
+| b6 | — | — | — | 1 | 4 | `0x43a3aa5a` ×2 |
+| b7 | 26,2 | 4,0 | 0 | 0 | 0 | — |
+| b8 | 24,1 | 4,0 | 0 | 0 | 0 | — |
+| b9 | 24,5 | 3,6 | 0 | 0 | 0 | — |
+| b10 | 24,2 | 4,0 | 0 | 0 | 0 | — |
+| b11 | 38,2 | 4,0 | 0 | 1 | 2 | `0x43a3aa5a` |
+| b12 | 38,7 | 4,0 | 0 | 1 | 2 | `0x43a3aa5a` |
+| b13 | 38,3 | 4,0 | 0 | 1 | 2 | `0x43a3aa5a` |
+| b14 | 24,5 | 3,6 | 2 | 1 | 0 | — |
+| b15 | 24,1 | — | — | 1 | 0 | — |
+
+Resumen: **`{"total": 16, "vigilante": 8, "oops": 6, "oops_trampa": 6, "sin_pantalla": 1, "sin_foto": 2}`**.
+Tres lecturas que salen de la tabla:
+
+1. **Los 6 arranques con oops son la trampa** (`oops_trampa = 6 = oops`): en 16 arranques no ha aparecido ni un
+   oops de otra familia. Los 6 llevan su `watchdog expired`, así que **6 de los 8 reinicios quedan explicados
+   por este camino** (el anillo se borra en cada reset: b14 y b15 reinician sin oops en el anillo, el caso que
+   ya dejó escrito D-37).
+2. **El reinicio cae antes del disparo**, por eso la foto sale igual: los arranques con oops llegan a la
+   pantalla de disparo en 36-38 s (arrancaron dos veces) y los limpios en 20-26 s; aun así **14 de 16 hacen
+   foto** (b6 se quedó sin pantalla y b15 sin foto en el intento medido).
+3. **No se llega al criterio de cierre de la ficha** (0 reinicios por vigilante en 16): sigue en **8 de 16**,
+   igual que la medida de D-37. Lo que cambia es que ya no es «un oops de origen desconocido».
+
+**(h) Lo que sí se cambió.** `arranques_perfil` contaba `oops` con cualquier `Unable to handle kernel`, y eso
+mezclaba familias. Ahora cada arranque deja **`oops_pc`** (el `PC is at` de cada oops) y el resumen
+**`oops_trampa`**, con `completa.TRAMPA_DIV0 = "0x43a3aa5a"`. Es lo que permite firmar la tabla de arriba sin
+leer 16 anillos a mano, y lo que hará visible el día que aparezca un oops de otra familia.
+`tests/emu/test_liro_oops_div0.py` fija el campo **y** los bytes de la trampa (los 30 bytes, que las únicas
+referencias al stub son los dos `B.W` de las rutas de divisor cero, y que la base de LIRO es `0x43541000`).
+Falla antes del cambio.
+
+**(i) Lo que queda abierto, y por qué no se toca el modelo.** El hueco no está en un dispositivo: está en el
+**contenido de la copia cálida de LIRO** que el invitado restaura (`cp_backup …(43f430d9-4409ce00)`, origen
+`wbimem=0x500000@0x82FC0000`). Ahí el bloque de parámetros del imager está a cero y la conversión lo divide por
+sí mismo; el modelo no participa en ese valor. Cerrarlo exige comparar ese bloque con el de una copia cálida de
+la cámara — que en este árbol no está: los `wbi1` versionados son los del actualizador (`analysis/camera-dumps/
+20261128-{411,412}-wbi1`, sin los patrones de LIRO) y la NAND guarda el WBI **comprimido** (los seis patrones de
+`0x43f4…0x4409` no aparecen en claro en `runs/esc184/escalera.nand` ni en `perfil-camara/perfil.nand`). Ficha
+nueva: **EMU-FID-LIRO-WBI**. Y una nota de método: el «NULL pointer» del klog engaña — aquí el invitado escribe
+en 0 a propósito, así que buscar un registro del modelo que «devuelva 0» no llevaba a ninguna parte.
+
+**Sesión REA.** Se abrió **una** (`session_daemon.py` sobre `av-cam.bin`, base `0x43541000`) y se cerró; el
+motor frío tarda ~500 s (`analysis_ready cold_s: 506`). Las conclusiones de arriba salen de **bytes + gdb**; la
+sesión sirvió para confirmar `FUN_4379bb90` como productor YC/VD (ya documentado en
+`docs/capture/s33-yc-rendezvous-producer.md`). Dos averías del propio demonio, para el que venga:
+`q.py` espera una **lista** de llamadas (con `{"calls": …}` se come el objeto y muere con
+`TypeError: string indices must be integers`) y una conexión que se cierra sin enviar la línea deja el bucle
+`while not data.endswith(b"\n"): data += c.recv(...)` girando para siempre y bloquea el `listen(4)` (matado por
+PID; la siguiente sesión hay que abrirla con un cliente que siempre mande la línea).
