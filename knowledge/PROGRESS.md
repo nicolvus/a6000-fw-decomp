@@ -2222,7 +2222,8 @@ que añade 8 candidatas y deja `triage.json` en 1829 filas (1252 `VIGENTE`, 408 
 
 **(g) Disco y limpieza.** `btrfs filesystem du -s` de la caché: **21,40 GiB / 7,80 exclusivos** antes y **23,47 GiB /
 7,84 exclusivos** después; de las corridas sólo queda lo que se guarda (`perfil.json`, `klog.txt`, capturas, `qemu.log`):
-`runs/cierre-20261208` 820 KiB, `runs/tiempos-cierre-20261208` 24 KiB. `runs/acept-cierre-20261208` (61 GiB aparentes,
+`runs/cierre-20261208` 820 KiB, `runs/tiempos-cierre-20261208` 24 KiB; con los `*.nand` y `sd.img` borrados, el `du`
+queda en **22,33 GiB / 7,70 exclusivos** y no queda ningún `*.nand` ni `sd.img` en las tres carpetas. `runs/acept-cierre-20261208` (61 GiB aparentes,
 161 MiB exclusivos) pierde sus `*.nand` y `sd.img` al cerrar, igual que los dos QEMU sueltos que había de sesiones
 anteriores (muertos por PID, no con `pkill -f`). `pgrep -ax qemu-system-arm` = 0. Las maestras
 `runs/esc184/{escalera.nand,perfil-camara/}` intactas (sólo se copian).

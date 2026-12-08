@@ -3574,7 +3574,9 @@ verde la cita `EMU-428`.
 empezar y **23,47 GiB (7,84 exclusivos)** al cerrar; lo que queda de las corridas es lo que se guarda
 (`perfil.json`, `klog.txt`, capturas y `qemu.log`): `runs/cierre-20261208` 820 KiB, `runs/tiempos-cierre-20261208`
 24 KiB y `runs/acept-cierre-20261208` 161 MiB exclusivos **antes** de borrar su `*.nand` y sus `sd.img`
-(61 GiB aparentes), que se borran al cerrar. `pgrep -ax qemu-system-arm` = **0**. Las maestras
+(61 GiB aparentes), que se borran al cerrar: con ellos borrados, `btrfs filesystem du -s` queda en
+**22,33 GiB (7,70 exclusivos)**, 0 `*.nand` y 0 `sd.img` en las tres carpetas de la sesión.
+`pgrep -ax qemu-system-arm` = **0**. Las maestras
 `runs/esc184/escalera.nand` y `runs/esc184/perfil-camara/` no se tocaron (sólo se copian).
 
 Lo que se deja **sin commitear a propósito**: las transcripciones de sesiones REA
