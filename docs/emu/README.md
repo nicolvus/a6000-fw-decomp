@@ -317,6 +317,13 @@ deja de avanzar, `UMBRAL_ATASCO_S` = 240 s sin mover el anillo del núcleo (`klo
 una escalera `--usb` eran esa espera muerta —la NAND no se escribía desde las 04:39:46 y la corrida
 acabó a las 05:08:21—, mientras que la instalación de Darwin, que sí hace trabajo, son 23,3 min.
 
+**No midas el sellado con `A6K_DEBUG_CONSOLE=1`.** Con la consola de depuración puesta, las **4 de 4**
+escaleras por USB de `runs/d35` completan sus cinco pasos (`stage 1` ×5, `stage 2` ×4, el último
+`LD3: Load Image WBI0`) y se quedan ahí: el anillo del núcleo clavado en 344-345 líneas con
+`[ 4.4] Restarting system.`, CPU0 en reposo y sin `SSBI Create Completed!`. Sin ella, la misma escalera
+sella a los **90 s** de instalar con `klog` de ~1 600 líneas (`runs/d35c`). La corrida lo avisa en su
+JSON (`aviso_consola`) y lo abierto es *por qué* lo impide (`EMU-FID-ESCALERA-CONSOLA`).
+
 Con `--updater` (o `--usb`) deja `/setting/updater/mode`, que es lo que el actualizador escribe antes de
 reiniciar: Loader3 entonces arranca el **núcleo del actualizador** (`nflasha1:/boot/vmlinux.bin`, 977 KB)
 en vez del de la cámara (3,4 MB), que es el camino real de la escalera.

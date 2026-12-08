@@ -1478,6 +1478,14 @@ def escalera(paquete: Path | None, carpeta: Path, *, setting: list[Path] = (), m
            "nota_fidelidad": None if fiel else
            "el devinfo NO es el de la cámara: la escalera se corre con `antiguo` porque con el real no "
            "sella (D-30, C-17); el sellado no predice la cámara en este punto"}
+    if os.environ.get("A6K_DEBUG_CONSOLE"):
+        # D-35: la consola de depuración cambia el `console=` del invitado y la escalera por USB deja de
+        # sellar — 4 de 4 corridas con consola terminan sus 5 pasos y se quedan en `Restarting system`
+        # (`klog` 344-345, sin `SSBI`), frente a las que sellan sin ella a los 90 s de instalar. Se dice
+        # en el JSON para que un `sellada: false` de una corrida con consola no se lea como del modelo.
+        res["aviso_consola"] = ("`A6K_DEBUG_CONSOLE=1`: con la consola de depuración puesta la escalera "
+                                "por USB no sella (4 de 4 medidas, D-35/`EMU-FID-ESCALERA-CONSOLA`); "
+                                "para medir el sellado, sin consola")
     if res["esperando_pc"]:
         # D-18: esto es el modo actualización del actualizador esperando al PC, no una escalera rota.
         res["nota_updater"] = (

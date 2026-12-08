@@ -117,3 +117,16 @@ def test_escalera_corta_por_atasco_y_lo_dice_en_su_json():
     assert 'corte = "atasco"' in trozo
     assert '"corte": corte' in trozo
     assert trozo.index('corte = "atasco"') < trozo.index("escalera.json")
+
+
+def test_la_consola_de_depuracion_se_avisa_en_el_json():
+    """Con `A6K_DEBUG_CONSOLE=1` la escalera por USB no sella (4 de 4): la corrida lo dice sola.
+
+    Medido el 08-12: las cuatro corridas de `runs/d35` con consola terminan sus 5 pasos y se quedan en
+    `Restarting system` (344-345 líneas de `klog`, sin `SSBI`), y las que sellan —`runs/esc184`,
+    `esc-h1`, `esc-h2`— no llevaban consola. Un `sellada: false` así no es del modelo.
+    """
+    fuente = (RAIZ / "scripts/emu/completa.py").read_text(encoding="utf-8")
+    trozo = fuente[fuente.index("def escalera("):fuente.index("class Servicio:")]
+    assert 'os.environ.get("A6K_DEBUG_CONSOLE")' in trozo
+    assert "aviso_consola" in trozo
