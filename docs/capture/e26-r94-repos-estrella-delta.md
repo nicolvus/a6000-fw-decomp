@@ -205,3 +205,41 @@ Si el FeatureId de EFCS fuera su aviso `0x83f6` − `0x8000` (hipótesis), la ca
   `libObj` con constante no usan esos ids, y el aviso `0x8148` solo sale una vez en `CautionConfig`, sin contexto claro.
 - Que `libObj` active `0xa83` al poner Silent ON se infiere de la ruta genérica `0x968dbc` → `0xa10572` →
   `ChangeInhFactorStatus`; no se ha trazado en vivo.
+
+## 7. Resultado E26-R94-INH-FEAT (07-12-2026): las características que inhibe Silent son la NR larga, y medido en el arnés
+
+**Estado:** CERRADO. Nombres sacados del código (no por correlación) y comportamiento medido en el arnés G22.
+
+**Cómo se nombra una característica.** El descriptor `D[pid]` de `viewUnified2` (copia de
+`CmnViewProcessDataElementNormal`) lleva `+0x14` = número de comprobaciones, `+0x8` = FeatureIds, `+0xc` = FactorIds
+(`getDataInhIdNum`/`getDataInhFeatureId`/`getDataInhFactorId`, `cmn_view_processDataMgr+0x756e8…0x757cc`).
+De los 233 pids, 64 tienen comprobaciones. La hipótesis «aviso − `0x8000`» del §6 queda **descartada**.
+
+| FeatureId | Qué es | Evidencia |
+|---|---|---|
+| `0x146` | Fila **RR exp. larga** (Long Exposure NR) | `D[0x1b]` («Long Exposure NR») comprueba `(0x146, 0xd02 = cualquier factor)` |
+| `0x148` | Opción **Activar** de RR exp. larga | `CustomLongExposureNR::isValueGrayedOut(0)` → `WrapperSettingUtil::isInhOn(…, 0x148)` (`+0x6949c`) |
+| `0x16` | Característica genérica de grabación | La consultan `recUtil`, las vistas y `cmn_view_processDataMgr` con `(0x16, factor 3)`, y el pid interno `0xf` (sin fila de menú) |
+
+EFCS (pid `0x46`) es un elemento `Normal` con **0** comprobaciones: la tabla de fábrica no puede ponerlo en gris; el
+gancho de `isGrayedOut` de G30 es la única vía.
+
+**Medido en el arnés** (perfil `silentnr`, firmware de fábrica; Silent enviado como el mensaje de serie con el comando
+`Z 768e 9983=451` del shim, que sale con la siguiente orden de la UI):
+
+| Paso | «RR Exp.Larga» | NVRAM `0x1070b2c` |
+|---|---|---|
+| Antes | Activar, normal ([1](../../reports/evidence/e26-r94-exc-silent/1_nr_activar.png)) | `01` |
+| Silent ON (`0x451`) | **Desactivar y en gris** ([2](../../reports/evidence/e26-r94-exc-silent/2_silent_on_nr_gris_off.png)) | `01 → 02` |
+| Silent OFF (`0x450`) | **Activar** otra vez, sin gris ([3](../../reports/evidence/e26-r94-exc-silent/3_silent_off_nr_restaurada.png)) | `02 → 01` |
+
+`0x1070107` (RR ISO alta) también cambia, pero porque lo toqué a mano para disparar la orden
+([`nvram_arnes.json`](../../reports/evidence/e26-r94-exc-silent/nvram_arnes.json)). La cámara guarda el valor anterior de la
+NR larga y lo restaura al quitar Silent. Ninguna otra fila de la página cambió.
+
+**Consecuencia para el CFW.** Con la fila Silent del CFW (mismo mensaje `0x768e`), el usuario verá la NR de larga
+exposición en gris y desactivada mientras Silent esté activo, y recuperará su valor al desactivarlo. No hay que tocar
+nada para ese comportamiento; sí sigue haciendo falta el gancho de G30 para el gris de EFCS.
+
+**Límites.** Arnés sin av-cam: se mide la UI y el respaldo, no el disparo. No se ha medido con la fila Silent del CFW
+instalada, sino con el mensaje equivalente; tampoco en la cámara.
