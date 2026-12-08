@@ -147,6 +147,12 @@ def cmdline_maquina() -> str:
     return " ".join(" ".join(re.findall(r'"([^"]*)"', trozo[:trozo.index(";")])).split())
 
 
+# D-24: duración de la pulsación de la palanca, en ms, por intento. 300 basta (medido 3 de 3 el
+# 08-12, `runs/d24` y `runs/d24b`); 600 es el margen que ya había y cubre un invitado que esté
+# entrando en suspensión.
+PALANCA_MS = (300, 600, 600)
+
+
 def maestras() -> list[Path]:
     """Las NAND de **solo lectura** del arnés: la sellada y el perfil «cámara en uso».
 
@@ -340,16 +346,20 @@ class Sesion:
         """Longitud actual del log de QEMU, para pasársela a `espera(..., desde=marca())`."""
         return len(self.qemu_log())
 
-    def apaga(self, espera: int = 30, intentos: int = 3) -> bool:
+    def apaga(self, espera: int = 30, intentos: int | None = None) -> bool:
         """Apagado normal (palanca ON/OFF): la cámara guarda sus ajustes y su imagen de reposo en la NAND.
 
-        Se mantiene la palanca 600 ms y se reintenta: si el invitado está entrando en suspensión
-        (`PM: Suspending console(s)`), la pulsación de 300 ms se pierde y el apagado no llega (medido
-        el 07-12 tras el asistente de fecha, con el chip de la cámara).
+        La pulsación **no necesita 600 ms** (D-24, medido el 08-12): con el chip de la cámara, 300 ms
+        apagan en 3,5 s las 3 veces probadas (2 en la pantalla de disparo y 1 justo al aceptar el aviso
+        de PlayMemories, `runs/d24` y `runs/d24b`: el invitado pide `stay off (poff=auto, off data
+        latched, next 0x21, sus_error 0)` y el sub-micro apaga con `factor 7, warm`). Las 600 ms siguen
+        ahí como **margen** y como segundo y tercer intento: la única pulsación perdida que se midió
+        (`runs/d33-final-1`, 07-12) fue en un arranque que además tomó el reinicio del vigilante
+        (`EMU-FID-LIRO-OOPS`), no por la duración. Se espera el evento, no un tiempo fijo.
         """
-        for _ in range(intentos):
+        for ms in (PALANCA_MS if intentos is None else PALANCA_MS[:intentos]):
             desde = self.marca()
-            self.tecla("o", 600)
+            self.tecla("o", ms)
             if self.espera("sub-micro power off", tope=espera, desde=desde) is not None:
                 return True
         return False
@@ -1270,6 +1280,20 @@ def atasco(avance: list[dict], quieto_s: float, umbral: float = UMBRAL_ATASCO_S)
             "umbral_s": umbral}
 
 
+def puerto_libre() -> int:
+    """Un puerto TCP libre en 127.0.0.1, para el cable USB virtual de `escalera` (D-35).
+
+    El modelo escucha el gadget en `usb-socket=127.0.0.1:PUERTO` y `pmca-console.py` se conecta ahí:
+    con el puerto fijo, dos escaleras a la vez se pisan y una de las dos no arranca.
+    """
+    s = socket.socket()
+    try:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+    finally:
+        s.close()
+
+
 def esperando_pc(qemu_log: str) -> bool:
     """El actualizador está en modo actualización esperando al PC, no sellando (D-18).
 
@@ -1337,7 +1361,7 @@ def _firmware(s: Sesion, dat: Path, puerto: int, log: Path, minutos: float = 40)
 
 
 def escalera(paquete: Path | None, carpeta: Path, *, setting: list[Path] = (), minutos: float = 20,
-             dump: Path | None = DUMP, usb: bool = False, puerto: int = 7643,
+             dump: Path | None = DUMP, usb: bool = False, puerto: int | None = None,
              updater: bool = False) -> dict:
     """Instala, deja correr la escalera BIS sin tocar nada hasta `SSBI Create Completed!` y vuelca nflasha5.
     usb=True instala el .dat por el cable USB virtual con el actualizador de Sony (Darwin) sobre la NAND de la cámara,
@@ -1349,6 +1373,7 @@ def escalera(paquete: Path | None, carpeta: Path, *, setting: list[Path] = (), m
     # `rtc-lost=on` va por defecto en `Sesion`: la WBI de la cámara se sella con la palabra de traspaso
     # 0x800210E4 = 1 (reloj sin fijar; medido en la 4.11 sellada en cámara). Con 0, udate toma el reloj del
     # submicro emulado y la WBI difiere de la de la cámara.
+    puerto = puerto or puerto_libre()       # dos escaleras a la vez no pueden compartir el cable
     extra = ("-M", f"sony-a6000,usb-socket=127.0.0.1:{puerto}") if usb else ()
     if traza := os.environ.get("A6K_TRACE"):     # p. ej. `cxd_nand_*`: la traza va a CARPETA/vm/qemu.log
         extra = (*extra, "-trace", f"enable={traza}")
@@ -1561,6 +1586,8 @@ def main() -> int:
         if nombre == "escalera":
             a.add_argument("--minutos", type=float, default=20)
             a.add_argument("--usb", action="store_true", help="instalar el .dat por el cable USB virtual (Darwin)")
+            a.add_argument("--puerto", type=int, default=None,
+                           help="puerto del cable USB virtual (por omisión, uno libre: dos escaleras a la vez)")
             a.add_argument("--updater", action="store_true",
                            help="deja /setting/updater/mode y arranca el núcleo del actualizador: Darwin se "
                                 "queda esperando al PC (`Darwin: state 4`) e informa `esperando_pc`; para "
@@ -1703,7 +1730,8 @@ def main() -> int:
             print(nand(paquete, x.salida, dump=dump, setting=x.setting))
         else:
             print(json.dumps(escalera(paquete, x.salida, setting=x.setting, minutos=x.minutos, dump=dump,
-                                      usb=x.usb, updater=x.updater), indent=1, ensure_ascii=False))
+                                      usb=x.usb, puerto=x.puerto, updater=x.updater),
+                             indent=1, ensure_ascii=False))
     return 0
 
 
