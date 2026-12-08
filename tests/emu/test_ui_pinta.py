@@ -45,10 +45,10 @@ def test_el_termistor_de_caja_no_vale_cero_y_lleva_el_codigo_medido():
     # (tests/emu/test_vigilante_pausa.py)
     # 194 (snapshot: estado de los dispositivos) y, detrás, las palancas medidas del 08-12:
     # 195 (inventario de MMIO, D-06), 196 (térmica, D-05), 197 (objetivo, D-07), 198 (trabajo del
-    # invitado, D-37) y 199 (copia cálida de LIRO, EMU-FID-LIRO-WBI).
-    assert pila[-5:] == ["195-mmio-inventario.patch", "196-palancas-termicas.patch",
+    # invitado, D-37), 199 (copia cálida de LIRO, EMU-FID-LIRO-WBI) y 200 (reloj de la reanudación).
+    assert pila[-6:] == ["195-mmio-inventario.patch", "196-palancas-termicas.patch",
                          "197-palancas-lente.patch", "198-vigilante-trabajo-del-invitado.patch",
-                         "199-copia-calida-y-escritor.patch"]
+                         "199-copia-calida-y-escritor.patch", "200-palanca-reloj-dilata.patch"]
     assert pila.index("194-snapshot-dispositivos.patch") < pila.index("195-mmio-inventario.patch")
     assert pila.index("184-nand-chip-de-la-camara.patch") < pila.index("189-sd-capacidad-de-la-camara.patch")
     assert pila.index("127-nand-huecos.patch") < pila.index("184-nand-chip-de-la-camara.patch")

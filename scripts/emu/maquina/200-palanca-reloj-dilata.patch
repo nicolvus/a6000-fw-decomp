@@ -1,0 +1,472 @@
+# 200 — La palanca del reloj: comprimir o dilatar la ventana de la reanudación (D-37)
+#
+# El problema que mide.  Tras la reanudación el invitado tiene una carrera entre dos tareas
+# suyas: el **lector** del bloque de parámetros del imager (cliente LIRO, hilo `liro-kliro_99`,
+# `osal_snd_sync_msg` → `FUN_43b28d88`, lecturas en 0x43b28dd2/df4/df8 sobre el puntero del slot
+# 0x44026908 = el registro 0x43f7f5ee) y el **primer relleno** de `av-cam` (`FUN_437b4df0` → … →
+# `FUN_438fb0cc`, escritura en pc=0x438fb0e6, 15 Hz).  Los dos son RAM→RAM disparados por un
+# callback de runtime: no hay MMIO ni IRQ en las dos cadenas, así que lo único que decide el
+# orden es cuándo arranca cada tarea tras el resume.  Si el lector llega antes, lee el registro a
+# cero, se divide 0/0 y el invitado toma la trampa de Sony (PC 0x43a3aa5a); en su camino de error
+# se queda con las interrupciones cortadas y el vigilante vence a los 500 ms (D-37).  Medido: 8
+# oops y 7 reinicios de 16 arranques en el defecto.
+#
+# Los números que se quieren mover.  En los 16 arranques medidos el relleno mantiene su horario
+# (resume→1er relleno 320 ms de media, igual en buenos y en malos) y el que se mueve es el lector
+# (resume→1ª lectura 351 ms en los buenos y 278 ms en los malos; e−d bimodal con un hueco vacío
+# de 44 ms; 5 malos de 16 y lectura con 0x0000 en 5 de 5).  En la cámara, `cp_backup` → `liro
+# resume complete` son 30,469 ms de reloj del invitado (`analysis/camera-dumps/
+# senser-shell-20261020-180946/shell.txt` líneas 27553/27555, 0 oops en 27 577 líneas).
+#
+# Lo que añade esta palanca.  Sin `-icount` el reloj virtual de QEMU **es** el del anfitrión, así
+# que no se puede cambiar cuántas instrucciones del invitado caben por milisegundo virtual; lo que
+# sí se puede es cambiar **cuánto avanza el reloj del invitado por cada ms virtual**, que es la
+# misma proporción vista desde el otro lado.  `A6K_RELOJ_DILATA=<factor>` (0 < factor <= 100)
+# escala la base de tiempo del bloque `cxd4115` —el reloj del núcleo (`hwtimer0..3`, tic de 10 ms)
+# y el de `udelay` (`cxd4115_read_cycles`)— **solo** durante la reanudación:
+#
+#   factor 2   → el invitado ve 2 ms por cada ms virtual: la mitad de trabajo por ms suyo
+#                 (comprime la ventana; el lector debería llegar más tarde en ms del invitado)
+#   factor 0,5 → el doble de trabajo por ms suyo (la dilata; el lector debería adelantarse)
+#   factor 1   → el defecto: no se crea nada y no se ejecuta la conversión
+#
+# El **vigilante** es otra instancia del mismo bloque (0xF2402000, propiedad `watchdog`) y va
+# escalado con el resto a propósito: si se dejara en ms virtuales, su umbral dejaría de medir ms
+# del invitado y la palanca lo haría más o menos permisivo por la puerta de atrás.  Así su `cmp`,
+# su IRQ y su reinicio siguen midiendo lo mismo —los 500,5 ms de silencio del invitado de la ficha
+# D-37— y lo único que cambia es a qué velocidad pasan los ms del invitado (medido con factor 2:
+# vence a los 250 ms virtuales, que son los mismos 500,5 ms del invitado).
+#
+# Cómo se enciende y qué deja:
+#
+#   A6K_RELOJ_DILATA=<factor>          el factor de la ventana (apagada si no está)
+#   A6K_RELOJ_DILATA_FICHERO=<ruta>    una línea `t=<ms virtuales> factor=… …` por evento
+#
+# La ventana la abre un **gancho de escritura** sobre el anillo del klog (0x834E0000: 128 KiB de
+# DDR servidos por una región de E/S solapada, el mismo patrón que `A6K_WATCH_CALIDA` de la palanca
+# 199, que reenvía el acceso a la RAM byte a byte) en el instante en que el invitado escribe la
+# línea `liro resume`, y la cierra un latido de 2 ms 1 s después de `liro resume complete`.  No se
+# abre con el latido porque **medido** se retrasa hasta 816 ms con el anfitrión cargado: con ese
+# retraso la ventana se abriría después de la carrera que se quiere medir.  Si el SoC se reinicia a
+# mitad, se cierra y no se vuelve a abrir en ese proceso.
+#
+# Aviso para quien lea los tiempos: dentro del resume el reloj del invitado **salta** (~100-165 ms
+# en menos de 1 ms virtual), así que el tramo `cp_backup` → `liro resume complete` que se lee en el
+# klog no es tiempo transcurrido.  La ventana se ancla en el reloj virtual de QEMU, que es el único
+# que no salta.
+#
+--- a/qemu/hw/arm/sony_a6000.c
++++ b/qemu/hw/arm/sony_a6000.c
+@@ -42,6 +42,7 @@
+ #include "hw/misc/unimp.h"
+ #include "hw/arm/boot.h"
+ #include "hw/arm/a6k_traza.h"
++#include "hw/arm/a6k_reloj.h"
+ 
+ /* set by the CXD4115 watchdog channel when it resets the SoC (R_REQ) */
+ extern bool cxd4115_wdt_reset_requested;
+@@ -4901,6 +4902,225 @@
+                 "volcados con prefijo %s", A6K_C199_PERIODO_MS, a6k_c199_pref);
+ }
+ 
++/*
++ * 200 — La palanca de dilatación del reloj virtual en la ventana de la reanudación
++ * (D-37 / EMU-FID-LIRO-OOPS).
++ *
++ * La carrera medida es entre el lector del bloque de parámetros del imager (cliente LIRO,
++ * `liro-kliro_99`) y el primer relleno de `av-cam` (pc=0x438fb0e6, 15 Hz): si el lector lee
++ * antes, el registro `0x43f7f5ee` todavía está a cero, se divide 0/0 y el invitado toma la
++ * trampa de Sony (PC 0x43a3aa5a); con el invitado en su camino de error el vigilante vence a
++ * los 500 ms y reinicia.  En la cámara el tramo `cp_backup` → `liro resume complete` dura
++ * 30,469 ms; en el emulador, 111-279 ms, o sea 3,6-9× más ms **virtuales** para el mismo
++ * trabajo.  La hipótesis es que la proporción entre reloj virtual y trabajo del invitado
++ * decide el orden, y esta palanca es la que la mueve.
++ *
++ * `A6K_RELOJ_DILATA=<factor>` (0 < factor <= 100; apagada por omisión) escala la base de
++ * tiempo del bloque `cxd4115` —reloj del núcleo, `udelay` y vigilante, ver
++ * `include/hw/arm/a6k_reloj.h`— **solo** entre la línea `liro resume` del klog del invitado y
++ * 1 s después de `liro resume complete`.  Factor 2 = el invitado ve 2 ms por cada ms virtual
++ * (la mitad de trabajo por ms suyo, «comprime»); factor 0,5 = el doble de trabajo por ms
++ * suyo («dilata»).  El factor 1 es el defecto y no hace nada: ni latido ni aritmética.
++ *
++ * `A6K_RELOJ_DILATA_FICHERO=<ruta>` deja una línea por evento (`t=<ms virtuales> …`) para
++ * poder fechar la ventana de cada arranque sin depender del `info_report` del log de QEMU.
++ *
++ * La ventana se ancla en el reloj **virtual de QEMU**, no en los sellos del klog: dentro del
++ * resume el reloj del invitado salta ~165 ms (medido), así que sus timestamps no sirven de
++ * ancla.  Solo se atiende la primera reanudación del proceso: tras un reinicio del vigilante
++ * la ventana no se vuelve a abrir, para que un arranque no mida dos veces lo mismo.
++ */
++#define A6K_C200_RING_PA       0x834E0000ULL   /* klog.addr=0x834E0000, 128 KiB */
++#define A6K_C200_RING_TAM      0x20000
++#define A6K_C200_PERIODO_MS    2              /* latido sobre el anillo */
++#define A6K_C200_COLA_MS       1000           /* la ventana sigue 1 s tras `resume complete` */
++#define A6K_C200_TOPE_MS       60000          /* sin `liro resume`: el latido se apaga */
++#define A6K_C200_MARGEN        256            /* bytes a cada lado de una escritura que se miran */
++
++static QEMUTimer *a6k_c200_t;
++static int64_t a6k_c200_t0_ms;
++static int64_t a6k_c200_apagar_ms;             /* 0 = todavía no se vio `complete` */
++static unsigned a6k_c200_num, a6k_c200_den;
++static char *a6k_c200_fich;
++static bool a6k_c200_abierta;
++static bool a6k_c200_visto;                    /* ya hubo una reanudación en este proceso */
++static int64_t a6k_c200_ultimo;                /* ms del latido anterior, para medir su jitter */
++static int64_t a6k_c200_hueco_max;             /* el mayor hueco visto entre dos latidos */
++static uint8_t *a6k_c200_ring;                 /* los 128 KiB del klog, en la RAM del modelo */
++static MemoryRegion a6k_c200_io;               /* gancho de escritura sobre el anillo */
++
++static void a6k_c200_apunta(const char *que)
++{
++    int64_t ms = qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL);
++
++    info_report("sony-a6000: 200 reloj: %s a los %" PRId64 " ms virtuales (factor %u/%u)",
++                que, ms, a6k_c200_num, a6k_c200_den);
++    if (a6k_c200_fich) {
++        FILE *f = fopen(a6k_c200_fich, "a");
++        if (f) {
++            fprintf(f, "t=%" PRId64 " factor=%u/%u %s\n", ms, a6k_c200_num, a6k_c200_den, que);
++            fclose(f);
++        }
++    }
++}
++
++static void a6k_c200_abre(void)
++{
++    a6k_reloj_ventana(true, a6k_c200_num, a6k_c200_den);
++    a6k_c200_abierta = true;
++    a6k_c200_apunta("ventana abierta (`liro resume`)");
++}
++
++static void a6k_c200_cierra(const char *motivo)
++{
++    a6k_reloj_ventana(false, a6k_c200_num, a6k_c200_den);
++    a6k_c200_abierta = false;
++    a6k_c200_apunta(motivo);
++    info_report("sony-a6000: 200 reloj: el latido se retrasó como mucho %" PRId64
++                " ms entre dos vueltas (periodo %d ms)", a6k_c200_hueco_max,
++                A6K_C200_PERIODO_MS);
++}
++
++/*
++ * El gancho de escritura: cada vez que el invitado escribe en el anillo del klog se reenvía
++ * el acceso a la RAM del modelo (el invitado ve exactamente lo mismo) y, en la misma
++ * llamada —contexto de la vCPU, sin esperar a que vuelva el bucle principal—, se mira si la
++ * línea que acaba de entrar es una de las dos que abren y cierran la ventana.  Es lo que
++ * hace que la ventana abra **en la línea** y no en la vuelta siguiente del latido: medido,
++ * el latido de 2 ms se retrasa hasta 816 ms con el anfitrión cargado, y con ese retraso la
++ * ventana se abriría después de la carrera que se quiere medir.
++ */
++static void a6k_c200_mira(size_t off, size_t tam)
++{
++    size_t ini = off > A6K_C200_MARGEN ? off - A6K_C200_MARGEN : 0;
++    size_t fin = MIN(off + tam + A6K_C200_MARGEN, (size_t)A6K_C200_RING_TAM);
++
++    if (fin <= ini) {
++        return;
++    }
++    if (!a6k_c200_visto &&
++        memmem(a6k_c200_ring + ini, fin - ini, "liro resume", strlen("liro resume"))) {
++        a6k_c200_visto = true;
++        a6k_c200_abre();
++    }
++    if (a6k_c200_abierta && !a6k_c200_apagar_ms &&
++        memmem(a6k_c200_ring + ini, fin - ini, "liro resume complete",
++               strlen("liro resume complete"))) {
++        a6k_c200_apagar_ms = qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL) + A6K_C200_COLA_MS;
++        a6k_c200_apunta("visto `liro resume complete`: la ventana cierra en 1 s");
++    }
++}
++
++static uint64_t a6k_c200_read(void *opaque, hwaddr off, unsigned tam)
++{
++    uint64_t v = 0;
++
++    memcpy(&v, a6k_c200_ring + off, tam);
++    return v;
++}
++
++static void a6k_c200_write(void *opaque, hwaddr off, uint64_t valor, unsigned tam)
++{
++    memcpy(a6k_c200_ring + off, &valor, tam);   /* el invitado ve lo mismo que sin la palanca */
++    a6k_c200_mira(off, tam);
++}
++
++static const MemoryRegionOps a6k_c200_ops = {
++    .read = a6k_c200_read,
++    .write = a6k_c200_write,
++    .endianness = DEVICE_LITTLE_ENDIAN,
++    .valid = {
++        .unaligned = true,
++        .min_access_size = 1,
++        .max_access_size = 8,
++    },
++};
++
++/*
++ * El latido solo cierra la ventana (y la apaga si no hubo reanudación).  No busca nada en el
++ * anillo: de abrirla se encarga el gancho de escritura.  Su retraso se mide y se deja dicho,
++ * porque es el dato que dice cuánto se puede fiar uno de un temporizador con el anfitrión
++ * cargado.
++ */
++static void a6k_c200_tick(void *opaque)
++{
++    int64_t ahora = qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL);
++
++    if (a6k_c200_ultimo && ahora - a6k_c200_ultimo > a6k_c200_hueco_max) {
++        a6k_c200_hueco_max = ahora - a6k_c200_ultimo;
++    }
++    a6k_c200_ultimo = ahora;
++    if (a6k_c200_apagar_ms && ahora >= a6k_c200_apagar_ms) {
++        a6k_c200_cierra("ventana cerrada (fin de la reanudación)");
++        return;
++    }
++    if (ahora - a6k_c200_t0_ms > A6K_C200_TOPE_MS) {
++        if (a6k_c200_abierta) {
++            a6k_c200_cierra("ventana cerrada por el tope del latido");
++        } else {
++            a6k_c200_apunta("sin `liro resume` en el anillo: latido apagado");
++        }
++        return;
++    }
++    timer_mod(a6k_c200_t, ahora + A6K_C200_PERIODO_MS);
++}
++
++/* Un reinicio del SoC a mitad de ventana no puede dejar la pendiente puesta en el arranque
++ * siguiente: se cierra, y `a6k_c200_visto` se queda dicho para no medir dos arranques. */
++static void a6k_c200_reset(void *opaque)
++{
++    if (a6k_c200_abierta) {
++        a6k_c200_cierra("ventana cerrada por reinicio del SoC");
++    }
++    a6k_c200_apagar_ms = 0;
++}
++
++static void a6k_c200_init(MemoryRegion *ddr_region)
++{
++    const char *e = getenv("A6K_RELOJ_DILATA");
++    const char *fich;
++    double f;
++
++    if (!e || !*e) {
++        return;                        /* apagada por omisión: ni gancho ni conversión */
++    }
++    f = g_ascii_strtod(e, NULL);
++    if (!(f > 0.0) || f > 100.0) {
++        warn_report("sony-a6000: 200 A6K_RELOJ_DILATA=%s no es un factor (0 < f <= 100): "
++                    "palanca apagada", e);
++        return;
++    }
++    a6k_c200_num = (unsigned)(f * 1000.0 + 0.5);
++    a6k_c200_den = 1000;
++    if (a6k_c200_num == a6k_c200_den) {
++        info_report("sony-a6000: 200 A6K_RELOJ_DILATA=%s es el factor 1: no se enciende "
++                    "ningún gancho y el reloj queda como el defecto", e);
++        return;
++    }
++    fich = getenv("A6K_RELOJ_DILATA_FICHERO");
++    if (fich && *fich) {
++        a6k_c200_fich = g_strdup(fich);
++    }
++    /*
++     * 128 KiB de DDR servidos por una región de E/S solapada (el mismo patrón que el
++     * watchpoint físico de la palanca 199): reenvía el acceso byte a byte a la RAM, así que
++     * el invitado no ve nada distinto, y de paso avisa en el acto de las dos líneas del klog.
++     */
++    a6k_c200_ring = memory_region_get_ram_ptr(ddr_region) + (A6K_C200_RING_PA - A6K_DDR_BASE);
++    memory_region_init_io(&a6k_c200_io, NULL, &a6k_c200_ops, NULL, "a6k200-klog",
++                          A6K_C200_RING_TAM);
++    memory_region_add_subregion_overlap(get_system_memory(), A6K_C200_RING_PA, &a6k_c200_io, 1);
++    qemu_register_reset(a6k_c200_reset, NULL);
++    a6k_c200_t0_ms = qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL);
++    a6k_c200_t = timer_new_ms(QEMU_CLOCK_VIRTUAL, a6k_c200_tick, NULL);
++    timer_mod(a6k_c200_t, a6k_c200_t0_ms + A6K_C200_PERIODO_MS);
++    info_report("sony-a6000: 200 reloj: factor %u/%u entre `liro resume` y `liro resume "
++                "complete`+%d ms, gancho de escritura sobre el klog 0x%" PRIx64
++                "+0x%x%s%s", a6k_c200_num, a6k_c200_den, A6K_C200_COLA_MS,
++                (uint64_t)A6K_C200_RING_PA, A6K_C200_RING_TAM,
++                a6k_c200_fich ? ", eventos en " : "", a6k_c200_fich ? a6k_c200_fich : "");
++}
++
+ static void a6k_init(MachineState *ms)
+ {
+     A6KMachineState *s = A6K_MACHINE(ms);
+@@ -4931,6 +5151,10 @@
+      * `A6K_COPIA_CALIDA` / `A6K_WATCH_CALIDA` no hace nada: ni latido ni solape. */
+     a6k_c199_init(ms->ram);
+ 
++    /* 200: la ventana de la reanudación, con el reloj del invitado escalado (D-37).  Sin
++     * `A6K_RELOJ_DILATA` no hace nada: ni latido sobre el klog ni cambio de pendiente. */
++    a6k_c200_init(ms->ram);
++
+     if (getenv("A6K_BOOTTIME_LOG")) {
+         a6k_boottime_prev = g_malloc0(A6K_BOOTTIME_SIZE);
+         a6k_boottime_t = timer_new_ms(QEMU_CLOCK_REALTIME, a6k_boottime_poll, s);
+--- a/qemu/hw/timer/cxd4115_timer.c
++++ b/qemu/hw/timer/cxd4115_timer.c
+@@ -33,6 +33,7 @@
+ #include "qemu/timer.h"
+ #include "hw/arm/a6k_traza.h"
+ #include "hw/arm/a6k_instr.h"
++#include "hw/arm/a6k_reloj.h"
+ #include "exec/icount.h"
+ #include "qemu/log.h"
+ #include "qemu/error-report.h"
+@@ -108,6 +109,47 @@
+  */
+ static uint64_t a6k_lecturas_reloj;
+ 
++/*
++ * 200 — Base de tiempo del bloque escalada en la ventana de la reanudación (D-37 /
++ * EMU-FID-LIRO-OOPS).
++ *
++ * `a6k_reloj_num/a6k_reloj_den` es el factor con el que avanza el reloj **del invitado** por
++ * cada nanosegundo virtual de QEMU, y `a6k_reloj_activo` dice si la ventana está abierta.
++ * Apagado por omisión: sin palanca `a6k_reloj_activo` es `false` para siempre, los dos
++ * conversores devuelven su argumento y `chan_count`/`chan_rearm` hacen exactamente la misma
++ * aritmética que antes de este parche (no es que dé lo mismo: no se ejecuta el `muldiv64`).
++ *
++ * La ventana la abre y la cierra la máquina (`sony_a6000.c`) al ver las líneas del klog del
++ * invitado; aquí solo está la conversión.  Se escalan **todas** las instancias del bloque,
++ * también el vigilante, para que su umbral siga midiendo ms del invitado (ver
++ * `include/hw/arm/a6k_reloj.h`).
++ */
++static bool a6k_reloj_activo;
++static unsigned a6k_reloj_num = 1, a6k_reloj_den = 1;
++
++/* Las instancias vivas: al abrir o cerrar la ventana hay que rebasar el contador de cada canal. */
++#define A6K_RELOJ_INSTANCIAS 4
++static CXD4115TimerState *a6k_reloj_inst[A6K_RELOJ_INSTANCIAS];
++static unsigned a6k_reloj_ninst;
++
++/* ns del invitado que corresponden a un intervalo virtual de QEMU. */
++static int64_t a6k_reloj_a_invitado(int64_t ns)
++{
++    if (!a6k_reloj_activo) {
++        return ns;
++    }
++    return muldiv64(ns, a6k_reloj_num, a6k_reloj_den);
++}
++
++/* intervalo virtual de QEMU que dura un intervalo del invitado (el inverso). */
++static int64_t a6k_reloj_a_qemu(int64_t ns)
++{
++    if (!a6k_reloj_activo) {
++        return ns;
++    }
++    return muldiv64(ns, a6k_reloj_den, a6k_reloj_num);
++}
++
+ static uint64_t chan_hz(CXDChan *c)
+ {
+     return CXD_BASE_HZ >> (c->ctrl & 3);
+@@ -119,7 +161,7 @@
+         return c->base_count;
+     }
+     int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
+-    uint64_t ticks = muldiv64(now - c->base_ns, chan_hz(c),
++    uint64_t ticks = muldiv64(a6k_reloj_a_invitado(now - c->base_ns), chan_hz(c),
+                               NANOSECONDS_PER_SECOND);
+     return c->base_count + (uint32_t)ticks;
+ }
+@@ -145,7 +187,44 @@
+         }
+     }
+     int64_t ns = muldiv64(delta, NANOSECONDS_PER_SECOND, chan_hz(c));
+-    timer_mod(c->timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + MAX(ns, 1));
++    /* 200: con la ventana abierta, los ms del invitado duran otra cosa en el reloj virtual. */
++    timer_mod(c->timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) +
++              MAX(a6k_reloj_a_qemu(ns), 1));
++}
++
++/*
++ * 200 — Rebasado de una instancia: el contador no salta al cambiar de pendiente.
++ *
++ * Se toma la cuenta actual (con el factor que esté puesto), se pasa a ser la base y se
++ * rearma el temporizador de cada canal con el factor nuevo.  Llamarlo dos veces seguidas
++ * —una con el factor viejo, otra con el nuevo— es lo que hace `a6k_reloj_ventana()`.
++ */
++static void cxd_rebasa(CXD4115TimerState *s)
++{
++    int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++
++    for (int i = 0; i < CXD_NCH; i++) {
++        CXDChan *c = &s->ch[i];
++        uint32_t cnt = chan_count(c);
++
++        c->base_count = cnt;
++        c->base_ns = now;
++        chan_rearm(c);
++    }
++}
++
++void a6k_reloj_ventana(bool activa, unsigned num, unsigned den)
++{
++    a6k_reloj_activo = false;                 /* rebasar con el factor viejo */
++    for (unsigned i = 0; i < a6k_reloj_ninst; i++) {
++        cxd_rebasa(a6k_reloj_inst[i]);
++    }
++    a6k_reloj_num = num;
++    a6k_reloj_den = den;
++    a6k_reloj_activo = activa;
++    for (unsigned i = 0; i < a6k_reloj_ninst; i++) {
++        cxd_rebasa(a6k_reloj_inst[i]);        /* y rearmar con el nuevo */
++    }
+ }
+ 
+ /*
+@@ -434,6 +513,10 @@
+         s->ch[i].timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, chan_tick, &s->ch[i]);
+         sysbus_init_irq(SYS_BUS_DEVICE(obj), &s->ch[i].irq);
+     }
++    /* 200: la ventana de la reanudación se abre y se cierra sobre las dos instancias. */
++    if (a6k_reloj_ninst < A6K_RELOJ_INSTANCIAS) {
++        a6k_reloj_inst[a6k_reloj_ninst++] = s;
++    }
+ }
+ 
+ static const Property cxd_props[] = {
+--- /dev/null
++++ b/qemu/include/hw/arm/a6k_reloj.h
+@@ -0,0 +1,41 @@
++/*
++ * Base de tiempo del bloque `cxd4115-timer` escalada durante la ventana de la reanudación
++ * (D-37 / EMU-FID-LIRO-OOPS).
++ *
++ * No es hardware: la palanca no la ve el invitado, solo el reloj que resulta.  Sin
++ * `A6K_RELOJ_DILATA` (o con factor 1) la máquina no crea el latido que la abre y el
++ * temporizador no llama a `a6k_reloj_ventana()` nunca, así que los dos conversores de
++ * `cxd4115_timer.c` devuelven el mismo nanosegundo que antes del parche y la ruta es la de
++ * siempre, byte a byte.
++ *
++ * Qué mide.  Sin `-icount` el reloj virtual de QEMU **es** el del anfitrión, así que no se
++ * puede cambiar «cuántas instrucciones del invitado caben por milisegundo virtual».  Lo que
++ * sí se puede cambiar es cuánto avanza el reloj **del invitado** por cada milisegundo
++ * virtual: con factor 2 el invitado ve 2 ms por cada ms virtual (la mitad de trabajo por
++ * ms suyo) y con factor 0,5 ve medio ms (el doble de trabajo por ms suyo).  El bloque
++ * cxd4115 es el reloj del núcleo (`hwtimer0..3`, tic de 10 ms) y el de `udelay`
++ * (`cxd4115_read_cycles`), o sea todo el tiempo que el invitado puede medir; escalarlo
++ * entero deja los números del invitado (cmp, hz, cuentas) intactos y mueve solo su
++ * proporción con el trabajo que cuesta ejecutarlo.
++ *
++ * Por qué el vigilante va incluido.  El vigilante es otra instancia del mismo bloque
++ * (0xF2402000, propiedad `watchdog`).  Si se escalara solo el bloque del reloj, el umbral
++ * del vigilante dejaría de medir ms del invitado y la palanca lo haría más o menos
++ * permisivo por la puerta de atrás: eso sí sería tocar el vigilante.  Escalando las dos
++ * instancias, su `cmp`, su IRQ y su reinicio siguen midiendo lo mismo —los 500,5 ms de
++ * silencio del invitado que midió la ficha D-37— y la palanca no cambia cuándo vence.
++ */
++#ifndef HW_ARM_A6K_RELOJ_H
++#define HW_ARM_A6K_RELOJ_H
++
++#include <stdbool.h>
++
++/*
++ * Abre (`activa=true`) o cierra la ventana.  `num/den` es el factor: el reloj del invitado
++ * avanza `num/den` nanosegundos por cada nanosegundo virtual de QEMU.  Al cambiar el factor
++ * el contador de cada canal se rebasa (no salta) y sus temporizadores se rearman, así que
++ * el invitado ve una pendiente distinta, nunca un escalón.
++ */
++void a6k_reloj_ventana(bool activa, unsigned num, unsigned den);
++
++#endif

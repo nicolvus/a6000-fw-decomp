@@ -35,9 +35,10 @@ def fuente() -> str:
                      if ln.startswith("+") and not ln.startswith("+++"))
 
 
-def test_el_parche_va_despues_de_198_y_es_el_ultimo():
+def test_el_parche_va_despues_de_198_y_antes_de_200():
     p = pila()
-    assert p[-1] == PARCHE.name
+    assert p.index(PARCHE.name) == p.index("198-vigilante-trabajo-del-invitado.patch") + 1
+    assert p.index(PARCHE.name) < p.index("200-palanca-reloj-dilata.patch")
     assert p.index("198-vigilante-trabajo-del-invitado.patch") < p.index(PARCHE.name)
     assert texto().startswith("# 199 — La copia cálida de LIRO: sus bytes y quién escribe")
     # el sitio de la copia es el que midió `gva2gpa`, no una suposición
