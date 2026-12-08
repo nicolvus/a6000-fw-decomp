@@ -193,12 +193,25 @@ def entorno(nand: Path, sd: Path | None = None, base: dict | None = None) -> dic
     return env
 
 
+def accel_tcg(reparto: str | None) -> tuple[str, ...]:
+    """`-accel tcg,thread=REPARTO` para QEMU, o nada (`()` = el defecto de QEMU, `thread=multi`).
+
+    `run.sh` no pasa `-accel`, así que QEMU usa su defecto: TCG **multihilo**, y la máquina
+    `sony-a6000` declara `default_cpus = 4` (`qemu-overlay/hw/arm/sony_a6000.c`), o sea cuatro
+    hilos del anfitrión ejecutando las cuatro vCPU a la vez.  Con `reparto="single"` los vCPU se
+    ejecutan de uno en uno en un solo hilo: es la ablación que dice si el orden de dos tareas del
+    invitado (D-37 / EMU-FID-LIRO-OOPS) lo decide el anfitrión o el modelo.
+    """
+    return ("-accel", f"tcg,thread={reparto}") if reparto else ()
+
+
 class Sesion:
     """Una cámara emulada en marcha (sin pantalla): monitor HMP por socket, log de QEMU en CARPETA/qemu.log."""
 
     def __init__(self, nand: Path, carpeta: Path, extra: tuple[str, ...] = (), sd: Path | None = None,
                  sensor: Path | None = None, rtc_lost: bool = True, cmdline_extra: str = "",
-                 nueva_sesion: bool = False, env_extra: dict[str, str] | None = None) -> None:
+                 nueva_sesion: bool = False, env_extra: dict[str, str] | None = None,
+                 accel: str | None = None) -> None:
         """`rtc_lost`: el reloj del sub-micro se perdió (arranque en frío con la pila fuera).
 
         Es el valor con el que la cámara arranca tras sacar la batería, y es lo que su propio
@@ -210,6 +223,9 @@ class Sesion:
         `env_extra` se mezcla **después** de `entorno()`: es lo que enciende una palanca del
         modelo (`A6K_COPIA_CALIDA`, `A6K_WATCH_CALIDA`, `A6K_WDT_INSTR`…) en una corrida
         concreta sin tocar el entorno del proceso que la lanza.  Sin él no cambia nada.
+
+        `accel` es el reparto de hilos de TCG (`"single"`/`"multi"`, ver `accel_tcg`).  Sin él no
+        se pasa `-accel` y QEMU hace lo de siempre: multihilo.
         """
         revisa_maestra(nand)          # D-21: la maestra no se arranca, se copia
         self.dir = carpeta
@@ -233,7 +249,8 @@ class Sesion:
         if env_extra:
             env.update(env_extra)
         self.p = subprocess.Popen(["./run.sh", "-display", "none", "-monitor", f"unix:{self.sock},server,nowait",
-                                   "-qmp", f"unix:{self.qmp},server,nowait", *extra], cwd=E, env=env, stdout=(carpeta / "qemu.log").open("wb"),
+                                   "-qmp", f"unix:{self.qmp},server,nowait", *accel_tcg(accel), *extra],
+                                  cwd=E, env=env, stdout=(carpeta / "qemu.log").open("wb"),
                                   stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                                   # `nueva_sesion`: el QEMU sobrevive a quien lo lanzó (cámaras prearrancadas
                                   # de `caliente.py`, que se preparan en un proceso y se usan en otro).
@@ -970,7 +987,8 @@ def snapshot_prueba(carpeta: Path, *, tope_pantalla: float = 90, dispara: bool =
     return res
 
 
-def tiempos_arranque(nand: Path | str, carpeta: Path, *, tope: int = 120) -> dict:
+def tiempos_arranque(nand: Path | str, carpeta: Path, *, tope: int = 120,
+                     accel: str | None = None) -> dict:
     """Tiempos con la cámara **en uso**: a pantalla de disparo y del disparo al JPEG completo.
 
     `nand="perfil"` mide sobre una copia de la maestra `perfil_camara()` (asistente hecho y reloj
@@ -990,7 +1008,7 @@ def tiempos_arranque(nand: Path | str, carpeta: Path, *, tope: int = 120) -> dic
         subprocess.run(["cp", "--reflink=auto", str(nand), str(copia)], check=True)
     sd_crea(sd)
     s = Sesion(copia, carpeta / "vm", sd=sd, rtc_lost=False,
-               extra=("-M", props) if props else ())
+               extra=("-M", props) if props else (), accel=accel)
     t0, res = time.time(), {"pantalla_s": None, "foto_s": None, "fotos": []}
     try:
         while time.time() - t0 < tope:
@@ -1083,7 +1101,8 @@ def arranques_frios(n: int = 8, tope: float = 180, hilos: int = 1, raiz: Path | 
 
 
 def arranques_perfil(n: int, raiz: Path, hilos: int = 2,
-                     env_extra: dict[str, str] | None = None) -> dict:
+                     env_extra: dict[str, str] | None = None,
+                     accel: str | None = None) -> dict:
     """`n` arranques en frío del perfil «cámara en uso» con la SD de la cámara: pantalla, foto y vigilante.
 
     D-36/D-37: cada arranque espera la pantalla de disparo confirmada (≤ 60 s, ni negra ni diálogo), dispara
@@ -1110,7 +1129,7 @@ def arranques_perfil(n: int, raiz: Path, hilos: int = 2,
         sd = sd_crea(c / "sd.img")
         entorno_palanca = {k: v.replace("{i}", str(i)) for k, v in env_extra.items()} if env_extra else None
         s = Sesion(p["nand"], c / "vm", sd=sd, rtc_lost=False, extra=("-M", p["props"]),
-                   env_extra=entorno_palanca)
+                   env_extra=entorno_palanca, accel=accel)
         t0, r = time.time(), {"i": i, "pantalla_s": None, "foto_s": None}
         try:
             while time.time() - t0 < 60:
