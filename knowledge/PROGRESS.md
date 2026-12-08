@@ -1,5 +1,40 @@
 # Progreso — sistema de conocimiento Sony A6000
 
+## EMU-FID — D-37: el disparador del oops no es el reparto de hilos de TCG (08-12-2026, noche, 2)
+
+La pregunta que §17.28 dejó abierta era si la carrera del orden la decidía el **anfitrión**: `run.sh` no pasa
+`-accel`, así que QEMU usa `thread=multi` y `sony-a6000` declara `default_cpus = 4` (cuatro hilos para cuatro
+vCPU).  La ablación es `-accel tcg,thread=single`.
+
+* **La palanca**: `completa.accel_tcg(reparto)` → `-accel tcg,thread=…`; `Sesion`, `tiempos_arranque` y
+  `arranques_perfil` lo aceptan, y **sin `accel` no se pasa `-accel`** (la línea de órdenes de antes no cambia).
+  `tests/emu/test_accel_tcg.py` falla antes del cambio; el árbol de QEMU no se toca (la palanca es de línea de
+  órdenes, la pila sigue `01`…`199`).
+* **Los 16 con `single`** (`runs/tcg-single-16-20261208`, 897,8 s, 8 tandas de 2 con reintento por el
+  `oom-killer`): `{"total": 16, "vigilante": 8, "oops": 8, "oops_trampa": 7, "sin_pantalla": 5, "sin_foto": 3}`
+  — **los mismos 8 oops y las mismas 7 trampas que los 16 con `multi`** (`runs/liro-wbi-16-limpio-20261208-1305`).
+* **El orden con la palanca `199` en los dos repartos**: la conversión primero en **5 de 16** (`multi`) y **6 de
+  16** (`single`), y **5 de 5** y **6 de 6** de esos arranques toman la trampa primero (delta −40…−45 ms en
+  `multi`, −66…−138 ms en `single`); con el relleno por delante solo 1 de 11 y 1 de 10 oopsea, y con otra familia.
+  El signo se invierte igual sin paralelismo → el paralelismo no decide nada y la carrera es del firmware.
+* **Lo que cuesta `single`**: foto 6,8-10,1 s contra 3,2-4,4 s (cota 4,0 s), 5 de 16 arranques sin pantalla en
+  60 s, y en `tiempos_arranque` 7,2 s de foto y **una corrida sin foto** (`runs/tcg-tiempos-single-20261208`)
+  contra 3,2 s y 3,2 s con `multi` (`runs/tcg-tiempos-multi-20261208`).  Además aparecen `0x439c539c` (4 veces) y
+  `0x43aeb6b6`.
+* **Decisión**: `multi` sigue siendo el defecto (no se pasa `-accel`) y `single` queda como palanca documentada.
+  El límite se escribe con las cifras (`multi` sin palancas: 8 oops y 7 trampas de 16; el vigilante no se toca) y
+  la aceptación completa sigue con **15 PASS, 0 FAIL** y los dos bloqueos conocidos
+  (`runs/tcg-aceptacion-20261208`).  C-30 queda como la única vía de cierre (oops de la cámara con su `Code:` y
+  tiempos del imager).  §17.29; `runs/tcg-comparacion-20261208/comparacion.json`.
+
+Próximo paso exacto: con lo que devuelva **C-30** —el `Code:` de dos o más oops de la cámara y, sobre todo,
+cuánto tarda su relleno del bloque `0x43f7f5ee` y su primera lectura de la conversión tras `Restarting
+tasks ... done.`—, decidir si `EMU-FID-LIRO-OOPS` se cierra como **NO_DIVERGENCIA** (la cámara pierde la misma
+carrera) o si falta un tiempo suyo; si la cámara no la pierde nunca, el candidato medido que queda es el
+**retraso del relleno del imager** (no el reparto de hilos, ya descartado con número) y habría que medir con
+la palanca `199` si su primera iteración llega antes o después que en la cámara.  Sin C-30, no se toca nada
+más: el vigilante es fiel (§17.27) y `single` no arregla el oops (§17.29).
+
 ## EMU-FID — EMU-FID-LIRO-WBI cerrada: el cero es de la cámara y la carga es determinista (08-12-2026, noche)
 
 Los cuatro pasos del encargo, con evidencia:

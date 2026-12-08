@@ -1,3 +1,16 @@
+> **Cierre del 08-12-2026 (6): D-37 / EMU-FID-LIRO-OOPS — el disparador no es el reparto de hilos de TCG.**
+> `run.sh` no pasa `-accel`, así que QEMU usa `thread=multi` y `sony-a6000` declara `default_cpus = 4` (cuatro
+> hilos del anfitrión para cuatro vCPU).  Ablación medida: **16 arranques del perfil con
+> `-accel tcg,thread=single` dan 8 oops y 7 trampas `0x43a3aa5a`, los mismos números que los 16 con `multi`**
+> (8 y 7); con la palanca `199` el orden se invierte igual (conversión primero en 5 de 16 y 6 de 16, y **5 de 5**
+> y **6 de 6** de esos toman la trampa), así que el orden —no el paralelismo— decide el oops y la carrera es del
+> firmware (C-30).  `single` **cuesta**: foto 6,8-10,1 s contra 3,2-4,4 s (cota 4,0 s), 5 de 16 arranques sin
+> pantalla en 60 s, y una corrida de `tiempos_arranque` **sin foto**; por eso `multi` sigue siendo el defecto y
+> `single` queda como palanca (`completa.accel_tcg`, `tests/emu/test_accel_tcg.py`, sin `-accel` por omisión).
+> El límite se documenta con las cifras: `multi` sin palancas, **8 oops y 7 trampas de 16**; el vigilante no se
+> toca.  Aceptación completa con **15 PASS, 0 FAIL** y los dos bloqueos conocidos
+> (`runs/tcg-aceptacion-20261208`); tiempos del defecto 28,2/46,3 s y 3,2/3,2 s.  Informe §17.29.
+>
 > **Cierre del 08-12-2026 (5): EMU-FID-LIRO-WBI cerrada — el cero es de la cámara; el oops es una carrera del
 > invitado.** Los 16 arranques del perfil con `hilos=2` (palanca **`199`**, apagada por omisión) dejan el bloque
 > `X = 0x43f7f5ee` **idéntico y a cero en los 16** en el origen del `memcpy` del `cp_backup` (`PA 0x82FFF000`,
