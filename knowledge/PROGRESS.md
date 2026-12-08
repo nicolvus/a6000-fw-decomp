@@ -1868,3 +1868,20 @@ comprobaciones, todo_ok"}`. Regresión: `tests/emu/test_verifica_funciones.py` (
 vez en 190 y el árbol de QEMU se revirtió (compilado 02:13). D-37 sigue cerrada como NO_DIVERGENCIA con la causa en
 `runs/d37-repro.out` (8 de 16 reinicios, 500 ms tras el último, CPSR.I=1 en `errind_delay`) y el disparador en el
 oops del invitado (`PC is at 0x43a3aa5a`), que pasa a `EMU-FID-LIRO-OOPS`.
+
+### 08-12-2026 (03:00) — EMU-FID-LIRO-OOPS: la trampa de `0x43a3aa5a` es un `0/0`, no un NULL del modelo
+
+Medido en bytes y con gdb (una sesión REA abierta y cerrada; las conclusiones salen de bytes + gdb):
+`0x43a3aa5a` es `strb r3,[r3]` con `r3` recién puesto a cero por `movs r3,#0` en `0x43a3aa58`, fichero
+**`0x4F9A58`** con la base buena de LIRO **`0x43541000`** (el `0x4FAA5A` del encargo es una página más
+allá). Los 30 bytes son idénticos en el `av-cam` de A6000/A7S/A6300 → rutina de pánico de Sony. Se entra
+por el stub `0x43a3aa62` (de ahí el `LR = 0x43a3aa69` de **todos** los oops de la familia) y las únicas
+referencias a ese stub son las rutas de divisor cero de `__aeabi_uidiv` (`0x4355faf0`) y `__aeabi_idiv`
+(`0x4355fd6e`), que **sólo matan con 0/0**. Dos sitios vivos: `0x43b28e08` (`FUN_43b28d88`) y
+`0x4379c1d8` (`FUN_4379bb90`, productor YC/VD). El registro (`X = 0x43f7f5ee`, gemelo `0x43f7f5c6`,
+bandera `0x43fa28a6`) está **todo a cero** y un watchpoint de escritura salta **una sola vez**, en el
+`memcpy` del `cp_backup` de `liro resume` (`pc=0x4017c518`): el cero viene del WBI, no de un dispositivo.
+Cambio de código: `completa.TRAMPA_DIV0`, `oops_pc()` y `arranques_perfil()[oops_pc|oops_trampa]` +
+`tests/emu/test_liro_oops_div0.py` (falla antes). Cierre: **8 de 16** reinicios, 6 oops y los 6 de la
+trampa, 14 con foto (`runs/liro-oops-16.out`) — el criterio de 0 reinicios **no** se alcanza y el arreglo
+pasa a `EMU-FID-LIRO-WBI` con tres medidas exactas escritas. §17.17.

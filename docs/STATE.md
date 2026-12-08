@@ -896,3 +896,17 @@ Sí son divergencias reales de ese arranque las líneas `L:` de Loader3 (`KEY_L#
 R_REQ#1` frente a `KEY_L#801 RMEM#0 R_REQ#0`, y la versión de PMIC `00.70/00.120` frente a
 `00.46/00.78`), ya anotadas como EMU-FID-L3-LINEA. Registro completo:
 [`docs/emu/DIVERGENCIAS.md`](emu/DIVERGENCIAS.md).
+
+## Cambio de conclusión: el oops de `liro-kliro_99` es una división por cero (08-12-2026)
+
+La ficha EMU-FID-LIRO-OOPS se abrió preguntando «qué registro del modelo deja a NULL el puntero del
+`strb` de `0x43a3aa5a`». **La pregunta estaba mal planteada**: en ese `PC` el invitado ejecuta
+`movs r3,#0` / `strb r3,[r3]`, así que el cero **lo pone él** — es la rutina de pánico de Sony (los
+mismos 30 bytes en el `av-cam` de A6000, A7S y A6300) y sólo se alcanza por las rutas de **`0/0`** de
+`__aeabi_uidiv`/`__aeabi_idiv` (con divisor 0 y dividendo ≠ 0 el helper devuelve −1 y no mata). El
+registro que divide está a cero porque viene así del **bloque que LIRO restaura de su copia cálida**
+(`cp_backup c2fff000 size:1416487 (43f430d9-4409ce00)`): un *watchpoint* de escritura sobre él salta una
+sola vez en toda la bota, en ese `memcpy` del núcleo. No hay dispositivo del modelo implicado, así que
+**el vigilante sigue siendo fiel** (D-37) y lo que queda abierto es el contenido del WBI →
+`EMU-FID-LIRO-WBI`. Medido: 16 arranques, 8 reinicios, 6 oops y **los 6 son la trampa**; 14 con foto.
+Detalle y direcciones en `docs/reports/emu-fidelidad.md` §17.17.
