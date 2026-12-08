@@ -67,7 +67,7 @@
 > nada; con **300 s** de espera (defecto nuevo de `aceptar.py` y `completa.prueba`) la foto sale a los 16 s
 > (`runs/bis-e-camara-largo`). Con el detector por contenido: **14 pasos medidos en verde y 0 rojos**
 > (`foto`, `cola`, `fn`, `menu`, `apagado` incluidos); solo 3 bloqueados ajenos al modelo (arranque en frío
-> opt-in, `verifica` sin la referencia 3.80 y `funcion_pp` por D-08).
+> opt-in, `verifica` sin la referencia 3.80 — **desde el 08-12-2026 ya mide: §17.15 / `EMU-FID-BASE-380`** — y `funcion_pp` por D-08).
 > (11) **Corrección: D-36 NO estaba cerrada, es una regresión de velocidad.** Los 300 s de `runs/acept-190d`
 > escondían el rojo: la foto tarda **64 s** (con la tarjeta de la cámara, con 4 GiB y con la tarjeta sin las
 > fotos del volcado) frente a los **3,2 s** de `runs/d33-final` y los 45 s a la pantalla de disparo, y hoy la
@@ -80,7 +80,8 @@
 > `dlg.png` idéntico 10 min, QEMU al 53 %). El JPEG de `runs/d33-final` está **completo** (EOI en 708 710 B). Con el
 > camino de la aceptación (`runs/t-ok-camara`): userland 7,4 s, pantalla 86,2 s **con los cuatro diálogos de primera
 > vez**, y el primer disparo tras reposo se pierde. La aceptación con la espera original (`runs/acept-190e`) deja
-> `foto`, `cola`, `menu` y `apagado` en verde; rojos solo los conocidos (`verifica` sin `base-380.tar`, `funcion_pp`
+> `foto`, `cola`, `menu` y `apagado` en verde; rojos solo los conocidos (`verifica` sin `base-380.tar` — **resuelto
+> el 08-12: la base se rehace con `scripts/gui/base_380.py`, §17.15** —, `funcion_pp`
 > por D-08, `arranque_frio` opt-in).
 > (12) **D-36 acotada a la tecla perdida.** Correcciones del usuario: `runs/d33-final` **sí** usó la misma NAND
 > (`esc184`, 45 s y 3,2 s) y el aviso de fecha en cada arranque es **fiel** (los arneses arrancan sin reloj, como una

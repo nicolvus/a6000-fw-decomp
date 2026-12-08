@@ -2,7 +2,10 @@
 
 Parte del BIONZ integrado del 3.38 (`artifacts-338/av-cam.integrated.bin`), le aplica `g22.patch_tristate`, lo escribe en la FAT de la
 partición ORIGINAL de Sony (solo cambian los bloques TPZL afectados, bloque 0 intacto) y actualiza `part_image.sum`.
-Solo escribe el fichero de salida; no instala nada. Uso: build_base_tar.py SALIDA.tar
+Solo escribe el fichero de salida; no instala nada. Uso: build_base_tar.py SALIDA.tar [--desde DIR]
+
+`--desde` apunta a los artefactos del 3.38 (`firmware.integrated.tar` + `av-cam.integrated.bin`) cuando no están
+en este árbol: es lo que permite rehacer `analysis/gui/g22/base-380.tar` desde otro clon (`scripts/gui/base_380.py`).
 """
 from __future__ import annotations
 
@@ -16,11 +19,16 @@ from e25_27 import build, sums, tarball, tpzl
 
 from g22 import patch_tristate as P
 
-BASE_TAR = ROOT / "analysis/e25-27/artifacts-338/firmware.integrated.tar"
-AVCAM_338 = ROOT / "analysis/e25-27/artifacts-338/av-cam.integrated.bin"
+ARTEFACTOS = ROOT / "analysis/e25-27/artifacts-338"
 
 
-def main(out: Path) -> dict:
+def main(out: Path, artefactos: Path = ARTEFACTOS) -> dict:
+    artefactos = Path(artefactos)
+    BASE_TAR = artefactos / "firmware.integrated.tar"
+    AVCAM_338 = artefactos / "av-cam.integrated.bin"
+    for p in (BASE_TAR, AVCAM_338):
+        if not p.is_file():
+            raise SystemExit(f"falta el artefacto del 3.38: {p} (--desde apunta al directorio que los tiene)")
     orig = build.load_originals()
     avcam = AVCAM_338.read_bytes()
     if build.sha256(avcam) != P.SHA256_3_38:
@@ -44,5 +52,11 @@ def main(out: Path) -> dict:
 
 
 if __name__ == "__main__":
+    import argparse
     import json
-    print(json.dumps(main(Path(sys.argv[1])), indent=1, default=str)[:1500])
+    ap = argparse.ArgumentParser(description="Tar base 3.80 (3.38 con los tres estados) para el CFW.")
+    ap.add_argument("salida", type=Path)
+    ap.add_argument("--desde", type=Path, default=ARTEFACTOS,
+                    help="directorio con firmware.integrated.tar y av-cam.integrated.bin del 3.38")
+    a = ap.parse_args()
+    print(json.dumps(main(a.salida, a.desde), indent=1, default=str)[:1500])

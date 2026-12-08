@@ -1807,3 +1807,18 @@ Se conserva `completa.arranques_perfil(n, raiz, hilos)`: N arranques del perfil 
 pantalla confirmada, foto por sha256 (`foto_valida`) y conteo de `watchdog expired`, con test de fuente.
 Medido con el binario limpio: `runs/d37-base` (2 arranques con hilos=1) deja 2 sin pantalla, uno de ellos con
 3 reinicios del vigilante — es D-37, no la pila.
+
+### 08-12-2026 — el paso `verifica` de la aceptación mide: la base 3.80 se rehace del 3.38
+
+`aceptar.py` bloqueaba `verifica` porque falta `analysis/gui/g22/base-380.tar`. No falta código: falta el tar
+(no está en ningún disco; los dos worktrees solo tenían un symlink roto) y su generador ya existía
+(`scripts/g22/build_base_tar.py`), pero leía los artefactos del 3.38 solo del árbol y estos viven en
+`sony-a6000-electronic-shutter/analysis/e25-27/artifacts-338`. Hecho: `build_base_tar.py --desde DIR`,
+`scripts/gui/base_380.py` (resuelve por sha256, rehace en 9 s, comprueba la huella y da la ruta exacta cuando no
+puede), `verifica` rehace la base en vez de bloquearse, `aceptar.py --funciones` (G125: el 4.28 lleva `minss`) y
+`tests/emu/test_verifica_base_380.py` (4). Medido sin QEMU: `verifica` PASS y `todo_ok: true` sobre
+`work/camara-integrado/build/cfw428-listo2/firmware.tar`, y `bionz_de(film,pp,exfine,nr,fb,minss)` sobre la base
+rehecha == el `av-cam` del paquete, 0 de 11 427 236 bytes distintos. `tests/emu`: 159 passed, 18 skipped.
+Informe §17.15, ficha `EMU-FID-BASE-380`. Próximo paso exacto: que la build escriba su `--funciones` en el
+`container.json` y `aceptar.py` lo lea de ahí, para no tener que pasarlo a mano.
+

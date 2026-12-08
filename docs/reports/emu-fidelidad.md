@@ -1580,3 +1580,85 @@ que el binario está sano. Quedan a la vista las dos intermitencias que hay que 
 cuatro** y **tres de cuatro disparos perdidos** (la tecla de D-36/D-28). Se conserva
 `completa.arranques_perfil(n, raiz, hilos)` —pantalla confirmada, foto por sha256 (`foto_valida`) y conteo de
 `watchdog expired`— con test de fuente en `tests/emu/test_tiempos_camara.py`.
+
+### 17.15 El paso `verifica` vuelve a medir: la base 3.80 no faltaba, estaba sin rehacer (08-12-2026)
+
+**(a) Qué bloqueaba y qué faltaba, con nombre y ruta.** El paso salía `BLOQUEADO` con
+
+```
+falta la referencia 3.80 de `verifica`: /home/nicolas/Documents/a6000/work/emu-fidelidad/analysis/gui/g22/base-380.tar (no está versionada)
+```
+
+y el bloqueo era **correcto**: `verifica_cfw428.py:194` saca de ese tar el `av-cam` de origen de los parches
+(`orig = avcam(miembros(C.BASE_TAR)[N3])`, «3.80 CFW = 3.38 + tres estados») y sin él no se puede decir ni sí
+ni no. Lo que no era cierto es que no se pudiera tener. Búsqueda hecha el 08-12 (sin QEMU, sin cámara):
+
+| comando | resultado |
+|---|---|
+| `find /home/nicolas -xdev -name "*base*38*" -o -name "base380*"` | **ningún tar**: dos `base-380.tar` que son **symlinks rotos** (`work/emu-fidelidad` y `work/camara-integrado`) al mismo destino inexistente, `/home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/analysis/gui/g22/base-380.tar` |
+| `grep -rn "base-380"` en el repo | lo citan `build_cfw_completo.py:34`, `build_overlay_objetivos.py:44`, `build_cfw_film.py:93`, `aceptar.py:67` y cuatro informes; **nadie lo genera ni lo versiona** (`git check-ignore -v` → `.gitignore:124 analysis/gui/g22/*.tar`) |
+| `find /home/nicolas -name "firmware.integrated.tar" -o -name "av-cam.integrated.bin"` | **sí están**, en `sony-a6000-electronic-shutter/analysis/e25-27/artifacts-338/` (fuera de este clon y fuera de git) |
+| montajes `/run/media/nicolas/*` | vacío: el SSD `a6000-archivo` no está puesto, así que el `.dat` de entrega y su carpeta tampoco |
+
+**(b) De dónde sale y cómo se rehace (9 s, sin instalar nada).** `scripts/g22/build_base_tar.py` ya era el
+generador; lo que le faltaba era poder leer los artefactos fuera del árbol (`--desde DIR`). La receta, con sus
+huellas, es esta:
+
+| pieza | ruta | sha256 |
+|---|---|---|
+| 3.38 integrado (105 miembros, `part_image.sum`) | `analysis/e25-27/artifacts-338/firmware.integrated.tar` | `fa56ecfb0095e7f763fa070f19dc531e66b0fc3a2c8585b3d4a32f44e5b081b9` |
+| `av-cam` del 3.38 (+ `g22.patch_tristate`: `cap+0x41c` = EFCS \| silent, 105 bytes) | `analysis/e25-27/artifacts-338/av-cam.integrated.bin` = `patch_tristate.SHA256_3_38` | `2e9a56a5cbcccbd26a08a4c153b5c1378fd19d770b6d3c30b2dc03bbb70f782e` |
+| partición `nflasha3` de Sony (la que valida `build.load_originals()`) | `firmware/extracted/fw321/firmware.tar` | (la del 3.21, ya comprobada por el código) |
+| **salida**: `analysis/gui/g22/base-380.tar` | 212 011 520 B, 105 miembros, `nflasha3` 11 489 280 B | **`ac842a74221984627da3834130b403b2269bb819d64e9741d4a56105e16c2ab6`** |
+
+```bash
+python3 scripts/gui/base_380.py --rehace          # resuelve los artefactos, genera y comprueba el sha256
+python3 scripts/g22/build_base_tar.py SALIDA.tar --desde <artifacts-338>   # el generador, a mano
+```
+
+`scripts/gui/base_380.py` (nuevo) busca los artefactos en `$A6000_ARTEFECTOS`, en `analysis/e25-27/artifacts-338`
+del repo, en `$A6000_ARCHIVO/…` y en cualquier clon hermano de `work/`, **solo los acepta con esos dos sha256**,
+escribe a un temporal y renombra, y comprueba la huella de la salida. El tar sigue **sin versionar** (212 MB de
+firmware de Sony): lo que se versiona es la receta y su huella.
+
+**(c) La prueba de que la base rehecha es la de verdad, por bytes.** Un tar base puede tener el tamaño correcto y
+estar mal. Lo que se midió, sobre el paquete del 4.28 que hay en el otro worktree
+(`work/camara-integrado/build/cfw428-listo2/firmware.tar`, el mismo que cita `docs/emu/README.md` §2 bis):
+
+* `F.bionz_de({"film","pp","exfine","nr","fb","minss"})(av-cam de la base rehecha)` **==** `av-cam` del
+  `base-film.tar` de esa build **==** `av-cam` del paquete: **0 bytes distintos** de 11 427 236. Si la base
+  tuviera otro `av-cam`, esa igualdad no puede salir (los parches se aplican sobre él).
+* `verifica_cfw428.py …/cfw428-listo2/firmware.tar --rapido --funciones film,pp,exfine,nr,fb,minss` →
+  **`todo_ok: true`**, 36 comprobaciones booleanas en verde (`avcam.*`, `libObj.*`, `uxc.*`, `sumas_ok`,
+  `miembros_previstos`) y `verifica.json` de 2,9 kB. Sin la base esto ni se intentaba.
+
+**(d) Dos defectos del arnés que salieron al medirlo** (arreglados aquí):
+
+1. **`aceptar.py` no decía con qué `--funciones` se construyó el paquete.** Con el defecto del verificador
+   (`film,pp,exfine,nr,fb`) el paquete entregado sale con `avcam.bytes_en_el_paquete: false` por **149 bytes**
+   (le falta `minss` en la pila esperada) y el paso se pondría en rojo por un dato del arnés, no del paquete.
+   Ahora `aceptar.py --funciones …` lo pasa a `verifica_cfw428.py`. La corrida de verdad:
+
+   ```
+   $ python3 scripts/emu/aceptar.py --solo-offline --paquete …/cfw428-listo2/firmware.tar \
+       --funciones film,pp,exfine,nr,fb,minss
+   PASS  pila / devinfo / inject / verifica      BLOQ  arranque_frio     NO LISTO ; bloqueados: ['arranque_frio']
+   ```
+
+   `pasos.verifica` queda `{"ok": true, "detalle": "36 comprobaciones, todo_ok", "base_380": "…/base-380.tar (ac842a7422198462…)"}` (`build/emu/aceptar/verifica.json`) y el único bloqueo que
+   queda es el `arranque_frio` opt-in (`A6000_FRIO=1`, que sí necesita QEMU y lo corre otro subagente).
+2. **Un `is_file()` no distingue una base de un symlink roto.** El paso daba por bueno el criterio «existe o no
+   existe»; ahora `base_380.esta_bien()` exige tamaño y sha256, y el mensaje de bloqueo lleva **las dos rutas que
+   faltan, sus dos sha256, el sha256 que tendría que salir y el comando que lo rehace** — nunca un «no se
+   encuentra» a secas.
+
+**(e) Lo que vigila, y lo que queda.** `tests/emu/test_verifica_base_380.py` (4 pruebas, sin QEMU): el tar base
+tiene 105 miembros, la WBI y el `/usr` de Sony, `av-cam` == 3.38 + tres estados y la `part_image.sum` que cuadra;
+un fichero que no es ese tar (ni un symlink roto) no pasa por la base; sin base ni artefactos el paso sale
+`BLOQUEADO` con ruta, sha256 y receta; y `aceptar.py`/`verifica_cfw428.py` usan el resolvedor. Con la base en su
+sitio se desbloquean además `tests/gui/test_og_pila_bytes.py` (pila con OpenGate sobre la base real: 1 passed) y
+`tests/test_avcam_fuente.py` (`av-cam` extraído del tar construido). Queda: (i) el límite sigue siendo que los
+artefactos del 3.38 están en **otro** clon — en un PC sin ellos el paso vuelve a `BLOQUEADO` con nombre y ruta,
+que es lo que debe hacer; (ii) `verifica` sobre el `.dat` del SSD y sobre la NAND sellada no se ha podido correr
+hoy (el SSD no está montado); (iii) `avcam.bytes_en_el_paquete` depende de acertar `--funciones`, así que
+conviene que la build escriba su `--funciones` en el `container.json` y `aceptar.py` lo lea de ahí.

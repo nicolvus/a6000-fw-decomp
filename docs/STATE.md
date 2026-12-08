@@ -24,6 +24,15 @@
 > lo que apunta a la geometría del chip (C-17) y no a la cadena de suspensión. Los snapshots por migración
 > guardan la RAM pero dejan la cámara en negro (D-23). Informe: [emu-fidelidad](reports/emu-fidelidad.md) §16.
 
+**08-12-2026: el paso `verifica` vuelve a medir.** Ni el código ni la base 4.25 eran el problema: faltaba
+`analysis/gui/g22/base-380.tar`, que no está en ningún disco (los dos worktrees tenían un symlink roto) ni se
+versiona. Se rehace **byte a byte en 9 s** desde los artefactos del 3.38
+(`sony-a6000-electronic-shutter/analysis/e25-27/artifacts-338`) con `scripts/gui/base_380.py --rehace`:
+212 011 520 B, 105 miembros, sha256 `ac842a74…`. Medido sobre el 4.28 entregado: `verifica` **PASS**,
+`todo_ok: true` con `--funciones film,pp,exfine,nr,fb,minss` (el paquete lleva `minss`; sin decirlo el `av-cam`
+sale distinto por 149 B). Los artefactos del 3.38 siguen en otro clon: sin ellos el paso vuelve a `BLOQUEADO`
+con las rutas exactas. Informe: [emu-fidelidad](reports/emu-fidelidad.md) §17.15 · ficha `EMU-FID-BASE-380`.
+
 ## El grano, sin PC: el arranque lanza el vigilante de las fotos (04-12-2026, medido)
 
 > `s_start_android.sh` del paquete lleva **dos** ganchos (de-squeeze y grano), cada uno una línea

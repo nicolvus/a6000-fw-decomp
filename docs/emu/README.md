@@ -69,7 +69,8 @@ sobre el `.dat` del SSD. Si su hash cambia, lo que se mide ya no es lo mismo:
 |---|---|---|
 | NAND sellada (4.28 por USB, 5 pasos, `SSBI Create Completed!`) | `~/.cache/a6000-emu/emu-fidelidad/runs/esc-usb/escalera.nand` | `4388e32b16b7421cb7d32de1744a4fc4056bc81d223ffee8feed36ed8c3ea015` |
 | WBI sellada volcada de esa NAND (`nflasha5`) | `…/runs/esc-usb/nflasha5.bin` | `d01a81435a66d51912c28a532137eaa99887f4227116934151ac4a59c4b5dd26` |
-| Paquete que se instala | `/run/media/nicolas/<uuid>/a6000-archivo/build/cfw428-listo2/package-4.28/firmware_packed.dat` | (del SSD; se comprueba con `verifica`, hoy bloqueado por falta de la base 4.25) |
+| Paquete que se instala | `/run/media/nicolas/<uuid>/a6000-archivo/build/cfw428-listo2/package-4.28/firmware_packed.dat` | (del SSD; se comprueba con `verifica`, con `--funciones film,pp,exfine,nr,fb,minss`) |
+| Referencia 3.80 de `verifica` y de los constructores del CFW (no versionada) | `analysis/gui/g22/base-380.tar` — se rehace con `python3 scripts/gui/base_380.py --rehace` | `ac842a74221984627da3834130b403b2269bb819d64e9741d4a56105e16c2ab6` |
 
 Cada corrida copia la NAND (`cp --reflink=auto`) y arranca **la copia**: la de `runs/esc-usb` no se
 toca (D-21). Cuando una prueba dé un resultado raro, lo primero es comparar estos hashes.

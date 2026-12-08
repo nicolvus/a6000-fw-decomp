@@ -29,6 +29,9 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(RAIZ / "scripts"), str(RAIZ / "scripts/emu")]
+sys.path.append(str(RAIZ / "scripts/gui"))   # `base_380`, el resolvedor de la referencia 3.80 (al final: no tapa nada)
+
+import base_380
 
 PY = sys.executable
 IDS_OFICIALES = ("film", "pp", "exfine", "nr", "fb", "minss", "og")   # lo que cubre la aceptación
@@ -56,20 +59,25 @@ def offline(carpeta: Path) -> dict:
     return pasos
 
 
-def verifica(paquete: Path, carpeta: Path) -> dict:
+def verifica(paquete: Path, carpeta: Path, funciones: str | None = None) -> dict:
     """Bytes del paquete con `verifica_cfw428` (solo si se da el `.dat`/`.tar`).
 
     El verificador come un `firmware.tar`; si lo que se le pasa es el `.dat` que se entrega, se
     descomprime antes (`e25_05.build_packages.unpack`, el mismo camino que `emu inject`). Sin esto el
     paso moría con `TarError` al interpretar el `.dat` como tar (medido el 07-12-2026 con el 4.28).
+    `funciones` es el `--funciones` con el que se construyó el paquete (G125): el 4.28 entregado lleva
+    `minss`, así que sin decirlo el verificador compara contra una pila que no es la suya y el `av-cam`
+    sale distinto (medido el 08-12-2026: `avcam.bytes_en_el_paquete` falso con el defecto y verdadero
+    con `film,pp,exfine,nr,fb,minss`).
     """
     base = RAIZ / "build/cfw425/firmware.tar"
-    referencia = RAIZ / "analysis/gui/g22/base-380.tar"
-    if not referencia.is_file():
-        # `verifica_cfw428` compara contra el 3.80 (`build_cfw_completo.BASE_TAR`), que no está
-        # versionado: sin él no se puede decir ni sí ni no.
-        return {"ok": False, "bloqueado": True,
-                "causa": f"falta la referencia 3.80 de `verifica`: {referencia} (no está versionada)"}
+    # `verifica_cfw428` saca de la base 3.80 (`build_cfw_completo.BASE_TAR`) el `av-cam` de origen de
+    # los parches. No está versionada (212 MB, deriva de firmware de Sony), pero se rehace en 9 s de
+    # los artefactos del 3.38 con `scripts/gui/base_380.py`: se rehace y se sigue; si no hay con qué,
+    # el paso queda BLOQUEADO con las rutas exactas.
+    referencia = base_380.asegura()
+    if referencia is None:
+        return {"ok": False, "bloqueado": True, "causa": base_380.causa()}
     temporal = None
     if paquete.suffix == ".dat":
         from e25_05.build_packages import unpack
@@ -89,16 +97,23 @@ def verifica(paquete: Path, carpeta: Path) -> dict:
         return {"ok": False, "bloqueado": True,
                 "causa": f"falta el paquete base para verificar: {base} (no está en el repo ni en "
                          "a6000-archivo/build)"}
-    r = subprocess.run([PY, "scripts/gui/verifica_cfw428.py", str(paquete), "--rapido",
-                        "--json", str(carpeta / "verifica.json")], check=False, cwd=RAIZ, capture_output=True, text=True,
+    orden = [PY, "scripts/gui/verifica_cfw428.py", str(paquete), "--rapido",
+             "--json", str(carpeta / "verifica.json")]
+    if funciones:
+        orden += ["--funciones", funciones]
+    r = subprocess.run(orden, check=False, cwd=RAIZ, capture_output=True, text=True,
                        timeout=1800)
     if temporal is not None:
         temporal.cleanup()
-    fallos = []
+    d = {}
     if (carpeta / "verifica.json").is_file():
         d = json.loads((carpeta / "verifica.json").read_text())
-        fallos = sorted(k for k, v in d.items() if v is False)
-    return {"ok": r.returncode == 0 and not fallos, "detalle": fallos or (r.stdout + r.stderr)[-200:]}
+    fallos = sorted(k for k, v in d.items() if v is False)
+    ok = r.returncode == 0 and not fallos
+    comprobaciones = len([k for k, v in d.items() if isinstance(v, bool)])
+    return {"ok": ok, "detalle": f"{comprobaciones} comprobaciones, todo_ok" if ok
+            else (fallos or (r.stdout + r.stderr)[-200:]),
+            "base_380": f"{referencia} ({base_380.SHA256_BASE[:16]}…)"}
 
 
 def maquina(nand: Path, carpeta: Path, segundos: int = 180, dialogos: int = 4) -> dict:
@@ -366,6 +381,9 @@ def main() -> int:
     ap.add_argument("nand", type=Path, nargs="?")
     ap.add_argument("carpeta", type=Path, nargs="?", default=Path("build/emu/aceptar"))
     ap.add_argument("--paquete", type=Path, help="firmware_packed.dat o firmware.tar que se dice estar probando")
+    ap.add_argument("--funciones", help="G125: --funciones con el que se construyó el paquete "
+                                        "(por defecto, las del 4.28: film,pp,exfine,nr,fb; el entregado lleva "
+                                        "además minss)")
     ap.add_argument("--segundos", type=int, default=180)
     ap.add_argument("--dialogos", type=int, default=4)
     ap.add_argument("--solo-offline", action="store_true")
@@ -377,7 +395,7 @@ def main() -> int:
                      "paquete": str(a.paquete) if a.paquete else None, "pasos": {}}
     informe["pasos"].update(offline(a.carpeta))
     if a.paquete:
-        informe["pasos"]["verifica"] = verifica(a.paquete, a.carpeta)
+        informe["pasos"]["verifica"] = verifica(a.paquete, a.carpeta, a.funciones)
     if not a.solo_offline:
         if not a.nand:
             ap.error("falta la NAND (o usa --solo-offline)")
