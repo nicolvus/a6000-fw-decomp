@@ -135,3 +135,32 @@ def test_las_llamadas_a_mtools_no_heredan_la_entrada_estandar():
     assert texto.count('"-s"') == 1
     assert "\"mmd\"" not in texto, "vuelve a usarse `mmd`: se cuelga con `::/updater`"
     assert texto.count('"MTOOLS_SKIP_CHECK": "1"') == 1
+
+
+def test_los_miembros_que_no_se_escriben_se_avisan():
+    """D-11: `instala()` no escribe los `.sum` (ni `part_image.sum`) y antes lo callaba.
+
+    El 08-12 se creyó durante un rato que la NAND inyectada con el paquete de OpenGate estaba bien: el
+    paquete trae `0701_part_image_sum/part_image.sum`, que es lo que el actualizador valida antes de saltar
+    a la partición 5, y `instala()` lo dejaba fuera sin decirlo. Ahora la clasificación es una función con
+    prueba propia (`miembros_no_escritos`) y `instala()` la apunta en `SIN_ESCRIBIR` y avisa.
+    """
+    miembros = {
+        "0700_part_image/dev/nflasha3": b"x",
+        "0800_appli/setting/kemco.txt": b"y",
+        "0701_part_image_sum/part_image.sum": b"z",
+        "0101_config_sum/config.sum": b"w",
+        "0801_appli_sum/appli.sum": b"v",
+        "0701_part_image_sum/": b"",          # las carpetas no cuentan
+    }
+    fuera = I.miembros_no_escritos(miembros)
+    assert "0701_part_image_sum/part_image.sum" in fuera, fuera
+    assert "0101_config_sum/config.sum" in fuera, fuera
+    assert "0801_appli_sum/appli.sum" in fuera, fuera
+    assert "0700_part_image/dev/nflasha3" not in fuera, fuera
+    assert "0800_appli/setting/kemco.txt" not in fuera, fuera
+    assert "0701_part_image_sum/" not in fuera, fuera
+    # y `instala()` lo deja apuntado y lo dice por stderr (no se lo calla, que fue el fallo de D-11)
+    texto = (RAIZ / "scripts/emu/instala_paquete_nand.py").read_text()
+    assert "SIN_ESCRIBIR.clear()" in texto and "SIN_ESCRIBIR.extend(miembros_no_escritos(miembros))" in texto
+    assert "NO se escriben en la NAND" in texto

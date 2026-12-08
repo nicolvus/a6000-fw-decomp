@@ -43,14 +43,37 @@ assert particiones("# /dev/nflasha5   60MB\n0x03B40000,0x03C00000,0x00000002,0xF
 PARTINF_321 = Path(__file__).resolve().parents[2] / "firmware/extracted/fw321/firmware.tar_unpacked/0300_partconf/partinf.conf"
 
 
+SIN_ESCRIBIR: list[str] = []
+"""Miembros del paquete que `instala()` no escribe en la NAND (última llamada; D-11)."""
+
+
+def miembros_no_escritos(miembros) -> list[str]:
+    """Nombres del paquete que `instala()` deja fuera: los `.sum` de cada partición y `part_image.sum`.
+
+    Son los que valida el actualizador antes de saltar a la partición 5; el volcado de partida se queda con
+    los suyos, así que una NAND inyectada **no** es la que instalaría la cámara (D-11).
+    """
+    return sorted(n for n in miembros
+                  if not n.startswith(PD) and not n.startswith(SETTING) and not n.endswith("/"))
+
+
 def instala(volcado: Path, tar: Path | None, salida: Path,
             extra: list[Path] | list[tuple[str, Path]] = ()) -> list[str]:
     """tar=None: solo los ficheros `extra` en /setting (la instalación la hace después el actualizador, por USB).
 
-    Cada elemento de `extra` es un fichero (va a `/setting/<nombre>`) o una pareja `(ruta en /setting, fichero)`,
-    que es lo que hace falta para `/setting/updater/mode`.
+    Cada elemento de `extra` es un fichero (va a `/setting/<nombre>`) o una pareja ``(ruta, fichero)``, que es lo
+    que hace falta para `/setting/updater/mode`.
+
+    Solo se escriben `0700_part_image/dev/*` y `0800_appli/setting/*`.  Los demás miembros del paquete
+    (`0701_part_image_sum/part_image.sum` y los `.sum` de cada partición) **no** se escriben: son lo que el
+    actualizador valida antes de saltar a la partición 5, y aquí quedan como los tenía el volcado de partida.
+    Se dejan apuntados en `SIN_ESCRIBIR` y se avisa por la salida estándar: callarlo fue lo que hizo creer que
+    la NAND inyectada era buena en D-11 (§17.24).  Para una instalación completa, la vía es la escalera
+    (`completa.py escalera PAQUETE CARPETA`), que pasa por el actualizador.
     """
     miembros = {e.name: e.data for e in tarball.parse(tar.read_bytes())[0]} if tar else {}
+    SIN_ESCRIBIR.clear()
+    SIN_ESCRIBIR.extend(miembros_no_escritos(miembros))
     partinf = miembros.get("0300_partconf/partinf.conf") or PARTINF_321.read_bytes()
     tabla = particiones(partinf.decode("latin1"))
     shutil.copyfile(volcado, salida)
@@ -93,6 +116,11 @@ def instala(volcado: Path, tar: Path | None, salida: Path,
             assert len(nuevo) == tam
             f.seek(inicio)
             f.write(nuevo)
+    if SIN_ESCRIBIR:
+        print("instala: el paquete trae {} miembro(s) que NO se escriben en la NAND: {}".format(
+            len(SIN_ESCRIBIR), ", ".join(SIN_ESCRIBIR)), file=sys.stderr)
+        print("instala: son los que valida el actualizador (part_image.sum y los .sum); para una NAND "
+              "arrancable usa `completa.py escalera` (D-11)", file=sys.stderr)
     return hecho
 
 

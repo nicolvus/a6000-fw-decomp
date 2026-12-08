@@ -3205,3 +3205,38 @@ modelo salvo que se pida, el cuerpo no convierte un objetivo mudo en error en es
 `[BL]LensErr %02X%02X`) y el `lensInfo[38]` de un objetivo en error, más la trama del bloque 7 de un arranque
 normal.
 
+### 17.36 D-11: el cuelgue no está en A1 ni en C2 — está en la NAND que produce la inyección (08-12-2026)
+
+**(a) Los bytes del parche, uno a uno.** Sobre el binario que produce `scripts/gui/og_avcam_patch.py`
+(`av-cam-og.bin`, `ok … cuevas 0x43fb8580/0x43fb8640 id 0x107021b`):
+
+* **A1** — `0x4354AB06` pasa de `df e8 03 f0` (`tbb [pc,r3]`, 4 B) a un `b.w` de 4 B a `0x43FB8580`. La cueva
+  reproduce la tabla del `tbb` (`21 29 1b 30 39 42` → cuerpos `0x4354AB4C/5C/40/6A/7C/8E`) con `bx ip` y el
+  bit Thumb puesto, y sale con `bx` sin tocar LR: el prólogo de la función (`push.w {r4-r8,sb,sl,fp,lr}` en
+  `0x4354A678`) lo tiene guardado.
+* **C2** — `0x437937C2` pasa de `95 f8 b3 30` (`ldrb.w r3,[r5,#0xb3]`, 4 B) a un `bl` de 4 B a `0x43FB8640`.
+  La cueva guarda `{r0,r1,r2,lr}`, lee el byte del Backup (`0x107021b`) y **termina con el mismo
+  `ldrb.w r3,[r5,#0xb3]`**, `pop.w {r0,r1,r2,lr}` y `bx lr`: vuelve a `0x437937C6` con `r3` cargado y
+  `r5`/`r7` intactos, exactamente el estado que esperaba la instrucción original.
+* Las dos cuevas caen en una zona que en `av-cam.bin` está **a cero** (`0x43FB8580`-`0x43FB867F`), así que no
+  pisan datos de la cámara.
+
+**(b) El cuelgue ocurre antes de que av-cam exista.** En `runs/d11-og` y `runs/d11-sin-og` el `qemu.log` se
+queda en `stage 1 (loader)` y **no** llega a `cxd90014-sysctl: reset request 0x11` ni a
+`LD3: Load Image WBI1 MODE#11 … 999 sections`, que sí salen en `runs/d11-base` (la misma copia del perfil sin
+inyectar, pantalla a los 20,4 s). El síntoma es **idéntico con el paquete de control que no lleva `og`**, así
+que no puede ser de los bytes del parche.
+
+**(c) Lo que se arregló.** El defecto real de la vía era callar lo que no escribe: el paquete trae
+`0701_part_image_sum/part_image.sum` (378 B) y los `.sum` de cada partición —lo que el actualizador valida
+antes de saltar a la partición 5— y `instala_paquete_nand.instala()` los dejaba fuera sin decirlo.
+Ahora `miembros_no_escritos()` los clasifica, `instala()` los apunta en `SIN_ESCRIBIR` y avisa por `stderr`,
+con prueba en `tests/emu/test_inject.py` (5 casos). No convierte la NAND en arrancable, pero impide volver a
+creer que la inyección es una instalación.
+
+**(d) Estado.** **D-11 / OG-BOOT sigue ACOTADA**, con el cuelgue atribuido a la **vía de inyección** y los
+bytes de A1 y C2 descartados. Cierre: instalar el paquete por la **escalera** (`completa.py escalera`) y
+comparar `og` contra `sin-og` con pantalla, klog y ulog. Sin REA en esta sesión: el demonio se quedó colgado
+en la primera descompilación (`procedure_info`/`procedure_pseudo_code` sin respuesta tras 20 min) y se cerró
+por PID; el desensamblado se hizo con capstone sobre los mismos bytes, que es la vía que la ficha permite
+cuando REA no siembra.
