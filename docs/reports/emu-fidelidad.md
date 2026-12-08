@@ -1507,14 +1507,18 @@ comparación es por tiempo total: la cámara llega a la pantalla de disparo en s
 formateada no las tiene y el invitado se pasaba decodificando la del volcado. Y el detector de foto es por
 contenido con `foto_valida` (>1 s). Ni lo uno ni lo otro arregla el tiempo: la causa sigue abierta.
 
-**(d) Corrección del 07-12 (noche): los «64 s» no eran de la foto.** Se comprobó byte a byte el JPEG de
+**(d) Corrección del 07-12 (noche): los «64 s» no se midieron sobre una pantalla confirmada.** Se comprobó byte a byte el JPEG de
 `runs/d33-final`: 819 200 B con **EOI en 708 710**, o sea **completo**; sus 3,2 s son una foto entera y la
 premisa de (a) se mantiene. Lo que cae es la atribución: `runs/t-camara-hoy`, `t-4gb-hoy` y
 `t-camara-sin-foto` se midieron con `completa.listo`, que **pulsa «Intro»** y, si el diálogo no está todavía
 en pantalla, abre el **ajuste de fecha** (el fallo que `camara.listo` documenta desde SA-4). Prueba:
 `t_pantalla_s` quedó en `None` en las tres (nunca se confirmó la pantalla de disparo) y `runs/causa64c`
 grabó el `dlg.png` **idéntico (15 013 B) durante 10 min** con QEMU al **53 % de CPU** — un invitado
-esperando en un menú, no codificando. Tampoco es la tarjeta: la traza de (b) no tiene ni un `CMD24/25` y el
+esperando en un menú, no codificando. Lo que **no** se puede afirmar es que la foto sea rápida: con
+`camara.listo` (`runs/t-ok-camara`: pantalla a los 86,2 s y cuatro diálogos) el disparo no dejó JPEG en
+60 s, y en `runs/d36-dos` los **mismos dos diálogos vuelven en los dos arranques** sobre la misma copia
+(7,0 s / 95,0 s y 8,0 s / 95,8 s), sin JPEG ni en 3×30 s. El único cierre verde de foto es el de la
+aceptación, con sus reintentos de 60 s. Tampoco es la tarjeta: la traza de (b) no tiene ni un `CMD24/25` y el
 modelo del codificador JPEG de la cámara (`cxd90014-sa`) **cachea** el escaneo por tamaño y tablas.
 
 Con el camino de la aceptación (`camara.listo`, `runs/t-ok-camara`, tarjeta de la cámara): **userland a los
@@ -1524,7 +1528,8 @@ en `aceptar.py`. Y la aceptación con la espera original (`runs/acept-190e`, 180
 `menu` y `apagado` en verde; sus rojos son los de siempre: `verifica` (`base-380.tar` no versionada),
 `funcion_pp` (D-08, bloqueado) y `arranque_frio` (opt-in).
 
-Queda de D-36, ya acotado: **cuánto de los 86 s son los diálogos de primera vez** (en `runs/d33-final`, sin
-ellos, eran 45 s) y **la tecla perdida del primer disparo**. `completa.tiempos_arranque` se reescribió para
+Queda de D-36, ya acotado: **por qué el asistente vuelve en cada arranque** (dos diálogos en los dos
+arranques de `runs/d36-dos`), **cuánto de los 86-95 s son esos diálogos** y **la tecla perdida del primer
+disparo**; la foto, además, sigue sin medirse sobre una pantalla confirmada. `completa.tiempos_arranque` se reescribió para
 medir por el camino de la aceptación (antes medía por el `listo` equivocado) y
 `tests/emu/test_tiempos_camara.py` vigila ≤60 s / ≤3 s; hoy sale rojo en la pantalla, y es un rojo real.

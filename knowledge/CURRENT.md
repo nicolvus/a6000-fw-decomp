@@ -75,7 +75,7 @@
 > traza `sdcard_*` (33 CMD18, ningún CMD24/25) dice que no es lectura de tarjeta sino CPU del invitado con
 > `zma0: job #N`. Las esperas vuelven a 180 s/150 s, `sd_crea` ya no copia las fotos del volcado, y
 > `tests/emu/test_tiempos_camara.py` vigila ≤60 s a pantalla y ≤3 s de foto (hoy en rojo). §17.13.
-> **Corregido esa misma noche:** esos 64 s **no eran del pipeline** — se midieron con
+> **Corregido esa misma noche:** esos 64 s **no se midieron sobre una pantalla confirmada** — se midieron con
 > `completa.listo`, que pulsa «Intro» y deja la cámara en el ajuste de fecha (`t_pantalla_s=None`; `runs/causa64c`:
 > `dlg.png` idéntico 10 min, QEMU al 53 %). El JPEG de `runs/d33-final` está **completo** (EOI en 708 710 B). Con el
 > camino de la aceptación (`runs/t-ok-camara`): userland 7,4 s, pantalla 86,2 s **con los cuatro diálogos de primera

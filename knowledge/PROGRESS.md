@@ -1763,3 +1763,9 @@ sus 3,2 s son una foto entera. Los «64 s» de `runs/{t-camara-hoy,t-4gb-hoy,t-c
 reposo se pierde. La aceptación con la espera original (`runs/acept-190e`) deja foto, cola, menú y apagado en verde.
 `completa.tiempos_arranque` mide ya por el camino de la aceptación. Queda de D-36: cuánto de los 86 s son diálogos
 (d33-final, sin ellos: 45 s) y la tecla perdida.
+
+**Corrección de la entrada anterior (23:10).** No se puede afirmar que la foto sea rápida: con el camino de la
+aceptación (`camara.listo`) la pantalla llega a los 86-96 s con 4 y 2 diálogos, los **mismos dos diálogos vuelven en el
+segundo arranque** sobre la misma copia (`runs/d36-dos`: 7,0 s/95,0 s y 8,0 s/95,8 s) y el disparo no deja JPEG ni en
+60 s ni en 3×30 s. Lo que sí queda medido es que los «64 s» anteriores no se tomaron sobre una pantalla confirmada. El
+único cierre verde de foto es el de la aceptación (`runs/acept-190e`), con sus reintentos de 60 s.
