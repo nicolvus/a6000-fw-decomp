@@ -1555,3 +1555,28 @@ un vigilante que salta donde la cámara no lo hace → **D-37** (24 de 222 `qemu
 
 D-36 y `EMU-FID-RE-VERIF` quedan cerrados; lo que sigue es `EMU-FID-WDT` (D-37). La cota del test de tiempos es
 4,0 s (la referencia `runs/d33-final` da 3,2 s; con el anfitrión cargado sale 4,4 s, así que se mide con un QEMU solo).
+
+### 17.14 TAREA 0: la pila vuelve a terminar en 190 (08-12-2026)
+
+`191-hwtimer-tiempo-de-chip.patch` y `192-tlbi-rango-una-vez.patch` **no arreglan el vigilante** (D-37): en
+`runs/d37-ablacion` el modelo base, el que lleva el 191 y el que lleva 191+192 reinician igual, unos **3 de cada
+8** arranques. Quedan fuera de la pila: en `scripts/emu/maquina/experimental/` con la nota de lo medido, sin
+línea en `orden.txt`, sin marcas `.aplicado-19*`, sin `tests/emu/test_hwtimer_tiempo_de_chip.py` y con
+`tests/emu/test_ui_pinta.py` otra vez en «190 el último». El árbol de QEMU se revirtió a mano (los dos parches
+en reversa, sin rechazos) y se recompiló (`qemu/build/qemu-system-arm`, 08-12 01:25).
+
+**Comprobación de que el binario limpio arranca el perfil hasta la pantalla de disparo.** `runs/d37-base2`,
+cuatro arranques del perfil «cámara en uso» con `completa.arranques_perfil(4, …, hilos=2)`:
+
+| arranque | pantalla de disparo | foto | `watchdog expired` |
+|---|---|---|---|
+| b0 | 20,1 s | — | 0 |
+| b1 | 20,2 s | **3,6 s** | 0 |
+| b2 | 22,3 s | — | 0 |
+| b3 | — (negra) | — | 0 |
+
+Tres de cuatro llegan a la pantalla en ~20 s y **ningún** arranque reinicia por el vigilante en esta muestra, así
+que el binario está sano. Quedan a la vista las dos intermitencias que hay que cerrar: **un arranque en negro de
+cuatro** y **tres de cuatro disparos perdidos** (la tecla de D-36/D-28). Se conserva
+`completa.arranques_perfil(n, raiz, hilos)` —pantalla confirmada, foto por sha256 (`foto_valida`) y conteo de
+`watchdog expired`— con test de fuente en `tests/emu/test_tiempos_camara.py`.
