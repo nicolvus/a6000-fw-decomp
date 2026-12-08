@@ -17,6 +17,7 @@ La carpeta de trabajo es $A6000_COMPLETO (por defecto ~/.cache/a6000-emu/complet
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -1002,6 +1003,236 @@ def arranques_perfil(n: int, raiz: Path, hilos: int = 2) -> dict:
     return salida
 
 
+# ---------------------------------------------------------------------------------------------------
+# `/setting` (nflasha2) por fichero (D-25)
+#
+# La cámara monta `nflasha2` —13 MiB, FAT12— y ahí viven `/setting/Backup.bin` y
+# `/setting/updater/mode`.  En el **volcado lógico** de la cámara (`dev_nflasha.bin`, la tabla BOS)
+# esa partición empieza en `0x640000` (`partinf.conf:16-17`, `0300_partconf`), y por eso
+# `instala_paquete_nand.instala()` escribe ahí con mtools.
+#
+# La NAND del modelo **no** es ese volcado: es el chip (parche `184`), `DATA(512 MiB) + XTRA(2 MiB) +
+# BMAP(32 KiB)`, página en `(blk·64 + pg)·2048`, bloque físico `2·par + plano`, y el reparto
+# lógico→físico lo hace `mumin_map_tulist` del invitado con la lista de tuplas del eSRAM.  Medido en
+# `runs/esc184/escalera.nand`: el sector de arranque de `nflasha2` de la cámara (los mismos 64 B, con
+# su número de volumen) está en **`0x14440000`** = bloque físico 2594 (par 1297, plano 0), y de las
+# 26 624 sectores del volumen solo 10 007 caen en el mismo desplazamiento relativo: el volumen está
+# repartido, que es por lo que `mcopy` de la FAT cruda lista el directorio y devuelve un `Backup.bin`
+# del tamaño correcto **sin** `BK4` (la ficha D-25).  El desplazamiento no es una constante de la
+# cámara: con el chip anterior (4096 B de página, bloques de 256 KiB) la misma FAT aparecía en
+# `0x12D00000` = bloque 1204.  Cambia con la geometría, luego es el reparto.
+#
+# Quien conoce el reparto es el invitado: `a6kcopy` dentro de su initramfs de provisión copia
+# `/dev/nflasha2` a RAM (`vuelca2.cpio`, PA 0x91000000) y la escribe de vuelta desde la ventana
+# `provision=` del modelo (`A6KP` + longitud en 0x40000000, la misma que usa `provision.sh`).  El
+# anfitrión solo pone los bytes de la FAT, que es lo que sabe hacer mtools.
+SETTING_BYTES = 0xD00000          # nflasha2: 13 MiB (`partinf.conf`: 0x00D00000)
+SETTING_PA = 0x91000000           # donde `provision/vuelca2.sh` deja el volumen
+PROVISION = E / "provision"       # initramfs de provisión del emulador (mkinitramfs.py)
+KERNEL_PROVISION = (E / "firmware/unpacked/firmware.tar_unpacked/0700_part_image"
+                    / "dev/nflasha3_unpacked_unpacked/vmlinux.bin")
+
+
+def _initramfs(nombre: str, guion: str) -> Path:
+    """Compone un initramfs de provisión con `guion` como `/init` y devuelve el `.cpio`.
+
+    `mkinitramfs.py` resuelve el guion respecto de `provision/`, así que el `.sh` se deja ahí (como
+    hace `lee_particiones.sh` con `init-ro.sh`).  Se rehace cada vez: son 100 ms y evita quedarse con
+    un initramfs viejo.
+    """
+    sh, cpio = PROVISION / f"{nombre}.sh", PROVISION / f"{nombre}.cpio"
+    sh.write_text(guion, encoding="utf-8")
+    subprocess.run([sys.executable, "-I", str(PROVISION / "mkinitramfs.py"), str(cpio), sh.name],
+                   check=True, capture_output=True, cwd=PROVISION)
+    return cpio
+
+
+def _hmp(sock: Path, *ordenes: str) -> str:
+    s = socket.socket(socket.AF_UNIX)
+    s.settimeout(30)
+    s.connect(str(sock))
+    out = b""
+
+    def lee() -> bytes:
+        b = b""
+        while not b.endswith(b"(qemu) "):
+            c = s.recv(65536)
+            if not c:
+                raise OSError("el monitor de QEMU se cerró")
+            b += c
+        return b
+    lee()
+    for o in ordenes:
+        s.sendall(o.encode() + b"\n")
+        out += lee()
+    s.close()
+    return out.decode(errors="replace")
+
+
+def _initramfs_arranca(carpeta: Path, cpio: Path, patron: str, *, provision: Path | None = None,
+                       tope: float = 240) -> tuple[subprocess.Popen, Path]:
+    """Arranca la pila NAND del invitado con `cpio` y espera `patron` en la consola.
+
+    Devuelve el proceso **vivo** y su socket de monitor: quien necesite la RAM (`pmemsave`) tiene que
+    pedírsela antes de cerrarlo.  `_initramfs_corre` es el atajo para quien no necesita nada más.
+    """
+    if not KERNEL_PROVISION.is_file():
+        raise SystemExit(f"falta el núcleo del actualizador para el initramfs de provisión: "
+                         f"{KERNEL_PROVISION} (monta el arnés con scripts/emu/montar.sh)")
+    mapa = ["-M", f"sony-a6000,debug-console=on,nand={carpeta / 'n.nand'},audiodev=snd0"
+            + (f",provision={provision}" if provision else "")]
+    log, sock = carpeta / "qemu.log", carpeta / "mon.sock"
+    sock.unlink(missing_ok=True)
+    p = subprocess.Popen([str(E / "qemu/build/qemu-system-arm"), *mapa, "-audiodev", "none,id=snd0",
+                          "-m", "1G", "-kernel", str(KERNEL_PROVISION), "-initrd", str(cpio),
+                          "-display", "none", "-serial", "null", "-serial", "null",
+                          "-serial", f"file:{log}", "-monitor", f"unix:{sock},server,nowait"],
+                         cwd=E, stdout=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
+                         stderr=(carpeta / "qemu.err").open("wb"))   # sin esto, un fallo del modelo no se ve
+    fin = time.time() + tope
+    while time.time() < fin:
+        if log.exists() and patron in log.read_text(errors="replace"):
+            return p, sock
+        if p.poll() is not None:
+            break
+        time.sleep(1)
+    if p.poll() is None:
+        p.kill()
+    try:
+        p.wait(10)
+    except subprocess.TimeoutExpired:
+        p.kill()
+    texto = log.read_text(errors="replace") if log.exists() else ""
+    err = carpeta / "qemu.err"
+    if err.exists():
+        texto += "\n[stderr]\n" + err.read_text(errors="replace")
+    raise RuntimeError(f"el initramfs `{cpio.name}` no llegó a «{patron}» en {tope:.0f} s; "
+                       f"cola de {log}:\n" + "\n".join(texto.splitlines()[-8:]))
+
+
+def _initramfs_corre(carpeta: Path, cpio: Path, patron: str, *, provision: Path | None = None,
+                     tope: float = 240) -> str:
+    """`_initramfs_arranca` y cierra el invitado: para lo que solo necesita que la orden salga bien."""
+    p, _ = _initramfs_arranca(carpeta, cpio, patron, provision=provision, tope=tope)
+    try:
+        return (carpeta / "qemu.log").read_text(errors="replace")
+    finally:
+        if p.poll() is None:
+            p.kill()
+        p.wait(10)
+
+
+def _mtools(imagen: Path, orden: str, *args: str, tope: int = 180) -> str:
+    """`mcopy`/`mdir` sobre el volumen extraído (masa de la FAT la lleva mtools, no el arnés)."""
+    sobre = ["-o"] if orden in ("mcopy", "mdel", "mmove") else []   # mdir no lo acepta
+    r = subprocess.run([orden, *sobre, "-i", str(imagen), *args], check=False, capture_output=True,
+                       text=True, timeout=tope, stdin=subprocess.DEVNULL,
+                       env=os.environ | {"MTOOLS_SKIP_CHECK": "1"})
+    if r.returncode:
+        raise RuntimeError(f"mtools falló ({orden}): {r.stderr.strip()}")
+    return r.stdout
+
+
+def setting_volumen(nand: Path, carpeta: Path) -> Path:
+    """Extrae `nflasha2` de `nand` a `carpeta/setting.img` (13 MiB) **a través del invitado**.
+
+    Trabaja sobre una copia reflink de `nand` (el invitado escribe la NAND al arrancar, D-21).
+    """
+    carpeta.mkdir(parents=True, exist_ok=True)
+    copia = carpeta / "n.nand"
+    if not copia.exists():
+        subprocess.run(["cp", "--reflink=auto", str(Path(nand).resolve()), str(copia)], check=True)
+    cpio = _initramfs("vuelca-setting", """#!/bin/sh
+export PATH=/bin
+mount -t proc proc /proc
+insmod /kmod/devno.ko
+insmod /kmod/dmac.ko pri_mode_ch_0_3=1 pri_mode_ch_4_7=1
+insmod /kmod/ldec.ko
+insmod /kmod/lld.ko
+insmod /kmod/nand.ko boot_mode=1
+mknod /dev/nflasha2 b 252 2
+a6kcopy -f2p /dev/nflasha2 0x91000000
+echo "a6k-setting: leido"
+exec /bin/sh
+""")
+    p, sock = _initramfs_arranca(carpeta, cpio, "a6k-setting: leido")
+    img = carpeta / "setting.img"
+    try:                       # la RAM se saca con el invitado todavía vivo (el monitor escucha)
+        _hmp(sock, f'pmemsave {SETTING_PA:#x} {SETTING_BYTES:#x} "{img}"')
+    finally:
+        if p.poll() is None:
+            p.kill()
+        p.wait(10)
+    if not img.exists() or img.stat().st_size != SETTING_BYTES:
+        raise RuntimeError(f"la extracción de nflasha2 salió mal: {img} "
+                           f"({img.stat().st_size if img.exists() else 'no existe'} B)")
+    return img
+
+
+def setting_lee(nand: Path, nombre: str = "Backup.bin", carpeta: Path | None = None) -> bytes:
+    """Bytes de `/setting/<nombre>` de una NAND del modelo, leídos **por el invitado** (D-25).
+
+    `a6kcopy` deja `nflasha2` en RAM y el anfitrión se la lleva con `pmemsave`; a partir de ahí es un
+    volumen FAT12 normal y lo lee mtools.  Sin el invitado no se puede: el fichero es el chip y la
+    partición está repartida por bloques físicos (ver la nota de arriba).
+    """
+    with tempfile.TemporaryDirectory(dir=MAQ) as t:
+        img = setting_volumen(Path(nand), Path(carpeta or t))
+        destino = Path(t) / Path(nombre).name
+        _mtools(img, "mcopy", f"::/{nombre}", str(destino))
+        return destino.read_bytes()
+
+
+def setting_escribe(nand: Path, datos: bytes, nombre: str = "Backup.bin",
+                    salida: Path | None = None, carpeta: Path | None = None) -> dict:
+    """Deja `datos` como `/setting/<nombre>` en una **copia** de `nand` (por omisión `<nand>-setting.nand`).
+
+    Camino: se extrae el volumen con el invitado, se escribe el fichero en esa FAT con mtools (que
+    recalcula FAT y directorio), y el invitado lo vuelve a programar en `/dev/nflasha2` desde la
+    ventana `provision=`.  Se relee al final para devolver lo que quedó.
+    """
+    origen = Path(nand).resolve()
+    destino = Path(salida) if salida else origen.with_name(origen.stem + "-setting.nand")
+    if destino.resolve() != origen:
+        subprocess.run(["cp", "--reflink=auto", str(origen), str(destino)], check=True)
+    with tempfile.TemporaryDirectory(dir=MAQ) as t:
+        tmp = Path(carpeta or t)
+        img = setting_volumen(destino, tmp)
+        fichero = Path(t) / Path(nombre).name
+        fichero.write_bytes(datos)
+        _mtools(img, "mcopy", str(fichero), f"::/{nombre}")
+        cpio = _initramfs("pon-setting", """#!/bin/sh
+export PATH=/bin
+mount -t proc proc /proc
+insmod /kmod/devno.ko
+insmod /kmod/dmac.ko pri_mode_ch_0_3=1 pri_mode_ch_4_7=1
+insmod /kmod/ldec.ko
+insmod /kmod/lld.ko
+insmod /kmod/nand.ko boot_mode=1
+mknod /dev/nflasha2 b 252 2
+a6kcopy 0x40000000 auto /dev/nflasha2
+sync
+echo "a6k-setting: escrito"
+exec /bin/sh
+""")
+        # el volumen viaja en la ventana `provision=` del modelo (A6KP + longitud): `a6kcopy` lo lee de
+        # 0x40000000 y lo programa en /dev/nflasha2, que es el único camino que conoce el reparto.
+        _initramfs_corre(tmp, cpio, "a6k-setting: escrito", provision=img)
+        # el invitado escribió en la copia de trabajo: sus bytes vuelven a DESTINO antes de releer
+        subprocess.run(["cp", "--reflink=auto", "--remove-destination", str(tmp / "n.nand"),
+                        str(destino)], check=True)
+        (tmp / "setting.img").unlink(missing_ok=True)
+        (tmp / "n.nand").unlink(missing_ok=True)
+        img2 = setting_volumen(destino, tmp)
+        leido = Path(t) / "leido.bin"
+        _mtools(img2, "mcopy", f"::/{nombre}", str(leido))
+        # se compara **dentro** del temporal: fuera ya no existe
+        vuelta = leido.read_bytes()
+    return {"nand": str(destino), "nombre": nombre, "bytes": len(datos),
+            "leidos": len(vuelta), "sha256": hashlib.sha256(vuelta).hexdigest(),
+            "igual": vuelta == datos}
+
+
 def vuelca(nand: Path, salida: Path) -> Path:
     salida.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run(["./vuelca_wbi.sh", str(nand.resolve()), str(salida.resolve())], check=True, cwd=E,
@@ -1364,12 +1595,39 @@ def main() -> int:
     a.add_argument("nand", type=Path)
     a.add_argument("carpeta", type=Path)
     a.add_argument("--segundos", type=int, default=60)
+    a = sub.add_parser("setting", help="lee|escribe un fichero de /setting (nflasha2) por fichero (D-25)")
+    a.add_argument("accion", choices=("lee", "escribe", "lista"))
+    a.add_argument("nand", type=Path)
+    a.add_argument("fichero", type=Path, nargs="?")
+    a.add_argument("--nombre", default="Backup.bin", help="/setting/<nombre> (por omisión Backup.bin)")
+    a.add_argument("--salida", type=Path, help="lee: dónde dejar los bytes; escribe: NAND de salida")
+    a.add_argument("--carpeta", type=Path, help="carpeta de trabajo (por omisión, una temporal)")
     a = sub.add_parser("vuelca")
     a.add_argument("nand", type=Path)
     a.add_argument("salida", type=Path)
     x = ap.parse_args()
     if x.orden == "montar":
         montar()
+    elif x.orden == "setting":
+        if x.accion == "lista":
+            with tempfile.TemporaryDirectory(dir=MAQ) as t:
+                img = setting_volumen(x.nand, x.carpeta or Path(t))
+                print(_mtools(img, "mdir", "-/", "::/"))
+        elif x.accion == "lee":
+            datos = setting_lee(x.nand, x.nombre, x.carpeta)
+            if x.salida:
+                x.salida.parent.mkdir(parents=True, exist_ok=True)
+                x.salida.write_bytes(datos)
+                print(f"{x.salida}: {len(datos)} B")
+            else:
+                import hashlib
+                print(f"/setting/{x.nombre}: {len(datos)} B sha256 {hashlib.sha256(datos).hexdigest()}")
+        else:
+            if not x.fichero:
+                raise SystemExit("setting escribe: falta el FICHERO que se deja en /setting")
+            r = setting_escribe(x.nand, x.fichero.read_bytes(), x.nombre, x.salida, x.carpeta)
+            print(json.dumps(r, indent=1, ensure_ascii=False))
+            return 0 if r["igual"] else 1
     elif x.orden == "vuelca":
         print(vuelca(x.nand, x.salida))
     elif x.orden == "sd":
