@@ -2393,3 +2393,12 @@ en **20,4 s** con `klog` 113, `ulog` 353 y sin oops (`runs/d11-base/arranque.jso
 y el perfil están bien; lo que no arranca es la NAND inyectada. Para decidir si el parche se cuelga en la
 cámara hay que instalar el paquete por la **vía de la escalera/actualizador** (la que usa el propio
 `aceptar.py`), no por inyección directa.
+
+### 17.25 D-04: la foto con la SD de la cámara y la pila hasta `197`, en 3,0 s
+
+**D-04 con la pila actual, sin `-d` y sin traza** (`runs/d04-197`, copia del perfil «cámara en uso» y la
+SD de la cámara de 31 374 336 KiB): pantalla de disparo en **18,1 s** (brillo 10,0, `klog` 111, `ulog` 362,
+sin oops) y **foto nueva por contenido** —`DCIM/10161208/DSC03046.JPG`, 6000×4000— en **3,0 s** al primer
+intento, con `foto_valida` en verde. El `DSC04308.JPG` de la plantilla de `sd_mksd` ya no se usa como
+prueba: lo que cuenta es el sha256 nuevo y el tamaño. La corrida de `runs/d06-traza-2` (§17.21) dio la misma
+foto en 4,5 s, pero bajo `-d unimp` y con la traza puesta, así que su tiempo no vale como número de ficha.
