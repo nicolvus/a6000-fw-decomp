@@ -3178,3 +3178,30 @@ cámara (§17.22, `runs/d05-bt-300`). El lado del sensor, que era el que faltaba
 leer `upm.data+0x124` en vivo — la sonda del parche `142` no encuentra el `.data` y **retrasa el arranque**
 (§17.22), y para decidir la ficha basta el factor y el apagado, que sí se ven.
 
+### 17.35 D-07: el error real del objetivo es transitorio, y la cadena del invitado no se dispara (08-12-2026)
+
+**(a) Lo que hay en los datos de la cámara.** Un error de **comunicación**, no un estado 241/253/255:
+`[MOUNT_ERROR]: [BL]CAM_INFO2_RCV_WAIT_TIMEOUT_ERR[Timer=6(ms)][ErrCnt=1]`, **una sola vez por sesión** y con
+6-8 ms, en cinco volcados (`20261107-swd-339-pantalla-negra/kernel-log-ram-0x83400000.txt:11`,
+`20261109-swd-360/klog.txt:7156`, `20261110-swd-369/klog.txt:41`, `20261117-traza-T2T6/objetivo/log.txt:239` y
+su `log_nuevas.txt`). La línea que daría el byte de estado (`[MOUNT_ERROR]: [BL]LensErr %02X%02X`) **no
+aparece en ningún volcado**, ni un `OFF_BY_LENS_ERR`/`OFF_BY_MECH_ERR`: el 241/253/255 de la cámara sigue sin
+dato.
+
+**(b) Por qué la palanca no hacía nada (medido).** El objetivo es una propiedad con `none` por omisión
+(`cxd90014_lens.c`, `lens-attached`): **sin `-M lens=ekit` no hay ni una trama**. Con
+`-M lens=ekit,lens-silent=on` (`runs/d07-lens-ekit`, 45 s de pantalla de disparo) el cuerpo manda **4
+tramas**, todas del **bloque `0x01`** y 41 B (`f029…`), y **ninguna** contestada
+(`lens silent: trama de 41 B, bloque 0x01 sin respuesta`). El invitado llega a la pantalla en **57,3 s** y
+**no** aparece ni una línea `[BL]` ni `OFF_BY_LENS_ERR`/`OFF_BY_MECH_ERR` (lo único que apaga es `OFF_BY_APO1`
+a los 95 s). En este perfil el cuerpo **no manda el bloque 7** (`f00a0002000700130055`, el de
+`lens-firmware-error`), así que esa palanca tampoco tiene nada que cambiar. Con `lens-silent` y sin objetivo
+(`runs/d07-lens-silent`) el resultado es el mismo: 0 tramas y 0 errores.
+
+**(c) Estado.** **D-07 sigue ACOTADA** y `EMU-FID-LENTE-PALANCAS` con ella: la cadena
+`OFF_BY_LENS_ERR`/`OFF_BY_MECH_ERR` está **NO_VERIFICADO** y ahora se sabe por qué (no hay objetivo en el
+modelo salvo que se pida, el cuerpo no convierte un objetivo mudo en error en esa ventana, y no pide el bloque
+7). **Lo que se pide a la cámara (`C-09`)**: el byte de estado (`LensState`/`CommState`, la línea
+`[BL]LensErr %02X%02X`) y el `lensInfo[38]` de un objetivo en error, más la trama del bloque 7 de un arranque
+normal.
+
