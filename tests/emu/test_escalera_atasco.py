@@ -1,0 +1,67 @@
+"""El atasco de `stage 1` se guarda con evidencia, no como «no selló» (D-35).
+
+Medido: de cuatro encendidos en frío después de instalar por USB, uno se quedó en `stage 1 (loader)`
+(`runs/esc-sin113`): `avance.json` con una sola fila (`klog: 0`, `ulog: 0`), el `vm/qemu.log` sin una
+línea más en 5 min y el arnés terminándolo con un `SIGTERM`. Sin las cuatro CPU y la cola de la consola
+del cargador, ese caso solo se puede leer como «la escalera no sella».
+
+`escalera` apunta `atasco.json` cuando el encendido lleva `UMBRAL_ATASCO_S` sin mover `klog`/`ulog`, y
+la decisión la toma una función pura (`completa.atasco`), que es lo que se prueba aquí.
+"""
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+RAIZ = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(RAIZ / "scripts/emu")]
+
+import completa as K
+
+
+def test_un_stage1_normal_no_es_atasco():
+    """Un `stage 1` normal tarda ~1 s: con 15 s de quietud no hay nada que apuntar."""
+    avance = [{"t": 60.0, "klog": 0, "ulog": 0, "ultima": ""}]
+    assert K.atasco(avance, 15.0) is None
+
+
+def test_cuatro_minutos_sin_mover_klog_es_atasco():
+    """La forma medida en `runs/esc-sin113`: una fila con `klog: 0` y el `qemu.log` parado."""
+    avance = [{"t": 60.0, "klog": 0, "ulog": 0, "ultima": ""}]
+    ev = K.atasco(avance, K.UMBRAL_ATASCO_S + 5)
+    assert ev is not None
+    assert ev["filas"] == 1 and ev["avance_ultimo"]["klog"] == 0
+    assert ev["quieto_s"] >= K.UMBRAL_ATASCO_S
+
+
+def test_sin_avance_todavia_no_se_apunta_nada():
+    """Antes de la primera fila no se puede hablar de atasco."""
+    assert K.atasco([], 999.0) is None
+
+
+def test_el_umbral_es_el_de_la_medida():
+    """240 s: `stage 1` tarda ~1 s y el `stage 2` del actualizador ~1,8 s; 4 min es atasco seguro."""
+    assert K.UMBRAL_ATASCO_S == 240.0
+
+
+def test_las_marcas_del_cargador_salen_del_qemu_log():
+    """La cola que se guarda es la de las etapas, no las 200 000 líneas de la traza."""
+    log = """qemu-system-arm: info: sony-a6000: L: stage 1 (loader)
+qemu-system-arm: info: sony-a6000: L: check POWER[IC#7 VER.B#00.46 C#00.78]
+qemu-system-arm: info: sony-a6000: L: stage 2 — kernel 977820 B @0x81528000 from NAND
+qemu-system-arm: info: sony-a6000: L: LD3: Load Image WBI1 MODE#11
+qemu-system-arm: info: sony-a6000: power-on (DDR and IRAM cleared)
+"""
+    marcas = K.marcas_cargador(log)
+    assert len(marcas) == 4
+    assert marcas[0].endswith("stage 1 (loader)")
+    assert any("LD3" in m for m in marcas)
+
+
+def test_escalera_apunta_el_atasco():
+    """`escalera` escribe `atasco.json` y lo deja en su JSON: el caso no se lee como un no-sellado."""
+    fuente = (RAIZ / "scripts/emu/completa.py").read_text(encoding="utf-8")
+    trozo = fuente[fuente.index("def escalera("):fuente.index("class Servicio:")]
+    assert "atasco.json" in trozo
+    assert '"atasco"' in trozo
+    assert trozo.index("atasco.json") < trozo.index("escalera.json")

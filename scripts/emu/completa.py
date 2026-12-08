@@ -1009,6 +1009,36 @@ def vuelca(nand: Path, salida: Path) -> Path:
     return salida
 
 
+# D-35: de cuatro encendidos en frío después de instalar por USB, uno se quedó en `stage 1 (loader)`
+# (`runs/esc-sin113`: `avance.json` con una fila, `klog: 0`, y el `vm/qemu.log` sin escribir en 5 min).
+# Un `stage 1` normal tarda ~1 s y el `stage 2` del actualizador 1,8 s, así que 4 min sin mover
+# `klog`/`ulog` es un atasco y no una etapa lenta.
+UMBRAL_ATASCO_S = 240.0
+
+
+def marcas_cargador(qemu_log: str, tope: int = 12) -> list[str]:
+    """Las últimas marcas de etapa del cargador y del núcleo de un `qemu.log` (D-35).
+
+    Se filtra a propósito: con `A6K_TRACE=cxd_nand_*` el log son decenas de miles de líneas de traza
+    y lo único que localiza el atasco es en qué etapa se quedó.
+    """
+    return [ln.split("info: ")[-1][:120] for ln in qemu_log.splitlines()
+            if "stage 1" in ln or "stage 2" in ln or "LD3:" in ln or "power-on" in ln][-tope:]
+
+
+def atasco(avance: list[dict], quieto_s: float, umbral: float = UMBRAL_ATASCO_S) -> dict | None:
+    """Evidencia de un encendido que no avanza, o None si va bien.
+
+    `avance` son las filas de `avance.json` (solo se añade fila cuando cambian `klog` o `ulog`) y
+    `quieto_s` los segundos desde el último cambio. Se devuelve lo justo para saber qué pasó; el
+    llamador añade las CPU y la cola de la consola, que cuestan consultas al monitor.
+    """
+    if not avance or quieto_s < umbral:
+        return None
+    return {"quieto_s": round(quieto_s, 1), "filas": len(avance), "avance_ultimo": avance[-1],
+            "umbral_s": umbral}
+
+
 def instala_usb(s: Sesion, dat: Path, puerto: int, log: Path, minutos: float = 40) -> bool:
     """Instalación como en la cámara: `pmca-console.py firmware -f DAT` por el cable USB virtual. La cámara pasa al
     núcleo del actualizador (nflasha1, Loader3 lo elige por /setting/updater/mode) y Darwin escribe las particiones."""
@@ -1090,7 +1120,7 @@ def escalera(paquete: Path | None, carpeta: Path, *, setting: list[Path] = (), m
             fin = time.time() + minutos * 60
         # Cada 15 s se anota el avance y cada minuto se guarda la pantalla del invitado: la escalera pinta su
         # propio progreso, y el anillo de klog por sí solo ya engañó una vez (D-12).
-        avance, ultimo_png = [], 0.0
+        avance, ultimo_png, ultimo_cambio, ev_atasco = [], 0.0, time.time(), None
         while time.time() < fin and s.vivo():
             time.sleep(15)
             klog = s.klog()
@@ -1098,7 +1128,19 @@ def escalera(paquete: Path | None, carpeta: Path, *, setting: list[Path] = (), m
                     "ulog": len(s.ulog()), "ultima": klog[-1][:120] if klog else ""}
             if not avance or (avance[-1]["klog"], avance[-1]["ulog"]) != (fila["klog"], fila["ulog"]):
                 avance.append(fila)
+                ultimo_cambio = time.time()
                 (carpeta / "avance.json").write_text(json.dumps(avance, indent=1, ensure_ascii=False))
+            # D-35: si el encendido no avanza, se guarda el estado del invitado (no se corta nada).
+            if ev_atasco is None and (ev := atasco(avance, time.time() - ultimo_cambio)) is not None:
+                try:
+                    ev["cpus"] = {f"cpu{i}": (None if (pc := s.pc(i)) is None else hex(pc))
+                                  for i in range(4)}
+                    ev["klog"], ev["ulog"] = len(klog), len(s.ulog())
+                    ev["marcas"] = marcas_cargador(s.qemu_log())
+                except OSError as e:      # el monitor ya no contesta: se guarda lo que haya
+                    ev["cpus"] = f"no: {e}"
+                ev_atasco = ev
+                (carpeta / "atasco.json").write_text(json.dumps(ev, indent=1, ensure_ascii=False))
             if time.time() - ultimo_png > 60:
                 ultimo_png = time.time()
                 s.captura(carpeta / f"pantalla-{int(ultimo_png) % 100000}.png")
@@ -1117,7 +1159,7 @@ def escalera(paquete: Path | None, carpeta: Path, *, setting: list[Path] = (), m
     # valor de la cámara. Se dice en el JSON para que ningún veredicto de sellado se lea como fiel.
     devinfo_usado = os.environ.get("A6K_DEVINFO", "camara")
     fiel = devinfo_usado.strip().lower() in ("camara", "cámara", "real")
-    res = {"sellada": sellado, "pasos": pasos, "nand": str(n),
+    res = {"sellada": sellado, "pasos": pasos, "nand": str(n), "atasco": ev_atasco,
            "devinfo": devinfo_usado, "devinfo_fiel": fiel,
            "nota_fidelidad": None if fiel else
            "el devinfo NO es el de la cámara: la escalera se corre con `antiguo` porque con el real no "
