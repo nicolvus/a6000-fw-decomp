@@ -288,6 +288,52 @@ RE_ACCESO = re.compile(r"^(?P<ms>\d+) ms (?P<tipo>lectura|escritura)\s+pa=0x(?P<
                        r"(?P<quien>cpu|dispositivo)=(?P<cpu>-?\d+) pc=0x(?P<pc>[0-9a-f]+)")
 
 
+def orden_arma_captura(ventana: dict, lecturas: int = 96) -> str:
+    """La orden de la palanca **208** (`captura-orden`): el mismo formato que 207.
+
+    La diferencia no está en el texto sino en lo que hace el modelo con la ventana: cada
+    búsqueda de instrucción en la primera instrucción de la función firmada la toma por una
+    entrada en ella y pide **una captura CAIF más** (`a6k_orden_pide`, `hw/arm/sony_a6000.c`).
+    Es el HLE del pedido `0x3100:0x750a` del objeto, que en la cámara consume la capa del
+    daemon escalar y en el modelo no tiene consumidor (D-43ai/D-43al).
+    """
+    return f"qom-set /machine captura-orden {ventana['fichero']}:{ventana['off']:#x}:{ventana['tam']:#x}:{lecturas}"
+
+
+def arma_orden(s: K.Sesion, diario: Diario, libobj: Path, intentos: int = 20,
+               espera_s: float = 2.0) -> dict:
+    """Arma la palanca 208 **reintentando** hasta que la firma esté en la DDR.
+
+    La ventana de 207/208 se arma sobre la copia **residente** del módulo.  La página del
+    emisor (`0x67B4B0`) no está en la DDR hasta que alguien la toca: medido el 09-12-2026,
+    el mismo `qom-set` contesta «1 copia(s) residentes» en una corrida
+    (`build/emu435/serie435r/serie.jsonl`) y «la firma … no esta en la DDR: no se arma
+    nada» en la siguiente con el mismo binario y el mismo momento del arranque
+    (`build/emu435/serie435s`).  Se reintenta con medio disparo entre intentos (que es lo
+    que hace que el invitado trabaje) y se para al primer armado.
+    """
+    ventana = orden_ventana(libobj)
+    orden = orden_arma_captura(ventana)
+    res: dict = {"orden": orden, "intentos": []}
+    for i in range(1, intentos + 1):
+        texto = s.hmp(orden).strip()
+        armado = "copia(s) residentes" in texto
+        res["intentos"].append({"n": i, "armado": armado, "monitor": texto[-160:]})
+        diario(fase="orden_intento", n=i, armado=armado, monitor=texto[-160:])
+        if armado:
+            break
+        s.tecla("s", 250)
+        time.sleep(espera_s)
+    res["armado"] = bool(res["intentos"] and res["intentos"][-1]["armado"])
+    return res
+
+
+def orden_ventana(libobj: Path) -> dict:
+    """La ventana de la palanca 208: el emisor del pedido de captura (`0x67B4B0`)."""
+    return {"etiqueta": "orden_0x67b4b0", "fichero": str(libobj), "off": EMISOR,
+            "va": EMISOR, "tam": TAM_VENTANA}
+
+
 def analiza_watch(texto: str, ventanas: list[dict]) -> dict:
     """Cuenta por ventana los accesos anotados y, sobre todo, las **búsquedas de instrucción**.
 
@@ -465,6 +511,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--ventanas",
                     help="lista de etiquetas separadas por comas; por omisión se arman las diez "
                          "(con más de seis en un arranque el modelo aborta: D-43ad)")
+    ap.add_argument("--orden", action="store_true",
+                    help="arma la palanca 208 (captura-orden) sobre el emisor 0x67B4B0: cada ejecución "
+                         "del pedido de captura del objeto arranca una captura CAIF más (HLE, D-43al)")
     ap.add_argument("--param109", action="store_true",
                     help="busca la celda de la `ParamList` 0x109 en la DDR y la vigila (palanca 207) "
                          "antes y después del pulso: es la pregunta «quién la escribe»")
@@ -490,6 +539,10 @@ def main(argv: list[str] | None = None) -> int:
            sha256_nand_origen=__import__("hashlib").sha256(a.nand.read_bytes()).hexdigest())
 
     objetivo = "" if a.sin_objetivo else ",lens=ekit"
+    # La palanca 208 sola **no** cambia la aceleración: medido el 09-12-2026, con
+    # `-accel tcg,thread=multi,tb-size=64` (lo que pide el solape de las ventanas de 207,
+    # D-43ab) el pulso de S2 no produce ninguna captura (`build/emu435/serie435s`: 0 S2REQ
+    # con tres segundos de pulsación y la pantalla de disparo delante).
     vigila = a.arma or a.param109
     extra = ("-M", f"sony-a6000,rtc-persist={reloj},submicro-mem={micro}{objetivo}",
              "-trace", "enable=a6k_lens_frame", "-D", str(carpeta / "qemu-trace.log"))
@@ -522,6 +575,9 @@ def main(argv: list[str] | None = None) -> int:
             res["arma"] = arma_caliente(s, diario,
                                         filtra_ventanas(ventanas_arma(libobj), a.ventanas))
         desde, hasta = (int(x, 0) for x in a.rango_109.split(":"))
+        if a.orden:
+            res["orden"] = arma_orden(s, diario, libobj)
+
         if a.param109:
             t0 = time.monotonic()
             cand = busca_109(s, desde, hasta)
@@ -581,7 +637,8 @@ def main(argv: list[str] | None = None) -> int:
         # contenido del JPEG (D-27: la cámara reutiliza nombre y tamaño, y dos tomas idénticas dan el
         # mismo sha256; contar JPEG por contenido subestima una serie sin movimiento de enfoque).
         log = s.qemu_log()
-        res["disparos"] = {"s2req": log.count("S2REQ high"), "exp_ready": log.count("EXP_READY high")}
+        res["disparos"] = {"s2req": log.count("S2REQ high"), "exp_ready": log.count("EXP_READY high"),
+                           "orden": log.count("orden de captura del objeto")}
         res["tramas_lente"] = C.tramas_lente(log)
         res["tramas_1d"] = [t for t in res["tramas_lente"] if t.get("id") == 0x1D]
         res["klog"] = s.klog()[-6:]

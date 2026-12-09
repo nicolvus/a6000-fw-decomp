@@ -1818,3 +1818,23 @@ un `spc` de 1500 ms con latido y medir JPEG en la SD + `impactos_cueva.py` = `[0
 * **Siguiente paso exacto**: implementar en el modelo el consumo de `0x3100:0x750a` (o un lever que repita el pulso del
   sub-micro N veces) y volver a correr `serie_435.py --arma --ventanas …` para cerrar los 3 JPEG; `corte_bateria.py`
   quedó sin ejecutar (su QEMU muere con SIGTERM en la fase de provisión, ver informe §6.3).
+
+### Sesión P (09-12-2026) — el pedido `0x3100:0x750a`: quién lo consume y la palanca 208
+
+* **RE contra bytes**: el emisor es `libObj` `0x67B4B0` (`0x67B4D0` `4ff44451`, `0x67B4D4` `47f20a52`) y el envío es un
+  **paquete** (`0x67B5B6` `bl 0x132374` → `0x131bcc`/`0x13228c` → `0xde480`), no un post interno. La **clase** `0x3100` la
+  despacha `libScalarDaemon.so` (`cmp.w r0,#0x3100` en `0xF9B6E`); `av-cam` no la despacha (solo la pasa como argumento en
+  `0xB1954`) y el id `0x750a` **no se compara en ningún binario** (0 en `libScalarDaemon`). Corrige la lectura de la sesión N
+  («no hay ruta fuera de `libObj`»): la hay, y es el daemon escalar; el receptor concreto no está en los bytes.
+* **`0x109`**: barrido nuevo (`build/emu435/re109/propiedad_109_todo.log`): 981 `movw #0x109`, **cero** con 1. Sin volcado de
+  la `ParameterStorage` en `analysis/camera-dumps/` ⇒ valor de la cámara **NO_VERIFICADO** y `0x109 = 1` no es del modelo.
+* **Modelo**: palanca **208** `qom-set /machine captura-orden FICHERO:OFF:TAM[:LECTURAS]` (`a6k_orden_pide`): una captura CAIF
+  por entrada en el emisor, ignorada con una toma en vuelo, **apagada por omisión**. Prueba
+  `tests/g57/test_serie_435.py::test_la_palanca_208_existe_en_el_motor` falla con el motor del 08-12 y pasa con el nuevo
+  (sha256 `4cdeec0d…`, copia del anterior en `qemu-a6000-audit.prev`). `serie_435.py --orden` reintenta el armado hasta que la
+  firma está residente.
+* **QEMU**: `serie435r/s/t` = 0 `S2REQ` con la pantalla de disparo delante (D-43ak: la captura base no dispara en esas
+  corridas; `serie435q` run A dio 1 JPEG sin instrumentación). La serie de 3 **no** se demuestra; las `0x1D` siguen en 0
+  (el gancho vive en `Stage_EncodeJpeg_MainYC`, que no se ejecuta: D-43ae). Falta la traza de mensajes/montura de la cámara.
+* Pendiente `FOCUS-BRACKET-ORDEN-750A`; DIVERGENCIAS D-43aj/D-43ak/D-43al. Informe:
+  [cfw-432-emulador-20261208](../reports/cfw-432-emulador-20261208.md) § «Focus Bracket — actualización 09-12-2026 (sesión P)».

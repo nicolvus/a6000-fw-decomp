@@ -1,5 +1,16 @@
 # Estado actual — léeme primero
 
+> **Focus Bracket: el pedido `0x3100:0x750a` tiene palanca en el modelo, la serie de 3 sigue sin demostrarse
+> (09-12-2026, sesión P).** El emisor es `libObj` `0x67B4B0` y manda un **paquete** (`0x132374`→`0x131bcc`/`0x13228c`→`0xde480`);
+> la **clase** `0x3100` la despacha `libScalarDaemon` (`0xF9B6E`), **no** `av-cam` (que no compara `0x3100`) ni el CMP, y el id
+> `0x750a` no se compara en ningún binario ⇒ el receptor no se lee de los bytes (corrige la sesión N). La `0x109`: 981
+> `movw #0x109` y **cero** con 1; sin volcado de `ParameterStorage` el valor de la cámara sigue NO_VERIFICADO, y el 1 no es del
+> modelo. Palanca nueva **208** `qom-set /machine captura-orden FICHERO:OFF:TAM[:LECTURAS]` (**apagada** por omisión): una captura
+> CAIF por entrada en el emisor, ignorada si hay una toma en vuelo. QEMU: `serie435r/s/t` = 0 `S2REQ` con la pantalla de disparo
+> delante (D-43ak) y `serie435q` run A = 1 JPEG sin instrumentación ⇒ falta una corrida con la captura base disparando, o la
+> traza de mensajes de la cámara. `0x1D` sigue en 0 (el gancho vive en `Stage_EncodeJpeg_MainYC`, D-43ae).
+> [Informe](reports/cfw-432-emulador-20261208.md) · PENDIENTES FOCUS-BRACKET-ORDEN-750A · DIVERGENCIAS D-43aj/D-43ak/D-43al.
+
 > **Focus Bracket: la cueva se salía del mapa del proceso (09-12-2026, sesión O).** El bloqueo de la serie no era la
 > `0x109`: con las seis ventanas armadas, el getter **no encontró** el id (`cbz r0` tomado, `0x67DC80` sin ejecutar) y el
 > valor fue 0 — el 1 de la sesión M es estado del invitado, no del modelo. Lo que fallaba es que las cuevas de

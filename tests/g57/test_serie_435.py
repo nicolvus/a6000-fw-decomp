@@ -114,6 +114,40 @@ def test_busca_celda_no_inventa_celdas():
 # línea «== armado en caliente firma=… pa=… ==» que deja el modelo al armarla (D-43aa/D-43w).
 
 
+def motor_del_arnes() -> Path | None:
+    """El binario con el que arranca `serie_435.py` (`$A6000_COMPLETO/qemu/build/qemu-system-arm`)."""
+    import os
+    maq = Path(os.environ.get("A6000_COMPLETO") or (Path.home() / ".cache/a6000-emu/completo"))
+    qemu = maq / "a6000-qemu/qemu/build/qemu-system-arm"
+    return qemu if qemu.exists() else None
+
+
+def test_la_palanca_208_existe_en_el_motor():
+    """**La palanca 208 (`captura-orden`) tiene que estar en el motor**, no sólo en el árbol.
+
+    Sin ella el modelo no consume el pedido de captura del objeto (`0x3100:0x750a`) y la
+    serie se queda en una toma (D-43ai/D-43aj): el invitado vuelve a entrar en `0x67B4B0` y
+    no sube `S2REQ`.  La propiedad se lista con `-M sony-a6000,help` sin arrancar la máquina,
+    así que la prueba es barata y falla si el binario del arnés es el viejo (maq-pruebas del
+    08-12 no la tiene, D-43af).
+    """
+    qemu = motor_del_arnes()
+    if qemu is None:
+        pytest.skip("no hay motor del arnés en $A6000_COMPLETO")
+    import subprocess
+    salida = subprocess.run([str(qemu), "-M", "sony-a6000,help"],
+                            capture_output=True, text=True, timeout=120, check=False)
+    assert "captura-orden=" in salida.stdout, salida.stdout[-400:]
+
+
+def test_la_orden_de_la_palanca_208_es_la_del_emisor():
+    """La palanca 208 se arma sobre el emisor `0x67B4B0`, con el formato de la 207."""
+    v = serie.orden_ventana(Path("/tmp/libObj.so"))
+    assert v["off"] == 0x67B4B0
+    assert serie.orden_arma_captura(v) == \
+        "qom-set /machine captura-orden /tmp/libObj.so:0x67b4b0:0x40:96"
+
+
 def test_la_orden_de_armado_es_la_de_la_propiedad_207():
     v = {"etiqueta": "puerta", "fichero": "/tmp/libObj.so", "off": 0x67DBF0, "tam": 0x40}
     assert serie.orden_arma(v, lecturas=96) == \
