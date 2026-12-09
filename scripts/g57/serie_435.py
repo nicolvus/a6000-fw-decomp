@@ -133,9 +133,9 @@ def hasta_disparo(s: K.Sesion, carpeta: Path, diario: Diario, *, aviso: bool = T
         # el userland vivo): la palanca `o` devuelve la imagen (máximo de gris 221). Se dan dos
         # oportunidades y se mide la pantalla entre medias; no se espera a un `power off` que en
         # este estado no llega (`Sesion.apaga()` se quedaba esperándolo).
-        for i in (1, 2):
-            s.tecla("o", 600)
-            time.sleep(12)
+        for i in (1, 2, 3, 4, 5):
+            s.tecla("o", 900)
+            time.sleep(15)
             png = s.captura(carpeta / f"palanca-{i}.png")
             diario(fase="palanca", intento=i, negra=K.negra(png), ocr=ocr(png)[:100])
             if not K.negra(png):
