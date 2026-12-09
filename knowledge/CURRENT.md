@@ -1,5 +1,14 @@
 # Estado actual — léeme primero
 
+> **Focus Bracket: `0x109` cerrada por bytes y la cueva reubicada (09-12-2026, sesión I).** Los cinco publicadores de
+> `libScalarDaemon.so` escriben **0** y los 376 `movw #0x109` del `/usr` no añaden productor de 1; la lectura «1» del
+> 4.32 venía del **mapeo plano del `gdbstub`** (`VA = PA − 0x40000000`, D-43w), no del proceso. D-43v corregida: el
+> módulo tiene un solo `PT_LOAD` ejecutable con `p_vaddr == p_offset`, así que la rama relativa llega; la cueva se
+> mueve a `0x680BF0` (junto a los sitios), `comprueba_ramas()` lo verifica en el build y la celda cuenta impactos
+> (`+8`) y fines de toma (`+12`). Build **4.35** instalada por USB y sellada en QEMU; el primer arranque se queda en
+> el aviso de área/fecha/hora (D-43x), así que la serie de 3 tomas queda pendiente de una NAND con el reloj puesto.
+> [Informe](../reports/cfw-435-focus-bracket-serie-20261209.md).
+
 > **La AE mide la escena en la máquina completa (09-12-2026, sesión G).** Con la ventana del 206 y **sin** el poke de
 > las cotas (el guardián de reentrada de QEMU lo descartaba: `Blocked re-entrant IO on cxd90014-opd.ae-pl`), el par
 > publicado por la decisión en A con la escena clara (`L`=0,5276, `k`=113) es `Tv=0x15E1` (1/60), `Sv=0x0000` ⇒

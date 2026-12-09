@@ -1743,3 +1743,30 @@ ejecutarse (D-43g), así que la trama `0x1D` no sale. Herramientas: `scripts/emu
 `0x49A48BF0/0x49A48C36/0x49A48D50`) — con el latido del §3 del informe para que no suspenda; si el control
 impacta y los seis no, D-43u queda medida y la serie deja de tener sentido en QEMU hasta que la cámara diga qué
 función recorre el disparo.
+
+## Sesión I — Focus Bracket: `0x109` cerrada por bytes, la cueva junto a los sitios y la 4.35 sellada (09-12-2026)
+
+**Hecho.** (1) RE de `0x109` (`PARAMID_STS_SPINAL`) contra bytes: nueve `movw #0x109` en `libScalarDaemon.so`, cinco
+publicadores y **todos con 0** (`0xE35F4`, `0xE3636`, `0xE3676`, `0xE36FE`=`captureStart`, `0xF2348`), 376 en todo el
+`/usr` sin ningún productor de 1 (`scripts/g57/propiedad_109.py`, `tests/g57/test_focus_bracket_109.py`). Los dos
+sitios de despacho (`0xFFFCE`, `0x102B86`) leen el id de un mensaje: el valor **en la cámara** sigue NO_VERIFICADO.
+(2) **D-43w (NO_DIVERGENCIA)**: el `gdbstub` de este QEMU lee por el mapeo plano de la CPU (`VA = PA − 0x40000000`),
+no por las tablas del proceso — `0x48448bf0` devuelve los bytes de `0x88448bf0` y `0x47dcb000` son ceros —, así que
+la lectura «`0x109` = 1» del 4.32 nunca fue del invitado. **D-43u corregida**: los puntos de ruptura se insertan solo
+en la CPU seleccionada (`gdbstub/gdbstub.c:1164`), así que «cero impactos» no probaba ausencia.
+(3) **D-43v corregida y el parche endurecido**: `libObj.so` tiene un `PT_LOAD` ejecutable con `p_vaddr == p_offset`
+que cubre sitios y cueva, luego la rama relativa llega; aun así la cueva pasa de `0x264ED8` a `0x680BF0` (función
+muerta más cercana, `scripts/g57/hueco_libobj.py`), `apply_bytes()` llama a `comprueba_ramas()` y la celda gana dos
+contadores monótonos (`+8` impactos, `+12` fines) con `scripts/emu_pruebas/impactos_cueva.py` para leerlos de la RAM.
+(4) **Build 4.35** (`a9f1e29e…`) instalada por USB y sellada en QEMU (`build/emu435/usb/escalera.json`: `sellada: true`).
+
+**Bloqueado.** El **primer arranque** de esa NAND se queda en «Ajustar area/fecha/hora» con el userland en reposo
+(`R15=0x40049E9C`, firma de pantalla `b08bd624cb2a561a` sin cambiar, `klog` parado) y ninguna tecla (`ret`, `down`,
+`m`, `spc`, `bracket_left`) ni el latido lo mueven: fila nueva **D-43x**. La 4.34 llegaba porque su NAND ya tenía el
+reloj pasado. La serie de 3 tomas, por tanto, **no se midió** en esta sesión.
+
+**Próximo paso exacto.** Conseguir una NAND 4.35 que arranque a la pantalla de disparo — la vía corta es poner el
+reloj: o se acepta el asistente en una corrida con el modelo despierto, o se inyecta un `/setting` con fecha
+(`completa.py escalera … --setting …`), o se añade al modelo una palanca de fecha base (cambio de modelo, con su
+fila en DIVERGENCIAS) — y después, en esa sesión: `ajuste 0x107020E 01`, `ajuste 0x107020F 02` (leer de vuelta),
+un `spc` de 1500 ms con latido y medir JPEG en la SD + `impactos_cueva.py` = `[0,3,1,3]`.
