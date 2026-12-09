@@ -97,11 +97,35 @@ def _ens(asm: str, va: int) -> bytes:
     return code
 
 
+def _base(entrada: int) -> str:
+    """Deja en `r6` la **base** del módulo (la VA donde el cargador lo puso), sin suponerla.
+
+    `mov r6, pc` da la VA de ejecución de esa instrucción + 4 (Thumb), y como es la primera de
+    la cueva, restando la VA de ensamblado (`entrada`) sale la base.  Sin esto la celda se
+    direcciona con el **desplazamiento del fichero** (`0x10E2C20`) y el invitado se sale de su
+    mapa en cuanto el módulo no está en 0: medido en QEMU el 09-12-2026 con base `0x0590F000`
+    (`build/emu435/serie435p/watch-caliente.txt`), la cueva se corta en `0x264EE4`
+    (`ldr r1,[r0,#8]` con `r0 = 0x010E2C20`), la captura queda en `S2REQ high` = 1 y
+    `EXP_READY high` = 0, y no sale ningún JPEG.
+
+    `r6` es callee-saved y sobrevive al `blx` del PLT que lee el Backup; `r12` es de usar y
+    tirar (el ABI no lo conserva), así que sirve de raspón antes del `push`.
+    """
+    return f"""
+        mov r6, pc
+        subs r6, #4
+        movw r12, #({entrada} & 0xFFFF)
+        movt r12, #({entrada >> 16} & 0xFFFF)
+        sub.w r6, r6, r12
+    """
+
+
 def _celda() -> str:
-    """Carga en r0 la dirección de la celda (tomas en `+0`, N en `+4`, contadores en `+8`/`+12`)."""
+    """Carga en r0 la celda (`r6` = base del módulo): tomas en `+0`, N en `+4`, contadores en `+8`/`+12`."""
     return f"""
         movw r0, #{CELDA & 0xFFFF:#x}
         movt r0, #{CELDA >> 16:#x}
+        add r0, r6, r0
     """
 
 
@@ -122,7 +146,8 @@ def cueva_serie_bytes() -> bytes:
     `+8` cuenta las entradas: es el impacto en la cueva que se lee desde fuera, en la RAM del invitado.
     """
     asm = f"""
-        push {{r0, r1, r2, r3, r12, lr}}
+        {_base(CAVE)}
+        push {{r0, r1, r2, r3, r6, lr}}
         {_celda()}
         {_cuenta(8)}
         {cfw.leer_asm(cfw.POR_ID["fb_n"], "fn", BLX_BACKUP)}
@@ -146,20 +171,21 @@ def cueva_serie_bytes() -> bytes:
         str.w r1, [r4, #0x1a0]
         str.w r12, [r0, #4]
     fin_fs:
-        pop {{r0, r1, r2, r3, r12, lr}}
+        pop {{r0, r1, r2, r3, r6, lr}}
         @@b.w {DESTINO_DISPARO:#x}
     """
     return asm
 
 
-def cueva_toma_bytes() -> bytes:
+def cueva_toma_bytes(entrada: int) -> bytes:
     """Fin de toma: cuenta, encadena el rearme de fábrica mientras queden tomas y desarma al llegar a N.
 
     Sin serie en curso (`+4` = 0) no toca nada: el rearme de fábrica sigue igual. La N sale de la celda, no del Backup, para que la serie no
     cambie si se toca el ajuste a mitad.
     """
     asm = f"""
-        push {{r0, r1, r2, r3, r5, lr}}
+        {_base(entrada)}
+        push {{r0, r1, r2, r3, r5, r6, lr}}
         {_celda()}
         {_cuenta(12)}
         ldr r5, [r0, #4]
@@ -179,24 +205,29 @@ def cueva_toma_bytes() -> bytes:
         str.w r1, [r4, #0x1c8]
         mov.w r1, #{TICK_MS:#x}
         str.w r1, [r4, #0x1a0]
-        pop {{r0, r1, r2, r3}}
-        pop {{r5, pc}}
+        pop {{r0, r1, r2, r3, r5, r6}}
+        pop {{pc}}
     seg_t:
-        pop {{r0, r1, r2, r3}}
-        pop {{r5}}
+        pop {{r0, r1, r2, r3, r5, r6}}
         @@b.w {DESTINO_REARME:#x}
     """
     return asm
 
 
 def piezas() -> dict[int, bytes]:
-    """{VA: código} de las cuevas, colocadas seguidas desde `CAVE` (alineadas a 4)."""
-    fuera, va = {}, CAVE
-    for texto in (cueva_serie_bytes(), cueva_toma_bytes()):
-        va = (va + 3) & ~3
-        code = _ens(texto, va)
-        fuera[va] = code
-        va += len(code)
+    """{VA: código} de las cuevas, colocadas seguidas desde `CAVE` (alineadas a 4).
+
+    La segunda se ensambla **después** de saber cuánto ocupa la primera: su prólogo calcula la
+    base del módulo con su propia VA (`_base(entrada)`), así que necesita conocerla.
+    """
+    fuera = {}
+    va = CAVE
+    code = _ens(cueva_serie_bytes(), va)
+    fuera[va] = code
+    va = (va + len(code) + 3) & ~3
+    code = _ens(cueva_toma_bytes(va), va)
+    fuera[va] = code
+    va += len(code)
     assert va <= CAVE_FIN, hex(va)
     return fuera
 
@@ -276,8 +307,12 @@ def comprueba_ramas(img: bytes) -> dict:
     return {"ok": True, "ramas": ramas}
 
 
-def emular(img: bytes, n: int):
+def emular(img: bytes, n: int, base: int = 0):
     """Emula el motor real sobre los bytes parcheados: (disparos, rearmes, objeto final, celda final).
+
+    `base` es la VA donde se carga el módulo.  Con `base=0` el fichero vale como imagen, que es
+    lo cómodo para mirar la lógica; la prueba que mira la **dirección de la celda** usa una base
+    real (`0x0590F000`, la medida en QEMU), porque un `movw/movt` absoluto sólo acierta con base 0.
 
     `n` es el valor de «Focus Bracket» (N de tomas; 0 = Off). El byte del Backup es el índice de la opción, así que se traduce con la tabla de
     `cfw_ajustes` (un byte fuera de tabla —fila 200— equivale a Off, como en la cámara). Se emula la pulsación (cueva de serie) y luego hasta 12 fines de toma seguidos,
@@ -298,11 +333,11 @@ def emular(img: bytes, n: int):
 
     obj, pila = 0x20000000, 0x10000000
     mu = Uc(UC_ARCH_ARM, UC_MODE_THUMB)
-    mu.mem_map(0, (len(img) + 0xFFF) & ~0xFFF)
-    mu.mem_write(0, img)
+    mu.mem_map(base, (len(img) + 0xFFF) & ~0xFFF)
+    mu.mem_write(base, img)
     mu.mem_map(obj, 0x1000)
     mu.mem_map(pila, 0x10000)
-    mu.mem_map(0x10E2000, 0x2000)      # cola de página del .bss: en el fichero no existe (va más allá del final del ELF)
+    mu.mem_map(base + 0x10E2000, 0x2000)   # cola de página del .bss (en el fichero no existe)
     for off, val in ((0x1A0, 0x3E8), (0x1A4, 0), (0x1B4, 0), (0x1B8, 0xDEAD), (0x1BC, 0), (0x1C8, 1), (0x268, 0x12345)):
         mu.mem_write(obj + off, val.to_bytes(4, "little"))   # centinelas: la cueva los pisa al armar y al desarmar
     valores = [v for _, v in cfw.POR_ID["fb_n"].opciones]
@@ -315,20 +350,20 @@ def emular(img: bytes, n: int):
         uc.reg_write(UC_ARM_REG_CPSR, (cpsr | 0x20) if destino & 1 else (cpsr & ~0x20))
 
     def code(uc, addr, size, _):
-        if addr == 0xDD5F4:                     # Backup(id, &out): escribe el byte y vuelve (PLT en ARM)
+        if addr == base + 0xDD5F4:              # Backup(id, &out): escribe el byte y vuelve (PLT en ARM)
             uc.mem_write(uc.reg_read(UC_ARM_REG_R1), bytes([idx]))
             vuelve(uc, uc.reg_read(UC_ARM_REG_LR))
-        elif addr == DESTINO_DISPARO:           # emisor de `0x3100:0x750a`
+        elif addr == base + DESTINO_DISPARO:    # emisor de `0x3100:0x750a`
             disparos.append(addr)
             uc.emu_stop()
-        elif addr == DESTINO_REARME:            # temporizador del modelo: rearme de fábrica
+        elif addr == base + DESTINO_REARME:     # temporizador del modelo: rearme de fábrica
             rearmes.append((uc.reg_read(UC_ARM_REG_R2), uc.reg_read(UC_ARM_REG_R3)))
             uc.emu_stop()
-        elif addr == FIN_TOMA:                  # vuelve a la continuación de fábrica sin rearmar: fin de la serie
+        elif addr == base + FIN_TOMA:           # vuelve a la continuación de fábrica sin rearmar: fin de la serie
             rearmes.append("fin")
             uc.emu_stop()
     for a in (0xDD5F4, DESTINO_DISPARO, DESTINO_REARME, FIN_TOMA):
-        mu.hook_add(UC_HOOK_CODE, code, begin=a, end=a)
+        mu.hook_add(UC_HOOK_CODE, code, begin=base + a, end=base + a)
 
     def corre(pc, lr):
         mu.reg_write(UC_ARM_REG_SP, pila + 0x8000)
@@ -343,22 +378,23 @@ def emular(img: bytes, n: int):
         except UcError as e:                    # una cueva que se sale es un fallo del parche, no del test
             raise AssertionError(f"la cueva se salió de su flujo en {pc:#x}: {e}") from e
 
-    corre(CAVE, DISPARO[0][0] + 4)
+    corre(base + CAVE, base + DISPARO[0][0] + 4)
     vueltas = n + 2 if (n and n in valores) else 12   # N tomas ⇒ N CMP: N−1 rearmes y el «fin» en el último
     for _ in range(vueltas):
         if rearmes and rearmes[-1] == "fin":
             break
-        corre(TOMA_VA(), FIN_TOMA)
+        corre(base + TOMA_VA(), base + FIN_TOMA)
     leer = lambda off: int.from_bytes(mu.mem_read(obj + off, 4), "little")
     estado = {hex(o): leer(o) for o in (0x1A0, 0x1A4, 0x1B4, 0x1B8, 0x1BC, 0x1C8)}
-    celda = [int.from_bytes(mu.mem_read(CELDA + o, 4), "little") for o in (0, 4, 8, 12)]
+    celda = [int.from_bytes(mu.mem_read(base + CELDA + o, 4), "little") for o in (0, 4, 8, 12)]
     return disparos, rearmes, estado, celda
 
 
 DISPARO_INI = 0x67DD4E      # `mov r0, r4` inmediatamente antes del `bl` de disparo inmediato
 
 
-def emular_pulsacion(img: bytes, n: int, celda: tuple[int, int] = (0, 0), objeto: dict[int, int] | None = None):
+def emular_pulsacion(img: bytes, n: int, celda: tuple[int, int] = (0, 0), objeto: dict[int, int] | None = None,
+                      base: int = 0):
     """Emula los dos bytes de fábrica del sitio de disparo (`0x67dd4e`: `mov r0, r4` + `bl`) y devuelve (objeto, celda) al llegar al emisor.
 
     Funciona igual con la imagen original (el `bl` va directo a `0x67b4b0`: una sola toma y el autodisparador sin armar) que con la parcheada
@@ -376,35 +412,35 @@ def emular_pulsacion(img: bytes, n: int, celda: tuple[int, int] = (0, 0), objeto
 
     obj, pila = 0x20000000, 0x10000000
     mu = Uc(UC_ARCH_ARM, UC_MODE_THUMB)
-    mu.mem_map(0, (len(img) + 0xFFF) & ~0xFFF)
-    mu.mem_write(0, img)
+    mu.mem_map(base, (len(img) + 0xFFF) & ~0xFFF)
+    mu.mem_write(base, img)
     mu.mem_map(obj, 0x1000)
     mu.mem_map(pila, 0x10000)
-    mu.mem_map(0x10E2000, 0x2000)
+    mu.mem_map(base + 0x10E2000, 0x2000)
     previo = {0x1A0: 0x3E8, 0x1A4: 0, 0x1B4: 0, 0x1B8: 0xDEAD, 0x1BC: 0, 0x1C8: 1, 0x268: 0x12345} | (objeto or {})
     for off, val in previo.items():
         mu.mem_write(obj + off, val.to_bytes(4, "little"))
     for k, val in enumerate(celda):
-        mu.mem_write(CELDA + 4 * k, val.to_bytes(4, "little"))
+        mu.mem_write(base + CELDA + 4 * k, val.to_bytes(4, "little"))
     valores = [v for _, v in cfw.POR_ID["fb_n"].opciones]
     idx = valores.index(n) if n in valores else 200
 
     def code(uc, addr, size, _):
-        if addr == 0xDD5F4:                      # Backup(id, &out) en el PLT (ARM)
+        if addr == base + 0xDD5F4:               # Backup(id, &out) en el PLT (ARM)
             uc.mem_write(uc.reg_read(UC_ARM_REG_R1), bytes([idx]))
             uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR) & ~1)
             uc.reg_write(UC_ARM_REG_CPSR, uc.reg_read(UC_ARM_REG_CPSR) | 0x20)
-        elif addr == DESTINO_DISPARO:            # se para al llegar al emisor real
+        elif addr == base + DESTINO_DISPARO:     # se para al llegar al emisor real
             uc.emu_stop()
     for a in (0xDD5F4, DESTINO_DISPARO):
-        mu.hook_add(UC_HOOK_CODE, code, begin=a, end=a)
+        mu.hook_add(UC_HOOK_CODE, code, begin=base + a, end=base + a)
     mu.reg_write(UC_ARM_REG_SP, pila + 0x8000)
     mu.reg_write(UC_ARM_REG_R4, obj)
-    mu.reg_write(UC_ARM_REG_LR, DISPARO[0][0] + 4 | 1)
-    mu.emu_start(DISPARO_INI | 1, 0, count=200000)
-    leer = lambda base, off: int.from_bytes(mu.mem_read(base + off, 4), "little")
+    mu.reg_write(UC_ARM_REG_LR, base + DISPARO[0][0] + 4 | 1)
+    mu.emu_start(base + DISPARO_INI | 1, 0, count=200000)
+    leer = lambda desp, off: int.from_bytes(mu.mem_read(desp + off, 4), "little")
     return ({hex(o): leer(obj, o) for o in (0x1A0, 0x1A4, 0x1B4, 0x1B8, 0x1BC, 0x1C8)},
-            [leer(CELDA, o) for o in (0, 4, 8, 12)])
+            [leer(base + CELDA, o) for o in (0, 4, 8, 12)])
 
 
 if __name__ == "__main__":

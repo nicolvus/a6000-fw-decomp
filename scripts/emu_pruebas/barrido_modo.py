@@ -1,4 +1,4 @@
-"""barrido_modo.py SEGUNDOS PLAN.json SALIDA [--cada 0.35]
+"""barrido_modo.py SEGUNDOS PLAN.json SALIDA [--cada 0.35] [--sesion NOMBRE]
 
 Muestrea la pantalla de la cámara emulada muchas veces por segundo y ejecuta un plan de acciones
 (teclas, órdenes HMP, peticiones de la API) con marca de tiempo.  Guarda **cada** fotograma en que
@@ -25,13 +25,23 @@ import sys
 import time
 from pathlib import Path
 
+RAIZ = Path(__file__).resolve().parents[2]
 sys.path.insert(0, "/home/nicolas/Documents/a6000/work/auditoria-427-codex/scripts/emu")
 import api
 
 CAJA = (10, 12, 64, 60)          # icono de modo medido sobre las capturas de build/emu434/p2/modo
 
 
-def sesion() -> Path:
+def sesion(nombre: str | None = None) -> Path:
+    """El `api.sock` de la sesión: la de `c.py` o la que se pida con `--sesion NOMBRE`.
+
+    `c.py` lleva una ruta fija que reescribe `reinicia.sh`, y `reinicia.sh` arranca siempre desde
+    la NAND de la 4.34.  Para vigilar el modo en otra build sellada (la 4.35 de la prueba de
+    humo, que `arranca_ae.sh` deja en `build/emu434/<NOMBRE>`) hace falta poder nombrarla sin
+    tocar `c.py`.
+    """
+    if nombre:
+        return RAIZ / "build/emu434" / nombre / "api.sock"
     texto = (Path(__file__).parent / "c.py").read_text()
     return Path(re.search(r"Path\('([^']+)'\)", texto).group(1))
 
@@ -56,11 +66,12 @@ def main() -> int:
             plan = json.load(f)
     salida = Path(sys.argv[3])
     cada = float(sys.argv[sys.argv.index("--cada") + 1]) if "--cada" in sys.argv else 0.35
+    nombre = sys.argv[sys.argv.index("--sesion") + 1] if "--sesion" in sys.argv else None
     (salida / "modo").mkdir(parents=True, exist_ok=True)
     # el nombre lleva la hora de arranque: dos barridos en la misma carpeta no se pisan (pasó el 09-12:
     # el registro del plan A lo sobrescribió el plan B)
     nombre_log = salida / f"barrido-{time.strftime('%H%M%S')}.log"
-    S = sesion()
+    S = sesion(nombre)
     def cli(peticion: dict) -> dict:
         return api.cliente(S, peticion, tope=300)
     ppm = (salida / "vivo.ppm").resolve()   # QEMU escribe la ruta tal cual, desde SU cwd: absoluta o nada

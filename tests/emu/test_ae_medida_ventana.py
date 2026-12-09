@@ -103,6 +103,30 @@ def test_k_calibrada_con_el_arw_de_la_camara_dentro_de_un_tercio_de_ev() -> None
     assert tv_medido(0.36, 333) - tv_medido(0.18, 333) == 0x100
 
 
+def test_arranca_ae_acepta_la_nand_por_entorno_sin_cambiar_la_de_por_omision() -> None:
+    """La prueba de humo de la 4.35 mide la AE con **esa** NAND, no con la de la 4.34.
+
+    `arranca_ae.sh` copiaba siempre `build/emu434/usb/escalera.nand`; para medir la misma
+    build sellada que se acaba de instalar hace falta poder elegir la NAND sin editar el
+    guion (y sin pisar la referencia de la 4.34, que es maestra de otras pruebas).
+    """
+    texto = ARRANCA.read_text()
+    assert 'NAND="${NAND:-$E/usb/escalera.nand}"' in texto
+    assert 'cp --reflink=auto "$NAND" "$D/camara.nand"' in texto
+
+
+def test_arranca_ae_respeta_el_motor_del_entorno() -> None:
+    """Las palancas de la AE (202-206) y la `207` viven en motores distintos: el guion no debe fijar uno.
+
+    `~/.cache/a6000-emu/maq-pruebas` (lo que prepara `prepara_maq.sh`) **no** trae la palanca 202-206:
+    arrancar con él da `can't apply global cxd90014-opd.medida … Property not found` y QEMU muere con
+    código 1 (`build/emu434/humo435/vm/qemu.log`, 09-12-2026). El motor con las palancas de la AE es
+    `~/.cache/a6000-emu/maq-ae`.
+    """
+    texto = ARRANCA.read_text()
+    assert 'A6000_COMPLETO="${A6000_COMPLETO:-$HOME/.cache/a6000-emu/maq-pruebas}"' in texto
+
+
 def test_arranca_ae_enciende_la_ventana_y_pone_el_dial_en_a() -> None:
     texto = ARRANCA.read_text()
     assert "cxd90014-opd.medida=file:" in texto

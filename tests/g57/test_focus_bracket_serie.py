@@ -107,6 +107,26 @@ def test_despues_la_pulsacion_arma_la_serie(img):
     assert celda[:2] == [0, 3], celda
 
 
+#: Base del módulo medida en QEMU (`build/emu435/serie435p/watch-caliente.txt`: la cueva se
+#: ejecutó con PC de proceso `0x05b73ed8`, es decir base `0x0590f000`).
+BASE_MEDIDA = 0x0590F000
+
+
+def test_la_celda_va_con_la_base_del_modulo_y_no_con_el_desplazamiento(img):
+    """La celda vive en el `.bss` del módulo: es `base + 0x10E2C20`, no `0x10E2C20`.
+
+    Medido el 09-12-2026 en la 4.35 sellada con las seis ventanas armadas
+    (`build/emu435/serie435p/watch-caliente.txt`): la puerta pasa (24 búsquedas en `0x67DBF0`,
+    ninguna en el rechazo `0x67DC80`), los dos sitios y la cueva se ejecutan… y la traza de la
+    cueva **se corta en `0x264EE4`** (`ldr r1,[r0,#8]` con `r0 = 0x010E2C20`, que es el
+    desplazamiento del fichero). Con el módulo cargado en `0x0590F000`, esa dirección no está
+    mapeada: el disparo del modelo queda en `S2REQ high` = 1, `EXP_READY high` = 0 y cero JPEG.
+    """
+    est, celda = P.emular_pulsacion(img, 3, base=BASE_MEDIDA)
+    assert est["0x1a4"] == 1 and est["0x1b4"] == 1, est
+    assert celda[:2] == [0, 3], celda
+
+
 def test_serie_antigua_en_la_celda_no_bloquea_la_siguiente(img):
     """Una serie cortada (captura fallida o cancelada) deja la celda con N y el objeto en reposo: la pulsación siguiente arma una serie nueva."""
     est, celda = P.emular_pulsacion(img, 3, celda=(1, 3))
