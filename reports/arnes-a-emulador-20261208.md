@@ -53,7 +53,9 @@ encuentra `bk1`/`bk2`; si no los encuentra, formatea `/android/data` y recarga `
 | Corte (s desde `Done`) | Antes del corte | Arranque 1 en frío | Arranques 2–3 |
 |---|---|---|---|
 | 20 | Solo arranques del actualizador; la escalera no había empezado | Escalera completa y sellada (`prof` ×2 → `WBI0 MODE#11`) | `WBI1 MODE#11`, sin escalera |
-| 45 | (pendiente) | | |
+| 45 | Ya empezada: `OFF_BY_BIS` → `LD3 prof MODE#12` (RMEM conservada) | **Se cuelga**: `prof image with RMEM#0: the camera hangs resuming drivers; CPUs parked`; no apaga con el interruptor | Igual en los dos: `prof` + RMEM perdida en cada arranque, cuelgue y hace falta sacar la batería |
+
+**Lectura.** Sacar la batería después del primer `OFF_BY_BIS` (la cámara parece apagada pero está en la escalera) deja `nflasha5` en `prof`, y desde ahí cada arranque en frío se cuelga y obliga a sacar la batería: es el bucle que vio el usuario (`build/emu434/corte45/corte.json`). Diferencia que queda: la cámara del usuario sí llega a la pantalla de fecha tras repetir la escalera; el emulador se queda colgado. Hay que barrer cortes más tardíos (segundo `prof`, `WBI0` sin sellar) y leer el peldaño real de la cámara (`diag_escalera.py`). Recuperación documentada para `prof` + RMEM perdida: reescribir `invl` con `reinicia_escalera.py` (sin reinstalar) y dejar la escalera entera sin tocar.
 
 ## 5. Prompts para los subagentes
 
@@ -89,8 +91,8 @@ sacó la batería; arrancó la escalera (objetivo abierto ~15 s, apagado ~42 s, 
 encendido repite la escalera y hay que sacar la batería. No son las apps (el usuario las borró).
 Ya medido: interruptor off→on = reanudación en caliente; corte a 20 s del Done = la escalera se completa en el primer arranque en frío y sella
 (build/emu434/corte20/corte.json). Herramienta: scripts/emu_pruebas/corte_bateria.py.
-Hay un corte a 45 s del Done en marcha (PID 1218313, salida build/emu434/corte45/corte.json y build/emu434/corte45.log). Espera a que termine
-(`while kill -0 1218313; do sleep 30; done`; no lances otra QEMU mientras tanto), lee su resultado y decide desde ahí el siguiente corte.
+Corte a 45 s del Done (build/emu434/corte45/corte.json): nflasha5 queda en «prof» y cada arranque en frío se cuelga (RMEM#0, CPUs parked) y no apaga.
+Falta lo que la cámara sí hace: tras repetir la escalera llega a la pantalla de fecha. Sigue desde ahí con cortes más tardíos.
 Haz: (1) barrido de cortes de batería durante la escalera (antes y después de cada OFF_BY_BIS, durante «prof», tras «WBI0» sin sellar) con 3 arranques
 en frío y apagados con el interruptor entre medias; anota el peldaño de nflasha5 tras cada uno (vuélcalo de la NAND, sector 0, tabla de
 reinicia_escalera.py). (2) Busca el estado que hace que cada arranque repita la escalera y explica por qué Loader3/im.elf lo repiten (REA sobre Loader3
