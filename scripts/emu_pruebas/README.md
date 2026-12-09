@@ -1,5 +1,10 @@
 # Herramientas de prueba sobre la máquina completa (QEMU)
 
+> **Intérprete**: los instaladores por USB (`corte_bateria.py`, `barrido_escalera.py`) lanzan
+> `pmca-console`, que necesita `axmlparserpy`: hay que ejecutarlos con el venv del repo
+> (`/home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/.venv/bin/python`), no con el `python3`
+> del sistema (`ModuleNotFoundError: No module named 'axmlparserpy'`).
+
 Ayudantes de las sesiones del 08-12-2026 (CFW 4.30–4.34). Usan `completa.py`/`api.py` de `work/auditoria-427-codex/scripts/emu`.
 
 1. `sh prepara_maq.sh` — motor con los dos nombres del binario (`qemu-system-arm` y `qemu-a6000-audit`) en `~/.cache/a6000-emu/maq-pruebas`.
@@ -15,3 +20,11 @@ Ayudantes de las sesiones del 08-12-2026 (CFW 4.30–4.34). Usan `completa.py`/`
 
 Teclas de HMP: `bracket_left/right` (rueda), `s` (medio disparo), `spc` (disparo), `m` (MENU, tarda ~12 s en abrir), `o` (interruptor).
 Esperas: nunca `pgrep -f` con un patrón que aparezca en el propio comando; esperar por PID. Una sola QEMU a la vez (~1,5 GB cada una).
+8. `barrido_escalera.py DAT CARPETA --evento REGEX [--ocurrencia N] [--arranques N]` — corta la batería **en un peldaño**
+   de la escalera (por evento del log, no por tiempo desde `Done`), vuelca el estado y enciende en frío N veces apagando
+   con el interruptor entre medias. Es el que reproduce E1 (la escalera en cada arranque) con `--evento 'LD3: Load Image prof'`.
+9. `lee_estado_nand.py NAND [--nflasha5 F] [--setting-carpeta D]` — por el invitado: `nflasha5` entera y su **sector 0**
+   (firma + vector, tabla de `scripts/cam/reinicia_escalera.py`) y el volumen de `/setting` con los tamaños que importan
+   (`first_ssboot`, `iniok`, `init_bk.bak`).
+10. `recupera_escalera_emu.py NAND DAT [--salida N] [--llena-setting B]` — la receta de `reinicia_escalera.py` en el emulador:
+    escribe el bloque `invl` del paquete al principio de `/dev/nflasha5` por el invitado y enciende; tiene que sellar.

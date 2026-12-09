@@ -23,6 +23,10 @@
 > - **Instala `.dat` por USB como la cámara** (100 % `Done`) y la escalera se sella sola.
 > - `ARNES-COMPLETA` y `ARNES-FECHA` cerrados (30-11): la WBI sellada en el PC es igual a la de la cámara en
 >   `audita_wbi` (4.11) con `rtc-lost=on` y vigilancia armada. `prof` con `RMEM#0` se cuelga como en la cámara.
+> - **09-12: E1 reproducido** (la escalera se repite en cada arranque): un corte de batería a **45 s** del `Done`
+>   deja `nflasha5` en `prof` y los **3 de 3** fríos vuelven a entrar con la RAM perdida (el interruptor no apaga);
+>   a 20 s el corte cae antes de la escalera y sella. Receta `invl` (la de `reinicia_escalera.py`) validada en el
+>   emulador sobre esa misma NAND: sella en 110 s. [Informe](../reports/emu434-e1-escalera-repite-20261208.md).
 > - **30-11: el 4.16 (`081bb470…`) es DEFECTUOSO**: instalado en cámara, se cuelga tras `Kernel Jump[MODE#11]`
 >   porque QEMU sellaba `ACTLR` = 0 (sin SMP). Arreglado el A5 del arnés (`ACTLR`, NOS RAZ/WI; `ARNES-A5`).
 >   **CFW 4.18** (`build/wbi_propio/cfw-418-sellada-pc-a5`, DAT `56901a68…`): mismo contexto de CPU que la cámara,

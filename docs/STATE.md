@@ -1,5 +1,23 @@
 # Estado vigente — Sony A6000 reverse engineering
 
+## E1 reproducido en QEMU: la escalera se repite porque `nflasha5` se queda en `prof` (09-12-2026, medido)
+
+> La cámara de la 4.34 no encendió tras el `Done` y desde entonces repite la escalera en cada arranque. **La
+> condición es una sola y está en bytes**: `chk_ssboot` de Loader3 (`0xc01f281e`) devuelve 1 —y el selector
+> `FUN_c01f1de6` pasa a **modo 12 (BIS)**— si y solo si `Backup[0x510027] != 0` **y** `nflasha5[0:4]` es `invl`
+> o `prof`; se evalúa **en cada encendido** y no queda nada latcheado. Como la cabecera solo avanza al final de
+> cada peldaño (`prof` en el 0 y el 1, `WBI0` en el 2, `WBI1` en el 3) y el siguiente peldaño necesita la RAM
+> retenida, un corte con `prof` en la NAND deja un bucle: `prof` + `RMEM#0` no pasa de los drivers.
+> **Medido en QEMU**: corte de batería a 45 s del `Done` → `nflasha5` = `prof` + `0x800523a4` y **3 de 3**
+> fríos vuelven a entrar (`LD3: Load Image prof MODE#12 (RMEM lost)`, CPUs aparcadas, `sellada: false`,
+> el interruptor **no** apaga). A 20 s el corte cae antes de la escalera y sella. **`/setting` lleno no es la
+> causa** (relleno de 5,3 MB y sella en 95,3 s) y **im.elf no la causa** (con factor `0x27` escribe `warm`
+> siempre: `0xa266` `cmp r3,#0x27` → modo 2, sin contador). **Receta validada en el emulador**:
+> `invl` por el invitado sobre esa misma NAND → sella en 110,4 s. Condición para la cámara: batería llena y
+> **no tocarla ≥ 5 min** desde el encendido. Informe:
+> [emu434-e1-escalera-repite-20261208](../reports/emu434-e1-escalera-repite-20261208.md); fila
+> `EMU-434-E1-ESCALERA` en [PENDIENTES](PENDIENTES.md); divergencias D-40…D-42.
+
 ## El grano, sin PC: el arranque lanza el vigilante de las fotos (04-12-2026, medido)
 
 > `s_start_android.sh` del paquete lleva **dos** ganchos (de-squeeze y grano), cada uno una línea
