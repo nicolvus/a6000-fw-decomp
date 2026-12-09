@@ -15,6 +15,8 @@ suelo de la ventana `[sp,#0x10]`: si queda por debajo, el ISO pasaría del techo
 Medido en QEMU con la 4.31: la decisión corre **una vez por foto**. La versión anterior anotaba la saturación con un
 segundo gancho (`0x437b07de`) y solo la usaba en la llamada siguiente, así que la foto salía con el ISO del techo
 (`0x7ff`) y la captura se colgaba (A con 1/125; M con 1/125 y 1/30). Ese gancho ya no existe.
+`Backup_read` ensucia r1–r3 (AAPCS): la 4.33 usaba `r2` tras la llamada y en QEMU llegaba 0, así que nunca aplicaba L.
+El suelo de fábrica y `r2` se leen después de la llamada (4.34).
 
 Por qué así: el estado de la AE **no tiene máximo de ISO** (sólo mínimo, `+0x58`/`+0x5a`; ver
 `reports/shutter-f5-iso-auto-max-20261204.md`). El único máximo que hay en la decisión es el techo del eje
@@ -81,7 +83,6 @@ def _asm_suelo() -> bytes:
     n = len(OPCIONES)
     src = f"""
         push {{r0, r1, r2, r4, r5, lr}}
-        ldrh.w r3, [sl, #0x38]                  /* suelo de fabrica */
         {_mw("r0", CNT)}
         ldr r1, [r0]
         subs r1, r1, #1
@@ -106,6 +107,8 @@ def _asm_suelo() -> bytes:
         {_mw("r1", LIM)}
         str r0, [r1]                            /* L cacheado */
     minss_calc:
+        ldrh.w r3, [sl, #0x38]                  /* suelo de fabrica; tras Backup_read, que ensucia r1-r3 */
+        ldr r2, [sp, #8]                        /* r2 de la decision, guardado en el push */
         {_mw("r0", LIM)}
         ldr r0, [r0]
         cbz r0, minss_fin                       /* Off: suelo de fabrica */
@@ -174,8 +177,12 @@ def apply_bytes(data: bytes) -> bytes:
 
 
 def _stub_backup(opcion: int) -> bytes:
-    """`Backup_read` simulado para Unicorn: deja el índice de la opción en el búfer y devuelve 0."""
-    return _asm(f"movs r0, #{opcion}; strb r0, [r1]; movs r0, #0; bx lr", BACKUP_READ)
+    """`Backup_read` simulado para Unicorn: deja el índice de la opción en el búfer y devuelve 0.
+
+    Ensucia r1–r3 y r12 como puede hacerlo la función real (AAPCS): medido en QEMU con la 4.33, `r2` volvía a 0.
+    """
+    return _asm(f"movs r0, #{opcion}; strb r0, [r1]; movs r0, #0; movs r1, #0; movs r2, #0; movs r3, #0; "
+                "mov r12, r0; bx lr", BACKUP_READ)
 
 
 def emular(modo: int = 1, a: int = 0x1400, b: int = 0x1000, presupuesto: int = 0x1000,
