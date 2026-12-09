@@ -1606,3 +1606,28 @@ la opción `ultima` no procesaba nada; ahora usa `sed`, con guardián estático 
 Paquete reconstruido `7a63f6974873507112622f7a9c0abab1401c669da7b1a2213849ef0f2c1b6118`, cambian solo
 `nflasha15` (+195 B de ext2, un solo fichero) y `part_image.sum`; `verifica_cfw428.py --reconstruye --dat` da
 `todo_ok`. Sin `ps` del invitado en el emulador: el vigilante se comprueba por PID desde el host.
+
+## 09-12-2026 — La medida de la AE en la máquina completa: la decisión corre una vez por foto y no ve la escena (AE-EMU-MEDIDA)
+
+Continuación de la sesión del mismo día (`reports/ae-medida-escena-emulador-20261209-b.md`). Medido, no
+deducido: la decisión `0x437B061C` **no** corre en vista en vivo (0 visitas en 90 s) **ni con medio
+disparo** (0 en dos pulsaciones), pero **sí una vez por disparo** (3 disparos → 3 visitas). El sitio
+`0x437737D4`, que la sesión anterior llamaba «medida de la AE», es el *YC state 2* del pipeline de
+imagen (corpus externo `RE/imaging/0002 §4`), no la AE. El consumidor `0x43855C84` queda verificado
+instrucción a instrucción: 9×11 zonas de 12 B en `ctx+0x1EC` (fila a `0x84`, zona a `0xC`), `(sum/count)>>1`
+y salida en `param_3+0x4CC`; barrido de `BL` de toda la imagen en `build/emu434/ae-med/re/`.
+
+Con la palanca `202` y escena clara, la rejilla lleva la escena exacta (`3040/3840/2080` = `luma×16`,
+`count` 1024, `build/emu434/aev1/rejilla.json`) y **el par de la decisión no cambia**: `out[0]=0x0A00`
+(Tv 64 s), `out[2]=6` (ISO ≈100), igual con Min.SS `00`/`03`/`06` en el Backup `0x1070205` (leído de
+vuelta) y con el gancho del CFW presente en el invitado (`0x437B0754` = `BL 0x43FB84C0`). Nueva
+divergencia **D-43d**; D-43(b) no se reprodujo y D-43(c) queda acotada a «una vez por foto».
+
+Arreglado: `reinicia.sh` reescribe la ruta de la sesión también con nombres con guion. Herramientas:
+`scripts/emu_pruebas/ae_medida.py`, `ae_vivo.py`, `tests/emu/test_ae_medida.py` (5 verdes). La escena
+tenue quedó **sin medir** (la sesión `aev2` se cayó antes del enganche de gdb). QEMU se deja apagado.
+
+**Próximo paso exacto:** REA sobre el consumidor del YC pin (`43773EA8` → `43672FC4` → `4367F700`) y
+sobre la entrada `AE+0x15E` para localizar el **buffer de luminancia** que integra la AE; cuando esté,
+modelarlo en `cxd90014_aif.c` con palanca apagable (mismo patrón que `202`) y repetir la serie Min.SS
+(Off/1-125/1-1000, ISO 25600 fijo y vuelta a AUTO) en las dos escenas.

@@ -828,3 +828,13 @@ predicho baja de **8,09 a 5,54** de media en los 38/38 looks (peor caso 15,9 →
 distingue de un sesgo del adaptador: **NO_VERIFICADO**, no se toca `looks.npz`. El orden curva → LUT es load-bearing (invertirlo
 cuesta 2,77 ΔE) y la rejilla 5×9×9 no es el límite (0,43–0,75 ΔE; 9,2 % de nodos al tope).
 [Informe](../reports/film-looks-vs-referencia-20261208.md) · `scripts/lut/film_medida.py` · `tests/lut/test_film_medida.py`.
+
+## La AE en la máquina completa (09-12-2026)
+
+`0x437B061C` (el par Tv/Sv de la AE) **corre una vez por foto**: 0 visitas en 90 s de vista en vivo, 0
+con medio disparo y 1 por disparo, medido con gdb sobre la NAND sellada 4.34 y la palanca `202`
+(`build/emu434/aev1/`). Que no corra en vista en vivo **no es un fallo del modelo**: es cómo la llama el
+firmware. Con la rejilla del OPD llena de la escena (verificada) el par sale en el extremo lento
+(`Tv 64 s`, `ISO ≈100`) y no cambia con Min.SS, así que **el modelo no le entrega luz a la AE**: la
+escena llega a la pantalla y a la rejilla, no al estado de la AE (D-43d de `DIVERGENCIAS.md`).
+Informe: `reports/ae-medida-escena-emulador-20261209-b.md`.
