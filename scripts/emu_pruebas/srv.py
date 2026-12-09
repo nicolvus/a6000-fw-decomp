@@ -23,9 +23,14 @@ nand, sd, carpeta, sock = map(Path, sys.argv[1:5])
 carpeta.mkdir(parents=True, exist_ok=True)
 if not sd.exists():
     K.sd_crea(sd)
+import os, shlex
+# EXTRA: argumentos sueltos para QEMU (palancas del modelo, `-trace enable=...`).  Se separa con
+# shlex para poder pasar rutas y listas sin pelearse con el shell.
+extra_args = tuple(shlex.split(os.environ.get('EXTRA', '')))
 props = "sony-a6000,lens=ekit,thermal-codes=655,adc-idle=1.11=656"
-import os
-s = K.Sesion(nand, carpeta / 'vm', sd=sd, extra=('-M', props), sensor=Path(os.environ['SENSOR']) if os.environ.get('SENSOR') else None)
+props += os.environ.get('MODE_DIAL', '')
+s = K.Sesion(nand, carpeta / 'vm', sd=sd, extra=('-M', props, *extra_args),
+             sensor=Path(os.environ['SENSOR']) if os.environ.get('SENSOR') else None)
 try:
     api.sirve(s, sock, carpeta=carpeta)
 finally:
