@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import shutil
 import struct
 import sys
@@ -94,7 +95,8 @@ def pantalla(s: K.Sesion, carpeta: Path, nombre: str) -> tuple[Path, str]:
     return png, ocr(png)
 
 
-def espera_aviso(s: K.Sesion, carpeta: Path, diario: Diario, tope: float = 200.0) -> dict:
+def espera_aviso(s: K.Sesion, carpeta: Path, diario: Diario, tope: float = 200.0,
+                 latido: bool = True) -> dict:
     """Espera a que el OCR vea el aviso «Ajustar area/fecha/hora» (no pulsa nada).
 
     No se pulsa a ciegas: antes de los ~15-50 s la pantalla está negra y una tecla se pierde; es lo
@@ -104,6 +106,13 @@ def espera_aviso(s: K.Sesion, carpeta: Path, diario: Diario, tope: float = 200.0
     """
     t0, txt, png = time.monotonic(), "", None
     while time.monotonic() - t0 < tope:
+        if latido:
+            # D-43q/D-43t: sin teclas el invitado suspende y se apaga a los ~40 s y no vuelve.  La
+            # espera del aviso **no** puede ser muda: en `build/emu435/palanca1` el `qemu.log`
+            # termina en `sub-micro off data: factor 7, next 0x21 (off)` y la pantalla se quedó
+            # negra los 220 s.  Medio disparo cada vuelta no dispara (es medio) y mantiene viva la
+            # máquina hasta que haya pantalla que mirar.
+            s.tecla("s", 200)
         time.sleep(4)
         png = s.captura(carpeta / "aviso.png")
         txt = ocr(png)
@@ -184,6 +193,129 @@ def hasta_disparo(s: K.Sesion, carpeta: Path, diario: Diario, *, aviso: bool = T
     return png
 
 
+# --- la palanca en caliente (modelo 207): ¿se ejecuta la acción de captura con un pulso? --------------
+#
+# El watchpoint físico de 199 se arma al inicializar la máquina, y con eso no se puede responder la
+# pregunta de esta sesión: **la PA de las páginas de `libObj` cambia en cada arranque** (prólogo de
+# `0x67DBF0` en `0x8AC26BF0` y en `0x8A345BF0` en dos corridas seguidas,
+# `build/emu435/s2-base{1,2}/base.json`), así que una ventana fija mira otra página (D-43aa).  La
+# propiedad `watch-calida` del modelo (parche `207`) recibe una firma del binario, la busca en la DDR y
+# solapa la ventana sobre cada copia residente en el mismo arranque en que se pulsa.
+PUERTA = 0x67DBF0              # `pvt_ActionExeCaptureStart` (`libObj`, desplazamiento == VA)
+RAMA109 = 0x67DC30             # `movw r1,#0x109` + el `bl` del getter + el `cbz` que decide la rama
+RAMA265 = 0x67DC70             # los rechazos de las líneas 0x16F/0x174 y la lectura de 0x265
+SITIOS = 0x67DD40              # cubre los dos sitios del disparo (0x67DD50 y 0x67DD58)
+INFRA = 0x806B24               # `InfraInput` de `libObj`: recibe la cola OSAL 0x7A0020
+AVCAM = RAIZ / "analysis/rea-independent/input/av-cam.bin"
+AVCAM_DELTA = 0x43540E10       # VA − desplazamiento en el volcado de `av-cam`: el literal de 0x1E997C
+                               # (0x00F90139, el parámetro del pin) es el que carga 0x4372A760 desde 0x4372A78C
+AVCAM_TECLA = 0x4372A758       # la función de `av-cam` que lee el pin del disparador (0x43B5E0CC)
+AVCAM_PIN_OFF = AVCAM_TECLA - AVCAM_DELTA   # su desplazamiento en el volcado: 0x1E9948
+TAM_VENTANA = 0x40
+
+
+def ventanas_arma(libobj: Path) -> list[dict]:
+    """Las cinco ventanas de la pregunta, en desplazamientos de fichero (nunca en PA: D-43w)."""
+    return [
+        {"etiqueta": "puerta_0x67dbf0", "fichero": str(libobj), "off": PUERTA,
+         "va": PUERTA, "tam": TAM_VENTANA},
+        {"etiqueta": "rama109_0x67dc30", "fichero": str(libobj), "off": RAMA109,
+         "va": RAMA109, "tam": TAM_VENTANA},
+        {"etiqueta": "rama265_0x67dc70", "fichero": str(libobj), "off": RAMA265,
+         "va": RAMA265, "tam": TAM_VENTANA},
+        {"etiqueta": "sitios_0x67dd50", "fichero": str(libobj), "off": SITIOS,
+         "va": SITIOS, "tam": TAM_VENTANA},
+        {"etiqueta": "cueva_0x264ed8", "fichero": str(libobj), "off": CUEVA,
+         "va": CUEVA, "tam": TAM_VENTANA},
+        {"etiqueta": "infra_0x806b24", "fichero": str(libobj), "off": INFRA,
+         "va": INFRA, "tam": TAM_VENTANA},
+        {"etiqueta": "avcam_pin_0x1e9948", "fichero": str(AVCAM),
+         "off": AVCAM_PIN_OFF, "va": AVCAM_TECLA, "tam": TAM_VENTANA},
+    ]
+
+
+def orden_arma(v: dict, lecturas: int = 96) -> str:
+    """La orden del monitor: la propiedad 207 espera `fichero:desplazamiento:tamaño[:lecturas]`."""
+    return (f"qom-set /machine watch-calida {v['fichero']}:{v['off']:#x}:{v['tam']:#x}:{lecturas}")
+
+
+def arma_caliente(s: K.Sesion, diario: Diario, ventanas: list[dict], lecturas: int = 96) -> list[dict]:
+    """Arma las ventanas una a una y guarda lo que contesta el monitor (una línea por ventana)."""
+    salida = []
+    for v in ventanas:
+        orden = orden_arma(v, lecturas)
+        texto = s.hmp(orden)
+        salida.append({"etiqueta": v["etiqueta"], "orden": orden, "monitor": texto.strip()[-300:]})
+        diario(fase="arma", **salida[-1])
+    return salida
+
+
+RE_ARMADO = re.compile(r"== armado en caliente firma=(?P<firma>.+) pa=0x(?P<pa>[0-9a-f]+) "
+                       r"tam=0x(?P<tam>[0-9a-f]+) lecturas=(?P<lect>\d+) ==")
+RE_ACCESO = re.compile(r"^(?P<ms>\d+) ms (?P<tipo>lectura|escritura)\s+pa=0x(?P<pa>[0-9a-f]+) "
+                       r"tam=(?P<tam>\d+) valor=0x(?P<valor>[0-9a-f]+) "
+                       r"(?P<quien>cpu|dispositivo)=(?P<cpu>-?\d+) pc=0x(?P<pc>[0-9a-f]+)")
+
+
+def analiza_watch(texto: str, ventanas: list[dict]) -> dict:
+    """Cuenta por ventana los accesos anotados y, sobre todo, las **búsquedas de instrucción**.
+
+    La ventana reenvía los accesos a la RAM y anota cada uno con su PC.  Dos cuentas distintas:
+
+    * **lecturas/escrituras**: quién toca esos bytes (por PA, atribuida con la línea
+      `== armado en caliente firma=… pa=… ==`; la PA no se deduce de la VA, D-43w).
+    * **búsquedas**: lecturas de ≤4 B hechas por una **CPU** con el **mismo desplazamiento de página**
+      que la PA leída (`(pa − pc) % 0x1000 == 0`).  Una búsqueda de instrucción se sirve así —2 B por
+      instrucción Thumb— y el modelo anota el PC, que es la VA de la instrucción: la pareja (pa, pc)
+      demuestra que esa página se ejecutó.  Medido en `build/emu435/palanca2`: `pa=0x8372a94c
+      valor=0xb510 pc=0x4372a94c` es el `push {r4, lr}` de `av-cam`.  No se compara el PC con la VA
+      *supuesta* de la ventana (la base del módulo no se deduce, D-43w): el desplazamiento de página
+      sí es invariante.
+    """
+    por_etiqueta = {v["etiqueta"]: {"fichero": v["fichero"], "off": v["off"],
+                                    "va": v.get("va", v["off"]),
+                                    "ventanas": [], "lecturas": 0, "escrituras": 0,
+                                    "busquedas": 0, "pcs": [], "delta": None,
+                                    "ejecutada": False}
+                    for v in ventanas}
+    for linea in texto.splitlines():
+        m = RE_ARMADO.search(linea)
+        if m:
+            firma = m.group("firma")
+            for v in ventanas:
+                # El registro lleva la ruta con la que se armó; la etiqueta se casa por el nombre del
+                # fichero y el desplazamiento, no por la ruta completa (la corrida pudo armarla con
+                # otra raíz o con un enlace).
+                if (firma.endswith(f"+0x{v['off']:x}")
+                        and firma.rsplit("+0x", 1)[0].split("/")[-1]
+                        == v["fichero"].split("/")[-1]):
+                    por_etiqueta[v["etiqueta"]]["ventanas"].append(
+                        {"pa": int(m.group("pa"), 16), "tam": int(m.group("tam"), 16)})
+                    break
+            continue
+        a = RE_ACCESO.match(linea)
+        if not a:
+            continue
+        pa, pc = int(a.group("pa"), 16), int(a.group("pc"), 16)
+        for d in por_etiqueta.values():
+            if any(w["pa"] <= pa < w["pa"] + w["tam"] for w in d["ventanas"]):
+                if a.group("tipo") == "lectura":
+                    d["lecturas"] += 1
+                else:
+                    d["escrituras"] += 1
+                if (int(a.group("cpu")) >= 0 and int(a.group("tam")) <= 4
+                        and (pa - pc) % 0x1000 == 0):
+                    d["busquedas"] += 1
+                    d["delta"] = pa - pc
+                    if len(d["pcs"]) < 8:
+                        d["pcs"].append({"ms": int(a.group("ms")), "pa": pa, "pc": pc,
+                                         "cpu": int(a.group("cpu"))})
+                break
+    for d in por_etiqueta.values():
+        d["ejecutada"] = d["busquedas"] > 0
+    return por_etiqueta
+
+
 def lee_ajustes(s: K.Sesion) -> dict:
     lector = C.lector_backup(s)
     return {f"0x{i:07X}": (b.hex() if (b := C.backup(s, i, lector=lector)) else None)
@@ -261,6 +393,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--cueva", type=lambda x: int(x, 0), default=CUEVA)
     ap.add_argument("--rtc-vivo", action="store_true",
                     help="reloj del sub-micro vivo (batería puesta): sin aviso de fecha (D-33)")
+    ap.add_argument("--arma", action="store_true",
+                    help="arma la palanca 207 en caliente (puerta, sitios, cueva, InfraInput, av-cam) antes del pulso")
     ap.add_argument("--sin-objetivo", action="store_true",
                     help="no pasar lens=ekit (control: el modelo sin objetivo)")
     a = ap.parse_args(argv)
@@ -280,7 +414,13 @@ def main(argv: list[str] | None = None) -> int:
     objetivo = "" if a.sin_objetivo else ",lens=ekit"
     extra = ("-M", f"sony-a6000,rtc-persist={reloj},submicro-mem={micro}{objetivo}",
              "-trace", "enable=a6k_lens_frame", "-D", str(carpeta / "qemu-trace.log"))
-    s = K.Sesion(nand, carpeta / "vm", sd=sd, extra=extra, rtc_lost=not a.rtc_vivo)
+    if a.arma:
+        # D-43ab: el solape de E/S fuerza salida del TB en cada acceso; con la caché de TB por
+        # defecto QEMU pasó de 1,2 a 2,05 GB y el OOM del anfitrión lo mató dos veces.
+        extra = (*extra, "-accel", "tcg,thread=multi,tb-size=64")
+    env_extra = {"A6K_WATCH_CALIDA_FICHERO": str(carpeta / "watch")} if a.arma else None
+    s = K.Sesion(nand, carpeta / "vm", sd=sd, extra=extra, rtc_lost=not a.rtc_vivo,
+                 env_extra=env_extra)
     res: dict = {"carpeta": str(carpeta), "nand": str(nand)}
     try:
         t_arranque = time.monotonic()
@@ -295,6 +435,9 @@ def main(argv: list[str] | None = None) -> int:
         antes = fotos(s)
         res["fotos_antes"] = len(antes)
 
+        libobj = a.libobj or (RAIZ / "build/cfw435/stage/files/lib/libObj.so")
+        if a.arma:
+            res["arma"] = arma_caliente(s, diario, ventanas_arma(libobj))
         res["ajuste_E"] = C.pon_en_ram(s, 0x107020E, bytes([0x01]))
         res["ajuste_F"] = C.pon_en_ram(s, 0x107020F, bytes([0x02]))
         res["ajustes_antes_del_disparo"] = lee_ajustes(s)
@@ -322,7 +465,14 @@ def main(argv: list[str] | None = None) -> int:
         res["n_jpegs"] = len(nuevas)
         png = s.captura(carpeta / "tras-serie.png")
         res["estado_despues"] = C.estado(s, png)
-        res["celda"] = busca_celda(s, diario, firma=a.libobj, cueva=a.cueva)
+        res["celda"] = busca_celda(s, diario, firma=libobj, cueva=a.cueva)
+        if a.arma:
+            registro = carpeta / "watch-caliente.txt"
+            res["watch"] = analiza_watch(registro.read_text() if registro.exists() else "",
+                                         ventanas_arma(libobj))
+            diario(fase="watch", **{k: {kk: v[kk] for kk in ("ventanas", "lecturas", "escrituras",
+                                                             "busquedas", "ejecutada", "delta")}
+                                    for k, v in res["watch"].items()})
         res["ajustes_despues"] = lee_ajustes(s)
         # Cada captura deja un `S2REQ high` y un `EXP_READY high` en el modelo (handshake CAIF,
         # `qemu/hw/arm/sony_a6000.c`): es el contador de capturas que no depende del nombre ni del
@@ -338,7 +488,8 @@ def main(argv: list[str] | None = None) -> int:
     finally:
         (carpeta / "serie.json").write_text(json.dumps(res, indent=1, ensure_ascii=False))
         s.para()
-    print(json.dumps({k: res[k] for k in ("n_jpegs", "jpegs", "celda") if k in res},
+    print(json.dumps({k: res[k] for k in ("n_jpegs", "jpegs", "celda", "watch", "tramas_1d",
+                                          "disparos") if k in res},
                      ensure_ascii=False, indent=1), flush=True)
     return 0 if res.get("n_jpegs", 0) >= a.n else 1
 

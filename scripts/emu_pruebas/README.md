@@ -56,3 +56,13 @@ Esperas: nunca `pgrep -f` con un patrón que aparezca en el propio comando; espe
     (`reports/focus-bracket-serie-emu-20261209.md` §2).
 16. `ae_atasco.py SESION --fotos N` — acota el atasco de la captura: por disparo guarda dos capturas separadas 3 s
     (¿pantalla congelada?), el par publicado y el pase del OPD. La prueba de humo de la 4.35 depende de esto.
+18. `qom-set /machine watch-calida FICHERO:DESPLAZAMIENTO:TAMAÑO[:LECTURAS]` — arma **en caliente** el watchpoint
+    físico de `199` sobre la copia residente que case con una firma del binario (parche `207` del modelo: busca los
+    bytes en la DDR y solapa la ventana). Es la única forma de responder «¿se ejecuta esta función?» cuando la PA
+    cambia en cada arranque (D-43aa): el registro va a `$A6K_WATCH_CALIDA_FICHERO-caliente.txt` y una **búsqueda
+    de instrucción** llega como lectura de 2 B con `cpu=N` y el PC igual a la **VA** de la instrucción
+    (`pa=0x8372a94c valor=0xb510 pc=0x4372a94c`). `scripts/g57/serie_435.py --arma` arma siete ventanas (portón,
+    las dos ramas de `0x109`, los sitios del disparo, la cueva, `InfraInput` y la lectura del pin en `av-cam`) y
+    deja el análisis en `serie.json` → `watch` (`build/emu435/palanca2`). Ojo: con el solape puesto, QEMU necesita
+    `-accel tcg,thread=multi,tb-size=64` (D-43ab) y la espera del arranque **tiene que latir**, o el invitado se
+    apaga por inactividad y la corrida no vale (`build/emu435/palanca1`).
