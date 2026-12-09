@@ -1,0 +1,9 @@
+# Estado ROJO: film_userland.receta_gui revertida a la forma anterior a G119 (receta de RecipeLab), 08-12-2026
+# comando: python3 -m pytest tests/lut/test_film_medida.py -q
+E       assert 15 == 38
+E       assert not {'kodak_ektachrome_100': {'A-B': -1, 'estilo': 6, 'contraste': 1, 'saturación': 3, ...}, 'kodak_ektar_100': {'contrast...: 1, 'saturación': 2, ...}, 'kodak_kodachrome_64': {'A-B': -1, 'estilo': 7, 'contraste': 2, 'saturación': 3, ...}, ...}
+E       assert [[1, 5500, 0,... 0, ...], ...] == [[1, 5500, -1...-1, ...], ...]
+FAILED tests/lut/test_film_medida.py::test_sin_receta_baja_el_de_en_los_38 - assert 15 == 38
+FAILED tests/lut/test_film_medida.py::test_la_camara_escribe_receta_neutra - AssertionError: {'kodak_ektachrome_100': {'A-B': -1, 'estilo': 6, 'contraste': 1, 'saturación': 3, ...}, 'kodak_ektar_100': {'contrast...: 1, 'saturación': 2, ...}, 'kodak_kodachrome_64': {'A-B': -1, 'estilo': 7, 'contraste': 2, 'saturación': 3, ...}, ...}
+FAILED tests/lut/test_film_medida.py::test_paquete_434_lleva_la_receta_neutra - assert [[1, 5500, 0,... 0, ...], ...] == [[1, 5500, -1...-1, ...], ...]
+3 failed, 7 passed in 4.84s

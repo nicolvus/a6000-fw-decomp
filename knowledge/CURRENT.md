@@ -10,6 +10,10 @@
 > mismo juez empeora (1,16→6,68 en Reala Ace; 1,14→8,03 en Bleach Bypass) y la rejilla es fija: no queda etapa. **Los 9 Fujifilm Sim ya vienen de los LUT
 > oficiales de Fujifilm GFX adaptados a V-Log** (`luts/vlog-alchemy/Fujifilm`, no versionado): 1,08→**0,45** ΔE y los 38 quedan en **0,616** con **37 de 38**
 > en ≤1,0; el rail de astia cae 327→12. [G119](../docs/gui/g119-film-look-color-premisa.md).
+> **E5 medido contra las fotos reales (08-12-2026).** La foto real = receta ⊕ cadena del núcleo en cuadratura (RMS 0,40, r 0,95 sobre los 38 looks del
+> 01-12). La receta neutra de G119 ya está en los bytes del paquete 4.34 (`viewUnified2.so` offset `0x7D7FA0`, 41 filas, 0 diferencias) y el ΔE predicho baja
+> de **8,09 a 5,54** de media, en los **38/38** looks (peor 15,9 → 7,1). Lo que queda (4,3–7,3) es un sesgo común (b\* −1,92; C\* −3,0) que la receta no
+> explica ni se distingue del adaptador: **NO_VERIFICADO**, `looks.npz` sin tocar. Cierre en cámara: 5 tomas, §6 del [informe](../reports/film-looks-vs-referencia-20261208.md).
 
 > **Arnés con máquina completa (29-11-2026).** `scripts/emu/completa.py` (y la pestaña «Máquina completa» del lanzador)
 > ejecuta el kernel, Loader3 (sustituto) y el userland de Sony en QEMU. Sobre a6k-emulator añade: escalera BIS, WBI,

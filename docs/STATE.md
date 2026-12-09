@@ -799,3 +799,14 @@ el swap DFE exige autorización y un A/B previo de qué copia arranca.
 ## Composición de Film y NR (03-12-2026)
 
 La rama de NR sobrescribe diez bytes de código de Film si se aplica después. [Medición y criterios de prueba](../reports/camara-auditoria-funciones-20261203.md).
+
+## ΔE predicho de los looks de Film (08-12-2026)
+
+La foto real frente a la referencia es **la receta nativa sumada en cuadratura a la cadena** del núcleo: sobre los 38 looks del
+01-12-2026, ΔE(foto,ref)² ≈ ΔE(foto,LUT)² + ΔE(LUT,ref)² con RMS 0,40 y r 0,95. La receta neutra de G119 **ya va en el paquete
+4.34** (bytes: `viewUnified2.so`, offset `0x7D7FA0`, 41 filas iguales a `film_userland.receta_gui(orden())`), y con ella el ΔE
+predicho baja de **8,09 a 5,54** de media en los 38/38 looks (peor caso 15,9 → 7,1). El residuo (4,3–7,3) es un **sesgo común**
+(b\* de intercepto −1,92; C\* −3,0) que ningún término de la receta explica (deja-uno-fuera ≈ desviación típica) y que no se
+distingue de un sesgo del adaptador: **NO_VERIFICADO**, no se toca `looks.npz`. El orden curva → LUT es load-bearing (invertirlo
+cuesta 2,77 ΔE) y la rejilla 5×9×9 no es el límite (0,43–0,75 ΔE; 9,2 % de nodos al tope).
+[Informe](../reports/film-looks-vs-referencia-20261208.md) · `scripts/lut/film_medida.py` · `tests/lut/test_film_medida.py`.
