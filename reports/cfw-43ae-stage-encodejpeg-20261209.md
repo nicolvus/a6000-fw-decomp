@@ -189,6 +189,15 @@ región: la copia es del fichero entero y la medición de la cámara (§2) tiene
   unicidad de las dos firmas, y la igualdad de la página de la cámara `0x83803000` con el fichero.
   Con la definición vieja fallan: `pisa_bytes_del_cfw(0x385F68)` es `True` y la firma vieja aparece
   **0 veces** en el paquete.
+
+**Estado de las suites al cerrar** (para que nadie atribuya rojos a este cambio): `tests/g57` **98 pasan**,
+`tests/test_order.py` 2 pasan, `scripts/audit/check_order.py` «ORDEN: todo cumple» y `ruff check scripts/g57
+tests/g57` limpio. En `tests/knowledge` quedan **dos rojos que ya estaban en `HEAD`** y no son de este cambio:
+(1) `test_review_evidence_is_exact_and_has_not_changed`, por un pin viejo de `docs/capture/s164-camera-is.md`
+(fichero sin tocar desde `13bdebc3`); (2) `test_current_index_matches_full_citations_contexts_and_relation_types`,
+que con el `docs/PENDIENTES.md` y el `docs/OPEN-QUESTIONS.md` de `HEAD` deja **56** filas sin triar (este cambio,
+al regenerar el grafo, las deja en **6**: enlaces de la fila `FOCUSSHIFT-LENS` atribuidos por proximidad, el ruido
+que ya describe la skill `contradiction-audit`).
 * **Falta cablearlo** (una línea) en `serie_435.ventanas_arma`: sustituir la entrada
   `codifica_0x438c6f68` por `firma_avcam.ventana_codifica()` y, si se quiere la entrada de la etapa,
   añadir `firma_avcam.ventana_etapa()`. No se toca en esta sesión porque
