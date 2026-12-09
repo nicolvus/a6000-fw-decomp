@@ -68,3 +68,20 @@ Hasta el 4.27 el parche solo vivía en `av-cam` (§7): movía el enfoque tras ca
 - Receta de la NAND de prueba (`scripts/g57/prepara_nand_fb.py`): paquete de la escalera = `firmware.tar` del 4.25 con `nflasha15`, `nflasha3` y `part_image.sum` del 4.28 (el `.dat` del CFW se construye sin WBI y sin esos tres no recorre los cuatro arranques: se queda en `LD3 Load Image WBI1 MODE#11 (RMEM lost)`); volcado con el Backup ajustado; escalera BIS hasta `SSBI Create Completed!`; después `scripts/g57/prueba_emulador_fb.py` con **un solo arranque** y un pulso del disparador. Cierra antes el aviso de área/fecha con «abajo» + «Intro» (`cierra_aviso`), porque `completa.dialogo()` no lo reconoce.
 - **Aviso de área/fecha**: `listo()` deja la cámara dentro del aviso «Ajustar area/fecha/hora» porque no tiene el botón naranja que usa `completa.dialogo()`; hay que cerrarlo con «abajo» + «Intro» y **comprobar por OCR** que se ve la pantalla de disparo (`FINE`/`AWB`) antes de disparar, o el pulso se va en editar la fecha y salen 0 capturas (medido el 03-12, `build/g57-f8/disparo-1.png`). Con objetivo emulado (`-M sony-a6000,lens=ekit`, ya en `Camara(lente="ekit")`) sí salen tramas de montura; sin objetivo no sale **ninguna** y el disparador pide «Release w/o Lens: Enable» (página 9, fila 4).
 - Pruebas: `tests/g57/test_focus_bracket_serie.py` (16) con Unicorn sobre bytes reales — **antes** (imagen original: el disparo no arma nada y el CMP de fábrica no rearma ⇒ una sola toma) y **después** (N = 3/5/10/15/20/30 ⇒ N−1 rearmes y `fin`, objeto restaurado y celda a cero), Off y byte fuera de tabla intactos, y las dos mitades cuadrando (`av-cam` mueve N−1 veces).
+
+## 9. La puerta de `0x67DBF0` y por qué la serie no sale en QEMU (09-12-2026, VERIFICADO en bytes)
+`0x67DBF0` **no es `TIMER_REQ_CMD`** (eso lo decía [g60](g60-autodisparador-continuo.md) §2): su literal PC-relativo en `0x67DBF4` es
+`pvt_ActionExeCaptureStart`, y el autodisparador es `pvt_ActionSelfTimer` (`0x67E234`). El motor de la serie se engancha en `0x67DD50/58`,
+que están **por debajo** de cinco rechazos con retorno temprano; el primero lee la ParamList `0x109` = `PARAMID_STS_SPINAL` y exige **0**
+(con 1 → «CapStart», línea `0x174`; con ≥2 → «Invalid PARAMID_STS_SPINAL (state)», `0x16F`; sin el id → «Invalid ParamList», `0x16A`).
+Después: `0x265` = `PARAMID_DATA_CAPTURE_KEY_TYPE` ∈ {0,2,3}, `[+0x318] ∉ {3,4}`, bytes `[+0xb2c]/[+0xb2d]` ≠ 0 y `[+0x19c] == 2`.
+
+Productores de `0x109` en `/usr/lib` (todos con valor **0**): `libScalarDaemon` `captureStart` (`0xE36DE`, evento `(3,7)`), `captureStop`
+(`0xE3656`), los emisores `(3,5)`/`(3,6)` y `0xF2348`. **Ninguno publica 1.** `0x3100:0x750a` solo lo emite `libObj` (`0x67B4B0`; las
+«coincidencias» en `libmpr`/`libInfraMediaCommon` son `0x710a`/`0x7519`/`0x760a`), así que **no hay ruta fuera de `libObj`**.
+
+Réplica medida y ejecutable de la puerta: `focus_bracket_serie.puerta()` / `emular_puerta()` (Unicorn sobre los bytes reales) y
+`tests/g57/test_focus_bracket_puerta.py`. En QEMU, con «Focus Bracket» = 3 y Grueso, un pulso sigue dando **1 JPEG y ninguna trama `0x1D`**;
+`libObj` no es observable con el gdbstub (base `0x5A84000` sin mapear) y el gancho de `Stage_EncodeJpeg` no se ejecuta porque el JPEG es el
+`still-source` sin proceso de imagen. Detalle, evidencia y el dato de cámara que falta:
+[focus-bracket-puerta-0x109-20261209](../../reports/focus-bracket-puerta-0x109-20261209.md); filas `D-43f`/`D-43g` de DIVERGENCIAS.

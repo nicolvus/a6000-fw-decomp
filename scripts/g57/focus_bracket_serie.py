@@ -352,3 +352,146 @@ if __name__ == "__main__":
         assert est == {"0x1a0": TICK_MS, "0x1a4": 0, "0x1b4": 0, "0x1b8": 0, "0x1bc": 0, "0x1c8": 0}, (n, est)
         assert cel == [0, 0], (n, cel)
     print("OK")
+
+
+# --- puerta de fábrica de `pvt_ActionExeCaptureStart` (0x67DBF0) -------------------------------------------------------------------
+#
+# El motor de serie se engancha en 0x67DD50/58, que están **dentro** de `pvt_ActionExeCaptureStart` y por debajo de cinco rechazos con retorno
+# temprano. Los nombres y las líneas salen de los literales del propio binario (`ldr rX,[pc,#imm]` + `add rX,pc`, resueltos contra los bytes del
+# 3.21; ver `reports/focus-bracket-puerta-0x109-20261209.md` §1) y de los `movw` de cada `cmp`:
+#
+#   0x67DC32 bl 0x42ac00(lista, 0x109)          → si la lectura falla: «Invalid ParamList», línea 0x16a, retorno
+#   0x67DC5A cmp valor,#1 / bls                 → valor ≥ 2: «Invalid PARAMID_STS_SPINAL (state)», línea 0x16f, retorno
+#   0x67DC7E cbz valor                          → valor == 1: «CapStart», línea 0x174, retorno   ← el informe del 4.32 decía 1 aquí
+#   0x67DC9C bl 0x42ac00(lista, 0x265)          → si falla: «Invalid PARAMID_DATA_CAPTURE_KEY_TYPE», línea 0x182, retorno
+#   0x67DCB8 valor de 0x265 ∈ {0,2,3}           → si no: «Error PARAMID_DATA_CAPTURE_KEY_TYPE», línea 0x182, retorno
+#   0x67DCE8 [this+0x318] ∉ {3,4}               → si no: «Skip Capture Start!!», línea 0x18b, retorno
+#   0x67DD1E [this+0xb2c] y [this+0xb2d] ≠ 0    → si no: «Skip Capture Start Dev» (0x67DF00), sin disparo
+#   0x67DD32 [this+0x19c] == 2                  → si no: cuenta atrás del autodisparador (0x67DDE8)
+#   0x67DD3A 0x265 == 3 → 0x67DD5E | == 2 → 0x67DD50 si [this+0xd0c]==0 | resto → 0x67DD58 (los dos sitios enganchados)
+#
+# Es decir: **un pulso solo llega a los ganchos si la lectura de 0x109 da 0**. Productor verificado de ese 0: `libScalarDaemon.so`
+# `SystemEventIssuerCamera::captureStart` (0xE36DE, informe `analysis/functions/SystemEventIssuerCamera.captureStart.asm.txt`), que publica
+# `SysParamList{0x109: 0}` con el evento `(3,7)`; `captureStop` (0xE3656) y los emisores (3,5)/(3,6)/(0xF2348) publican también 0 y **ninguno
+# publica 1** en todo `/usr/lib`.
+STS_SPINAL = 0x109                  # PARAMID_STS_SPINAL: 0 = se puede disparar
+CAPTURE_KEY_TYPE = 0x265            # PARAMID_DATA_CAPTURE_KEY_TYPE: 0, 2 o 3
+LINEA_LECTURA_109 = 0x16A
+LINEA_ESTADO_109 = 0x16F
+LINEA_109_NO_CERO = 0x174
+LINEA_265 = 0x182
+LINEA_318 = 0x18B
+LINEA_DESPUES_PUERTA = 0x20D       # cola común de fábrica (0x67DF92): «Skip Capture Start Dev» y otras salidas
+LINEA_DESPUERTA_D0C = 0x20D        # 0x67DD4A → 0x67DF10, misma cola
+
+
+def puerta(v109: int | None, v265: int | None, campo_318: int = 0, b2c: int = 1, b2d: int = 1, modo_19c: int = 2,
+           d0c: int = 0) -> dict:
+    """Réplica en Python del orden de rechazos de `pvt_ActionExeCaptureStart` (bytes del 3.21).
+
+    `None` = la lectura del id falla (0x42AC00 devuelve 1). Devuelve `{"disparo": VA|None, "linea": int|None, "motivo": str}`:
+    `linea` es la de fábrica del rechazo; `motivo` nombra el literal del binario.
+    """
+    if v109 is None:
+        return {"disparo": None, "linea": LINEA_LECTURA_109, "motivo": "Invalid ParamList"}
+    if v109 >= 2:
+        return {"disparo": None, "linea": LINEA_ESTADO_109, "motivo": "Invalid PARAMID_STS_SPINAL (state)"}
+    if v109 == 1:
+        return {"disparo": None, "linea": LINEA_109_NO_CERO, "motivo": "CapStart"}
+    if v265 is None:                       # 0x67DCA0: si la lectura falla, el valor queda en 1 y **se salta** el filtro (0x67DCE8)
+        v265, filtrado = 1, False
+    else:
+        filtrado = True
+    if filtrado and v265 not in (0, 2, 3):
+        return {"disparo": None, "linea": LINEA_265, "motivo": "Error PARAMID_DATA_CAPTURE_KEY_TYPE"}
+    if campo_318 in (3, 4):
+        return {"disparo": None, "linea": LINEA_318, "motivo": "Skip Capture Start!!"}
+    if not b2c or not b2d:
+        return {"disparo": None, "linea": LINEA_DESPUES_PUERTA, "motivo": "Skip Capture Start Dev"}
+    if modo_19c != 2:
+        return {"disparo": None, "linea": None, "motivo": "autodisparador: cuenta atrás (0x67DDE8)"}
+    if v265 == 2 and d0c != 0:
+        return {"disparo": None, "linea": LINEA_DESPUERTA_D0C, "motivo": "0x265=2 con [0xd0c] != 0 (0x67DF10)"}
+    if v265 == 3:
+        return {"disparo": None, "linea": None, "motivo": "0x265=3: rama de fábrica 0x67DD5E (no enganchada)"}
+    return {"disparo": 0x67DD50 if (v265 == 2 and d0c == 0) else 0x67DD58, "linea": None, "motivo": "dispara"}
+
+
+def emular_puerta(img: bytes, valores: dict[int, int], objeto: dict[int, int] | None = None) -> dict:
+    """Ejecuta los **bytes reales** de `0x67DBF0` en Unicorn con las lecturas de ParamList cableadas y devuelve `puerta()` medido.
+
+    Sustituye solo las funciones externas (constructores, lectores, loggers y el emisor `0x67B4B0`); las comparaciones, las ramas y los
+    saltos son los del binario. `valores` es `{id: valor}` leído por `0x42AC00`; un id ausente hace que la lectura falle (devuelve 1),
+    como el original. `objeto` fija los campos del objeto (`0x19C`, `0x318`, `0xb2c`, `0xb2d`, `0xd0c`, `0x268`).
+    """
+    from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_THUMB, Uc
+    from unicorn.arm_const import (
+        UC_ARM_REG_CPSR,
+        UC_ARM_REG_LR,
+        UC_ARM_REG_PC,
+        UC_ARM_REG_R0,
+        UC_ARM_REG_R1,
+        UC_ARM_REG_R2,
+        UC_ARM_REG_R4,
+        UC_ARM_REG_SP,
+    )
+
+    obj, pila, lista = 0x20000000, 0x10000000, 0x30000000
+    mu = Uc(UC_ARCH_ARM, UC_MODE_THUMB)
+    mu.mem_map(0, (len(img) + 0xFFF) & ~0xFFF)
+    mu.mem_write(0, img)
+    for base in (obj, lista, pila):
+        mu.mem_map(base, 0x10000)
+    campos = {0x19C: 2, 0x318: 0, 0xB2C: 1, 0xB2D: 1, 0xD0C: 0, 0x268: 0x12345} | (objeto or {})
+    for off, val in campos.items():
+        if off in (0xB2C, 0xB2D):
+            mu.mem_write(obj + off, bytes([val]))
+        else:
+            mu.mem_write(obj + off, val.to_bytes(4, "little"))
+    leidos: dict[int, int] = {}
+    rechazo: dict = {}
+
+    def vuelve(uc, valor: int | None = None) -> None:
+        if valor is not None:
+            uc.reg_write(UC_ARM_REG_R0, valor)
+        destino = uc.reg_read(UC_ARM_REG_LR)
+        uc.reg_write(UC_ARM_REG_PC, destino & ~1)
+        cpsr = uc.reg_read(UC_ARM_REG_CPSR)
+        uc.reg_write(UC_ARM_REG_CPSR, (cpsr | 0x20) if destino & 1 else (cpsr & ~0x20))
+
+    mudas = {0x67A340, 0x67A276, 0x67A2AA, 0x67A2C4, 0x67A1E6, 0x42ABCC, 0x449E48, 0x67A208, 0x67D098, 0x67B610, 0x132374, 0x44A284}
+
+    def code(uc, addr, size, _):
+        if addr in (0x42AC00, 0x42AC90, 0x42AC24):        # lectura de la ParamList: (r0=envoltorio, r1=id, r2=&salida)
+            ident = uc.reg_read(UC_ARM_REG_R1)
+            if ident not in valores:
+                vuelve(uc, 1)
+                return
+            valor = valores[ident]
+            leidos[ident] = valor
+            uc.mem_write(uc.reg_read(UC_ARM_REG_R2), valor.to_bytes(4, "little"))
+            vuelve(uc, 0)
+        elif addr == 0x13200A:                            # `this->[0x14]`: la lista que envuelve 0x42ABCC
+            vuelve(uc, lista)
+        elif addr == 0x68D302:                            # logger de rechazo: (this, línea, formato, …)
+            rechazo["linea"] = uc.reg_read(UC_ARM_REG_R1)
+            uc.emu_stop()
+        elif addr == DESTINO_DISPARO:                     # `bl` desde 0x67DD50 o 0x67DD58: se anota el sitio, no el destino
+            rechazo["disparo"] = (uc.reg_read(UC_ARM_REG_LR) & ~1) - 4
+            uc.emu_stop()
+        elif addr in mudas:
+            vuelve(uc)
+    for a in (0x42AC00, 0x42AC90, 0x42AC24, 0x13200A, 0x68D302, DESTINO_DISPARO, *mudas):
+        mu.hook_add(UC_HOOK_CODE, code, begin=a, end=a)
+    mu.reg_write(UC_ARM_REG_SP, pila + 0x8000)
+    mu.reg_write(UC_ARM_REG_R0, obj)
+    mu.reg_write(UC_ARM_REG_R4, obj)
+    mu.reg_write(UC_ARM_REG_LR, 0xDEAD0000)
+    try:
+        mu.emu_start(PUERTA_SITIO | 1, 0xDEAD0000, count=200000)
+    except Exception as e:                                # una rama que se sale es un fallo del emulador, no del firmware
+        raise AssertionError(f"la puerta se salió de su flujo: {e}") from e
+    return {"disparo": rechazo.get("disparo"), "linea": rechazo.get("linea"), "motivo": ""}
+
+
+PUERTA_SITIO = 0x67DBF0
