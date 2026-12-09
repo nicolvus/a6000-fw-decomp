@@ -40,6 +40,7 @@ sys.path[:0] = [str(EMU), str(EMU.parent)]
 
 import camara as C
 import completa as K
+import param_109
 
 NAND_435 = RAIZ / "build/emu435/usb/escalera.nand"
 NAND_434 = RAIZ / "build/emu434/usb/escalera.nand"
@@ -206,16 +207,26 @@ RAMA109 = 0x67DC30             # `movw r1,#0x109` + el `bl` del getter + el `cbz
 RAMA265 = 0x67DC70             # los rechazos de las líneas 0x16F/0x174 y la lectura de 0x265
 SITIOS = 0x67DD40              # cubre los dos sitios del disparo (0x67DD50 y 0x67DD58)
 INFRA = 0x806B24               # `InfraInput` de `libObj`: recibe la cola OSAL 0x7A0020
+EMISOR = 0x67B4B0              # único productor de `0x3100:0x750a` (captura) de todo el `/usr`
+TICK = 0x67E2E0                # tick del autodisparador: `0x67E2F6`/`0x67E320` vuelven a disparar
+CODIFICA = 0x438C6F68          # `Stage_EncodeJpeg_MainYC` de `av-cam`: una vez por toma (G65)
+# El volcado de `av-cam` **no es lineal** con la VA (como `libObj`): el desplazamiento verificado por
+# bytes del gancho de la codificación es 0x385F68 (`ff f7 e2 fe`, el `bl` de fábrica que sustituye
+# `scripts/g57/focus_bracket_patch.py` con `BASE = 0x43541000`), no el que sale de `AVCAM_DELTA`.
+CODIFICA_OFF = 0x385F68
 AVCAM = RAIZ / "analysis/rea-independent/input/av-cam.bin"
 AVCAM_DELTA = 0x43540E10       # VA − desplazamiento en el volcado de `av-cam`: el literal de 0x1E997C
                                # (0x00F90139, el parámetro del pin) es el que carga 0x4372A760 desde 0x4372A78C
 AVCAM_TECLA = 0x4372A758       # la función de `av-cam` que lee el pin del disparador (0x43B5E0CC)
 AVCAM_PIN_OFF = AVCAM_TECLA - AVCAM_DELTA   # su desplazamiento en el volcado: 0x1E9948
 TAM_VENTANA = 0x40
+#: DDR del invitado donde vive el heap de usuario (la copia cálida restaura 0x42FFF000-0x4409CE00 y
+#: las secciones de la WBI de la cámara llegan a 0x56xxxxxx: por debajo de 0xA0000000 está todo).
+RANGO_109 = (0x80000000, 0xA0000000)
 
 
 def ventanas_arma(libobj: Path) -> list[dict]:
-    """Las cinco ventanas de la pregunta, en desplazamientos de fichero (nunca en PA: D-43w)."""
+    """Las ventanas de la pregunta, en desplazamientos de fichero (nunca en PA: D-43w)."""
     return [
         {"etiqueta": "puerta_0x67dbf0", "fichero": str(libobj), "off": PUERTA,
          "va": PUERTA, "tam": TAM_VENTANA},
@@ -231,12 +242,32 @@ def ventanas_arma(libobj: Path) -> list[dict]:
          "va": INFRA, "tam": TAM_VENTANA},
         {"etiqueta": "avcam_pin_0x1e9948", "fichero": str(AVCAM),
          "off": AVCAM_PIN_OFF, "va": AVCAM_TECLA, "tam": TAM_VENTANA},
+        # Quién emite la orden de captura y quién codifica la toma: si la serie cuelga del emisor
+        # (`0x67B4B0`) o de `Stage_EncodeJpeg` de `av-cam`, estas dos ventanas son la prueba.
+        {"etiqueta": "emisor_0x67b4b0", "fichero": str(libobj), "off": EMISOR,
+         "va": EMISOR, "tam": TAM_VENTANA},
+        {"etiqueta": "tick_0x67e2e0", "fichero": str(libobj), "off": TICK,
+         "va": TICK, "tam": TAM_VENTANA},
+        {"etiqueta": "codifica_0x438c6f68", "fichero": str(AVCAM),
+         "off": CODIFICA_OFF, "va": CODIFICA, "tam": TAM_VENTANA},
     ]
 
 
 def orden_arma(v: dict, lecturas: int = 96) -> str:
     """La orden del monitor: la propiedad 207 espera `fichero:desplazamiento:tamaño[:lecturas]`."""
     return (f"qom-set /machine watch-calida {v['fichero']}:{v['off']:#x}:{v['tam']:#x}:{lecturas}")
+
+
+def filtra_ventanas(ventanas: list[dict], etiquetas: str | None) -> list[dict]:
+    """Deja solo las ventanas pedidas (D-43ad: con diez armadas en el mismo arranque QEMU aborta)."""
+    if not etiquetas:
+        return ventanas
+    pedidas = [e.strip() for e in etiquetas.split(",") if e.strip()]
+    fuera = [v for v in ventanas if v["etiqueta"] in pedidas]
+    faltan = [e for e in pedidas if e not in {v["etiqueta"] for v in fuera}]
+    if faltan:
+        raise SystemExit(f"ventanas desconocidas: {faltan}")
+    return fuera
 
 
 def arma_caliente(s: K.Sesion, diario: Diario, ventanas: list[dict], lecturas: int = 96) -> list[dict]:
@@ -316,6 +347,26 @@ def analiza_watch(texto: str, ventanas: list[dict]) -> dict:
     return por_etiqueta
 
 
+def busca_109(s, desde: int, hasta: int, trozo: int = 0x4000000, *,
+              valor: int | None = None) -> list[dict]:
+    """Barre la DDR a trozos y devuelve los nodos de la `ParamList` con el id `0x109` (`param_109`).
+
+    Se busca en la **memoria**, no en la VA: el invitado reparte páginas por demanda y la PA de los
+    nodos cambia en cada arranque (D-43w). Los nodos se deduplican por PA: la misma celda puede caer
+    dos veces si el trozo se solapa con otro.
+    """
+    fuera: list[dict] = []
+    vistos: set[int] = set()
+    for pa in range(desde, hasta, trozo):
+        n = min(trozo, hasta - pa)
+        datos = s.memoria(pa, n)
+        for c in param_109.nodos(datos, pa, valor=valor):
+            if c["pa"] not in vistos:
+                vistos.add(c["pa"])
+                fuera.append(c)
+    return fuera
+
+
 def lee_ajustes(s: K.Sesion) -> dict:
     lector = C.lector_backup(s)
     return {f"0x{i:07X}": (b.hex() if (b := C.backup(s, i, lector=lector)) else None)
@@ -380,6 +431,22 @@ def busca_celda(s: K.Sesion, diario: Diario, desde: int = 0x80000000,
     return {"copias": copias, "patron": patron}
 
 
+def copia_calida(carpeta: Path, diario: Diario) -> dict:
+    """Los volcados de la palanca `199` (`A6K_COPIA_CALIDA`): origen y destino del `memcpy` de LIRO.
+
+    El origen (`<prefijo>-origen.bin`) es la copia cálida **antes** de copiarse: es la RAM con la
+    que amanece el arranque en caliente, así que un valor que ya esté ahí no lo ha escrito nadie del
+    invitado en este arranque. El bloque del registro (`-x.bin`) es una página de contexto.
+    """
+    salida = {}
+    for sufijo in ("origen.bin", "destino.bin", "origen-x.bin", "destino-x.bin", "eventos.txt"):
+        f = carpeta / f"calida-{sufijo}"
+        if f.exists():
+            salida[sufijo] = {"ruta": str(f), "bytes": f.stat().st_size}
+    diario(fase="copia_calida", **{k: v["bytes"] for k, v in salida.items()})
+    return salida
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("carpeta", nargs="?", type=Path, default=RAIZ / "build/emu435/serie")
@@ -395,6 +462,17 @@ def main(argv: list[str] | None = None) -> int:
                     help="reloj del sub-micro vivo (batería puesta): sin aviso de fecha (D-33)")
     ap.add_argument("--arma", action="store_true",
                     help="arma la palanca 207 en caliente (puerta, sitios, cueva, InfraInput, av-cam) antes del pulso")
+    ap.add_argument("--ventanas",
+                    help="lista de etiquetas separadas por comas; por omisión se arman las diez "
+                         "(con más de seis en un arranque el modelo aborta: D-43ad)")
+    ap.add_argument("--param109", action="store_true",
+                    help="busca la celda de la `ParamList` 0x109 en la DDR y la vigila (palanca 207) "
+                         "antes y después del pulso: es la pregunta «quién la escribe»")
+    ap.add_argument("--rango-109", default="0x80000000:0xA0000000",
+                    help="DDR que se barre para la celda (desde:hasta); la de fábrica son 512 MiB")
+    ap.add_argument("--calida", action="store_true",
+                    help="volca la copia cálida del modelo (palanca 199) antes del memcpy de LIRO: "
+                         "son los bytes con los que arranca la RAM, no los que deja el invitado")
     ap.add_argument("--sin-objetivo", action="store_true",
                     help="no pasar lens=ekit (control: el modelo sin objetivo)")
     a = ap.parse_args(argv)
@@ -412,13 +490,17 @@ def main(argv: list[str] | None = None) -> int:
            sha256_nand_origen=__import__("hashlib").sha256(a.nand.read_bytes()).hexdigest())
 
     objetivo = "" if a.sin_objetivo else ",lens=ekit"
+    vigila = a.arma or a.param109
     extra = ("-M", f"sony-a6000,rtc-persist={reloj},submicro-mem={micro}{objetivo}",
              "-trace", "enable=a6k_lens_frame", "-D", str(carpeta / "qemu-trace.log"))
-    if a.arma:
+    if vigila:
         # D-43ab: el solape de E/S fuerza salida del TB en cada acceso; con la caché de TB por
         # defecto QEMU pasó de 1,2 a 2,05 GB y el OOM del anfitrión lo mató dos veces.
         extra = (*extra, "-accel", "tcg,thread=multi,tb-size=64")
-    env_extra = {"A6K_WATCH_CALIDA_FICHERO": str(carpeta / "watch")} if a.arma else None
+    env_extra = {"A6K_WATCH_CALIDA_FICHERO": str(carpeta / "watch")} if vigila else {}
+    if a.calida:
+        env_extra["A6K_COPIA_CALIDA"] = str(carpeta / "calida")
+    env_extra = env_extra or None
     s = K.Sesion(nand, carpeta / "vm", sd=sd, extra=extra, rtc_lost=not a.rtc_vivo,
                  env_extra=env_extra)
     res: dict = {"carpeta": str(carpeta), "nand": str(nand)}
@@ -436,8 +518,28 @@ def main(argv: list[str] | None = None) -> int:
         res["fotos_antes"] = len(antes)
 
         libobj = a.libobj or (RAIZ / "build/cfw435/stage/files/lib/libObj.so")
-        if a.arma:
-            res["arma"] = arma_caliente(s, diario, ventanas_arma(libobj))
+        if vigila:
+            res["arma"] = arma_caliente(s, diario,
+                                        filtra_ventanas(ventanas_arma(libobj), a.ventanas))
+        desde, hasta = (int(x, 0) for x in a.rango_109.split(":"))
+        if a.param109:
+            t0 = time.monotonic()
+            cand = busca_109(s, desde, hasta)
+            nodo = next((c for c in cand if c["valor"] == 1 and c["valor2"] == 1),
+                        cand[0] if cand else None)
+            res["param109"] = {"rango": [hex(desde), hex(hasta)], "candidatos": cand,
+                               "segundos": round(time.monotonic() - t0, 1),
+                               "nodo": nodo}
+            diario(fase="param109_antes", n=len(cand), s=res["param109"]["segundos"],
+                   candidatos=cand[:8])
+            if nodo:
+                firma = carpeta / "nodo-109.bin"
+                firma.write_bytes(param_109.firma(nodo))
+                orden = param_109.orden_vigila(firma)
+                res["param109"]["firma"] = str(firma)
+                res["param109"]["arma"] = {"orden": orden, "monitor": s.hmp(orden).strip()[-300:]}
+                diario(fase="param109_arma", orden=orden, pa=hex(nodo["pa"]), valor=nodo["valor"],
+                       monitor=res["param109"]["arma"]["monitor"])
         res["ajuste_E"] = C.pon_en_ram(s, 0x107020E, bytes([0x01]))
         res["ajuste_F"] = C.pon_en_ram(s, 0x107020F, bytes([0x02]))
         res["ajustes_antes_del_disparo"] = lee_ajustes(s)
@@ -466,7 +568,7 @@ def main(argv: list[str] | None = None) -> int:
         png = s.captura(carpeta / "tras-serie.png")
         res["estado_despues"] = C.estado(s, png)
         res["celda"] = busca_celda(s, diario, firma=libobj, cueva=a.cueva)
-        if a.arma:
+        if vigila:
             registro = carpeta / "watch-caliente.txt"
             res["watch"] = analiza_watch(registro.read_text() if registro.exists() else "",
                                          ventanas_arma(libobj))
@@ -484,6 +586,12 @@ def main(argv: list[str] | None = None) -> int:
         res["tramas_1d"] = [t for t in res["tramas_lente"] if t.get("id") == 0x1D]
         res["klog"] = s.klog()[-6:]
         res["ulog"] = s.ulog()[-6:]
+        if a.param109:
+            res["param109_despues"] = busca_109(s, desde, hasta)
+            diario(fase="param109_despues", n=len(res["param109_despues"]),
+                   nodos=[{k: c[k] for k in ("pa", "valor", "valor2")} for c in res["param109_despues"]])
+        if a.calida:
+            res["copia_calida"] = copia_calida(carpeta, diario)
         res["apagado_limpio"] = s.apaga()
     finally:
         (carpeta / "serie.json").write_text(json.dumps(res, indent=1, ensure_ascii=False))

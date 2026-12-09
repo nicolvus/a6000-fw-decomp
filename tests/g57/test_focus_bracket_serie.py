@@ -48,7 +48,8 @@ def test_apply_bytes_idempotente_y_excluyente(orig, img):
         assert img[a:a + 4] != orig[a:a + 4] and img[a:a + 4] == P.bl(a, P.CAVE)
     assert img[P.TOMA[0]:P.TOMA[0] + 4] == P.bl(P.TOMA[0], P.TOMA_VA())
     diff = [i for i in range(len(orig)) if orig[i] != img[i]]
-    assert all(P.CAVE <= i < P.CAVE_FIN or any(h <= i < h + 4 for h, _ in (*P.DISPARO, P.TOMA)) for i in diff)
+    assert all(P.CAVE <= i < P.CAVE_FIN or any(h <= i < h + 4 for h, _ in (*P.DISPARO, P.TOMA))
+               or P.PUERTA_109[0] <= i < P.PUERTA_109[0] + len(P.PUERTA_109_SALTO) for i in diff)
 
 
 def test_no_pisa_el_intervalo_de_g61():

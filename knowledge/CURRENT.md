@@ -1,5 +1,17 @@
 # Estado actual — léeme primero
 
+> **La `0x109` y la puerta del portón (09-12-2026, sesión N).** El nodo está desensamblado (`ParamBase` guarda el id en
+> `+4`; el getter `0x42AC00` devuelve `[nodo+0xC]`) y el **1 no tiene productor**: 981 `movw #0x109` barridos, cinco
+> publicadores con 0, la copia cálida que LIHA restaura no contiene el id (`build/emu435/ruta109-mala/calida-origen.bin`)
+> y en la pantalla de disparo no hay nodo (794 coincidencias brutas, 0 con valor: `build/emu435/ruta109b/serie.json`) ⇒
+> lo escribe el invitado después, por mensaje o estado (NO_VERIFICADO cuál). **El CFW abre la puerta**: `0x67DC7E`
+> `cbz`→`b` (dos bytes, ≥2 sigue en `0x16F`) con prueba de Unicorn que falla sin el parche; 4.35 reconstruida
+> (`todo_ok: true`, 49/0) e instalada por USB y sellada (`build/emu435/ruta109c`). **La serie sigue sin demostrarse**:
+> la corrida con la 4.35 parcheada (`build/emu435/ruta110`) quedó no válida por la pantalla negra de D-43x (0 ejecuciones
+> del portón, 0 JPEG, 0 `S2REQ`); falta reinstalar sobre la NAND del asistente ya aceptado (`build/emu435/serie-usb2`)
+> y repetir con seis ventanas (con diez el modelo aborta: D-43ad). `0x1D`: la página de `Stage_EncodeJpeg` no está
+> residente (D-43ae). [Informe](../reports/focus-bracket-0x109-puerta-y-ruta-20261209.md) · PENDIENTES FOCUS-BRACKET-PUERTA-109.
+
 > **4.35 en QEMU (12-12-2026, sesión K): verificador en verde, pantalla de disparo y la ruta real del disparo.** El
 > `--reconstruye` que daba 29/33 era estado global de `build_files`: en proceso aparte `todo_ok: true`, 0 distintos
 > (`build/cfw435/verifica-435.json`); la cueva vuelve a `0x264ED8` y el alcance se vigila por la cuenta del segmento

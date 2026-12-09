@@ -121,7 +121,7 @@ def test_la_orden_de_armado_es_la_de_la_propiedad_207():
 
 
 def test_las_ventanas_son_las_de_la_pregunta_y_sus_desplazamientos():
-    """Puerta, sitios del disparo, cueva, `InfraInput` y la lectura del pin en `av-cam`."""
+    """Puerta, sitios del disparo, cueva, `InfraInput`, el pin de `av-cam`, el emisor, el tick y la codificación."""
     vs = {v["etiqueta"]: v for v in serie.ventanas_arma(Path("/tmp/libObj.so"))}
     assert vs["puerta_0x67dbf0"]["off"] == 0x67DBF0
     assert vs["rama109_0x67dc30"]["off"] == 0x67DC30          # `movw r1,#0x109`, el getter y el `cbz`
@@ -130,7 +130,10 @@ def test_las_ventanas_son_las_de_la_pregunta_y_sus_desplazamientos():
     assert vs["cueva_0x264ed8"]["off"] == serie.CUEVA
     assert vs["infra_0x806b24"]["off"] == 0x806B24           # libObj `InfraInput`, cola 0x7A0020
     assert vs["avcam_pin_0x1e9948"]["off"] == 0x1E9948       # VA 0x4372A758 − 0x43540E10
-    assert len(vs) == 7
+    assert vs["emisor_0x67b4b0"]["off"] == 0x67B4B0           # único productor de 0x3100:0x750a
+    assert vs["tick_0x67e2e0"]["off"] == 0x67E2E0             # tick del autodisparador (0x67E2F6)
+    assert vs["codifica_0x438c6f68"]["off"] == 0x385F68        # verificado por bytes (BASE 0x43541000)
+    assert len(vs) == 10
     assert all(v["tam"] == 0x40 for v in vs.values())
 
 
@@ -170,3 +173,80 @@ def test_la_espera_del_aviso_no_es_muda():
     trozo = fuente[fuente.index("def espera_aviso"):fuente.index("ASISTENTE =")]
     assert 's.tecla("s", 200)' in trozo
     assert "latido: bool = True" in trozo
+
+
+# --- la corrida de la sesión N: emisor, tick y codificación, y la copia cálida del modelo --------
+
+def test_las_ventanas_cubren_emisor_tick_y_codificacion(tmp_path):
+    """Con un pulso hay que ver, además de la puerta, **quién emite** la orden de captura.
+
+    La serie puede colgar del emisor (`0x67B4B0`, único productor de `0x3100:0x750a`) o de la
+    codificación JPEG de `av-cam` (`0x438C6F68`): sin ventanas en los dos, un «cero lecturas» no
+    distingue «no se ejecuta» de «no lo estaba mirando» (D-43aa).
+    """
+    libobj = RAIZ / "build/cfw435/stage/files/lib/libObj.so"
+    ventanas = {v["etiqueta"]: v for v in serie.ventanas_arma(libobj)}
+    emisor = ventanas["emisor_0x67b4b0"]
+    assert emisor["off"] == 0x67B4B0 and emisor["va"] == 0x67B4B0
+    assert emisor["fichero"] == str(libobj)
+    tick = ventanas["tick_0x67e2e0"]
+    assert tick["off"] <= 0x67E2F6 < tick["off"] + tick["tam"]      # el disparo del autodisparador
+    jpeg = ventanas["codifica_0x438c6f68"]
+    assert jpeg["va"] == 0x438C6F68                                  # `Stage_EncodeJpeg_MainYC`
+    assert jpeg["off"] == 0x385F68          # verificado por bytes: `ff f7 e2 fe` en el volcado
+    assert jpeg["fichero"] == str(serie.AVCAM)
+
+
+def test_la_copia_calida_del_modelo_se_pide_con_palanca():
+    """La `0x109` vive en RAM: para saber qué trae el arranque hay que volcar la copia cálida.
+
+    La palanca `A6K_COPIA_CALIDA` del parche `199` vuelca la copia **antes** del `memcpy` de LIRO,
+    así que sus bytes son los que restaura el arranque, no los que deja el invitado después.
+    """
+    fuente = (RAIZ / "scripts/g57/serie_435.py").read_text()
+    assert "A6K_COPIA_CALIDA" in fuente
+    assert '"--calida"' in fuente
+
+
+def test_la_copia_calida_se_anota_en_el_resultado():
+    """Los ficheros del volcado tienen que quedar en `serie.json` con su tamaño, o no hay evidencia."""
+    fuente = (RAIZ / "scripts/g57/serie_435.py").read_text()
+    assert "copia_calida" in fuente and "origen.bin" in fuente
+
+
+# --- la celda de la 0x109 en la DDR del invitado (pregunta 1 de la sesión N) ----------------------
+
+def test_busca_109_recorre_la_ddr_y_deduplica_por_celda():
+    """El barrido devuelve candidatos de `param_109.nodos` con su PA y no repite la misma celda."""
+    import struct as _s
+    nodo = _s.pack('<7I', 0x4046C904, 0x109, 0x4046C8C4, 1, 1, 0, 0)
+    datos = b'\x00' * 0x100 + nodo + b'\x00' * 0x100
+    cand = serie.busca_109(_Doble({0x80000000: datos}), 0x80000000, 0x80000000 + len(datos), 0x10000)
+    assert [c["pa"] for c in cand] == [0x80000000 + 0x100]
+    assert cand[0]["valor"] == 1
+
+
+def test_la_aguja_del_nodo_se_arma_contra_el_modelo(tmp_path):
+    """Con la aguja del nodo, la ventana del 207 cae en la celda del valor y no en la página del código."""
+    import sys as _sys
+    _sys.path[:0] = [str(RAIZ / "scripts/g57")]
+    import param_109
+    nodo = {"bytes": (b"\x04\xc9\x46\x40" + b"\x09\x01\x00\x00" + b"\xc4\xc8\x46\x40"
+                      + b"\x01\x00\x00\x00" + b"\x01\x00\x00\x00"
+                      + b"\x00\x00\x00\x00" + b"\x00\x00\x00\x00").hex()}
+    ruta = tmp_path / "nodo-109.bin"
+    ruta.write_bytes(param_109.firma(nodo))
+    assert ruta.read_bytes()[:8].hex() == "04c9464009010000"
+    assert param_109.orden_vigila(ruta) == f"qom-set /machine watch-calida {ruta}:0xc:0x4:0"
+
+
+def test_el_filtro_de_ventanas_no_deja_armar_mas_de_las_pedidas():
+    """D-43ad: con diez ventanas el modelo aborta; el filtro deja solo las que pide la corrida."""
+    todas = serie.ventanas_arma(Path("/tmp/libObj.so"))
+    seis = serie.filtra_ventanas(todas, "puerta_0x67dbf0,rama109_0x67dc30,rama265_0x67dc70,"
+                                        "sitios_0x67dd50,cueva_0x264ed8,emisor_0x67b4b0")
+    assert [v["etiqueta"] for v in seis] == ["puerta_0x67dbf0", "rama109_0x67dc30", "rama265_0x67dc70",
+                                            "sitios_0x67dd50", "cueva_0x264ed8", "emisor_0x67b4b0"]
+    assert serie.filtra_ventanas(todas, None) == todas
+    with pytest.raises(SystemExit):
+        serie.filtra_ventanas(todas, "no_existe")

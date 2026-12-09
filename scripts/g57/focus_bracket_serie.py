@@ -209,6 +209,9 @@ def apply_bytes(data: bytes) -> bytes:
     a, b = TOMA
     if data[a:a + len(b)] != b:
         raise ValueError(f"el sitio de fin de toma {a:#x} no es el original (¿intervalo de g61?)")
+    a, b = PUERTA_109
+    if data[a:a + len(b)] != b:
+        raise ValueError(f"la puerta de la 0x109 {a:#x} no es la de fábrica (¿ya parcheada?)")
     if not (MUERTA[0] <= CAVE and CAVE_FIN <= MUERTA[0] + MUERTA[1]):
         raise ValueError(f"la cueva se sale del cuerpo de la función muerta {MUERTA[0]:#x}")
     if CELDA + 16 > 0x10E3000:                      # la página del .bss se mapea hasta 0x10e3000 (g61 §3)
@@ -219,6 +222,7 @@ def apply_bytes(data: bytes) -> bytes:
     for a, _ in DISPARO:
         out[a:a + 4] = bl(a, CAVE)
     out[TOMA[0]:TOMA[0] + 4] = bl(TOMA[0], TOMA_VA())
+    out[PUERTA_109[0]:PUERTA_109[0] + len(PUERTA_109_SALTO)] = PUERTA_109_SALTO
     fuera = bytes(out)
     comprueba_ramas(fuera)                     # D-43v: no se entrega una imagen cuya rama no caiga en la cueva
     return fuera
@@ -440,6 +444,14 @@ if __name__ == "__main__":
 # `SystemEventIssuerCamera::captureStart` (0xE36DE, informe `analysis/functions/SystemEventIssuerCamera.captureStart.asm.txt`), que publica
 # `SysParamList{0x109: 0}` con el evento `(3,7)`; `captureStop` (0xE3656) y los emisores (3,5)/(3,6)/(0xF2348) publican también 0 y **ninguno
 # publica 1** en todo `/usr/lib`.
+# La puerta de la `0x109`, abierta por el CFW (sesión N, 09-12-2026). Con **1** la función retorna por
+# «CapStart» (línea `0x174`) **sin emitir** `0x3100:0x750a`: el único productor inmediato de esa orden
+# (`0x67B4B0`, siete llamantes) está debajo, así que un 1 pegado en la `ParamList` deja el disparo mudo y
+# sin diagnóstico. Y el 1 no tiene productor: los 981 `movw #0x109` de **todo** el firmware están barridos
+# (`scripts/g57/propiedad_109.py --todo`) y los cinco publicadores de `libScalarDaemon` escriben 0.
+# El caso 0 sigue pasando igual y el ≥2 sigue siendo «estado inválido» (lo corta el `bls` de `0x67DC5C`).
+PUERTA_109 = (0x67DC7E, bytes.fromhex("3ab1"))      # `cbz r2, 0x67dc90` (valor == 0 → sigue a 0x265)
+PUERTA_109_SALTO = bytes.fromhex("07e0")            # `b #0x67dc90` (Keystone, misma VA): quita el caso 1
 STS_SPINAL = 0x109                  # PARAMID_STS_SPINAL: 0 = se puede disparar
 CAPTURE_KEY_TYPE = 0x265            # PARAMID_DATA_CAPTURE_KEY_TYPE: 0, 2 o 3
 LINEA_LECTURA_109 = 0x16A
@@ -452,17 +464,18 @@ LINEA_DESPUERTA_D0C = 0x20D        # 0x67DD4A → 0x67DF10, misma cola
 
 
 def puerta(v109: int | None, v265: int | None, campo_318: int = 0, b2c: int = 1, b2d: int = 1, modo_19c: int = 2,
-           d0c: int = 0) -> dict:
+           d0c: int = 0, sin_puerta_109: bool = False) -> dict:
     """Réplica en Python del orden de rechazos de `pvt_ActionExeCaptureStart` (bytes del 3.21).
 
     `None` = la lectura del id falla (0x42AC00 devuelve 1). Devuelve `{"disparo": VA|None, "linea": int|None, "motivo": str}`:
-    `linea` es la de fábrica del rechazo; `motivo` nombra el literal del binario.
+    `linea` es la de fábrica del rechazo; `motivo` nombra el literal del binario. Con `sin_puerta_109`
+    (el parche del CFW, `PUERTA_109`) el valor 1 ya no rechaza: se comporta como el 0.
     """
     if v109 is None:
         return {"disparo": None, "linea": LINEA_LECTURA_109, "motivo": "Invalid ParamList"}
     if v109 >= 2:
         return {"disparo": None, "linea": LINEA_ESTADO_109, "motivo": "Invalid PARAMID_STS_SPINAL (state)"}
-    if v109 == 1:
+    if v109 == 1 and not sin_puerta_109:
         return {"disparo": None, "linea": LINEA_109_NO_CERO, "motivo": "CapStart"}
     if v265 is None:                       # 0x67DCA0: si la lectura falla, el valor queda en 1 y **se salta** el filtro (0x67DCE8)
         v265, filtrado = 1, False
@@ -542,12 +555,14 @@ def emular_puerta(img: bytes, valores: dict[int, int], objeto: dict[int, int] | 
         elif addr == 0x68D302:                            # logger de rechazo: (this, línea, formato, …)
             rechazo["linea"] = uc.reg_read(UC_ARM_REG_R1)
             uc.emu_stop()
-        elif addr == DESTINO_DISPARO:                     # `bl` desde 0x67DD50 o 0x67DD58: se anota el sitio, no el destino
+        # `bl` desde 0x67DD50 o 0x67DD58: se anota el **sitio**, no el destino. Con el parche de la
+        # serie el destino es la cueva (`CAVE`) y sin él el emisor (`DESTINO_DISPARO`): los dos valen.
+        elif addr in (DESTINO_DISPARO, CAVE):
             rechazo["disparo"] = (uc.reg_read(UC_ARM_REG_LR) & ~1) - 4
             uc.emu_stop()
         elif addr in mudas:
             vuelve(uc)
-    for a in (0x42AC00, 0x42AC90, 0x42AC24, 0x13200A, 0x68D302, DESTINO_DISPARO, *mudas):
+    for a in (0x42AC00, 0x42AC90, 0x42AC24, 0x13200A, 0x68D302, DESTINO_DISPARO, CAVE, *mudas):
         mu.hook_add(UC_HOOK_CODE, code, begin=a, end=a)
     mu.reg_write(UC_ARM_REG_SP, pila + 0x8000)
     mu.reg_write(UC_ARM_REG_R0, obj)

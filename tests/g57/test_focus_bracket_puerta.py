@@ -90,3 +90,41 @@ def test_ids_y_literales_del_rechazo(orig):
     assert orig[0x67DC2A:0x67DC2E] == bytes.fromhex("40f20911")      # movw r1, #0x109
     assert orig[0x67DC94:0x67DC98] == bytes.fromhex("40f26521")      # movw r1, #0x265
     assert P.STS_SPINAL == 0x109 and P.CAPTURE_KEY_TYPE == 0x265
+
+
+# --- la puerta de la 0x109, abierta por el CFW (sesión N) ------------------------------------------
+# El valor 1 no tiene productor en todo el firmware (981 `movw #0x109`, los cinco publicadores con 0:
+# `scripts/g57/propiedad_109.py --todo`) y con el 1 la función retorna **sin emitir** la orden de
+# captura `0x3100:0x750a`, cuyo único productor inmediato está debajo de la puerta. Un 1 pegado deja
+# el disparo mudo y sin diagnóstico; el CFW abre ese caso (0 sigue pasando y ≥2 sigue siendo estado
+# inválido, que lo corta el `bls` de 0x67DC5C).
+
+def test_el_parche_de_la_puerta_hace_disparar_con_0x109_igual_a_1(orig):
+    """La prueba que falla sin el arreglo: con `0x109 = 1` los bytes de fábrica no disparan y los parcheados sí."""
+    assert P.emular_puerta(orig, _valores(1, 0))["disparo"] is None      # de fábrica: «CapStart», 0x174
+    arreglado = P.apply_bytes(orig)
+    assert arreglado[P.PUERTA_109[0]:P.PUERTA_109[0] + 2] == P.PUERTA_109_SALTO, \
+        arreglado[P.PUERTA_109[0]:P.PUERTA_109[0] + 4].hex()
+    medido = P.emular_puerta(arreglado, _valores(1, 0))
+    assert medido["disparo"] in (0x67DD50, 0x67DD58), medido
+    assert medido["disparo"] == P.puerta(1, 0, sin_puerta_109=True)["disparo"]
+
+
+def test_el_parche_no_abre_los_estados_invalidos(orig):
+    """≥2 sigue siendo «Invalid PARAMID_STS_SPINAL (state)» (0x16F): el parche solo toca el caso 1."""
+    arreglado = P.apply_bytes(orig)
+    for v in (2, 3, 0xFF):
+        medido = P.emular_puerta(arreglado, _valores(v, 0))
+        assert medido["disparo"] is None and medido["linea"] == P.LINEA_ESTADO_109, (v, medido)
+
+
+def test_el_parche_solo_cambia_dos_bytes_de_la_puerta(orig):
+    """En toda la ventana de la puerta (`0x67DC00`-`0x67DD00`) el parche cambia **solo** esos dos bytes.
+
+    Así el resto del orden de rechazos (0x265, [0x318], [0xb2c], [0x19c], la rama de 0x67DD5E) queda
+    exactamente como el de fábrica y no hay que volver a medirlo.
+    """
+    arreglado = P.apply_bytes(orig)
+    distintos = [a for a in range(0x67DC00, 0x67DD00) if arreglado[a] != orig[a]]
+    assert distintos == [0x67DC7E, 0x67DC7F], [hex(a) for a in distintos]
+    assert P.emular_puerta(orig, _valores(0, 0))["disparo"] == P.emular_puerta(arreglado, _valores(0, 0))["disparo"]
