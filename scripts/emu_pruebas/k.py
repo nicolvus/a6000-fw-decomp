@@ -3,7 +3,7 @@ import sys, json, time
 sys.path.insert(0, '/home/nicolas/Documents/a6000/work/auditoria-427-codex/scripts/emu')
 import api
 from pathlib import Path
-S = Path('/home/nicolas/Documents/a6000/work/camara-integrado/build/emu434/s1/api.sock')
+S = Path('/home/nicolas/Documents/a6000/work/camara-integrado/build/emu434/snap-rest/api.sock')
 c = lambda p: api.cliente(S, p, tope=600)
 nombre, *teclas = sys.argv[1:]
 for t in teclas:

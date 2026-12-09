@@ -66,3 +66,10 @@ Esperas: nunca `pgrep -f` con un patrón que aparezca en el propio comando; espe
     deja el análisis en `serie.json` → `watch` (`build/emu435/palanca2`). Ojo: con el solape puesto, QEMU necesita
     `-accel tcg,thread=multi,tb-size=64` (D-43ab) y la espera del arranque **tiene que latir**, o el invitado se
     apaga por inactividad y la corrida no vale (`build/emu435/palanca1`).
+
+14. **Arranque desde snapshot** (medido el 09-12-2026): `sh reinicia.sh A` (frío) → `sh snapshot.sh A BASE` guarda la cámara entera
+    (orden `guardar`: `migrate`, 168 MB, 2,5 s) más NAND y SD en `build/emu434/BASE/` y **para** la sesión A →
+    `SNAP=BASE sh reinicia.sh B` arranca B con `-incoming` y sin `listo`: **7 s** frente a **94 s** del frío (pantalla de disparo viva,
+    0 `watchdog expired`, `build/emu434/snap-rest/`). Vale solo con los mismos `props`, `EXTRA`, `SENSOR` y `MODE_DIAL` que al guardar y
+    con la NAND/SD de ese instante (los copia `snapshot.sh`). No sirve para instalar por USB ni para la escalera (es el trabajo en sí).
+    Cada `BASE` pesa ~750 MB: bórrala al acabar.

@@ -13,6 +13,9 @@ def despacha(ses, p, *, carpeta=None):
         return {'ok': True, 'salida': ses.hmp(p['orden'])}
     if p.get('cmd') == 'listo':
         return {'ok': True, 'dialogos': C.listo(ses, Path(carpeta), tope_s=int(p.get('tope', 240)))}
+    if p.get('cmd') == 'guardar':
+        # Deja la cámara entera en MIG (migrate). La sesión queda en postmigrate: es la última orden útil.
+        return {'ok': True, **K.snapshot_guardar(ses, Path(p['mig']))}
     if p.get('cmd') == 'log':
         t = ses.qemu_log(); return {'ok': True, 'n': len(t), 'cola': t[int(p.get('desde', 0)):][-int(p.get('max', 4000)):]}
     return orig(ses, p, carpeta=carpeta)
@@ -29,6 +32,10 @@ import os, shlex
 extra_args = tuple(shlex.split(os.environ.get('EXTRA', '')))
 props = "sony-a6000,lens=ekit,thermal-codes=655,adc-idle=1.11=656"
 props += os.environ.get('MODE_DIAL', '')
+# RESTAURA=FICHERO.mig: arranca con -incoming desde un estado guardado con la orden `guardar` (0,9 s en vez de ~16 s
+# de arranque). Vale solo con la misma NAND/SD de ese instante y los mismos props, EXTRA y SENSOR.
+if os.environ.get('RESTAURA'):
+    extra_args += ('-incoming', f"exec:cat {os.environ['RESTAURA']}")
 s = K.Sesion(nand, carpeta / 'vm', sd=sd, extra=('-M', props, *extra_args),
              sensor=Path(os.environ['SENSOR']) if os.environ.get('SENSOR') else None)
 try:
