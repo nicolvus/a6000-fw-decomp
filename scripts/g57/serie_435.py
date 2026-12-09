@@ -15,7 +15,7 @@ Qué mide, en orden, y por qué así:
 4. **Los JPEG de la SD** se cuentan por contenido (`K.sd_fotos`: la plantilla ya trae un DSC y el
    invitado reutiliza nombre y tamaño, D-27).
 5. **Los contadores de la cueva** (`libObj` 0x10E2C20: `[tomas, N, impactos, fines]`) se buscan en la
-   DDR por la firma de la cueva (base + 0x680BF0), no por un patrón de valores: así se lee la celda
+   DDR por la firma de la cueva (base + 0x264ED8), no por un patrón de valores: así se lee la celda
    exacta de cada copia residente del módulo y se distingue «la rama llegó» de «la puerta rechazó».
 6. **Las tramas del objetivo** salen de la traza `a6k_lens_frame` del modelo (`-trace`): un `0x1D` es
    el paso de enfoque (`camara.tramas_lente`).
@@ -45,7 +45,7 @@ NAND_434 = RAIZ / "build/emu434/usb/escalera.nand"
 
 # La cueva de `focus_bracket_serie` en `libObj.so` (desplazamiento de fichero == VA en el módulo) y
 # la celda del `.bss` que escribe. `CELDA` viene de `focus_bracket_serie.CELDA`.
-CUEVA = 0x680BF0
+CUEVA = 0x264ED8
 CELDA = 0x10E2C20
 FIRMA = 64                      # bytes de la cueva que se buscan en la RAM (32 bastan; 64 no cuestan)
 
@@ -74,6 +74,19 @@ def ocr(png: Path) -> str:
         return C.texto(png, psm=6).replace("\n", " | ")[:220]
     except (OSError, ValueError) as e:      # tesseract ausente o PNG ilegible: se anota
         return f"OCR no disponible: {type(e).__name__}: {e}"
+
+
+def viva(png: Path) -> bool:
+    """¿Hay interfaz dibujada? (no basta el brillo medio: la pantalla de disparo es oscura).
+
+    Medido en `build/emu435/despierta/`: la pantalla de disparo tras aceptar el asistente tiene
+    media 7,4 —`K.negra()` la llama negra— pero max 221 y un 4 % de píxeles > 40 (iconos, barra,
+    «FINE», «AWB»). El monitor apagado tiene max 0 y 0 %. El umbral separa los dos casos.
+    """
+    import numpy as np
+    from PIL import Image
+    a = np.asarray(Image.open(png).convert("L"))
+    return int(a.max()) >= 100 and float((a > 40).mean()) >= 0.01
 
 
 def pantalla(s: K.Sesion, carpeta: Path, nombre: str) -> tuple[Path, str]:
@@ -140,19 +153,25 @@ def hasta_disparo(s: K.Sesion, carpeta: Path, diario: Diario, *, aviso: bool = T
             diario(fase="palanca", intento=i, negra=K.negra(png), ocr=ocr(png)[:100])
             if not K.negra(png):
                 break
-    t0, previo, iguales, libres, png = time.monotonic(), None, 0, 0, carpeta / "vivo.png"
+    t0, previo, iguales, libres, negras, png = time.monotonic(), None, 0, 0, 0, carpeta / "vivo.png"
     while time.monotonic() - t0 < tope_s:
         png = s.captura(carpeta / "vivo.png")
         txt = ocr(png)
         datos = png.read_bytes()
         iguales = iguales + 1 if datos == previo else 1
         previo = datos
-        negra, dialogo, aviso = K.negra(png), K.dialogo(png), C.aviso_fecha(txt)
+        negra, dialogo, aviso = not viva(png), K.dialogo(png), C.aviso_fecha(txt)
         if dialogo or aviso:
             s.tecla("ret" if dialogo else "m", 600)
             libres = 0
         elif negra:
-            s.hmp("system_wakeup")
+            # El monitor apagado se enciende con la palanca; la pantalla oscura de disparo **no**:
+            # pulsar `o` la apaga (medido: tras el asistente ya era la pantalla de disparo y las
+            # pulsaciones de `o` la dejaban a 0). Se intenta la palanca solo de vez en cuando.
+            negras += 1
+            if negras % 4 == 0:
+                s.tecla("o", 600)
+            s.tecla("s", 200)
             libres = 0
         else:
             s.tecla("s", 200)              # latido: medio disparo, no dispara
@@ -234,6 +253,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("carpeta", nargs="?", type=Path, default=RAIZ / "build/emu435/serie")
     ap.add_argument("--nand", type=Path, default=NAND_435)
     ap.add_argument("--n", type=int, default=3)
+    ap.add_argument("--spc-ms", type=int, default=1500, help="pulsación de S2 (ms)")
+    ap.add_argument("--pulsos", type=int, default=1, help="pulsos de S2 separados 2 s (el modelo solo encadena si S2 sube con la trama abierta)")
     ap.add_argument("--espera-aviso", type=float, default=200.0)
     ap.add_argument("--espera-serie", type=float, default=180.0)
     ap.add_argument("--libobj", type=Path, help="libObj parcheado del que se saca la firma de la cueva")
@@ -281,9 +302,11 @@ def main(argv: list[str] | None = None) -> int:
 
         s.tecla("s", 300)                  # medio disparo: despierta y arma la AE
         time.sleep(3)
-        s.tecla("spc", 1500)
+        for _ in range(a.pulsos):
+            s.tecla("spc", a.spc_ms)
+            time.sleep(2.0)
         t_disparo = time.monotonic()
-        diario(fase="disparo", spc_ms=1500, fotos_antes=list(antes))
+        diario(fase="disparo", spc_ms=a.spc_ms, fotos_antes=list(antes))
         nuevas: dict[str, float] = {}
         while time.monotonic() - t_disparo < a.espera_serie:
             time.sleep(3)
@@ -301,7 +324,13 @@ def main(argv: list[str] | None = None) -> int:
         res["estado_despues"] = C.estado(s, png)
         res["celda"] = busca_celda(s, diario, firma=a.libobj, cueva=a.cueva)
         res["ajustes_despues"] = lee_ajustes(s)
-        res["tramas_lente"] = C.tramas_lente(s.qemu_log())
+        # Cada captura deja un `S2REQ high` y un `EXP_READY high` en el modelo (handshake CAIF,
+        # `qemu/hw/arm/sony_a6000.c`): es el contador de capturas que no depende del nombre ni del
+        # contenido del JPEG (D-27: la cámara reutiliza nombre y tamaño, y dos tomas idénticas dan el
+        # mismo sha256; contar JPEG por contenido subestima una serie sin movimiento de enfoque).
+        log = s.qemu_log()
+        res["disparos"] = {"s2req": log.count("S2REQ high"), "exp_ready": log.count("EXP_READY high")}
+        res["tramas_lente"] = C.tramas_lente(log)
         res["tramas_1d"] = [t for t in res["tramas_lente"] if t.get("id") == 0x1D]
         res["klog"] = s.klog()[-6:]
         res["ulog"] = s.ulog()[-6:]

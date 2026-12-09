@@ -49,14 +49,14 @@ DESTINO_REARME = 0x131F28       # temporizador del modelo: (this, [+0x268], 0x5c
 FIN_TOMA = 0x66DF52             # continuación de fábrica tras el `bl` del rearme (salto al epílogo)
 
 # --- hueco y celda ---------------------------------------------------------------------------------------------------------------
-# D-43v: la cueva tiene que estar a pocas páginas de los sitios que la llaman. Con `0x2648d8…+0x800` estaba a
-# +0x41AE7C (4,3 MB) y el invitado tiene las páginas del módulo residentes **por demanda** en direcciones físicas
-# que no siguen el desplazamiento del fichero (`build/emu434/fb435a/radar-libobj.json`), así que la única distancia
-# que se puede dar por buena sin depender del cargador es la de la misma ventana de páginas. `0x680BE8` es la
-# función muerta más cercana (960 B, tres páginas por encima del disparo), y la comprueba `hueco_libobj.muertas`.
-MUERTA = (0x680BE8, 0x3C0)     # función sin ramas entrantes ni palabra con su dirección (scripts/g57/hueco_libobj.py)
-CAVE, CAVE_FIN = 0x680BE8 + 8, 0x680BE8 + 8 + 0x200    # dos cuevas dentro de ese cuerpo; +8 evita una palabra de datos que vale 0x680be9
-                                                       # (0x1027580, tabla de datos: no es una referencia a la función)
+# D-43v: la cueva vive en `0x2648D8` (cuerpo muerto de 0x2534 B que da `hueco_libobj.py`, dentro del único `PT_LOAD`
+# ejecutable). Su distancia de 4,3 MB a los sitios no rompe la rama: ese `PT_LOAD` tiene `p_vaddr == p_offset`
+# (offset 0, vaddr 0, filesz 0xfca5a4), así que `VA(destino) − VA(sitio) = offset(destino) − offset(sitio)` y un `bl`
+# calculado con desplazamientos de fichero acierta con cualquier base real. Lo que no es lineal es VA↔PA del invitado
+# (páginas residentes por demanda, D-43w); por eso `comprueba_ramas()` exige el mismo segmento y `vaddr == offset`, y
+# cuenta el alcance con el segmento (el rango que el cargador tiene que haber mapeado), no con la distancia.
+MUERTA = (0x2648D8, 0x9D4)     # cuerpo muerto que espera el verificador (0x2648D8…0x2652AC)
+CAVE, CAVE_FIN = 0x264ED8, 0x264ED8 + 0x200   # las dos cuevas, dentro de `MUERTA`
 CELDA = 0x10E2C20                                      # cola de página del .bss (el .bss acaba en 0x10e2bd0; g61 usa 0x10e2c00)
 # Celda: `+0` tomas hechas, `+4` N de la serie en curso, `+8` impactos en `cueva_serie`, `+12` fines de toma.
 # Los dos últimos son monótonos: son la prueba externa de que la rama llega a la cueva (se leen de la RAM del invitado).

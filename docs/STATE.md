@@ -1,3 +1,15 @@
+## 4.35 en QEMU: la pantalla de disparo y la ruta real del disparo (12-12-2026, medido)
+
+> **El bloqueo de la 4.35 no era PlayMemories ni `/setting`.** La pantalla que `completa.negra()` llamaba negra es la
+> pantalla de disparo (media 7,4, max 221, 4 % de píxeles >40); con `serie_435.viva()` la cámara dispara. La 4.35 se
+> instala por USB **sobre la NAND de la 4.34** (`scripts/g57/instala_435_sobre_434.py`) y sella. El `--reconstruye` del
+> verificador daba 29/33 por estado global de `build_files`; en un proceso aparte da `todo_ok: true`, 0 distintos. La
+> captura del modelo sale por **sub-micro → CAIF → `av-cam`** y el S2 físico no llega a `libObj`, así que
+> `pvt_ActionExeCaptureStart` (`0x67DD50/58`) no se ejecuta: la serie de Focus Bracket no encadena. Falta la traza en la
+> cámara (¿el S2 físico llama a esa función?) o mover la serie a la tarea de captura de `av-cam`. Divergencias D-43x
+> (cerrada), D-43y (no reproducida), D-43aa (nueva); informe
+> [cfw-432-emulador-20261208](../reports/cfw-432-emulador-20261208.md) § 4.35 en QEMU.
+
 # Estado vigente — Sony A6000 reverse engineering
 
 ## E1 reproducido en QEMU: la escalera se repite porque `nflasha5` se queda en `prof` (09-12-2026, medido)

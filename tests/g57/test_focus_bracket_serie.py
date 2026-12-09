@@ -192,21 +192,24 @@ def test_las_dos_mitades_cuentan_lo_mismo():
     assert len(P.emular(P.apply_bytes(P.SRC.read_bytes()), 3)[1]) == 3
 
 
-# --- D-43v: la cueva tiene que estar donde la rama la alcanza (ventana de páginas) --------------------------
+# --- D-43v: dónde puede vivir la cueva (el alcance lo da el segmento, no la distancia) ----------------------
 #
 # Medido el 09-12-2026 en el invitado (`scripts/emu_pruebas/radar_libobj.py`, `build/emu434/fb435a/radar-libobj.json`):
-# las páginas de `libObj` están **residentes por demanda** en direcciones físicas que no siguen el
-# desplazamiento del fichero (`+0x67dd50` y `+0x264ed8` de la misma copia no están a 4,3 MB una de otra en
-# RAM), así que la única distancia que se puede dar por buena de antemano es la que cabe en la misma ventana
-# de páginas que el sitio. La cueva vieja (0x264ed8, +0x41AE7C del sitio de disparo) dependía de que el
-# segmento entero de 16 MB estuviera mapeado de una pieza; la nueva vive a +0x2E98 (tres páginas).
+# VA y PA no siguen el desplazamiento del fichero (páginas residentes por demanda, D-43w). Lo que sí está medido en
+# los bytes es que `libObj.so` tiene **un** `PT_LOAD` ejecutable con `p_vaddr == p_offset` (0, 0, filesz 0xfca5a4), de
+# modo que la rama relativa acierta con cualquier base; el alcance que el cargador tiene que cubrir es ese segmento
+# entero, no una ventana de páginas alrededor del sitio. Por eso la cueva vuelve a `0x264ED8`, dentro del cuerpo muerto
+# que el verificador exige (`0x2648D8…+0x9D4`), y la prueba que la vigila es la cuenta del segmento.
 
 
-def test_cueva_en_la_misma_ventana_que_los_dos_sitios():
-    """Los dos sitios distan 0xFE02, así que la cueva no puede estar a menos de eso de los dos: la cota es 128 KiB
-    (unas decenas de páginas) frente a los 4,3 MB de la colocación vieja."""
-    for sitio, _ in (*P.DISPARO, P.TOMA):
-        assert abs(P.CAVE - sitio) <= 0x20000, (hex(sitio), hex(P.CAVE))
+def test_el_segmento_cubre_los_sitios_y_la_cueva_sin_depender_de_la_distancia(orig):
+    import hueco_libobj as H
+    seg = H.segmento_de(orig, P.DISPARO[0][0])
+    assert seg is not None and seg.ejecutable
+    assert seg.offset == 0 and seg.vaddr == seg.offset, seg
+    for va in (P.DISPARO[0][0], P.DISPARO[1][0], P.TOMA[0], P.CAVE, P.CAVE_FIN - 1):
+        assert seg.vaddr <= va < seg.vaddr + seg.filesz, (hex(va), seg)
+    assert P.MUERTA[0] <= P.CAVE and P.CAVE_FIN <= P.MUERTA[0] + P.MUERTA[1]
 
 
 def test_cueva_en_el_mismo_segmento_pt_load_que_los_sitios(orig):

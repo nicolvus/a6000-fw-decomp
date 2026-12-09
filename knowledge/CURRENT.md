@@ -1,23 +1,16 @@
 # Estado actual — léeme primero
 
-> **Focus Bracket (12-12-2026, sesión J): la puerta `0x109` no era el bloqueo y no hay divergencia que corregir.**
-> El barrido de `movw #0x109` en **todo** el firmware da 981 coincidencias y ninguna escribe 1; `captureStart` pone 0
-> justo antes de `issueEvent(3,7)` y la puerta exige 0 para disparar (Unicorn sobre sus bytes). `0x3100:0x750a` solo se
-> emite desde `libObj` `0x67B4B0`: no hay ruta alternativa. Lo que falta es **llegar a la pantalla de disparo en la 4.35**:
-> D-43x corregida (el aviso sale a los 16,8 s y las teclas funcionan; el asistente se recorre entero, pero tras el aviso de
-> PlayMemories la pantalla queda negra con el userland vivo), D-43y (`completa.py setting` no reconoce `/setting` de las NAND
-> selladas: «init :: non DOS media») y D-43z (sin `lens=ekit` el modelo no tiene objetivo ni bus para las tramas `0x1D`).
-> Arnés listo: `scripts/g57/serie_435.py` + `tests/g57/test_serie_435.py`.
-> [Informe](../reports/cfw-432-emulador-20261208.md) · [D-43x](../docs/PENDIENTES.md) FOCUS-BRACKET-EMU.
-
-> **Focus Bracket: `0x109` cerrada por bytes y la cueva reubicada (09-12-2026, sesión I).** Los cinco publicadores de
-> `libScalarDaemon.so` escriben **0** y los 376 `movw #0x109` del `/usr` no añaden productor de 1; la lectura «1» del
-> 4.32 venía del **mapeo plano del `gdbstub`** (`VA = PA − 0x40000000`, D-43w), no del proceso. D-43v corregida: el
-> módulo tiene un solo `PT_LOAD` ejecutable con `p_vaddr == p_offset`, así que la rama relativa llega; la cueva se
-> mueve a `0x680BF0` (junto a los sitios), `comprueba_ramas()` lo verifica en el build y la celda cuenta impactos
-> (`+8`) y fines de toma (`+12`). Build **4.35** instalada por USB y sellada en QEMU; el primer arranque se queda en
-> el aviso de área/fecha/hora (D-43x), así que la serie de 3 tomas queda pendiente de una NAND con el reloj puesto.
-> [Informe](../reports/cfw-435-focus-bracket-serie-20261209.md).
+> **4.35 en QEMU (12-12-2026, sesión K): verificador en verde, pantalla de disparo y la ruta real del disparo.** El
+> `--reconstruye` que daba 29/33 era estado global de `build_files`: en proceso aparte `todo_ok: true`, 0 distintos
+> (`build/cfw435/verifica-435.json`); la cueva vuelve a `0x264ED8` y el alcance se vigila por la cuenta del segmento
+> (`PT_LOAD` con `vaddr == offset`). La 4.35 se instaló **por USB sobre la NAND de la 4.34** (`instala_435_sobre_434.py`)
+> y selló; D-43y no se reproduce con la copia vigente del arnés. La «pantalla negra» de D-43x era `completa.negra()`
+> (media <8) sobre una UI oscura: la pantalla de disparo tiene media 7,4 y 4 % de píxeles >40, y con `serie_435.viva()`
+> la 4.35 dispara (1 JPEG). La captura sale por **sub-micro → CAIF → `av-cam`** (S2REQ, (3,0), EXP_READY, (3,5)); el S2
+> físico del modelo no llega a `libObj`, así que `pvt_ActionExeCaptureStart` (`0x67DD50/58`) no se ejecuta y la serie no
+> encadena. Falta el dato de cámara (¿el S2 físico llama a esa función?) o mover la serie a la tarea de captura de
+> `av-cam`. `0x1D`: `lens=ekit` da 20 tramas de arranque y ninguna de paso (D-43g).
+> [Informe](../reports/cfw-432-emulador-20261208.md) · PENDIENTES FOCUS-BRACKET-EMU/EMU-FID-S2-LIBOB · DIVERGENCIAS D-43aa.
 
 > **La AE mide la escena en la máquina completa (09-12-2026, sesión G).** Con la ventana del 206 y **sin** el poke de
 > las cotas (el guardián de reentrada de QEMU lo descartaba: `Blocked re-entrant IO on cxd90014-opd.ae-pl`), el par

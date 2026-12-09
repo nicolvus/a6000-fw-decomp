@@ -33,7 +33,7 @@ def test_el_asistente_es_la_secuencia_medida():
 def test_la_celda_y_la_cueva_son_las_del_parche():
     """La celda que se busca es la del `.bss` y la firma se lee del desplazamiento de la cueva."""
     assert serie.CELDA == 0x10E2C20
-    assert serie.CUEVA == 0x680BF0            # `focus_bracket_serie.CAVE`
+    assert serie.CUEVA == 0x264ED8            # `focus_bracket_serie.CAVE`
     assert serie.FIRMA >= 32
 
 

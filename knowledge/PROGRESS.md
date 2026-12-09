@@ -1781,3 +1781,21 @@ un `spc` de 1500 ms con latido y medir JPEG en la SD + `impactos_cueva.py` = `[0
   `/setting` de las NAND selladas («init :: non DOS media») → bloqueado sellar encima de una NAND usada. D-43z: sin
   `lens=ekit` el modelo no tiene objetivo ni bus del `0x1D`.
 - Arnés nuevo `scripts/g57/serie_435.py` (+ `tests/g57/test_serie_435.py`); 66 verdes en `tests/g57`, ORDEN ok.
+
+## Sesión K (12-12-2026) — 4.35: verificador en verde, pantalla de disparo y la ruta real del disparo
+
+- **Verificador:** `--reconstruye` fallaba por estado global de `build_cfw_film.build_files`, no por bytes. En proceso
+  aparte: `todo_ok: true`, `reconstruye.iguales: true`, 0 distintos, `dat.igual_al_tar: true`, 40 booleanas
+  (`build/cfw435/verifica-435.json`). La cueva vuelve a `0x264ED8` (cuerpo muerto que exige el verificador) y el
+  alcance de la rama se vigila por la cuenta del segmento (`PT_LOAD` con `vaddr == offset`), no por la distancia.
+  `build435.py` lanza el verificador con `subprocess`.
+- **D-43y no se reproduce:** `completa.py setting lista` funciona en las dos NAND selladas y `setting_escribe` inyecta
+  `updater/mode` en una copia del chip por el invitado. El fallo venía de la copia local vieja de `completa.py` (sin el
+  subcomando) o de pasar un chip a `--dump`, que espera un volcado lógico.
+- **4.35 instalada por USB sobre la 4.34** (`scripts/g57/instala_435_sobre_434.py`): 4.34→4.35, 100 %, sellado completo
+  (`build/emu435/usb2/instala.json`).
+- **D-43x cerrada:** la «pantalla negra» era `negra()` (media <8) sobre una UI oscura; la pantalla de disparo tiene
+  media 7,4, max 221 y 4 % de píxeles >40. Con `serie_435.viva()` la 4.35 dispara (1 JPEG, `build/emu435/serie-usb2`).
+- **Ruta del disparo:** sub-micro → CAIF → `av-cam` (S2REQ, (3,0), EXP_READY, (3,5)); el S2 físico del modelo no llega a
+  `libObj`, así que `pvt_ActionExeCaptureStart` (`0x67DD50/58`) no se ejecuta. La serie no encadena y no hay `0x1D`.
+  Fila nueva **D-43aa** y pendiente **EMU-FID-S2-LIBOB**: falta la traza en la cámara o mover la serie a `av-cam`.
