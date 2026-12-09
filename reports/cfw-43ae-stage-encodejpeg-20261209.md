@@ -233,7 +233,9 @@ sus lecturas valen; lo que estaba mal era la VA que se les atribuía.
 * Cámara: `analysis/camera-dumps/mem-20261020-silent/{mem_83541000,mem_83803000,mem_83edf000}_1000.bin`
   (sha256 en el `SHA256SUMS` de esa carpeta, verificado).
 * Modelo: `~/Documents/a6000/work/auditoria-427-codex/scripts/emu/maquina/01-loader3-escalera-wbi.patch`
-  (líneas 119-141, `a6kcopy -f2p` y `A6KW`) y `provision/a6kcopy.c:118` (`file_to_phys`);
+  (líneas 121-141: rama de reanudación con `a6kcopy -f2p` de `av-cam` y el descriptor `A6KW`; la 134
+  es el `a6kcopy -f2p` del arranque normal) y el `provision/a6kcopy.c:118` del árbol del motor que
+  monta `montar.sh` (`~/.cache/a6000-emu/<máquina>/a6000-qemu/provision/a6kcopy.c`, `file_to_phys`);
   `207-palanca-calida-en-caliente.patch` (búsqueda `memmem` sobre la DDR y el aviso).
 * Corridas: `build/emu435/palanca2/watch-caliente.txt:7-11` (`pa=0x8372a948`, `pc=0x4372a94c`);
   `build/emu435/ruta109b/{serie.json,watch-caliente.txt:103}` (las dos respuestas del §3).
