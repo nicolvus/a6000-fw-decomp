@@ -1648,6 +1648,24 @@ sobre la entrada `AE+0x15E` para localizar el **buffer de luminancia** que integ
 modelarlo en `cxd90014_aif.c` con palanca apagable (mismo patrón que `202`) y repetir la serie Min.SS
 (Off/1-125/1-1000, ISO 25600 fijo y vuelta a AUTO) en las dos escenas.
 
+## 09-12-2026 — El tope de la AE son dos campos del objeto (`+0x38`/`+0x3A`), no la escala `k` (AE-EMU-TOPE)
+
+Sesión E, informe `reports/ae-tope-y-palancas-20261209.md`. La decisión `0x437B061C` se desensambló entera y
+se contrastó contra los registros en ejecución: termina en `r7 = max(r7,[AE+0x38])` y
+`r7 = max(r7,min(r6,[AE+0x3A]))` con `sl = *(0x43EAE26C)`. En el invitado `+0x38`=0x0A00, `+0x3A`=**0x1015**
+(≈1/1,06 s) y el Tv del tramo de la línea de programa `[arg3+0x1C]`=0x1095: **el par no puede salir de ≈1 s**.
+Medido con la palanca **205** (`qom-set /machine ae-fijo N`, `ae-escena RUTA`, `medida-ae-techo`): presupuesto
+`0x0A00`→`out0=0x0A00` (pendiente 1 ⇒ **no** es un desplazamiento de escala) y `0x1775`→`out0=0x1015`; con el
+techo servido `0x1C00`, `0x1400` y `0x1500` dan los dos `0x1095`. La ventana del 204 servía `+0x1C` de
+`0x43F79F94`, que **no** es el objeto de la AE: por eso no movía nada. La serie de Min.SS con `0x1070205=03`
+releído dio `0x1095` (no `0x16F8`): **NO_VERIFICADO**, con dos causas acotadas. Herramientas: `ae_api.py`,
+`ae_barrido.py`, `tests/emu/test_ae_palancas_205.py` (5 verdes; 84 en `tests/emu`), ruff limpio. QEMU apagado.
+
+**Próximo paso exacto:** lectura de la cámara física en A con objetivo e ISO AUTO —
+`*(0x43EAE26C)` → `u16` de `+0x38` y `+0x3A`, y el objeto que devuelve `0x4383FB6C` → `+0x1A`, `+0x1C` (8 B, solo
+lectura, sin escribir nada). Con eso se decide si el tope es del emulador o de la cámara, y sólo entonces la
+serie de Min.SS dice algo.
+
 ## EMU-434 — E3: el salto A→P no aparece porque la corrida anterior estaba en P (09-12-2026)
 
 La medición del 08-12 se hizo con el dial en **P** (`build/emu434/p2/vm/qemu.log:3`, `mode dial P

@@ -28,3 +28,14 @@ Esperas: nunca `pgrep -f` con un patrón que aparezca en el propio comando; espe
    (`first_ssboot`, `iniok`, `init_bk.bak`).
 10. `recupera_escalera_emu.py NAND DAT [--salida N] [--llena-setting B]` — la receta de `reinicia_escalera.py` en el emulador:
     escribe el bloque `invl` del paquete al principio de `/dev/nflasha5` por el invitado y enciende; tiene que sellar.
+
+11. `ae_api.py SESION '{"cmd":…}'` — cliente de la API de una sesión **por nombre** (`c.py` lleva una ruta fija).
+    Ojo con los ids: `{"cmd":"ajuste","id":"0x1070205"}` **falla** (`int()` recibe la cadena); el id va como número
+    (`id: 17236485`), y `{"cmd":"backup","id":…}` lo lee de vuelta antes de dar nada por escrito.
+12. `ae_barrido.py SESION --valores 0x0A00,0x1400` — barre la **entrada** de la decisión de la AE en una sola
+    sesión con la palanca 205 (`qom-set /machine ae-fijo N`) y guarda, por punto, la salida de la decisión
+    (breakpoints `0x437B061C`, `0x437B06BE`, `0x437B0792`, `0x437B07E2`) y el OCR de la barra inferior.
+    Las anclas tienen que caer en **inicio de instrucción** (`tests/emu/test_ae_palancas_205.py`): `0x437B07E0`
+    está dentro del `rsb.w` de `0x437B07DE` y el breakpoint no dispara nunca.
+13. `-global cxd90014-opd.medida-ae-techo=0x1C00` (con `medida-ae=on`) sirve el **techo de Tv** de la AE
+    (`[*(0x43EAE26C)+0x3A]`, medido 0x1015 ≈1/1,06 s). Es palanca de medida, NO_VERIFICADA contra la cámara.

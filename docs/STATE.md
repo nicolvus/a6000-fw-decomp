@@ -857,3 +857,13 @@ firmware. Con la rejilla del OPD llena de la escena (verificada) el par sale en 
 (`Tv 64 s`, `ISO ≈100`) y no cambia con Min.SS, así que **el modelo no le entrega luz a la AE**: la
 escena llega a la pantalla y a la rejilla, no al estado de la AE (D-43d de `DIVERGENCIAS.md`).
 Informe: `reports/ae-medida-escena-emulador-20261209-b.md`.
+
+**El tope de ≈1 s está localizado (09-12-2026, sesión E):** la decisión termina en
+`r7 = max(r7,[AE+0x38])` y `r7 = max(r7,min(r6,[AE+0x3A]))` con `sl = *(0x43EAE26C)`; en el invitado
+`+0x38`=0x0A00, `+0x3A`=**0x1015** (≈1/1,06 s) y el Tv del tramo de la línea de programa
+`[arg3+0x1C]`=0x1095. Con la palanca **205** (`qom-set /machine ae-fijo N`, `ae-escena RUTA`,
+`medida-ae-techo`) el presupuesto `0x0A00` sale `0x0A00` (**pendiente 1: no es la escala `k`**) y
+`0x1775` sale `0x1015`; sirviendo el techo `0x1C00`, `0x1400` y `0x1500` dan los dos `0x1095`. La
+ventana del 204 servía `+0x1C` de `0x43F79F94`, que **no** es el objeto de la AE. Falta la lectura de
+esos cuatro campos en la cámara (D-43m, `AE-EMU-TOPE`). Informe:
+`reports/ae-tope-y-palancas-20261209.md`.
