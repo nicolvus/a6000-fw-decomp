@@ -1,5 +1,17 @@
 # Estado actual — léeme primero
 
+> **Focus Bracket: la cueva se salía del mapa del proceso (09-12-2026, sesión O).** El bloqueo de la serie no era la
+> `0x109`: con las seis ventanas armadas, el getter **no encontró** el id (`cbz r0` tomado, `0x67DC80` sin ejecutar) y el
+> valor fue 0 — el 1 de la sesión M es estado del invitado, no del modelo. Lo que fallaba es que las cuevas de
+> `focus_bracket_serie` direccionaban su celda con el **desplazamiento de fichero** (`0x10E2C20`) en vez de
+> `base + 0x10E2C20`: con `libObj` en `0x0590F000` la cueva se corta en `0x264EE4`, `S2REQ` 1 y `EXP_READY` 0, cero JPEG.
+> Arreglado con `mov r6, pc` (base del módulo) y probado en Unicorn con base real; 4.35 reconstruida (`todo_ok: true`,
+> 40/0, sha256 `1aafcfbf…`), instalada por USB sobre la 4.34 y sellada (`build/emu435/usb5`). **Con ella un pulso
+> completa la captura** (1 JPEG, `EXP_READY` 1, `build/emu435/serie435q`). La serie de 3 sigue **sin demostrarse** porque
+> el modelo no consume `0x3100:0x750a` (el emisor `0x67B4B0` no se ejecuta: D-43ai) y no codifica (`0x1D`, D-43ae).
+> Humo: Min.SS idéntico a la 4.34 en los seis puntos y sin salto A→P en 120 s.
+> [Informe](../reports/focus-bracket-serie-435-cueva-20261209.md) · PENDIENTES FOCUS-BRACKET-CUEVA-BASE · DIVERGENCIAS D-43af..D-43ai.
+
 > **La `0x109` y la puerta del portón (09-12-2026, sesión N).** El nodo está desensamblado (`ParamBase` guarda el id en
 > `+4`; el getter `0x42AC00` devuelve `[nodo+0xC]`) y el **1 no tiene productor**: 981 `movw #0x109` barridos, cinco
 > publicadores con 0, la copia cálida que LIHA restaura no contiene el id (`build/emu435/ruta109-mala/calida-origen.bin`)

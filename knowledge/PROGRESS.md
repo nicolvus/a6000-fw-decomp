@@ -1799,3 +1799,22 @@ un `spc` de 1500 ms con latido y medir JPEG en la SD + `impactos_cueva.py` = `[0
 - **Ruta del disparo:** sub-micro → CAIF → `av-cam` (S2REQ, (3,0), EXP_READY, (3,5)); el S2 físico del modelo no llega a
   `libObj`, así que `pvt_ActionExeCaptureStart` (`0x67DD50/58`) no se ejecuta. La serie no encadena y no hay `0x1D`.
   Fila nueva **D-43aa** y pendiente **EMU-FID-S2-LIBOB**: falta la traza en la cámara o mover la serie a `av-cam`.
+
+### Sesión O (09-12-2026) — la cueva de la serie de Focus Bracket fuera de su mapa
+
+* **Medido**: con la 4.35 `a89b9983…` y las seis ventanas (`A6000_COMPLETO=~/.cache/a6000-emu/emu-fidelidad`), un pulso
+  ejecuta la puerta (24 búsquedas), la rama de la `0x109` (5, **sin** pasar por el rechazo `0x67DC80`: el getter no
+  encontró el id), los dos sitios (4) y la cueva **se corta en `0x264EE4`** (`ldr r1,[r0,#8]` con `r0 = 0x010E2C20`);
+  `S2REQ` 1, `EXP_READY` 0, cero JPEG. Base del módulo medida en las dos ventanas: `0x0590F000`.
+* **Arreglo**: las cuevas calculan la base con `mov r6, pc` y direccionan la celda como `r6 + 0x10E2C20`;
+  `cueva_toma_bytes(entrada)`, `emular*` con `base=`, prueba de Unicorn con base real (la vieja da `UC_ERR_MAP`),
+  huellas actualizadas. 4.35 nueva `1aafcfbf…` (`todo_ok: true`, 40/0), instalada por USB sobre la 4.34 y sellada.
+* **Medido con ella**: un pulso completa la captura (1 JPEG, `EXP_READY` 1). Con las seis ventanas el disparo del modelo
+  no sale (`S2REQ` 0) y el emisor `0x67B4B0` no se ejecuta nunca ⇒ D-43ai (el modelo no consume `0x3100:0x750a`) y
+  D-43ae (`0x1D`). La serie de 3 sigue sin demostrarse.
+* **Humo**: Min.SS idéntico a la 4.34 en los seis puntos (`0x15E1/0x16F7/0x19F7` en clara, `0x10A4` en tenue Off y el
+  suelo también en tenue); vigilancia del modo 120 s / 343 capturas sin ningún `P`. Motor: las palancas de la AE sólo
+  están en `~/.cache/a6000-emu/maq-ae` y la `207` sólo en `emu-fidelidad` (D-43af).
+* **Siguiente paso exacto**: implementar en el modelo el consumo de `0x3100:0x750a` (o un lever que repita el pulso del
+  sub-micro N veces) y volver a correr `serie_435.py --arma --ventanas …` para cerrar los 3 JPEG; `corte_bateria.py`
+  quedó sin ejecutar (su QEMU muere con SIGTERM en la fase de provisión, ver informe §6.3).
