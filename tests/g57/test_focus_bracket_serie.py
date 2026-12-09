@@ -97,26 +97,26 @@ def test_antes_del_parche_una_pulsacion_no_arma_nada(orig):
     est, celda = P.emular_pulsacion(orig, 3)
     assert est["0x1b4"] == 0, est                            # `0x66df10: ldr [+0x1b4]; cmp #1; bne` ⇒ no hay rearme
     assert est["0x1a4"] == 0 and est["0x1bc"] == 0, est
-    assert celda == [0, 0], celda                           # sin serie: no hay segunda toma que pedir
+    assert celda[:2] == [0, 0], celda                       # sin serie: no hay segunda toma que pedir
 
 
 def test_despues_la_pulsacion_arma_la_serie(img):
     est, celda = P.emular_pulsacion(img, 3)
     assert est == {"0x1a0": P.TICK_MS, "0x1a4": 1, "0x1b4": 1, "0x1b8": 0, "0x1bc": P.ESPERA_MS, "0x1c8": 1}, est
-    assert celda == [0, 3], celda
+    assert celda[:2] == [0, 3], celda
 
 
 def test_serie_antigua_en_la_celda_no_bloquea_la_siguiente(img):
     """Una serie cortada (captura fallida o cancelada) deja la celda con N y el objeto en reposo: la pulsación siguiente arma una serie nueva."""
     est, celda = P.emular_pulsacion(img, 3, celda=(1, 3))
     assert est == {"0x1a0": P.TICK_MS, "0x1a4": 1, "0x1b4": 1, "0x1b8": 0, "0x1bc": P.ESPERA_MS, "0x1c8": 1}, est
-    assert celda == [0, 3], celda
+    assert celda[:2] == [0, 3], celda
 
 
 def test_pulsacion_durante_la_serie_no_la_reinicia(img):
     armado = {0x1A0: P.TICK_MS, 0x1A4: 1, 0x1B4: 1, 0x1B8: 0, 0x1BC: P.ESPERA_MS}
     est, celda = P.emular_pulsacion(img, 5, celda=(2, 3), objeto=armado)
-    assert celda == [2, 3] and est["0x1a4"] == 1, (est, celda)
+    assert celda[:2] == [2, 3] and est["0x1a4"] == 1, (est, celda)
 
 
 @pytest.mark.parametrize("n", [3, 5, 10, 15, 20, 30])
@@ -126,14 +126,14 @@ def test_serie_de_n_tomas(img, n):
     assert disparos == [P.DESTINO_DISPARO], "una pulsación pide una primera toma"
     assert rearmes == [(0x5C, P.TICK_MS)] * (n - 1) + ["fin"], rearmes
     assert est == {"0x1a0": P.TICK_MS, "0x1a4": 0, "0x1b4": 0, "0x1b8": 0, "0x1bc": 0, "0x1c8": 0}, est
-    assert celda == [0, 0], celda
+    assert celda[:2] == [0, 0], celda
 
 
 def test_off_y_byte_fuera_de_tabla_no_cambian_nada(img):
     for n in (0, 200):
         est, celda = P.emular_pulsacion(img, n)
         assert est["0x1a4"] == 0 and est["0x1b4"] == 0 and est["0x1bc"] == 0, (n, est)
-        assert celda == [0, 0], (n, celda)
+        assert celda[:2] == [0, 0], (n, celda)
         _, rearmes, _, _ = P.emular(img, n)
         assert "fin" not in rearmes and len(rearmes) == 12, ("el rearme de fábrica sigue intacto", n, rearmes[:3])
 
@@ -190,3 +190,68 @@ def test_las_dos_mitades_cuentan_lo_mismo():
     tramas = A.emular(img_av, i5, 0, 3)
     assert len(tramas) == 2 and all(t[0] == 0x1D for t in tramas), tramas
     assert len(P.emular(P.apply_bytes(P.SRC.read_bytes()), 3)[1]) == 3
+
+
+# --- D-43v: la cueva tiene que estar donde la rama la alcanza (ventana de páginas) --------------------------
+#
+# Medido el 09-12-2026 en el invitado (`scripts/emu_pruebas/radar_libobj.py`, `build/emu434/fb435a/radar-libobj.json`):
+# las páginas de `libObj` están **residentes por demanda** en direcciones físicas que no siguen el
+# desplazamiento del fichero (`+0x67dd50` y `+0x264ed8` de la misma copia no están a 4,3 MB una de otra en
+# RAM), así que la única distancia que se puede dar por buena de antemano es la que cabe en la misma ventana
+# de páginas que el sitio. La cueva vieja (0x264ed8, +0x41AE7C del sitio de disparo) dependía de que el
+# segmento entero de 16 MB estuviera mapeado de una pieza; la nueva vive a +0x2E98 (tres páginas).
+
+
+def test_cueva_en_la_misma_ventana_que_los_dos_sitios():
+    """Los dos sitios distan 0xFE02, así que la cueva no puede estar a menos de eso de los dos: la cota es 128 KiB
+    (unas decenas de páginas) frente a los 4,3 MB de la colocación vieja."""
+    for sitio, _ in (*P.DISPARO, P.TOMA):
+        assert abs(P.CAVE - sitio) <= 0x20000, (hex(sitio), hex(P.CAVE))
+
+
+def test_cueva_en_el_mismo_segmento_pt_load_que_los_sitios(orig):
+    import hueco_libobj as H
+    seg = H.segmento_de(orig, P.DISPARO[0][0])
+    assert seg is not None and seg.ejecutable
+    assert H.segmento_de(orig, P.CAVE) == seg and H.segmento_de(orig, P.CAVE_FIN - 1) == seg
+    assert seg.vaddr == seg.offset, "la rama relativa solo vale si vaddr y offset van a la par"
+
+
+def test_la_cueva_no_pisa_ninguna_funcion_referenciada(orig):
+    import hueco_libobj as H
+    muertas = dict(H.muertas(orig, minimo=0x100))
+    dentro = [a for a in muertas if a <= P.CAVE and P.CAVE_FIN <= a + muertas[a]]
+    assert len(dentro) == 1, [hex(a) for a in dentro]
+    assert dentro[0] <= P.CAVE and P.CAVE_FIN <= dentro[0] + muertas[dentro[0]]
+
+
+def test_comprueba_ramas_acepta_lo_parcheado(img):
+    visto = P.comprueba_ramas(img)
+    assert visto["ok"] is True and len(visto["ramas"]) == 3, visto
+
+
+def test_comprueba_ramas_rechaza_una_cueva_que_no_cae_en_la_cueva(img):
+    bad = bytearray(img)
+    otro = 0xFCB010                                    # dentro del `LOAD` corto RWE que añade el paquete
+    for a, _ in P.DISPARO:
+        bad[a:a + 4] = P.bl(a, otro)
+    with pytest.raises(ValueError, match="cueva"):
+        P.comprueba_ramas(bytes(bad))
+
+
+def test_comprueba_ramas_rechaza_una_cueva_en_otro_segmento(orig, monkeypatch):
+    """Con la cueva fuera del `LOAD` ejecutable (aquí, en el hueco `0xfcb000` que no existe en la 3.21) la rama
+    relativa dejaría de valer con una base real: `apply_bytes` se niega a entregarla."""
+    monkeypatch.setattr(P, "CAVE", 0xFCB000)
+    monkeypatch.setattr(P, "CAVE_FIN", 0xFCB200)
+    monkeypatch.setattr(P, "MUERTA", (0xFCB000, 0x200))
+    with pytest.raises(ValueError, match="segmento"):
+        P.apply_bytes(orig)
+
+
+def test_la_cueva_cuenta_los_impactos(img):
+    """La celda lleva dos contadores monótonos (`+8` armados, `+12` fines de toma): el invitado los deja en RAM y se leen desde fuera."""
+    _, _, _, celda = P.emular(img, 3)
+    assert celda[2:] == [1, 3], celda                  # una pulsación, tres fines de toma
+    _, _, _, celda = P.emular(img, 0)
+    assert celda[:2] == [0, 0], celda                   # Off no arma serie (el contador de impactos sigue contando entradas)

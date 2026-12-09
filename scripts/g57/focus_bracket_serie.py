@@ -49,9 +49,18 @@ DESTINO_REARME = 0x131F28       # temporizador del modelo: (this, [+0x268], 0x5c
 FIN_TOMA = 0x66DF52             # continuación de fábrica tras el `bl` del rearme (salto al epílogo)
 
 # --- hueco y celda ---------------------------------------------------------------------------------------------------------------
-MUERTA = (0x2648D8, 9524)      # cuerpo de la función 0x2648d8: sin bl/blx/b.w entrantes, sin palabra con su dirección y sin exportar (g61 §4)
-CAVE, CAVE_FIN = 0x2648D8 + 0x600, 0x2648D8 + 0x800    # dentro de ese cuerpo (0x200 B para las dos cuevas); g61 usa 0x2648d8…+0x500 (no se solapan)
+# D-43v: la cueva tiene que estar a pocas páginas de los sitios que la llaman. Con `0x2648d8…+0x800` estaba a
+# +0x41AE7C (4,3 MB) y el invitado tiene las páginas del módulo residentes **por demanda** en direcciones físicas
+# que no siguen el desplazamiento del fichero (`build/emu434/fb435a/radar-libobj.json`), así que la única distancia
+# que se puede dar por buena sin depender del cargador es la de la misma ventana de páginas. `0x680BE8` es la
+# función muerta más cercana (960 B, tres páginas por encima del disparo), y la comprueba `hueco_libobj.muertas`.
+MUERTA = (0x680BE8, 0x3C0)     # función sin ramas entrantes ni palabra con su dirección (scripts/g57/hueco_libobj.py)
+CAVE, CAVE_FIN = 0x680BE8 + 8, 0x680BE8 + 8 + 0x200    # dos cuevas dentro de ese cuerpo; +8 evita una palabra de datos que vale 0x680be9
+                                                       # (0x1027580, tabla de datos: no es una referencia a la función)
 CELDA = 0x10E2C20                                      # cola de página del .bss (el .bss acaba en 0x10e2bd0; g61 usa 0x10e2c00)
+# Celda: `+0` tomas hechas, `+4` N de la serie en curso, `+8` impactos en `cueva_serie`, `+12` fines de toma.
+# Los dos últimos son monótonos: son la prueba externa de que la rama llega a la cueva (se leen de la RAM del invitado).
+CELDA_ARMADOS, CELDA_FINES = CELDA + 8, CELDA + 12
 ESPERA_MS = 600                                        # retardo entre tomas (parámetro de diseño: ventana del paso de enfoque)
 TICK_MS = 100                                          # periodo del tick del autodisparador en el arranque (g60 §2)
 
@@ -89,10 +98,19 @@ def _ens(asm: str, va: int) -> bytes:
 
 
 def _celda() -> str:
-    """Carga en r0 la dirección de la celda (contador de tomas en `+0`, N de la serie en `+4`)."""
+    """Carga en r0 la dirección de la celda (tomas en `+0`, N en `+4`, contadores en `+8`/`+12`)."""
     return f"""
         movw r0, #{CELDA & 0xFFFF:#x}
         movt r0, #{CELDA >> 16:#x}
+    """
+
+
+def _cuenta(desplazamiento: int, registro: str = "r1") -> str:
+    """Suma uno al contador monótono de la celda que está en `desplazamiento`; `r0` trae la celda."""
+    return f"""
+        ldr {registro}, [r0, #{desplazamiento:#x}]
+        adds {registro}, #1
+        str {registro}, [r0, #{desplazamiento:#x}]
     """
 
 
@@ -101,9 +119,12 @@ def cueva_serie_bytes() -> bytes:
 
     Celda: `+0` tomas hechas, `+4` N de la serie en curso (0 = no hay serie). Con N en la celda y el objeto armado (REPEAT ≠ 0) no vuelve a armar,
     así que un segundo disparo durante la serie no la reinicia; si el objeto está en reposo, la N es de una serie cortada y se arma una nueva.
+    `+8` cuenta las entradas: es el impacto en la cueva que se lee desde fuera, en la RAM del invitado.
     """
     asm = f"""
         push {{r0, r1, r2, r3, r12, lr}}
+        {_celda()}
+        {_cuenta(8)}
         {cfw.leer_asm(cfw.POR_ID["fb_n"], "fn", BLX_BACKUP)}
         cbz r0, fin_fs
         mov r12, r0
@@ -140,6 +161,7 @@ def cueva_toma_bytes() -> bytes:
     asm = f"""
         push {{r0, r1, r2, r3, r5, lr}}
         {_celda()}
+        {_cuenta(12)}
         ldr r5, [r0, #4]
         cbz r5, seg_t
         ldr r1, [r0]
@@ -188,8 +210,8 @@ def apply_bytes(data: bytes) -> bytes:
     if data[a:a + len(b)] != b:
         raise ValueError(f"el sitio de fin de toma {a:#x} no es el original (¿intervalo de g61?)")
     if not (MUERTA[0] <= CAVE and CAVE_FIN <= MUERTA[0] + MUERTA[1]):
-        raise ValueError("la cueva se sale del cuerpo de la función muerta 0x2648d8")
-    if CELDA + 8 > 0x10E3000:                       # la página del .bss se mapea hasta 0x10e3000 (g61 §3)
+        raise ValueError(f"la cueva se sale del cuerpo de la función muerta {MUERTA[0]:#x}")
+    if CELDA + 16 > 0x10E3000:                      # la página del .bss se mapea hasta 0x10e3000 (g61 §3)
         raise ValueError("la celda no cabe en la página del .bss")
     out = bytearray(data)
     for va, code in piezas().items():
@@ -197,13 +219,57 @@ def apply_bytes(data: bytes) -> bytes:
     for a, _ in DISPARO:
         out[a:a + 4] = bl(a, CAVE)
     out[TOMA[0]:TOMA[0] + 4] = bl(TOMA[0], TOMA_VA())
-    return bytes(out)
+    fuera = bytes(out)
+    comprueba_ramas(fuera)                     # D-43v: no se entrega una imagen cuya rama no caiga en la cueva
+    return fuera
 
 
 def TOMA_VA() -> int:
     """VA de la cueva de fin de toma (la segunda pieza)."""
     vas = sorted(piezas())
     return vas[1]
+
+
+def comprueba_ramas(img: bytes) -> dict:
+    """Comprueba **sobre los bytes** que cada gancho cae en su cueva y que la rama relativa vale en el invitado.
+
+    Un `bl` Thumb codifica un desplazamiento relativo, así que da igual dónde cargue el módulo **siempre que**
+    el sitio y la cueva estén en el mismo `PT_LOAD` y ese segmento tenga `p_vaddr == p_offset` (el `libObj` de
+    la 3.21 lo cumple: `.text` vive en el `LOAD` R E que empieza en 0 en las dos columnas). Si no se cumple,
+    la rama aterrizaría en otro sitio con una base real y la serie no se ejecutaría nunca: es la comprobación
+    que faltaba cuando D-43v se apuntó como «la imagen no es lineal».
+
+    Devuelve `{"ok": True, "ramas": [...]}`; lanza `ValueError` con el motivo en el mensaje.
+    """
+    import capstone
+    import hueco_libobj as H
+
+    md = capstone.Cs(capstone.ARCH_ARM if hasattr(capstone, "ARCH_ARM") else capstone.CS_ARCH_ARM,
+                     capstone.CS_MODE_THUMB)
+    esperado = {a: CAVE for a, _ in DISPARO} | {TOMA[0]: TOMA_VA()}
+    cuevas = piezas()
+    ramas = []
+    for sitio, destino in esperado.items():
+        (ins,) = list(md.disasm(img[sitio:sitio + 4], sitio))
+        if ins.mnemonic != "bl":
+            raise ValueError(f"el sitio {sitio:#x} no es un bl: {ins.mnemonic} {ins.op_str}")
+        real = int(ins.op_str.lstrip("#"), 16)
+        if real not in cuevas:
+            raise ValueError(f"la rama de {sitio:#x} no cae en ninguna cueva: {real:#x}")
+        if real != destino:
+            raise ValueError(f"la rama de {sitio:#x} va a {real:#x} y no a {destino:#x}")
+        seg_sitio = H.segmento_de(img, sitio)
+        seg_cueva = H.segmento_de(img, real)
+        if seg_sitio is None or seg_cueva is None or seg_sitio != seg_cueva:
+            raise ValueError(f"la cueva de {sitio:#x} no está en el mismo segmento: "
+                             f"{seg_sitio} frente a {seg_cueva}")
+        if seg_sitio.vaddr != seg_sitio.offset:
+            raise ValueError(f"el segmento de {sitio:#x} no tiene vaddr == offset ({seg_sitio}), "
+                             "la rama relativa no valdría con una base real")
+        if img[real:real + len(cuevas[real])] != cuevas[real]:
+            raise ValueError(f"los bytes de la cueva {real:#x} no son los que se instalan")
+        ramas.append({"sitio": sitio, "destino": real, "segmento": seg_sitio})
+    return {"ok": True, "ramas": ramas}
 
 
 def emular(img: bytes, n: int):
@@ -281,7 +347,7 @@ def emular(img: bytes, n: int):
         corre(TOMA_VA(), FIN_TOMA)
     leer = lambda off: int.from_bytes(mu.mem_read(obj + off, 4), "little")
     estado = {hex(o): leer(o) for o in (0x1A0, 0x1A4, 0x1B4, 0x1B8, 0x1BC, 0x1C8)}
-    celda = [int.from_bytes(mu.mem_read(CELDA + o, 4), "little") for o in (0, 4)]
+    celda = [int.from_bytes(mu.mem_read(CELDA + o, 4), "little") for o in (0, 4, 8, 12)]
     return disparos, rearmes, estado, celda
 
 
@@ -334,7 +400,7 @@ def emular_pulsacion(img: bytes, n: int, celda: tuple[int, int] = (0, 0), objeto
     mu.emu_start(DISPARO_INI | 1, 0, count=200000)
     leer = lambda base, off: int.from_bytes(mu.mem_read(base + off, 4), "little")
     return ({hex(o): leer(obj, o) for o in (0x1A0, 0x1A4, 0x1B4, 0x1B8, 0x1BC, 0x1C8)},
-            [leer(CELDA, 0), leer(CELDA, 4)])
+            [leer(CELDA, o) for o in (0, 4, 8, 12)])
 
 
 if __name__ == "__main__":
@@ -343,14 +409,14 @@ if __name__ == "__main__":
     d, r, est, cel = emular(img, 0)
     assert d == [DESTINO_DISPARO], ("Off: la pulsación dispara igual (lo de fábrica)", d)
     assert est == {"0x1a0": 0x3E8, "0x1a4": 0, "0x1b4": 0, "0x1b8": 0xDEAD, "0x1bc": 0, "0x1c8": 1}, ("Off: objeto intacto", est)
-    assert cel == [0, 0], ("Off", cel)
+    assert cel == [0, 0, 0, 0], ("Off", cel)
     assert r == [(0x5C, 0x3E8)] * 12, ("Off: el rearme de fábrica sigue intacto", r)
     for n in (3, 5, 30):
         d, r, est, cel = emular(img, n)
         assert d == [DESTINO_DISPARO], ("una pulsación = una primera toma", d)
         assert r == [(0x5C, TICK_MS)] * (n - 1) + ["fin"], (n, r)
         assert est == {"0x1a0": TICK_MS, "0x1a4": 0, "0x1b4": 0, "0x1b8": 0, "0x1bc": 0, "0x1c8": 0}, (n, est)
-        assert cel == [0, 0], (n, cel)
+        assert cel == [0, 0, 1, n], ("una pulsación y n fines de toma", n, cel)
     print("OK")
 
 

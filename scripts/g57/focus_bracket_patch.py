@@ -92,7 +92,13 @@ def apply_bytes(data: bytes) -> bytes:
 def emular(img: bytes, idx_n: int, idx_paso: int, tomas: int):
     """Llama `fb_paso` `tomas` veces; devuelve las tramas que `0x43adb15c` recibió (5 B cada una)."""
     from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_THUMB, Uc
-    from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_SP
+    from unicorn.arm_const import (
+        UC_ARM_REG_LR,
+        UC_ARM_REG_PC,
+        UC_ARM_REG_R0,
+        UC_ARM_REG_R1,
+        UC_ARM_REG_SP,
+    )
     mu = Uc(UC_ARCH_ARM, UC_MODE_THUMB)
     mu.mem_map(BASE & ~0xFFF, ((len(img) + 0x1000) + 0x200000) & ~0xFFF)
     mu.mem_write(BASE, img)
@@ -123,7 +129,16 @@ def emular(img: bytes, idx_n: int, idx_paso: int, tomas: int):
 def emular_gancho(img: bytes, idx_n: int, idx_paso: int, capturas: int):
     """Ejecuta el sitio parcheado `capturas` veces con el destino sustituido por `bx lr`: (tramas, r0-r3/r12/lr preservados, llegadas al destino)."""
     from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_THUMB, Uc
-    from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R12, UC_ARM_REG_R2, UC_ARM_REG_R3, UC_ARM_REG_SP
+    from unicorn.arm_const import (
+        UC_ARM_REG_LR,
+        UC_ARM_REG_PC,
+        UC_ARM_REG_R0,
+        UC_ARM_REG_R1,
+        UC_ARM_REG_R2,
+        UC_ARM_REG_R3,
+        UC_ARM_REG_R12,
+        UC_ARM_REG_SP,
+    )
     mu = Uc(UC_ARCH_ARM, UC_MODE_THUMB)
     mu.mem_map(BASE & ~0xFFF, ((len(img) + 0x1000) + 0x400000) & ~0xFFF)
     mu.mem_write(BASE, img)
