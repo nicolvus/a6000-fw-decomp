@@ -293,3 +293,17 @@ el triaje manual `analysis/s400_open_questions_triage/triage.json` quedó por de
 del código: el índice y el grafo son estables (1 461 entidades y 3 750 relaciones en las dos pasadas)
 y los derivados se regeneraron (`docs/CORRECTIONS.md` 1 024 filas, `docs/OPEN-QUESTIONS.md` 867).
 Regenerar el triaje es una tarea aparte (lleva veredictos manuales).
+
+## 9. Traspaso (lo siguiente, tal cual)
+
+1. **Cerrar los 3 JPEG**: el modelo tiene que atender `0x3100:0x750a` (D-43ai). Sin tocar el firmware,
+   la vía corta para *demostrar* la serie es un lever que repita el pulso del sub-micro N veces; la
+   vía fiel es implementar el consumo del mensaje en `av-cam`. Después:
+   `python3 scripts/g57/serie_435.py build/emu435/serie435r --nand build/emu435/usb5/escalera.nand --arma --ventanas puerta_0x67dbf0,rama109_0x67dc30,rama265_0x67dc70,sitios_0x67dd50,cueva_0x264ed8,emisor_0x67b4b0 --espera-aviso 25` con `A6000_COMPLETO=~/.cache/a6000-emu/emu-fidelidad`.
+2. **Las `0x1D`**: necesitan que `Stage_EncodeJpeg_MainYC` (`av-cam.bin+0x385F68`) se ejecute (D-43ae);
+   el modelo no codifica.
+3. **Escalera con corte durante la instalación** (lo que falta de §6.3):
+   `.../venv/bin/python scripts/emu_pruebas/corte_bateria.py build/cfw435/final/package-4.35/firmware_packed.dat "$PWD/build/emu435/corte435d" 20 3`
+   con la carpeta en **absoluto** (si no, `Failed to bind socket`) y `A6000_COMPLETO=~/.cache/a6000-emu/maq-pruebas`.
+4. **Dato de cámara que sigue faltando**: la `ParamList 0x109` al pulsar S2, con y sin autodisparador
+   (no hay volcado de la `ParameterStorage`; §1.1).
