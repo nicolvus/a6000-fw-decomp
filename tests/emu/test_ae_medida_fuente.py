@@ -22,6 +22,7 @@ PARCHE = RAIZ / "scripts/emu_pruebas/parches/203-medida-ae-fuente.patch"
 PARCHE_AUDIT = Path("/home/nicolas/Documents/a6000/work/auditoria-427-codex/scripts/emu/maquina/"
                     "203-medida-ae-fuente.patch")
 ARRANCA = RAIZ / "scripts/emu_pruebas/arranca_ae.sh"
+ORDEN = Path("/home/nicolas/Documents/a6000/work/auditoria-427-codex/scripts/emu/maquina/orden.txt")
 
 
 def tv_medido(luma_0_255: float, k: int = 300) -> int:
@@ -59,6 +60,22 @@ def test_la_sonda_del_objeto_de_la_ae_es_el_campo_que_lee_el_control_de_exposici
     assert "0x154" in texto and "0x164" in texto
     assert "0x4383FF2A" in texto or "0x4383FF2E" in texto
     assert re.search(r"0x1000 \+ 256\*log2", texto)
+
+
+def test_cada_parche_del_repo_esta_en_la_lista_del_motor() -> None:
+    """`montar.sh` solo aplica lo que está en `orden.txt` (y aborta si sobra un .patch).
+
+    Sin esta línea el build del motor no aplica el parche y la palanca `medida-ae` que usa
+    `arranca_ae.sh` no existe en el binario: el fallo es silencioso hasta que QEMU arranca.
+    """
+    if not ORDEN.is_file():                   # fuera del árbol de la auditoría no se exige
+        return
+    listados = {linea.strip() for linea in ORDEN.read_text().splitlines()
+                if linea.strip() and not linea.strip().startswith("#")}
+    faltan = sorted(p.name for p in PARCHE.parent.glob("*.patch") if p.name not in listados)
+    assert not faltan, f"parches sin línea en orden.txt: {faltan}"
+    assert "202-medida-ae-escena.patch" in listados
+    assert "203-medida-ae-fuente.patch" in listados
 
 
 def test_arranca_ae_enciende_las_dos_palancas_y_el_dial_a() -> None:
