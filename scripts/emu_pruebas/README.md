@@ -39,3 +39,14 @@ Esperas: nunca `pgrep -f` con un patrón que aparezca en el propio comando; espe
     está dentro del `rsb.w` de `0x437B07DE` y el breakpoint no dispara nunca.
 13. `-global cxd90014-opd.medida-ae-techo=0x1C00` (con `medida-ae=on`) sirve el **techo de Tv** de la AE
     (`[*(0x43EAE26C)+0x3A]`, medido 0x1015 ≈1/1,06 s). Es palanca de medida, NO_VERIFICADA contra la cámara.
+14. `ae_serie.py SESION --plan plan.json` — serie de pasos sobre una sesión ya arrancada: por paso escribe el ajuste
+    (`minss`), pulsa teclas (menú ISO), dispara y guarda el **par publicado** por la decisión
+    (`[0x43EA5B4C+0x74]`/`[+0x76]`, bytes en `0x4383FFB6`/`0x4383FF9E`), el `Ev100` y el OCR de la barra.
+    Lleva un **latido** (`--latido 6`) de medios disparos porque el ahorro de energía del modelo duerme la cámara a
+    los ~40 s sin teclas y **no vuelve**. Sin gdb a propósito: con el gdbstub en mal estado la cámara se queda sin
+    disparar.
+15. `ae_serie_arranques.py --puntos puntos.json` — la misma serie con **un arranque por punto** (ver D-43q: la
+    captura sólo da una toma por sesión). Espera a que el servidor escuche antes de `listo` y apaga QEMU al final de
+    cada punto.
+16. `ae_atasco.py SESION --fotos N` — acota el atasco de la captura: por disparo guarda dos capturas separadas 3 s
+    (¿pantalla congelada?), el par publicado y el pase del OPD. La prueba de humo de la 4.35 depende de esto.
