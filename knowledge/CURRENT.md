@@ -1,5 +1,13 @@
 # Estado actual — léeme primero
 
+> **La AE mide la escena en la máquina completa (09-12-2026, sesión G).** Con la ventana del 206 y **sin** el poke de
+> las cotas (el guardián de reentrada de QEMU lo descartaba: `Blocked re-entrant IO on cxd90014-opd.ae-pl`), el par
+> publicado por la decisión en A con la escena clara (`L`=0,5276, `k`=113) es `Tv=0x15E1` (1/60), `Sv=0x0000` ⇒
+> **Ev100 9,494**, a **0,026 EV** del ancla `1_60_r0.ARW` (9,52; margen escrito ±1/3 EV). `Min. SS A` con ISO AUTO
+> manda: Off / 1-125 / 1-1000 ⇒ `0x15E1` / `0x16F7` / `0x19F7`. La captura da **una sola toma por arranque** (D-43q),
+> así que la serie se mide con un arranque por punto (`ae_serie_arranques.py`). Sigue sin dato de cámara la escala
+> absoluta (≥1 EV de incertidumbre: las dos anclas distan 1 EV) y el ISO fijo 25 600. [Informe](../reports/ae-m3-medida-escena-20261209.md).
+
 > **Film: el look es la LUT, no la receta (02-12-2026).** Con un look activo la receta nativa sumaba balance (AWB/kelvin, A-B/G-M), estilo,
 > contraste, saturación y DRO encima de una LUT ajustada sobre el JPEG Estándar, y el hardware no lo absorbe (la LUT solo mueve ±0,1875 de croma).
 > `receta_gui` deja color y tono neutros (nitidez de RecipeLab; copia del usuario devuelta en Off) y `build_cfw_film` ya no pisa el booleano `pp`

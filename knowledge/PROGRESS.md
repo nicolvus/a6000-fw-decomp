@@ -1708,3 +1708,14 @@ se repinta).
   build/emu434/ae-med/escenas/clara.png 113 "-global cxd90014-opd.medida-ae-techo=0x1BF7 -global
   cxd90014-opd.medida-ae-suelo=0x0B08 -global cxd90014-opd.medida-ae-pl=on"`, y leer `out0`/`out2` en
   `0x437b07e2` (o el par publicado en `0x43EA5B4C+0x74`/`+0xEC`) para el criterio Ev100 9,52 ± 1/3.
+
+## Sesión G — la AE mide la escena y Min.SS manda con ISO AUTO (09-12-2026)
+
+El bloqueo de la sesión F era el **poke** de las cotas del 206 dentro de la región `cxd90014-opd.ae-pl`: el guardián
+de reentrada de QEMU (`system/memory.c:545`) lo descarta y la decisión seguía leyendo `0x0A00`/`0x1095`. Quitado el
+poke (queda la ventana de 2 B), la corrida `ae-m3` da el par de la escena clara `0x15E1`/`0x0000` ⇒ Ev100 9,494
+(ancla 9,52; margen ±1/3 EV) y la serie de Min.SS con ISO AUTO (Off / 1-125 / 1-1000 ⇒ `0x15E1` / `0x16F7` /
+`0x19F7`, un arranque por punto). Prueba que falla sin el arreglo: `tests/emu/test_ae_cotas_sin_poke.py`.
+Nuevo y acotado: la captura sólo da **una** toma por arranque (D-43q; kernel en reposo, `ulog` parado) y el evento
+de traza `cxd_sa_command` **mata QEMU** (D-43r). NO_VERIFICADO: escala absoluta `k` (D-43s), ISO fijo 25 600
+(AE-EMU-ISO) y la escena tenue (AE-EMU-TENUE). [Informe](../reports/ae-m3-medida-escena-20261209.md).

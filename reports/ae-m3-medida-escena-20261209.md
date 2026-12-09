@@ -162,3 +162,4 @@ python3 scripts/emu_pruebas/ae_atasco.py ae-m3 --fotos 6 --espera 12
 | `ruff check` de los guiones y la prueba nuevos | limpio |
 | `ninja qemu-system-arm` con el 206 sin poke | compila y enlaza |
 | QEMU al terminar | **0 procesos** `qemu-*` vivos |
+| Commits locales (sin push) | `camara-integrado` **f7f9320a**; `auditoria-427-codex` **3c3cb5a3** (parches 204–206 + D-43q/r/s) |
