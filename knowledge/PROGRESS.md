@@ -1692,3 +1692,19 @@ tabla de bandas de `input.ko` del `Backup.bin` de la cámara al repo); si la lec
 la causa es el dial y el CFW queda descartado, y si cae en `274..439` hay que buscar el productor
 software del repintado con la OSD ya viva (D-43h antes: sin escena, que es el único modo en que la OSD
 se repinta).
+
+## AE / Min.SS — cotas de Tv y fallo E2 (09-12-2026, sesión F)
+
+- **Cotas de la AE**: quien escribe `[sl+0x38]`/`[sl+0x3A]` es la copia `0x438358F4` desde
+  `[obj+0x14c]`/`[+0x14e]`; en el invitado el origen vale 0, la imagen tiene ceros y dos watchpoints de
+  hardware no disparan en todo el arranque ⇒ los `0x0A00`/`0x1015` del emulador son **DDR restaurada**
+  (D-43n). El tope que manda es `[arg3+0x1C]` (`arg3 = 0x43EA5B54`, objeto `0x43EA5B4C`) y se recalcula
+  por disparo (D-43o): el **parche 206** lo sirve como ventana de memoria, con palanca.
+- **Min.SS con ISO AUTO (fallo E2) arreglado en el CFW**: el guardián del eje ISO abandonaba `L`; ahora
+  `L` manda y el firmware acota el ISO en `0x437b07be` (D-43p, con prueba).
+- Informe: [`ae-medida-cotas-20261209.md`](../reports/ae-medida-cotas-20261209.md). Pendiente: `AE-EMU-COTAS`.
+- Próximo paso exacto: quitar el poke de las cotas del 206 cuando la ventana está puesta (el kernel avisa
+  `Blocked re-entrant IO on cxd90014-opd.ae-pl`), arrancar `sh scripts/emu_pruebas/arranca_ae.sh ae-m3
+  build/emu434/ae-med/escenas/clara.png 113 "-global cxd90014-opd.medida-ae-techo=0x1BF7 -global
+  cxd90014-opd.medida-ae-suelo=0x0B08 -global cxd90014-opd.medida-ae-pl=on"`, y leer `out0`/`out2` en
+  `0x437b07e2` (o el par publicado en `0x43EA5B4C+0x74`/`+0xEC`) para el criterio Ev100 9,52 ± 1/3.
