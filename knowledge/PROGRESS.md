@@ -1631,3 +1631,28 @@ tenue quedó **sin medir** (la sesión `aev2` se cayó antes del enganche de gdb
 sobre la entrada `AE+0x15E` para localizar el **buffer de luminancia** que integra la AE; cuando esté,
 modelarlo en `cxd90014_aif.c` con palanca apagable (mismo patrón que `202`) y repetir la serie Min.SS
 (Off/1-125/1-1000, ISO 25600 fijo y vuelta a AUTO) en las dos escenas.
+
+## EMU-434 — E3: el salto A→P no aparece porque la corrida anterior estaba en P (09-12-2026)
+
+La medición del 08-12 se hizo con el dial en **P** (`build/emu434/p2/vm/qemu.log:3`, `mode dial P
+(position 3)`; el modelo arranca en 3 por omisión), así que «no aparece en 90 s» no decía nada de A.
+Barrido nuevo con `mode-dial=5`: 386 capturas en 135 s (2,9 Hz) + 212 en 74 s con Fn, MENU, rueda,
+DISP, medio disparo de 3 s, disparo, cambio de ajuste por Fn y Min.SS `0x1070205` `03`/`00` (leído de
+vuelta) → **ninguna** lleva el icono a P; el control (`qom-set /machine mode-dial 3`) pinta P en ≤0,4 s
+y vuelve a A en ≤0,4 s. Con `SENSOR=` la pantalla **no se repinta** (329 capturas, **1** estado, D-43h):
+esa comparación no vale. Por bytes, el CFW no toca la cadena del icono (10 tramos, 0 bytes;
+`scripts/emu_pruebas/cadena_icono_modo.py` + `tests/emu/test_cadena_icono_modo.py`, 3 verdes) y todos
+los ganchos de `av-cam` sólo llaman a `Backup_read`. Los niveles del dial son del modelo (D-43i): A y P
+son bandas contiguas de la misma escalera, así que la hipótesis viva —dial marginal— necesita una
+lectura de la cámara (ADC `0x0E`/`0x0F` o la tabla de `input.ko` del `Backup.bin`). Herramientas nuevas:
+`barrido_modo.py` (vigilante a 2,9 Hz), `cadena_icono_modo.py`; `reinicia.sh` con `setsid` (sin él la
+sesión moría al terminar la herramienta que la lanzaba). La NAND de fábrica 3.21 sin paquete no llega a
+la interfaz (D-43j) y la 4.27 no se extrajo: no hay control «sin CFW» por ejecución. Informe:
+[emu434-e3-salto-a-p-20261209](../reports/emu434-e3-salto-a-p-20261209.md).
+
+**Próximo paso exacto:** pedir al usuario dónde ve la P y si aparece sin tocar nada (§10 del informe) y,
+con esa respuesta, leer en la cámara el ADC de los canales del dial con la P en pantalla (o sacar la
+tabla de bandas de `input.ko` del `Backup.bin` de la cámara al repo); si la lectura cae en `440..599`
+la causa es el dial y el CFW queda descartado, y si cae en `274..439` hay que buscar el productor
+software del repintado con la OSD ya viva (D-43h antes: sin escena, que es el único modo en que la OSD
+se repinta).

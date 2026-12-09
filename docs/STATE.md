@@ -18,6 +18,25 @@
 > [emu434-e1-escalera-repite-20261208](../reports/emu434-e1-escalera-repite-20261208.md); fila
 > `EMU-434-E1-ESCALERA` en [PENDIENTES](PENDIENTES.md); divergencias D-40…D-42.
 
+## E3 (salto A→P): la medida anterior estaba en P y el CFW no toca la cadena del icono (09-12-2026, medido)
+
+> En A la pantalla muestra P un segundo y vuelve a A. **La corrida del 08-12 estaba en P**, no en A
+> (`build/emu434/p2/vm/qemu.log:3` → `mode dial P (position 3)`; el modelo arranca en P por omisión), así que
+> su «no aparece en 90 s» no probaba nada. **Barrido nuevo con dial A** (`mode-dial=5`, 386 capturas en 135 s a
+> 2,9 Hz + 212 en 74 s): Fn, MENU, rueda, DISP, medio disparo de 3 s, disparo, cambio de ajuste por Fn y Min.SS
+> (`0x1070205` `03`/`00`, releído) **no** llevan el icono a P; el control (mover el dial a 3 con `qom-set`)
+> pinta P en ≤0,4 s y vuelve a A en ≤0,4 s, así que el camino dial→glifo está vivo en el emulador.
+> **Con `SENSOR=` la pantalla no se repinta** (329 capturas, 1 estado: D-43h) y esa comparación no vale.
+> **Por bytes el CFW no puede ser la causa**: 0 bytes cambiados en los 10 tramos medidos del icono y del dial
+> (`viewUnified2` `0x18e454` modo→icono, `0x19f004` posición del dial, `0x13889a`/`0x13dc56` `[vista+0x230]`,
+> `0x14068c` `setInitForRec`; `libObj` `0x805804`, `0x112040`, `0x113280`, `0x1133e0`, `0x114180`), y todos los
+> ganchos de `av-cam` sólo llaman a `Backup_read` (`0x435613b0`). Los niveles del dial son del modelo (A=356,
+> P=520, frontera 439/440; D-43i): **A y P son bandas contiguas de la misma escalera**, así que la hipótesis
+> viva —dial marginal leído en la banda de P— no se puede probar dentro del emulador. Falta una lectura de la
+> cámara: el ADC de los canales del dial con la P en pantalla, o la tabla de bandas de `input.ko` del
+> `Backup.bin`. Informe: [emu434-e3-salto-a-p-20261209](../reports/emu434-e3-salto-a-p-20261209.md); fila
+> `EMU-434-E3-MODO` en [PENDIENTES](PENDIENTES.md); divergencias D-43h…D-43j.
+
 ## El grano, sin PC: el arranque lanza el vigilante de las fotos (04-12-2026, medido)
 
 > `s_start_android.sh` del paquete lleva **dos** ganchos (de-squeeze y grano), cada uno una línea
