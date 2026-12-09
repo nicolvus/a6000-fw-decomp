@@ -39,12 +39,29 @@ def _datos() -> bytes:
     return AVCAM.read_bytes()
 
 
-@lru_cache(maxsize=1)
-def _refs() -> tuple[tuple[int, int], ...]:
-    """Referencias al objeto-espejo, resueltas con tolerancia ±0x40 (una sola pasada: ~25 s)."""
+def _cacheado(nombre: str, calcula):
+    """Barrido de ~25 s en Python puro: se guarda en disco con clave = hash(av-cam.bin + escáner + nombre)."""
+    import hashlib
+    import pickle
+
     import shutter_limit_scan as S
 
-    return tuple(S.referencias(_datos(), 0x43EDF684, tol=0x40))
+    h = hashlib.sha256(_datos())
+    h.update(Path(S.__file__).read_bytes())
+    h.update(nombre.encode())
+    f = ROOT / "build/.cache-tests" / f"shutter_limit-{h.hexdigest()[:20]}.pkl"
+    if f.exists():
+        return pickle.loads(f.read_bytes())
+    r = calcula(S)
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_bytes(pickle.dumps(r))
+    return r
+
+
+@lru_cache(maxsize=1)
+def _refs() -> tuple[tuple[int, int], ...]:
+    """Referencias al objeto-espejo, resueltas con tolerancia ±0x40 (una sola pasada: ~25 s, luego en caché)."""
+    return tuple(_cacheado("refs", lambda S: S.referencias(_datos(), 0x43EDF684, tol=0x40)))
 
 
 def _b(desde: int, n: int) -> bytes:
@@ -169,10 +186,9 @@ def test_el_espejo_de_la_velocidad_es_de_solo_escritura():
     hace que OSD y foto coincidan»: lo único que esos mensajes tocan es este espejo, y aquí no hay
     lector. El único campo de `G` que se lee es `+0x544`, en el manejador `0x43802fe0`.
     """
-    import shutter_limit_scan as S
 
     campos_vel = {0x1F8, 0x29C, 0x2A0, 0x2E4, 0x514, 0x51C}
-    usos = S.campos(_datos(), 0x43EDF684, campos_vel | {0x544})
+    usos = _cacheado("campos", lambda S: S.campos(_datos(), 0x43EDF684, campos_vel | {0x544}))
     lecturas = {c for _, _, c, tipo in usos if tipo == "lee"}
     assert lecturas == {0x544}, f"aparecieron lectores nuevos del espejo: {sorted(map(hex, lecturas))}"
     assert [a for a, _, c, t in usos if t == "lee"] == [0x43802FE6]
