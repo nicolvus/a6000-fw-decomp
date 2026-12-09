@@ -1,8 +1,14 @@
 #!/bin/sh
-# arranca_ae2.sh NOMBRE ESCENA [K] [EXTRA_ADICIONAL]
+# arranca_ae.sh NOMBRE ESCENA [K] [EXTRA_ADICIONAL]
 # Arranca una sesión de la máquina completa desde la NAND sellada, con el sensor en
-# ESCENA, la palanca 202 (rejilla) y la 203 (salida de la medida en el objeto de la AE)
+# ESCENA, la palanca 202 (rejilla) y la 204 (ventana del presupuesto de luz de la AE)
 # puestas, y el dial en A.
+#
+# `setsid` no es adorno: sin él QEMU muere con SIGHUP en cuanto termina la herramienta
+# que lanzó este guion (medido el 09-12-2026, igual que en `reinicia.sh`) y la sesión se
+# queda a medias.  Y las variables van pegadas a la orden: una línea de comentario en
+# medio de una continuación con `\` corta la cadena y el invitado arranca sin palancas
+# ni dial (pasó el 09-12-2026: el motor salió en P y sin `-global`).
 set -e
 N="$1"
 ESCENA="$2"
@@ -20,5 +26,5 @@ EXTRA="-global cxd90014-opd.medida=file:$D/vm/sensor.pgm -global cxd90014-opd.me
 MODE_DIAL=",mode-dial=5" \
 A6000_COMPLETO="$HOME/.cache/a6000-emu/maq-pruebas" \
 A6000_ANALISIS=/home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/analysis \
-nohup nice -n 5 $P $R/scripts/emu_pruebas/srv.py "$D/camara.nand" "$D/sd.img" "$D" "$D/api.sock" > "$D/srv.log" 2>&1 &
+setsid nohup nice -n 5 $P "$R/scripts/emu_pruebas/srv.py" "$D/camara.nand" "$D/sd.img" "$D" "$D/api.sock" > "$D/srv.log" 2>&1 &
 echo "srv lanzado en $D"

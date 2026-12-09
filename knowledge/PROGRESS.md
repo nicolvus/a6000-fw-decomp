@@ -280,6 +280,22 @@ Auditoría del protocolo: comando 1 = AllocNew, comando 5 = Open. Corregidos G11
 
 Recuperados mapas externos de dos volcados FAT históricos, idénticos y con los cinco tipos AVC presentes. La rama 0 usa otros tipos (0x92043/0x92044), con tamaños declarados suficientes; la réplica forzaba rama 1. G111 §14.5 corrige el límite anterior y retira la ausencia de tipos del mapa histórico como explicación.
 
+
+### 09-12-2026 (4.ª sesión) — la AE ya recibe la escena; el tope de ≈1 s sigue sin localizar
+
+El modelo 203 escribía el Tv medido en el objeto de la AE con `address_space_write` y el invitado lo
+pisaba. El **204** (`scripts/emu_pruebas/parches/204-medida-ae-ventana.patch`, en `orden.txt`) lo sirve
+como **ventana de memoria** de 2 B por campo con prioridad sobre la DDR: cualquier lectura de
+`[AE+0x154]` / `[AE+0x164]` / `[AE+0x1C]` devuelve la medida y las escrituras del invitado se descartan.
+Medido con la escena clara (`k=300`): `DEC r1=174e` y `OUT out0=1015 out2=0000` (antes `0x0A00`/`6`).
+La decisión **satura en ≈1 s** y no es `[AE+0x1C]` (con `0x1C00` no cambia). El objeto de la AE no tiene
+escritura externa (13 xrefs, todas en el módulo). `arranca_ae.sh` arreglado (`setsid` y un comentario
+que cortaba la continuación y dejaba el motor en P sin palancas) y `despierta.py` nuevo (el invitado se
+apaga solo a ~1 min sin teclas). `k` calibrada con `1_60_r0.ARW` (Ev100 9,52) y `1_30_r0.ARW` (8,52) ⇒
+**333**. Prueba: `tests/emu/test_ae_medida_ventana.py`. Informe:
+[ae-escena-ventana-20261209](../reports/ae-escena-ventana-20261209.md); pendiente `AE-EMU-VENTANA`;
+divergencias D-43k y D-43l.
+
 **Próximo paso exacto:** seguir estáticamente las reglas y solapamientos de 0x92043/0x92044, y los campos del analizador que seleccionan el tipo AVC. La causa del incidente sigue abierta.
 
 ## E26-RECOVERY — 29-10-2026: incidente abierto
@@ -1650,7 +1666,9 @@ sesión moría al terminar la herramienta que la lanzaba). La NAND de fábrica 3
 la interfaz (D-43j) y la 4.27 no se extrajo: no hay control «sin CFW» por ejecución. Informe:
 [emu434-e3-salto-a-p-20261209](../reports/emu434-e3-salto-a-p-20261209.md).
 
-**Próximo paso exacto:** pedir al usuario dónde ve la P y si aparece sin tocar nada (§10 del informe) y,
+**Próximo paso exacto (AE):** cuarta ventana en `[AE+0x1A]` y en `[sl+0x38]`/`[sl+0x3a]` del modelo 204 y repetir la sonda `0x4383ff92`: el tope de ≈1 s está en uno de los dos (ver §4.1 de `reports/ae-escena-ventana-20261209.md`); con `out0 ≈ 1/60` corre la serie de Min.SS.
+
+**Próximo paso exacto (E3):** pedir al usuario dónde ve la P y si aparece sin tocar nada (§10 del informe) y,
 con esa respuesta, leer en la cámara el ADC de los canales del dial con la P en pantalla (o sacar la
 tabla de bandas de `input.ko` del `Backup.bin` de la cámara al repo); si la lectura cae en `440..599`
 la causa es el dial y el CFW queda descartado, y si cae en `274..439` hay que buscar el productor
