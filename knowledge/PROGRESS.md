@@ -1770,3 +1770,14 @@ reloj: o se acepta el asistente en una corrida con el modelo despierto, o se iny
 (`completa.py escalera … --setting …`), o se añade al modelo una palanca de fecha base (cambio de modelo, con su
 fila en DIVERGENCIAS) — y después, en esa sesión: `ajuste 0x107020E 01`, `ajuste 0x107020F 02` (leer de vuelta),
 un `spc` de 1500 ms con latido y medir JPEG en la SD + `impactos_cueva.py` = `[0,3,1,3]`.
+
+## Sesión J (12-12-2026) — Focus Bracket: la puerta `0x109` cerrada, el arranque de la 4.35 medido
+
+- `0x109` sin productor de 1 en **todo** el firmware (981 `movw #0x109`; `propiedad_109.py --todo`): no hay
+  divergencia que corregir (D-43w) ni ruta fuera de `libObj` (`0x67B4B0`). En la cámara sigue NO_VERIFICADO: no existe
+  volcado de la `ParameterStorage` de ScalarDaemon.
+- D-43x corregida: el aviso sale a los 16,8 s y las teclas funcionan; el asistente se recorre entero, pero tras el
+  aviso de PlayMemories la pantalla queda negra con el userland vivo. D-43y: `completa.py setting` no reconoce
+  `/setting` de las NAND selladas («init :: non DOS media») → bloqueado sellar encima de una NAND usada. D-43z: sin
+  `lens=ekit` el modelo no tiene objetivo ni bus del `0x1D`.
+- Arnés nuevo `scripts/g57/serie_435.py` (+ `tests/g57/test_serie_435.py`); 66 verdes en `tests/g57`, ORDEN ok.

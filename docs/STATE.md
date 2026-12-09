@@ -896,3 +896,26 @@ los ~94 s (`Suspending console(s)`) y apaga a los ~118 s (`sub-micro power off (
 JPEG en un arranque** (`DSC03046…03050`). D-43q pasa a `ACOTADA` con la causa corregida y la
 suspensión sin vuelta queda como D-43t (`ABIERTA`). Un `spc` de 200–400 ms disparó 1 de 3 veces y con 1500 ms 4 de 4: conviene el pulso largo y comprobar el contador de la SD.
 Informe: `reports/focus-bracket-serie-emu-20261209.md`.
+
+## Focus Bracket, 12-12-2026 (sesión J): la puerta ya no es el bloqueo; el primer arranque sí
+
+**`0x109` cerrada y sin divergencia.** El barrido de `movw #0x109` en **todo** el firmware extraído da 981
+coincidencias (`scripts/g57/propiedad_109.py --todo`, `tests/g57/test_focus_bracket_109.py`) y ninguna escribe 1:
+los cinco publicadores siguen escribiendo 0 y `captureStart` pone `0x109 = 0` justo antes de `issueEvent(3,7)`.
+La puerta `pvt_ActionExeCaptureStart` exige **0** para disparar (Unicorn sobre sus bytes), así que el modelo no
+tiene nada que corregir: la lectura «1» era el mapeo plano del `gdbstub` (D-43w). Queda `NO_VERIFICADO` el valor
+en la cámara: **no hay ningún volcado** de la `ParameterStorage` de ScalarDaemon en `analysis/camera-dumps/`.
+
+**D-43x corregida midiendo.** El aviso de primera vez sale a los **16,8 s** y las teclas **sí** responden: el
+asistente se recorre entero en 10 pulsaciones (`build/emu435/nav{,2}/nav.json`) y termina en el aviso de
+PlayMemories; al cerrarlo, la pantalla queda **negra con el userland vivo** (`[HLMNG]getWidgetList() err:3`) y la
+palanca `o` solo la enciende un instante. `Sesion.apaga()` no ve el `sub-micro power off` en ese estado.
+
+**La vía de sellar encima de una NAND usada está bloqueada (D-43y):** `completa.py setting` no reconoce el volumen
+`/setting` de las NAND selladas («init :: non DOS media», 4.34 y 4.35), así que `escalera --usb --dump` no puede
+inyectar `/setting/updater/mode`. **Y el objetivo del modelo necesita `lens=ekit` (D-43z):** sin la propiedad no
+hay bus cuerpo→objetivo ni trama `0x1D` posible; con ella la traza `a6k_lens_frame` sale (12 tramas de arranque).
+
+Arnés listo para la medida pendiente: `scripts/g57/serie_435.py` (asistente → pantalla de disparo → ajustes
+leídos de vuelta → `spc` de 1500 ms con latido → JPEG por contenido → celda de la cueva por firma y por patrón).
+Informe: `reports/cfw-432-emulador-20261208.md` § Focus Bracket.

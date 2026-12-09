@@ -1,5 +1,15 @@
 # Estado actual — léeme primero
 
+> **Focus Bracket (12-12-2026, sesión J): la puerta `0x109` no era el bloqueo y no hay divergencia que corregir.**
+> El barrido de `movw #0x109` en **todo** el firmware da 981 coincidencias y ninguna escribe 1; `captureStart` pone 0
+> justo antes de `issueEvent(3,7)` y la puerta exige 0 para disparar (Unicorn sobre sus bytes). `0x3100:0x750a` solo se
+> emite desde `libObj` `0x67B4B0`: no hay ruta alternativa. Lo que falta es **llegar a la pantalla de disparo en la 4.35**:
+> D-43x corregida (el aviso sale a los 16,8 s y las teclas funcionan; el asistente se recorre entero, pero tras el aviso de
+> PlayMemories la pantalla queda negra con el userland vivo), D-43y (`completa.py setting` no reconoce `/setting` de las NAND
+> selladas: «init :: non DOS media») y D-43z (sin `lens=ekit` el modelo no tiene objetivo ni bus para las tramas `0x1D`).
+> Arnés listo: `scripts/g57/serie_435.py` + `tests/g57/test_serie_435.py`.
+> [Informe](../reports/cfw-432-emulador-20261208.md) · [D-43x](../docs/PENDIENTES.md) FOCUS-BRACKET-EMU.
+
 > **Focus Bracket: `0x109` cerrada por bytes y la cueva reubicada (09-12-2026, sesión I).** Los cinco publicadores de
 > `libScalarDaemon.so` escriben **0** y los 376 `movw #0x109` del `/usr` no añaden productor de 1; la lectura «1» del
 > 4.32 venía del **mapeo plano del `gdbstub`** (`VA = PA − 0x40000000`, D-43w), no del proceso. D-43v corregida: el
