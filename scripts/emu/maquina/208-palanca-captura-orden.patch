@@ -1,0 +1,182 @@
+--- /tmp/sony_a6000.c.bak	2026-12-09 16:41:39.167929970 -0300
++++ hw/arm/sony_a6000.c	2026-12-09 16:48:17.354714743 -0300
+@@ -272,6 +272,7 @@
+     QEMUTimer *caif_fall_t;
+     bool caif_slot_b_due;               /* CPU sent slot A, B outstanding */
+     bool caif_frame_open;               /* a frame waits for its read-out */
++    bool caif_orden_pend;               /* 208: pedido del objeto (0x3100:0x750a) esperando turno */
+     bool caif_start_pending;            /* S2REQ rose during that frame */
+     unsigned caif_b_tries;
+     int64_t link_busy_until;            /* a channel-3 transfer is in flight */
+@@ -1621,6 +1622,47 @@
+ }
+ 
+ /*
++ * 208 — lo que la camara hace con el pedido de captura del objeto (`0x3100:0x750a`).
++ *
++ * `libObj` `0x67B4B0` es el UNICO productor de ese mensaje en todo el `/usr` (bytes:
++ * `0x67B4D0` `4ff44451` = `mov.w r1,#0x3100`, `0x67B4D4` `47f20a52` = `movw r2,#0x750a`,
++ * y `0x67B5B6` `bl 0x132374`, que empaqueta `{seq, 2, 1, 0x424, 0x3100, 0x750a, 0x9836}`
++ * con `0x131bcc` y lo manda por `0xde480`).  Lo llaman los dos sitios del disparo,
++ * `0x67DD50` y `0x67DD58`.  Quien lo consume en la camara **no es `av-cam`** (0
++ * referencias a `0x3100` en todo el binario) ni el propio modelo: es la capa del
++ * daemon escalar (clase 0x3100 de `libScalarDaemon.so`, despacho en `0xF9B6E`), que
++ * lo convierte en la captura.  El id `0x750a` no se compara en ningun binario (0
++ * apariciones en `libScalarDaemon`), asi que el receptor no se puede leer de los bytes.
++ *
++ * En el emulador esa capa no llega a pedir la toma (D-43ai): con la cueva armada el
++ * invitado ejecuta los sitios y vuelve a entrar en `0x67B4B0`, y no sube `S2REQ`.  Con
++ * la palanca 208 (`captura-orden`) puesta, el modelo toma cada ejecucion del emisor por
++ * lo que la camara acaba haciendo con el pedido —un CAP_REQ, p10.3— y arranca UNA
++ * captura mas.  Apagada por omision: sin la propiedad no cambia nada, y lo que se ve
++ * es lo que hace el invitado solo.
++ */
++static void a6k_orden_pide(A6KMachineState *s)
++{
++    int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++
++    if (s->caif_frame_open || s->caif_active) {
++        /*
++         * Ya hay una toma en vuelo: el pedido es el de esa misma toma.  En la camara,
++         * pulsar S2 hace que `av-cam` arranque la captura (p10.3, el camino que el
++         * modelo ya tiene) **y** que `libObj` mande el pedido; contar las dos daria dos
++         * tomas por pulsacion.  Se sirve un pedido por toma y solo con el enlace libre.
++         */
++        info_report("sony-a6000: orden de captura del objeto (0x3100:0x750a): ya hay "
++                    "una toma en vuelo, se ignora");
++        return;
++    }
++    info_report("sony-a6000: orden de captura del objeto (0x3100:0x750a): CAP_REQ");
++    s->caif_frame_open = true;
++    s->caif_idle_until = MAX(s->caif_idle_until, now + 20 * SCALE_MS);
++    a6k_caif_send(s, 3, 0, 0, 7);       /* >CaptureStartRes */
++}
++
++/*
+  * Exposure: the micro runs the mechanical shutter and reports through
+  * p0.16 (GIC 144, av-cam's link logs "ExpBefore" / "ExpStartComp" on its
+  * edges), then sends >ExposureEndNotify (3, 3).  hypothesis: the edge
+@@ -4761,6 +4803,12 @@
+     uint64_t n;
+     uint64_t nr;
+     struct A6K199Watch *sig;
++    /* 208: la ventana es un pedido de captura del objeto.  Cada vez que una CPU
++     * busca la primera instruccion de la funcion firmada, el modelo la toma por
++     * lo que la camara hace con ella y pide UNA captura (ver a6k_orden_pide). */
++    A6KMachineState *ms;
++    bool orden;
++    int64_t orden_t;
+ } A6K199Watch;
+ 
+ static A6K199Watch *a6k_c199_watches;
+@@ -4788,17 +4836,29 @@
+ static uint64_t a6k_c199_wread(void *opaque, hwaddr off, unsigned tam)
+ {
+     A6K199Watch *w = opaque;
++    CPUState *cpu = current_cpu;
+     uint64_t v = 0;
+ 
+     memcpy(&v, w->ram + off, tam);
+     /*
++     * 208: una **búsqueda de instrucción** en la primera instrucción de la función
++     * firmada es una entrada en ella (mismo criterio que la ventana de 199: lectura de
++     * 2-4 B por una CPU con el mismo desplazamiento de página que la PA leída).  Las
++     * lecturas de datos del mismo bloque no cuentan.
++     */
++    if (w->orden && w->ms && cpu && off < 4 && tam <= 4 &&
++        ((w->pa + off) - CPU_GET_CLASS(cpu)->get_pc(cpu)) % 0x1000 == 0 &&
++        qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) - w->orden_t > SCALE_MS) {
++        w->orden_t = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++        a6k_orden_pide(w->ms);
++    }
++    /*
+      * Lectura opcional (`A6K_WATCH_CALIDA_LECTURAS=n`): es la otra mitad de la cronología.
+      * Quien **escribe** el bloque se ve con las escrituras; quien lo **lee** con los ceros
+      * dentro (la conversión que divide) se ve aquí.  Sin la variable no se anota ninguna.
+      */
+     if (a6k_c199_lecturas && w->log && w->nr < a6k_c199_lecturas) {
+         int64_t ms = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) / 1000000;
+-        CPUState *cpu = current_cpu;
+ 
+         w->nr++;
+         fprintf(w->log, "%" PRId64 " ms lectura   pa=0x%" PRIx64 " tam=%u valor=0x%" PRIx64
+@@ -6605,7 +6665,8 @@
+  * el invitado ni se arma sola.
+  */
+ static void a6k_c207_ventana(MemoryRegion *ddr, hwaddr pa, uint32_t len,
+-                             unsigned lecturas, const char *pref, const char *firma)
++                             unsigned lecturas, const char *pref, const char *firma,
++                             A6KMachineState *ms, bool orden)
+ {
+     A6K199Watch *w;
+     g_autofree char *nombre = NULL;
+@@ -6622,6 +6683,8 @@
+     memory_region_init_io(&w->io, NULL, &a6k_c199_wops, w, nombre, len);
+     memory_region_add_subregion_overlap(get_system_memory(), pa, &w->io, 1);
+     w->sig = a6k_c199_watches;
++    w->ms = ms;
++    w->orden = orden;
+     a6k_c199_watches = w;
+     if (w->log) {
+         fprintf(w->log, "== armado en caliente firma=%s pa=0x%" PRIx64
+@@ -6711,7 +6774,8 @@
+         pa = A6K_DDR_BASE + (hwaddr)(m - base);
+         g_autofree char *firma_id = g_strdup_printf("%s+0x%lx", esp, off);
+ 
+-        a6k_c207_ventana(ddr, pa, (uint32_t)tam, lecturas, pref, firma_id);
++        a6k_c207_ventana(ddr, pa, (uint32_t)tam, lecturas, pref, firma_id,
++                         NULL, false);
+         copias++;
+         i = (uint64_t)(m - base) + 1;
+     }
+@@ -6724,6 +6788,37 @@
+                 "lecturas=%lu", copias, esp, off, lecturas);
+ }
+ 
++/*
++ * 208 — `captura-orden=FICHERO:DESPLAZAMIENTO:TAMANO[:LECTURAS]`: la misma ventana en
++ * caliente de 207, pero marcada como **pedido de captura**.  Cuando una CPU busca la
++ * primera instruccion de la funcion firmada, el modelo arranca una captura CAIF mas
++ * (ver `a6k_orden_pide`).  Apagada por omision: sin la propiedad el modelo no cambia.
++ */
++static char *a6k_get_capturaorden(Object *o, Error **errp)
++{
++    return g_strdup("");
++}
++
++static void a6k_set_capturaorden(Object *o, const char *v, Error **errp)
++{
++    A6K199Watch *antes = a6k_c199_watches;
++    A6K199Watch *w;
++
++    if (!v || !*v) {
++        return;
++    }
++    a6k_set_watchcalida(o, v, errp);
++    if (errp && *errp) {
++        return;
++    }
++    for (w = a6k_c199_watches; w && w != antes; w = w->sig) {
++        w->ms = A6K_MACHINE(o);
++        w->orden = true;
++    }
++    info_report("sony-a6000: 208 captura-orden: cada entrada en la funcion firmada "
++                "pide una captura (HLE del pedido 0x3100:0x750a)");
++}
++
+ static void a6k_class_init(ObjectClass *oc, const void *data)
+ {
+     MachineClass *mc = MACHINE_CLASS(oc);
+@@ -6858,6 +6953,12 @@
+         "Escritura de un ajuste: PID=VALOR en hexa, p. ej. 107031C=06 (1 B, con checksum)");
+     object_class_property_add_str(oc, "watch-calida", a6k_get_watchcalida,
+                                   a6k_set_watchcalida);
++    object_class_property_add_str(oc, "captura-orden", a6k_get_capturaorden,
++                                  a6k_set_capturaorden);
++    object_class_property_set_description(oc, "captura-orden",
++        "208: palanca APAGADA por omision.  Arma la ventana en caliente de 207 sobre el emisor del "
++        "pedido de captura del objeto (libObj 0x67B4B0) y toma cada ejecucion por un CAP_REQ: una "
++        "captura CAIF mas.  FICHERO:DESPLAZAMIENTO:TAMANO:LECTURAS.");
+     object_class_property_set_description(oc, "watch-calida",
+         "207: arma el watchpoint fisico de 199 EN CALIENTE sobre la copia residente que case "
+         "con una firma del binario: FICHERO:DESPLAZAMIENTO:TAMANO[:LECTURAS]");
