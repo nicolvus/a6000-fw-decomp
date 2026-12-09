@@ -192,7 +192,7 @@ Lo que esto dice, en orden:
    `Stage_EncodeJpeg_MainYC` (`av-cam.bin+0x385F68`) no está residente porque el modelo no codifica,
    así que el gancho del paso de enfoque no puede correr.
 
-**Criterio de cierre: NO cumplido.** Faltan dos cosas del **modelo** (no de la cámara): que atienda
+**Criterio de cierre: NO cumplido** (la escalera y la tecla ON/OFF, en cambio, pasan: §6.3). Faltan dos cosas del **modelo** (no de la cámara): que atienda
 `0x3100:0x750a` para que la orden del objeto produzca la toma (D-43ai) y que la codificación de
 `av-cam` se ejecute para que salgan las `0x1D` (D-43ae). Lo que sí quedó demostrado es que **la ruta
 del firmware se ejecuta**: puerta → `0x109` → `0x265` → sitios `0x67DD50/58` → cueva, con la celda
@@ -268,6 +268,28 @@ texto**; **ningún `P`**. Evidencia: `build/emu435/humo435/{barrido2.log,modo2/�
 
 ### 6.3 Escalera, cortes de batería y la tecla ON/OFF
 
-Pendiente en esta sesión (ver §7.6): se lanza con la NAND 4.35 (`scripts/emu_pruebas/corte_bateria.py`
-con el DAT `1aafcfbf…`, corte a 20 s del `Done` y tres fríos) y se cierra con lo que diga
+`scripts/emu_pruebas/corte_bateria.py` **exige la carpeta en absoluto**: con una ruta relativa el
+`-monitor unix:build/…/mon.sock` se resuelve contra el `cwd` del motor y QEMU muere con
+`Failed to bind socket … No such file or directory` (`build/emu435/corte435b/vm0/qemu.log`); el
+síntoma que ve el guion es `FileNotFoundError` del socket del monitor. Con la ruta absoluta
+(`build/emu435/corte435c`) la provisión y el `usb-1.log` salen. La corrida se cierra con lo que diga
 `corte.json` (`sellada` por arranque y el `OFF` del interruptor).
+
+**Lo medido en esta sesión (tres fríos sobre la NAND 4.35 ya sellada, `build/emu435/frias435`):** los
+tres arranques en frío van **directos a `WBI1 MODE#11`** (1 paso de Loader3, `1033` secciones,
+`0xa5a0000` B) y **ninguno** hace la escalera: no hay `prof MODE#12` ni `WBI0 MODE#11` y
+`SSBI Create Completed!` **no** aparece (`sellada: false` en los tres, que es lo correcto: no se
+re-sella). La tecla **ON/OFF apaga** en los tres (`apaga: true`; `qemu.log`: `sub-micro off
+decision: stay off`). Script usado: `/tmp/frias435.py` (copia de la NAND sellada, tres `Sesion`, `o`
+entre arranques). **La mitad «corte de batería durante la instalación» no se ejecutó**: cada corrida
+de `corte_bateria.py` re-instala 172 MB por USB (~30 min) y la sesión se cerró antes; queda como el
+paso exacto del hand-off.
+
+## 8. Nota de mantenimiento
+
+`python3 -m pytest tests/knowledge -q` → **77 pasan y 2 fallan** (`test_open_questions_triage.py`):
+el triaje manual `analysis/s400_open_questions_triage/triage.json` quedó por detrás de
+`docs/OPEN-QUESTIONS.md` (creció con las filas de `PENDIENTES` de esta sesión). No es una regresión
+del código: el índice y el grafo son estables (1 461 entidades y 3 750 relaciones en las dos pasadas)
+y los derivados se regeneraron (`docs/CORRECTIONS.md` 1 024 filas, `docs/OPEN-QUESTIONS.md` 867).
+Regenerar el triaje es una tarea aparte (lleva veredictos manuales).
