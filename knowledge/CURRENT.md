@@ -1,5 +1,27 @@
 # Estado actual — léeme primero
 
+> **`Stage_EncodeJpeg_MainYC`: residente siempre, y la firma de D-43ae era la del fichero equivocado (09-12-2026, sesión R).**
+> La etapa vive en `av-cam.bin` en `0x385E90` (VA `0x438C6E90`) y Loader3 copia el fichero **entero** (11 427 236 B) a
+> `0x83541000` en todo arranque que carga la imagen (RAMCFG de la cámara, `\av-cam.bin`, 12 MB); nunca se pagina al disparar.
+> Medido en la cámara: `mem_83803000_1000.bin` es idéntica al fichero en `0x2C2000`. La ventana `207` de la codificación
+> no se armaba porque `focus_bracket_patch` reescribe 4 B justo en `0x385F68` (`bl 0x438C6D30` → `bl 0x43FB8220`) y la firma
+> se tomaba del fichero de fábrica; en `build/emu435/palanca2` la ventana de `av-cam+0x1E9948` sí se armó (`pa=0x8372a948`)
+> y el invitado ejecutó `pc=0x4372a94c`. **Corrige la premisa «la página de `Stage_EncodeJpeg` no está residente»** de las
+> notas de abajo. Nuevo `scripts/g57/firma_avcam.py` (ventana en `0x385F6C`, fuera de los bytes del CFW) y
+> `tests/g57/test_firma_avcam.py`; falta cablearlo en `serie_435.ventanas_arma`.
+> [Informe](reports/cfw-43ae-stage-encodejpeg-20261209.md) · PENDIENTES EMU-AVCAM-FIRMA-207 · DIVERGENCIAS D-43ae.
+
+> **Focus Bracket: la serie de 3 no la bloquea la `0x109` sino el CMP que rearma el tick (09-12-2026, sesión Q).**
+> La `0x109` no tiene productor de 1 en bytes (981 `movw`, cinco publicadores a 0, `captureStart` `0xE36DE`) y el modelo
+> **no toca `ParamList`** (`grep -c` = 0): no es divergencia suya; el valor en la cámara sigue NO_VERIFICADO (no hay
+> volcado de `ParameterStorage` en `analysis/camera-dumps/`). La palanca **209** (`209-captura-orden-encadena-tras-la-toma.patch`,
+> apagada por omisión) hace que la **208** solo encadene **después** de una toma terminada: con ella el pulso sube
+> `S2REQ`/`EXP_READY` 1 y el invitado entra en el emisor `0x67B4B0` **una vez** (`build/emu435/serie435v`). La segunda
+> entrada la da el **CMP** (`libObj` `0x66DE44`: campo `0x9502` = `0xF000` → `0x131F28` en `0x66DF4E`), que nadie manda
+> (D-43aj). Las `0x1D`: 0, con el bus vivo (36 tramas) y la página de `Stage_EncodeJpeg_MainYC` **fuera de la DDR**
+> (`serie435z`). Divergencia nueva **D-43an**: handshake completo y ningún JPEG, con y sin palanca.
+> [Informe](reports/cfw-432-emulador-20261208.md) · PENDIENTES FOCUS-BRACKET-ORDEN-750A · DIVERGENCIAS D-43aj/D-43am/D-43an.
+
 > **Focus Bracket: el pedido `0x3100:0x750a` tiene palanca en el modelo, la serie de 3 sigue sin demostrarse
 > (09-12-2026, sesión P).** El emisor es `libObj` `0x67B4B0` y manda un **paquete** (`0x132374`→`0x131bcc`/`0x13228c`→`0xde480`);
 > la **clase** `0x3100` la despacha `libScalarDaemon` (`0xF9B6E`), **no** `av-cam` (que no compara `0x3100`) ni el CMP, y el id

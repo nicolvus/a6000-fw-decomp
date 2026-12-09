@@ -1838,3 +1838,42 @@ un `spc` de 1500 ms con latido y medir JPEG en la SD + `impactos_cueva.py` = `[0
   (el gancho vive en `Stage_EncodeJpeg_MainYC`, que no se ejecuta: D-43ae). Falta la traza de mensajes/montura de la cámara.
 * Pendiente `FOCUS-BRACKET-ORDEN-750A`; DIVERGENCIAS D-43aj/D-43ak/D-43al. Informe:
   [cfw-432-emulador-20261208](../reports/cfw-432-emulador-20261208.md) § «Focus Bracket — actualización 09-12-2026 (sesión P)».
+
+### Sesión Q (09-12-2026) — Focus Bracket: la `0x109` no es del modelo, la palanca encadena tras la primera toma y el eslabón es el CMP
+
+* **RE de la `0x109` contra bytes**: la puerta (`libObj` `0x67DC2A…0x67DC90`) exige 0 y el CFW 4.35 la salta (`07e0` en
+  `0x67DC7E`); los cinco publicadores de `libScalarDaemon.so` (`0xE36DE` `captureStart`, `0xE3676`, `0xE3636`,
+  `0xE35F4`, `0xF2348`) escriben 0 y el barrido de 981 `movw #0x109` no tiene ninguno con 1. El modelo no menciona
+  `0x109`/`ParamList`. Valor en la cámara: **NO_VERIFICADO** (no hay volcado de `ParameterStorage` en 146 directorios).
+* **Modelo**: parche `209-captura-orden-encadena-tras-la-toma.patch` (`a6k_orden_pide` solo encadena con `caif_tomas ≥ 1`;
+  ventana de 4 B), apagado por omisión, motor sha256 `80bbf49e…`; tres pruebas que fallan con la 208 sola y el arreglo del
+  contador de `0x1D` (leía `qemu.log` y no `qemu-trace.log`). `tests/g57`: 23 verdes.
+* **QEMU** (`build/emu435/serie435{v,w,x,y,z}`): con palanca y sin ella `S2REQ`/`EXP_READY` = 1 y **una** entrada en el
+  emisor; `CAP_REQ` 0. Los `0x1D` = 0 (36 tramas de montura); la firma de `Stage_EncodeJpeg_MainYC` no está en la DDR.
+  Hoy el JPEG no se escribe ni con ni sin palanca (D-43an) y el armado de 5 ventanas aborta por physmap (D-43ad).
+* **Próximo paso exacto**: modelar (o medir en la cámara) el consumidor de `0x3100:0x750a` **y** el CMP `0x9502`=`0xF000`
+  que consume `libObj` `0x66DE44`, que es lo único que produce la segunda entrada del emisor; sin eso la serie de 3 no
+  puede existir. Antes de volver a contar fotos, cerrar D-43an (handshake completo sin JPEG).
+
+
+### Sesión R (09-12-2026) — `Stage_EncodeJpeg_MainYC`: dónde vive, cuándo se carga y la firma de D-43ae
+
+* **La premisa de D-43ae era falsa**: la firma de 64 B de `av-cam.bin+0x385F68` no estaba en la DDR porque era la del
+  fichero de **fábrica** y el paquete instala `focus_bracket_patch`, que reescribe esos 4 B
+  (`ff f7 e2 fe` = `bl 0x438C6D30` → `f1 f2 5a f1` = `bl 0x43FB8220`). La página **sí** está residente.
+* **Bytes**: `Stage_EncodeJpeg_MainYC` = `av-cam.bin` desplazamiento `0x385E90` (VA `0x438C6E90`, cuerpo
+  `0x438C6E90..0x438C6FC2`), sin ningún `bl` que la llame (se despacha por puntero). Loader3 copia el fichero **entero**
+  (11 427 236 B) a `0x83541000` en todo arranque que carga la imagen (RAMCFG de la cámara: `\av-cam.bin`, partición 3,
+  fin `0x84140FFF`, 12 MB, modos `0x1000000`/`0x4000000`); nunca se pagina al disparar.
+* **Cámara**: tres páginas del volcado (`mem-20261020-silent`) confirman el mapa plano (`0x83803000` == fichero
+  `0x2C2000`, idénticas).
+* **Modelo**: en `build/emu435/palanca2` la ventana de `av-cam+0x1E9948` se armó en `pa=0x8372a948` y el invitado ejecutó
+  `pc=0x4372a94c` (literal `0xf90139`): mismo mapa y código corriendo. La ventana `codifica_0x438c6f68` fallaba solo por
+  los 4 B del CFW (misma corrida, `build/emu435/ruta109b/serie.json`).
+* **Arreglo**: `scripts/g57/firma_avcam.py` (base, desplazamiento ↔ VA, rangos que reescribe el CFW, ventana en
+  `0x385F6C` y ventana de la entrada) y `tests/g57/test_firma_avcam.py` (7 pruebas; fallan con la definición vieja). Falta
+  cablear `ventana_codifica()` en `serie_435.ventanas_arma` (el fichero lo está editando otra sesión).
+* **De paso**: `serie_435.AVCAM_DELTA = 0x43540E10` está `0x1F0` por debajo de la base real (la etiqueta «VA
+  `0x4372A758`» es `0x4372A94C`); los bytes vigilados eran los buenos.
+* Pendiente `EMU-AVCAM-FIRMA-207`; DIVERGENCIAS D-43ae **cerrada en la herramienta**. Informe:
+  [cfw-43ae-stage-encodejpeg-20261209](../reports/cfw-43ae-stage-encodejpeg-20261209.md).

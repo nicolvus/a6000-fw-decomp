@@ -1,3 +1,13 @@
+> **Focus Bracket: el eslabón que falta no es la `0x109` sino el CMP que rearma el tick (09-12-2026, sesión Q).** El
+> invitado **sí** ejecuta la captura del objeto con un pulso (con la palanca 208 armada y sin ella: `S2REQ` 1 y
+> `EXP_READY` 1, `build/emu435/serie435{v,y}`) y entra **una vez** en el emisor `libObj` `0x67B4B0`; la **segunda**
+> entrada la produce el CMP (`0x66DE44`: campo `0x9502` = `0xF000` → `0x131F28` en `0x66DF4E`), que en el modelo no manda
+> nadie porque la capa que consume `0x3100:0x750a` no está modelada (D-43aj). La palanca 209 hace que la 208 solo
+> encadene **después** de una toma terminada y la deja apagada por omisión. Las tramas `0x1D` siguen en 0 y el motivo
+> está medido: la página de `Stage_EncodeJpeg_MainYC` (gancho `av-cam` `0x438C6F68`) **no está en la DDR** (D-43ae).
+> Nuevas: D-43am (palanca) y D-43an (handshake completo sin JPEG, con y sin palanca). Informe
+> [cfw-432-emulador-20261208](../reports/cfw-432-emulador-20261208.md) § sesión Q.
+
 ## El S2 no pasa por el sub-micro, y la acción de captura sigue sin medir (09-12-2026, sesión L)
 
 > **La premisa «al modelo le falta el evento S2 hacia `libObj`» es falsa.** En la cámara el disparador no es una tecla

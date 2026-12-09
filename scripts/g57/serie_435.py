@@ -328,10 +328,18 @@ def arma_orden(s: K.Sesion, diario: Diario, libobj: Path, intentos: int = 20,
     return res
 
 
+#: La ventana de la palanca 208 es de **4 B** (la primera instrucción), no de 0x40: el solape de
+#: E/S de la ventana 207 se paga en cada acceso a esos bytes, y medido el 09-12-2026 el invitado
+#: pierde sus plazos con ella puesta (`build/emu435/serie435v`: `VD_Pre wait timeout` y 0 JPEG;
+#: `serie435w`: `cxd4115-wdt: watchdog expired`, reinicio y 0 `S2REQ`). Para contar entradas basta
+#: la búsqueda de la primera instrucción (`a6k_orden_pide` solo mira `off < 4`).
+TAM_ORDEN = 0x4
+
+
 def orden_ventana(libobj: Path) -> dict:
     """La ventana de la palanca 208: el emisor del pedido de captura (`0x67B4B0`)."""
     return {"etiqueta": "orden_0x67b4b0", "fichero": str(libobj), "off": EMISOR,
-            "va": EMISOR, "tam": TAM_VENTANA}
+            "va": EMISOR, "tam": TAM_ORDEN}
 
 
 def analiza_watch(texto: str, ventanas: list[dict]) -> dict:
@@ -421,6 +429,24 @@ def lee_ajustes(s: K.Sesion) -> dict:
 
 def fotos(s: K.Sesion) -> dict[str, str]:
     return K.sd_fotos(s.sd) if getattr(s, "sd", None) else {}
+
+
+def cuenta_disparos(log: str) -> dict:
+    """Los contadores del disparo, que no dependen del nombre ni del contenido del JPEG.
+
+    Cada captura deja un `S2REQ high` y un `EXP_READY high` en el modelo (handshake CAIF), y la
+    palanca 208 deja una línea por entrada en el emisor con **tres** respuestas posibles:
+
+    * `primera entrada` — la orden es la de la propia pulsación y todavía no hay ninguna toma
+      terminada: no se encadena (D-43am);
+    * `CAP_REQ` — se pide una captura más (el HLE del pedido `0x3100:0x750a`);
+    * `ya hay una toma en vuelo, se ignora` — una sola toma por pedido.
+    """
+    return {"s2req": log.count("S2REQ high"), "exp_ready": log.count("EXP_READY high"),
+            "orden": log.count("orden de captura del objeto"),
+            "orden_pide": log.count("CAP_REQ"),
+            "orden_en_vuelo": log.count("ya hay una toma en vuelo"),
+            "orden_primera": log.count("primera entrada")}
 
 
 def busca_celda(s: K.Sesion, diario: Diario, desde: int = 0x80000000,
@@ -632,14 +658,16 @@ def main(argv: list[str] | None = None) -> int:
                                                              "busquedas", "ejecutada", "delta")}
                                     for k, v in res["watch"].items()})
         res["ajustes_despues"] = lee_ajustes(s)
-        # Cada captura deja un `S2REQ high` y un `EXP_READY high` en el modelo (handshake CAIF,
-        # `qemu/hw/arm/sony_a6000.c`): es el contador de capturas que no depende del nombre ni del
-        # contenido del JPEG (D-27: la cámara reutiliza nombre y tamaño, y dos tomas idénticas dan el
-        # mismo sha256; contar JPEG por contenido subestima una serie sin movimiento de enfoque).
+        # Los contadores de la captura y de la palanca 208, leídos del `qemu.log` (ver
+        # `cuenta_disparos`): no dependen del nombre ni del contenido del JPEG (D-27: la cámara
+        # reutiliza nombre y tamaño, y dos tomas idénticas dan el mismo sha256).
         log = s.qemu_log()
-        res["disparos"] = {"s2req": log.count("S2REQ high"), "exp_ready": log.count("EXP_READY high"),
-                           "orden": log.count("orden de captura del objeto")}
-        res["tramas_lente"] = C.tramas_lente(log)
+        res["disparos"] = cuenta_disparos(log)
+        # Las tramas del bus cuerpo→objetivo van al fichero de `-trace enable=a6k_lens_frame`
+        # (`-D`), no al `qemu.log`: leer solo el segundo deja la cuenta siempre en cero y un
+        # «`tramas_1d: []`» no significaría nada. Se juntan los dos textos.
+        traza = carpeta / "qemu-trace.log"
+        res["tramas_lente"] = C.tramas_lente(log + "\n" + (traza.read_text() if traza.exists() else ""))
         res["tramas_1d"] = [t for t in res["tramas_lente"] if t.get("id") == 0x1D]
         res["klog"] = s.klog()[-6:]
         res["ulog"] = s.ulog()[-6:]

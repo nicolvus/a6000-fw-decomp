@@ -144,8 +144,9 @@ def test_la_orden_de_la_palanca_208_es_la_del_emisor():
     """La palanca 208 se arma sobre el emisor `0x67B4B0`, con el formato de la 207."""
     v = serie.orden_ventana(Path("/tmp/libObj.so"))
     assert v["off"] == 0x67B4B0
+    assert v["tam"] == serie.TAM_ORDEN == 0x4      # la primera instrucción: el solape mínimo
     assert serie.orden_arma_captura(v) == \
-        "qom-set /machine captura-orden /tmp/libObj.so:0x67b4b0:0x40:96"
+        "qom-set /machine captura-orden /tmp/libObj.so:0x67b4b0:0x4:96"
 
 
 def test_la_orden_de_armado_es_la_de_la_propiedad_207():
@@ -284,3 +285,71 @@ def test_el_filtro_de_ventanas_no_deja_armar_mas_de_las_pedidas():
     assert serie.filtra_ventanas(todas, None) == todas
     with pytest.raises(SystemExit):
         serie.filtra_ventanas(todas, "no_existe")
+
+
+# --- la palanca 208 encadena **después** de la primera toma (D-43am) ------------------------------
+# Medido el 09-12-2026: con la palanca pidiendo una captura en **cada** entrada del emisor, el pulso
+# no produce ninguna toma (`build/emu435/serie435r/serie435t`: `S2REQ high` 0).  La orden
+# `0x3100:0x750a` de la **primera** entrada es la de la propia pulsación —la capa que la consume en la
+# cámara la convierte en esa toma—, así que pedir otra ahí adelanta una captura a la del pulso.  La
+# palanca solo encadena desde que hay una toma terminada.
+
+def modelo_qemu() -> Path | None:
+    """El árbol del modelo del que sale el motor (`hw/arm/sony_a6000.c`)."""
+    import os
+    for base in (os.environ.get("A6K_MODELO"),
+                 Path.home() / ".cache/a6000-emu/emu-fidelidad/a6000-qemu",
+                 Path.home() / ".cache/a6000-emu/maq-pruebas/a6000-qemu"):
+        if base:
+            f = Path(base) / "qemu/hw/arm/sony_a6000.c"
+            if f.is_file():
+                return f
+    return None
+
+
+def test_la_palanca_208_no_encadena_antes_de_una_toma_terminada():
+    """`a6k_orden_pide` mira las tomas terminadas: sin una, la orden es la del pulso y no pide otra."""
+    fuente = modelo_qemu()
+    if fuente is None:
+        pytest.skip("no hay árbol del modelo (A6K_MODELO)")
+    texto = fuente.read_text()
+    assert "static void a6k_orden_pide" in texto
+    trozo = texto[texto.index("static void a6k_orden_pide"):]
+    trozo = trozo[:trozo.index("\n}\n") + 3]
+    assert "caif_tomas" in trozo, trozo
+    assert "primera entrada" in trozo, trozo
+
+
+def test_el_motor_del_arnes_encadena_despues_de_la_primera_toma():
+    """La regla tiene que estar en el **binario** del arnés, no sólo en el árbol del modelo."""
+    qemu = motor_del_arnes()
+    if qemu is None:
+        pytest.skip("no hay motor del arnés en $A6000_COMPLETO")
+    assert b"primera entrada" in qemu.read_bytes()
+
+
+def test_cuenta_disparos_separa_pedido_pulso_y_encadenado():
+    """El contador del arnés tiene que distinguir las tres respuestas de la palanca en `qemu.log`."""
+    log = ("sony-a6000: S2REQ high\n"
+           "sony-a6000: orden de captura del objeto (0x3100:0x750a): primera entrada (entrada 1), "
+           "la toma la pide el pulso; no se encadena todavia\n"
+           "sony-a6000: EXP_READY high\n"
+           "sony-a6000: orden de captura del objeto (0x3100:0x750a): CAP_REQ\n"
+           "sony-a6000: orden de captura del objeto (0x3100:0x750a): ya hay una toma en vuelo, "
+           "se ignora\n"
+           "sony-a6000: orden de captura del objeto (0x3100:0x750a): CAP_REQ\n")
+    r = serie.cuenta_disparos(log)
+    assert r["s2req"] == 1 and r["exp_ready"] == 1
+    assert r["orden"] == 4
+    assert r["orden_primera"] == 1 and r["orden_pide"] == 2 and r["orden_en_vuelo"] == 1
+
+
+def test_las_tramas_del_objetivo_se_leen_del_fichero_de_la_traza():
+    """`-trace … -D fichero` escribe las tramas en `qemu-trace.log`, no en `qemu.log`.
+
+    Contar `0x1D` solo en el `qemu.log` da siempre cero y un «no hay tramas» no distinguiría
+    «el gancho no corre» de «no lo estaba leyendo» (D-43ae). La corrida tiene que juntar los dos.
+    """
+    fuente = (RAIZ / "scripts/g57/serie_435.py").read_text()
+    trozo = fuente[fuente.index("tramas_lente"):fuente.index('res["tramas_1d"]')]
+    assert "qemu-trace.log" in trozo and "read_text" in trozo, trozo
