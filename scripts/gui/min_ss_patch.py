@@ -8,9 +8,15 @@ fábrica y la velocidad libre, **en la misma llamada**. Todo vive en `av-cam`: e
 en ejecución — **no hace falta nada fuera de la cámara**.
 
 Un gancho de 4 B en `0x437b0754` (`ldrh.w r3,[sl,#0x38]`, el suelo de Tv de fábrica): la cueva deja en `r3` el
-suelo efectivo, **L** o el de fábrica. Para decidir repite con L las cuentas de fábrica de `0x437b0758…0x437b0784`
-(Tv final, `r2 − (Tv − r6)`, `[AE+0x4c]` si `r1 == 0`, `[AE+0x4e]`) y compara el eje ISO resultante, con signo, con el
-suelo de la ventana `[sp,#0x10]`: si queda por debajo, el ISO pasaría del techo y se usa el suelo de fábrica.
+suelo efectivo, **L** o el de fábrica. Con la fila en `Off` (o un byte fuera de tabla) queda el de fábrica; con la
+fila activa, `r3 = L` **siempre** (4.35, ver abajo).
+
+4.34 → 4.35: la 4.34 abandonaba L cuando el eje ISO con L se quedaba por debajo de `[sp,#0x10]` (0x801 = ISO 25 600)
+—«si con L el ISO pasaría del techo, suelo de fábrica»— y ese guardián es el fallo E2 que el usuario vio en la
+cámara: **con ISO AUTO la fila no hacía nada y con ISO 25 600 fijo sí**, porque con ISO fijo el eje no se mueve y
+el guardián nunca saltaba. El tope del eje ISO ya lo pone el firmware en `0x437b07be` (`max(r2,[sp,#0x10])`, leído
+en bytes), así que con L el Sv sale `0x7ff` y la toma se subexpone: eso es lo que hace «ISO AUTO Min. SS» de
+fábrica. Medido: `build/emu434/minss/antes-despues.json` (1/125 → `out0` 0xa00 con guardián, 0x16f7 sin él).
 
 Medido en QEMU con la 4.31: la decisión corre **una vez por foto**. La versión anterior anotaba la saturación con un
 segundo gancho (`0x437b07de`) y solo la usaba en la llamada siguiente, así que la foto salía con el ISO del techo
@@ -132,9 +138,11 @@ def _asm_suelo() -> bytes:
     minss_sin4c:
         ldrh.w r5, [sl, #0x4e]
         subs r4, r4, r5                         /* 0x437b0784 */
-        ldr r5, [sp, #{SLOT_VENTANA + 24:#x}]   /* suelo de la ventana = techo de ISO */
-        cmp r4, r5
-        blt minss_fin                           /* con L el ISO pasaria del techo: suelo de fabrica */
+        /* 4.35: L manda aunque el ISO llegue al techo. El tope del eje ISO ya lo
+           pone el firmware en 0x437b07be (max(r2,[sp,#0x10]), 0x801 = ISO 25600):
+           con L el Sv sale 0x7ff y la toma se subexpone, que es lo que hace la
+           camara con ISO AUTO Min.SS. Antes se abandonaba L y la velocidad volvia
+           al suelo de fabrica: el fallo E2 que vio el usuario. */
         mov r3, r0                              /* suelo = L */
     minss_fin:
         pop {{r0, r1, r2, r4, r5, pc}}

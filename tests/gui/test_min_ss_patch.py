@@ -43,18 +43,32 @@ def test_off_y_byte_fuera_de_tabla_son_de_fabrica():
     assert M.emular(opcion=9, **OSCURA) == fabrica         # byte fuera de la tabla ⇒ Off
 
 
-def test_sin_margen_de_iso_la_velocidad_queda_de_fabrica():
-    """La escena de QEMU: con cualquier L el ISO tendría que pasar del techo (Sv = 0x7ff), así que la salida es la de
-    fábrica en la misma llamada. Antes la marca de saturación solo valía para la llamada siguiente y la foto colgaba."""
+def test_iso_auto_con_el_iso_en_el_techo_el_limite_manda():
+    """E2: en el extremo oscuro de QEMU, L manda **aunque** el ISO llegue al techo.
+
+    Es el fallo que vio el usuario en la cámara (4.34): con ISO AUTO la «Vel. mín. A» no se
+    respetaba y con ISO 25 600 fijo sí.  La causa está en bytes: el guardián del eje ISO
+    abandonaba L cuando `r2 − (Tv(r3) − r6) − [AE+0x4c] − [AE+0x4e] < [sp,#0x10]` (0x801 = ISO
+    25 600).  En este estado el extremo lento (30 s, ISO 100) pide 9 EV de golpe, el ISO no cabe
+    y la fila quedaba en nada.  Ahora el suelo es L y el firmware acota el eje ISO en 0x437b07be
+    (`max(r2,[sp,#0x10])`): `out2` = 0x7ff, o sea ISO 25 600, con la toma subexpuesta — que es
+    lo que hace «ISO AUTO Min. SS» de fábrica.  Sin el arreglo este test falla con la salida de
+    fábrica (`out0` = 0xa00 y `out2` = 0).
+    """
     fabrica = M.emular(con_parche=False, **QEMU)
+    assert fabrica[0] == 0x0A00 and fabrica[2] == 0
     for opcion in range(1, len(M.OPCIONES)):
-        assert M.emular(opcion=opcion, **QEMU) == fabrica, M.OPCIONES[opcion]
+        out = M.emular(opcion=opcion, **QEMU)
+        assert out[0] == M.OPCIONES[opcion][1], M.OPCIONES[opcion]
+        assert out[0] > fabrica[0], M.OPCIONES[opcion]
+        assert out[2] == 0x7FF, M.OPCIONES[opcion]          # ISO al techo, no «de fábrica»
 
 
 def test_con_margen_sube_la_velocidad_sin_tocar_el_techo_del_iso():
     out = M.emular(opcion=3, **OSCURA)                                  # 1/125: el ISO tiene margen
     assert out[0] == L125 and out[2] < 0x7FF
-    assert M.emular(opcion=6, **OSCURA) == M.emular(con_parche=False, **OSCURA)   # 1/1000 no cabe: de fábrica
+    out = M.emular(opcion=6, **OSCURA)                                  # 1/1000: ya no cabe, pero L manda
+    assert out[0] == L1000 and out[2] == 0x7FF
 
 
 def test_el_limite_se_lee_del_backup_y_se_cachea():
@@ -135,4 +149,4 @@ def test_el_avcam_del_paquete_lleva_el_parche_y_se_comporta():
     assert av[M.CUEVA - M.BASE:M.CUEVA - M.BASE + len(M.cueva())] == M.cueva()
     assert M.emular(opcion=0, **OSCURA, datos=av)[0] == 0x1400          # Off = de fábrica
     assert M.emular(opcion=3, **OSCURA, datos=av)[0] == L125            # límite aplicado
-    assert M.emular(opcion=3, **QEMU, datos=av) == M.emular(con_parche=False, **QEMU)   # sin margen de ISO: de fábrica
+    assert M.emular(opcion=3, **QEMU, datos=av)[0] == L125              # sin margen de ISO: L manda (4.35)
