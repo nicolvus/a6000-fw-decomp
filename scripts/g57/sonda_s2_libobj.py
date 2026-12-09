@@ -38,8 +38,9 @@ TROZO = 0x4000000
 def sesion(carpeta: Path, *, watch: str = "", lecturas: int = 0) -> K.Sesion:
     """`watch`: lista `PA:tam` de la palanca `A6K_WATCH_CALIDA` (se pasa por `env_extra`, D-43w).
 
-    Se arranca con `accel="single"`: el reparto multihilo de TCG de este modelo pide ~2 GB y con la
-    máquina cargada el OOM mata QEMU (`build/emu435/s2-pulsa1/vm/qemu.log`: código -9 a los 8,8 s).
+    Con `watch`, se arranca con `-accel tcg,thread=multi,tb-size=64`: el solape de E/S fuerza salida
+    del TB en cada acceso y con la caché por defecto QEMU pasó de 1,2 a 2,05 GB y el OOM del anfitrión
+    lo mató a los 8 s (`build/emu435/s2-pulsa{1,2}/vm/qemu.log`, D-43ab).
     """
     env = {}
     if watch:
