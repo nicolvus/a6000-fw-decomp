@@ -67,3 +67,18 @@ def test_ninguna_otra_libreria_publica_0x109():
     for ruta, n in esperado.items():
         assert cuentas[ruta] == n, (ruta, cuentas.get(ruta))
     assert sum(cuentas.values()) == 376, sum(cuentas.values())   # 375 en el informe del 09-12-2026 (una más aquí: revisado)
+
+
+def test_barrido_de_todo_el_firmware():
+    """`--todo`: 981 `movw #0x109` en todo el firmware extraído y 9 en `libScalarDaemon.so`.
+
+    Es la cifra que sostiene «ningún binario escribe `0x109 = 1`»; si alguien cambia el barrido o la
+    fuente, este test lo dice en vez de dejar el informe citando un número que ya no sale.
+    """
+    import propiedad_109 as P
+
+    if not P.TODO.is_dir():
+        pytest.skip("falta el firmware extraído")
+    cuenta = P.cuenta(P.TODO)
+    assert sum(cuenta.values()) == 981
+    assert cuenta["0700_part_image/dev/nflasha15_unpacked_unpacked/lib/libScalarDaemon.so"] == 9

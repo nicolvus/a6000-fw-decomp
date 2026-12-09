@@ -15,6 +15,12 @@ Método (todo contra bytes del `/usr` de la 3.21, que es la base del 4.34/4.35):
 
 Uso:
     python3 scripts/g57/propiedad_109.py [--usr RUTA]
+    python3 scripts/g57/propiedad_109.py --todo        # todo el firmware extraído, no solo /usr
+
+`--todo` barre `firmware/extracted/fw321/firmware.tar_unpacked` entero (incluye `av-cam.bin`, el
+`nflasha15` sin desempacar y los `.so`): 981 coincidencias el 12-12-2026, y en `libScalarDaemon.so`
+solo las nueve de la tabla. Sirve para decir «no hay productor de 1 en **ningún** binario», no solo
+en `/usr`.
 """
 from __future__ import annotations
 
@@ -22,7 +28,8 @@ import argparse
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[2]
-USR = RAIZ / "firmware/extracted/fw321/firmware.tar_unpacked/0700_part_image/dev/nflasha15_unpacked_unpacked"
+TODO = RAIZ / "firmware/extracted/fw321/firmware.tar_unpacked"
+USR = TODO / "0700_part_image/dev/nflasha15_unpacked_unpacked"
 VALOR = 0x109
 
 # Los nueve `movw #0x109` de `libScalarDaemon.so` y qué hace cada uno (desensamblado; informe
@@ -72,7 +79,10 @@ def cuenta(usr: Path = USR) -> dict[str, int]:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--usr", type=Path, default=USR)
+    ap.add_argument("--todo", action="store_true", help=f"barre todo {TODO.name} (incluye av-cam y el nflasha15 sin desempacar)")
     a = ap.parse_args(argv)
+    if a.todo:
+        a.usr = TODO
     total = 0
     for ruta, n in cuenta(a.usr).items():
         print(f"{n:4d}  {ruta}")
