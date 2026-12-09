@@ -48,5 +48,11 @@ Esperas: nunca `pgrep -f` con un patrón que aparezca en el propio comando; espe
 15. `ae_serie_arranques.py --puntos puntos.json` — la misma serie con **un arranque por punto** (ver D-43q: la
     captura sólo da una toma por sesión). Espera a que el servidor escuche antes de `listo` y apaga QEMU al final de
     cada punto.
+17. `libobj_sonda.py RAM.bin --pa PA --libobj F --parcheado F` — busca en la RAM del invitado (volcado con
+    `pmemsave`) las dos firmas de `libObj` y devuelve el **PA y la base** de cada copia. Medido el 09-12-2026: el
+    módulo está cargado **dos veces con bases distintas** (`0x47DCB000` para el texto del portón, `0x493CB000` para el
+    de la cueva de la serie), y un punto de ruptura puesto en una sola base no ve el código del otro invitado. Con
+    `sitios(base)` salen las VAs de la entrada, la lectura de `0x109`/`0x265`, los dos sitios del disparo y el emisor
+    (`reports/focus-bracket-serie-emu-20261209.md` §2).
 16. `ae_atasco.py SESION --fotos N` — acota el atasco de la captura: por disparo guarda dos capturas separadas 3 s
     (¿pantalla congelada?), el par publicado y el pase del OPD. La prueba de humo de la 4.35 depende de esto.

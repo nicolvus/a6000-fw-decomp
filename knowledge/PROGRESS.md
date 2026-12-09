@@ -1719,3 +1719,27 @@ poke (queda la ventana de 2 B), la corrida `ae-m3` da el par de la escena clara 
 Nuevo y acotado: la captura sólo da **una** toma por arranque (D-43q; kernel en reposo, `ulog` parado) y el evento
 de traza `cxd_sa_command` **mata QEMU** (D-43r). NO_VERIFICADO: escala absoluta `k` (D-43s), ISO fijo 25 600
 (AE-EMU-ISO) y la escena tenue (AE-EMU-TENUE). [Informe](../reports/ae-m3-medida-escena-20261209.md).
+
+## Sesión H — Focus Bracket: la 0x109 por bytes, `libObj` en dos bases y el «atasco» que era el ahorro de energía (09-12-2026)
+
+Cae el diagnóstico del 4.32: **`0x109` no puede valer 1 en el disparo**. Los cinco sitios que la escriben en
+`libScalarDaemon.so` (`0xE35F4`, `0xE3636`, `0xE3676`, `0xE36FE` = `captureStart`, `0xF2348`) lo hacen con **0** y
+`captureStart` emite `issueEvent(3,7)` justo después; los otros cuatro son lectores/`cmp`. Barrido de los 375
+`movw #0x109` del `/usr`: ningún productor de 1. `movw #0x750a` sólo en `libObj` (`0x67B4B0`): no hay «ruta fuera de
+`libObj`». **`libObj` sí es observable con el gdbstub, pero la imagen no es lineal**: en el mismo attach el texto del portón
+está en PA `0x88448BF0` → VA `0x48448BF0` (base `0x47DCB000`) y la cueva en PA `0x8962FED8` → VA `0x4962FED8`
+(base `0x493CB000`), así que con la base del texto la cueva caería en `0x4802FED8` (rodata) y **la rama relativa
+del parche no la alcanza** (D-43v). La base `0x5A84000` de los informes viejos no existe. Con «Focus Bracket» = 3 y Grueso, **cuatro capturas con JPEG y cero
+impactos** en la entrada `0x67DBF0`, la lectura de `0x109`, los sitios `0x67DD50/58`, el emisor y el CMP: el pulso
+del emulador no pasa por esa función (falta control positivo `0x437B061C` para darlo por medido; D-43u).
+**D-43q corregida**: no había atasco de captura, era el ahorro de energía (suspende a los ~94 s, apaga a los ~118 s
+y no vuelve con `s`/`o`); con latido, **cuatro pulsos = cuatro JPEG en un arranque**. `Stage_EncodeJpeg` sigue sin
+ejecutarse (D-43g), así que la trama `0x1D` no sale. Herramientas: `scripts/emu_pruebas/libobj_sonda.py` +
+`tests/emu/test_libobj_sonda.py` (8 verdes; 56 en `tests/g57`+sonda), ruff limpio, QEMU apagada.
+[Informe](../reports/focus-bracket-serie-emu-20261209.md).
+
+**Próximo paso exacto:** una corrida en QEMU con dos condiciones a la vez — control positivo en `0x437B061C`
+(una vez por foto) y los seis sitios de `libObj` a cero (`0x48448BF0/0x48448C36/0x48448D50` y
+`0x49A48BF0/0x49A48C36/0x49A48D50`) — con el latido del §3 del informe para que no suspenda; si el control
+impacta y los seis no, D-43u queda medida y la serie deja de tener sentido en QEMU hasta que la cámara diga qué
+función recorre el disparo.

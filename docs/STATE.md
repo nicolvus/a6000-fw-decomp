@@ -867,3 +867,32 @@ Informe: `reports/ae-medida-escena-emulador-20261209-b.md`.
 ventana del 204 servía `+0x1C` de `0x43F79F94`, que **no** es el objeto de la AE. Falta la lectura de
 esos cuatro campos en la cámara (D-43m, `AE-EMU-TOPE`). Informe:
 `reports/ae-tope-y-palancas-20261209.md`.
+
+## Focus Bracket y `libObj` en la máquina completa (09-12-2026, sesión H)
+
+**La propiedad `0x109` (`PARAMID_STS_SPINAL`) no puede valer 1 en el disparo.** Los cinco sitios que la
+escriben en `libScalarDaemon.so` (`0xE35F4`, `0xE3636`, `0xE3676`, `0xE36FE` = `captureStart`, `0xF2348`)
+lo hacen con **0**, y `captureStart` emite `issueEvent(3,7)` inmediatamente después; los otros cuatro
+sitios son lectores o `cmp` de despacho. El barrido de bytes del `/usr` (375 `movw #0x109`) **no tiene
+ningún productor de 1**. La lectura «`0x109` = 1, línea `0x174`» del informe del 4.32 y su «la orden
+`0x750a` viene de otra biblioteca» quedan **superadas**: `movw #0x750a` sólo existe en `libObj` y el
+emisor es `0x67B4B0`.
+
+**`libObj` sí es observable con el gdbstub, pero la imagen no es lineal.** En el mismo attach, el prólogo
+de `pvt_ActionExeCaptureStart` (`0x67DBF0`) está en PA `0x88448BF0` → VA `0x48448BF0` (base
+`0x47DCB000`) y la cueva de la serie (`0x264ED8`) en PA `0x8962FED8` → VA `0x4962FED8` (base
+`0x493CB000`); con la base del texto, la cueva caería en `0x4802FED8`, que es rodata. La base
+`0x5A84000` de los informes anteriores no existe, y **la rama relativa del parche no alcanza la cueva
+en esta imagen** (D-43v). Sonda y pruebas: `scripts/emu_pruebas/libobj_sonda.py`, `tests/emu/test_libobj_sonda.py`
+(D-43f, `ACOTADA`).
+
+**El pulso hace la foto sin pasar por `pvt_ActionExeCaptureStart`:** cuatro capturas con JPEG y cero
+impactos en la entrada, la lectura de `0x109`, los sitios `0x67DD50/58`, el emisor y el CMP de captura,
+en las dos bases (D-43u, `ABIERTA`; falta el control positivo `0x437B061C` en la misma corrida).
+
+**«Una toma por arranque» era el ahorro de energía, no la captura:** sin teclas el invitado suspende a
+los ~94 s (`Suspending console(s)`) y apaga a los ~118 s (`sub-micro power off (factor 8, warm)`), y
+**no vuelve** con `s` ni con `o`. Con un latido de medio disparo cada 22 s, **cuatro pulsos = cuatro
+JPEG en un arranque** (`DSC03046…03050`). D-43q pasa a `ACOTADA` con la causa corregida y la
+suspensión sin vuelta queda como D-43t (`ABIERTA`). Un `spc` de 200–400 ms disparó 1 de 3 veces y con 1500 ms 4 de 4: conviene el pulso largo y comprobar el contador de la SD.
+Informe: `reports/focus-bracket-serie-emu-20261209.md`.
