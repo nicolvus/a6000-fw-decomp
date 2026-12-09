@@ -1,3 +1,18 @@
+## El S2 no pasa por el sub-micro, y la acción de captura sigue sin medir (09-12-2026, sesión L)
+
+> **La premisa «al modelo le falta el evento S2 hacia `libObj`» es falsa.** En la cámara el disparador no es una tecla
+> del sub-micro: `input.ko` no tiene filas de S1/S2 y **`av-cam` lee los pins** (`p0.1`/`p1.5` + `p0.11`/`p0.13`), rebota
+> y publica `0x1F1`/`0xA7` en la cola OSAL **`0x7A0020`**, que es la que recibe `libObj` `InfraInput` (`0x806B24`) y de
+> donde la vista saca `0x15010030` (`ISV_KEY_S2`). El modelo ya mueve esos cuatro pins (`a6k_shutter`) y sus IRQ
+> (122/132/134/142) con los niveles de reposo correctos, así que no hay que modelar ningún evento del sub-micro para
+> el S2. `0x109`: los dos únicos publicadores de `libScalarDaemon.so` (`captureStart` `0xE36DE`, `captureStop` `0xE3656`)
+> escriben **0** y solo condicionan `0x265`; no hay `bl` a `captureStart` (es virtual, ruta de la API), así que `0x109`
+> no es divergencia. Lo que **no** está medido es si con un pulso se ejecuta `pvt_ActionExeCaptureStart`: el watchpoint
+> físico `A6K_WATCH_CALIDA` (sin el `gdbstub`, D-43u) funciona, pero **la PA de las páginas de `libObj` cambia en cada
+> arranque** (`0x8AC26BF0` → `0x8A345BF0`) y la palanca solo se arma al inicializar; hace falta armarla en caliente. Un
+> pulso en la 4.35 = 1 JPEG, 1 `S2REQ`, 0 tramas `0x1D`. Divergencias D-43aa (premisa corregida), D-43ab (nueva, OOM),
+> D-43v (corregida). Informe [focus-bracket-s2-puente-20261209](../reports/focus-bracket-s2-puente-20261209.md).
+
 ## 4.35 en QEMU: la pantalla de disparo y la ruta real del disparo (12-12-2026, medido)
 
 > **El bloqueo de la 4.35 no era PlayMemories ni `/setting`.** La pantalla que `completa.negra()` llamaba negra es la
