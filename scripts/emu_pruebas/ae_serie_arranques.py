@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 import time
@@ -67,21 +68,64 @@ def ocr(png: Path) -> str:
     return " ".join(r.stdout.split())
 
 
-def un_punto(p: dict, k: int) -> dict:
-    nombre = p["nombre"]
-    extra = LEVERS if p.get("levers", "on") == "on" else ""
+def _brillo(png: Path) -> float:
+    from PIL import Image, ImageStat
+    return ImageStat.Stat(Image.open(png).convert("L")).mean[0]
+
+
+def _extra(p: dict) -> str:
+    return (LEVERS if p.get("levers", "on") == "on" else "").strip()
+
+
+def _arranca(nombre: str, p: dict, snap: str | None = None) -> bool:
+    """Lanza la sesión (`snap` = arranque desde snapshot) y espera a que escuche; False si no llega."""
+    env = {**os.environ, **({"SNAP": snap} if snap else {})}
     subprocess.run(["sh", str(RAIZ / "scripts/emu_pruebas/arranca_ae.sh"), nombre,
-                    p["escena"], str(p.get("k", 113)), extra.strip()],
-                   capture_output=True, text=True, timeout=180, check=False)
+                    p["escena"], str(p.get("k", 113)), _extra(p)],
+                   capture_output=True, text=True, timeout=180, check=False, env=env)
     # `arranca_ae.sh` lanza el servidor y vuelve: hay que esperar a que escuche, o `listo`
     # se come un «Connection refused» y deja una QEMU huérfana arrancando (medido: 8 en 20 s).
     srv_log = EMU / nombre / "srv.log"
     fin = time.time() + 120
     while time.time() < fin:
         if srv_log.is_file() and "escuchando" in srv_log.read_text(errors="replace"):
-            break
+            return True
         time.sleep(1)
+    return False
+
+
+def prepara_snap(p: dict, snap: str) -> bool:
+    """Un arranque en frío hasta `listo` (antes de escribir Min.SS), guarda la cámara en `snap` y la para."""
+    nombre = f"{snap}-base"
+    _arranca(nombre, p)
     r = ae_api.api(nombre, {"cmd": "listo", "tope": 240}, tope=280)
+    destino = EMU / snap
+    destino.mkdir(parents=True, exist_ok=True)
+    g = ae_api.api(nombre, {"cmd": "guardar", "mig": str(destino / "estado.mig")}) if r.get("ok") else {}
+    ok = bool(g.get("ok") and g.get("completado"))
+    if ok:
+        for f in ("camara.nand", "sd.img"):
+            subprocess.run(["cp", "--reflink=auto", str(EMU / nombre / f), str(destino / f)], check=True)
+    ae_api.api(nombre, {"cmd": "parar"})
+    time.sleep(3)
+    return ok
+
+
+def un_punto(p: dict, k: int, snap: str | None = None) -> dict:
+    nombre = p["nombre"]
+    if snap:
+        _arranca(nombre, p, snap)
+        r = ae_api.api(nombre, {"cmd": "estado"})
+        # Medido el 09-12-2026: con sensor y palancas 202-206 el estado restaurado llega con la pantalla negra (solo el
+        # icono del modo) y sin medida: faltan vmstate de aif/dmac/mdma/vph y de los campos nuevos del OPD. Se detecta.
+        cap = ae_api.api(nombre, {"cmd": "captura", "nombre": f"{k:02d}-restaurada"})
+        if cap.get("ok") and _brillo(Path(cap["png"])) < 20:
+            ae_api.api(nombre, {"cmd": "parar"})
+            time.sleep(3)
+            return {"punto": nombre, "error": "snapshot restaurado con la pantalla negra (ver EMU-434-SNAPSHOT-AE)"}
+    else:
+        _arranca(nombre, p)
+        r = ae_api.api(nombre, {"cmd": "listo", "tope": 240}, tope=280)
     if not r.get("ok"):
         ae_api.api(nombre, {"cmd": "parar"})
         time.sleep(3)
@@ -119,15 +163,30 @@ def un_punto(p: dict, k: int) -> dict:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--puntos", required=True)
+    ap.add_argument("--snapshot", action="store_true", help="EXPERIMENTAL, no válido con sensor y palancas AE (EMU-434-SNAPSHOT-AE): arranca desde snapshot los puntos con la misma escena, k y palancas")
     a = ap.parse_args()
     puntos = json.loads(Path(a.puntos).read_text())
     carpeta = EMU / (puntos[0].get("sesion") or "ae-serie-arranques")
     (carpeta / "serie-arranques").mkdir(parents=True, exist_ok=True)
     destino = carpeta / "serie-arranques"
     (destino / "puntos.json").write_text(json.dumps(puntos, indent=1))
+    # Puntos que comparten escena, k y palancas parten del mismo estado: una sola vez en frío (con `--snapshot`) y el
+    # resto, y también el primero, desde el snapshot (7 s en vez de ~90 s). Los grupos de un solo punto van en frío.
+    grupos: dict[tuple, list[int]] = {}
+    for i, p in enumerate(puntos):
+        grupos.setdefault((p["escena"], p.get("k", 113), p.get("levers", "on"), p.get("f")), []).append(i)
+    snaps: dict[int, str] = {}
+    if a.snapshot:
+        for g, idx in enumerate(v for v in grupos.values() if len(v) > 1):
+            nombre = f"{puntos[0].get('sesion') or 'ae-serie-arranques'}-snap{g}"
+            if prepara_snap(puntos[idx[0]], nombre):
+                snaps.update({i: nombre for i in idx})
+            else:
+                print(f"snapshot {nombre}: no se pudo guardar; esos puntos van en frío", flush=True)
     filas = []
     for k, p in enumerate(puntos):
-        fila = un_punto(p, k)
+        fila = un_punto(p, k, snaps.get(k))
+        fila["arranque"] = "snapshot" if k in snaps else "frio"
         filas.append(fila)
         (destino / "resultados.json").write_text(json.dumps(filas, indent=1, ensure_ascii=False))
         print(json.dumps(fila, ensure_ascii=False)[:700], flush=True)

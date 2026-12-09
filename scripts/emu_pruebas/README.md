@@ -73,3 +73,9 @@ Esperas: nunca `pgrep -f` con un patrón que aparezca en el propio comando; espe
     0 `watchdog expired`, `build/emu434/snap-rest/`). Vale solo con los mismos `props`, `EXTRA`, `SENSOR` y `MODE_DIAL` que al guardar y
     con la NAND/SD de ese instante (los copia `snapshot.sh`). No sirve para instalar por USB ni para la escalera (es el trabajo en sí).
     Cada `BASE` pesa ~750 MB: bórrala al acabar.
+    **Series con sensor y palancas AE (`ae_serie_arranques.py --snapshot`, `SNAP=… arranca_ae.sh`): NO válidas todavía.** Medido el 09-12-2026
+    (`maq-ae`, NAND 4.35, escena `clara.png`): el estado restaurado llega con la pantalla negra (solo el icono del modo, brillo medio 0,3 frente
+    a 181 en frío) y sin medida (`pl_74 = 0`); la serie tardó 5 min 17 s, no menos. Causa probable: sin `vmstate` en `aif`/`dmac`/`mdma`/`vph`
+    y en los campos que añaden 202–206 al `opd` (el 194 solo cubre otros 20 dispositivos). La opción queda como experimental y descarta el punto
+    con error si la pantalla vuelve negra. `corte_bateria.py` no se migra: parte de una instalación por USB y de arranques en frío tras el corte,
+    que son el objeto de la prueba.

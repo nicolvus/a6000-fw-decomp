@@ -23,7 +23,15 @@ E=$R/build/emu434
 D=$E/$N
 mkdir -p "$D"
 NAND="${NAND:-$E/usb/escalera.nand}"
-cp --reflink=auto "$NAND" "$D/camara.nand"
+# SNAP=CARPETA (de snapshot.sh o ae_serie_arranques.py): NAND/SD y estado de la cámara guardados; arranca con -incoming,
+# sin `listo`. Mismas escena, K y EXTRA_ADICIONAL que al guardar.
+if [ -n "$SNAP" ]; then
+  cp --reflink=auto "$E/$SNAP/camara.nand" "$D/camara.nand"
+  [ -f "$E/$SNAP/sd.img" ] && cp --reflink=auto "$E/$SNAP/sd.img" "$D/sd.img"
+  export RESTAURA="$E/$SNAP/estado.mig"
+else
+  cp --reflink=auto "$NAND" "$D/camara.nand"
+fi
 cd /home/nicolas/Documents/a6000/work/auditoria-427-codex
 SENSOR="$R/$ESCENA" \
 EXTRA="-global cxd90014-opd.medida=file:$D/vm/sensor.pgm -global cxd90014-opd.medida-escala=16 -global cxd90014-opd.medida-ae=on -global cxd90014-opd.medida-ae-k=$K -trace enable=cxd_opd_medida $EXTRA_MAS" \
