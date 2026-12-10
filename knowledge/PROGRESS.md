@@ -1,3 +1,30 @@
+## El autodisparador: del pedido de captura a `pvt_ActionSelfTimer`, y por qué no dispara en QEMU (13-12-2026)
+
+Cadena entera en `libObj`, **76/76 eslabones** verificados por bytes con `scripts/rea_autodisparador/cadena.py`
+(`reports/evidence/autodisparador-20261213/cadena.json`): `0x67DBF0` (pedido de captura; ya medido en QEMU con un
+pulso) pone `[+0x1b4]=1` y envía `(0x3100,0x753e)` con el modo en `0x9572` (`0x67DA78`); el consumidor es
+`SeqSelfTimerReq` `0xAF3C30` (capa CamUser/CamMgr, que lo reenvía por `[obj+0xc]`); el CMP `0x66DE44` arma cuando
+`0x9502 = 0xF000` **y** `[+0x1b4] == 1`: pone `[+0x1b8]=0` y programa el `TimerEvent` de `[+0x268]`
+(`TimerEvent::schedule` `0x7F01B4` → `timeGetNow`+`timeAddMS`, `TimerManager::add`); al vencer, el callback
+**`0x7F00CC`** (ranura `.got` `0x10343E0` = `0x007f00cd`) copia el `Event` y lo encola (`0x7F0102 bl 0x7F4A60`) para
+`AppSystem::dispatch` `0x7EED0C`. El tick es la **acción 0x25** del `tbh` de 151 casos de `0x69C608`
+(`cmp r1,#0x96` en `0x69C60E`, tabla `0x69C618`, entrada `0x25` en `0x69C662` = `2b 01` → `0x69C86E`), cuyo cuerpo
+hace `b.w 0x69A82C` y ese thunk `b.w 0x67E234`; la función suma `[+0x1b8] += [+0x1a0]`, rearma mientras
+`[+0x1bc] > [+0x1b8]` (`0x67E2D8 bl 0x131F28`) y al llegar llama a `0x67B4B0`, que emite `(0x3100, 0x750a)`.
+**La rama depende del ajuste de Backup `0x0107010E`** (`0x67DD32`/`0x67DD36` `cmp r3,#2`; `00`/`01`/`04` =
+10/2/3 s) y **la NAND del emulador lo tiene en `02`** (leído de vuelta en tres corridas) ⇒ no es un fallo de
+código. Correcciones: los «llamantes» `0x67E2F6/0x67E320` son dos `bl 0x67b4b0` dentro de la función (el llamante
+real es `0x69A834`); el id es `0x107010E`, no `0x1070107` (High ISO NR); las constantes de modo son 10/2/**3** s.
+Sesión REA única sobre `libObj` (314,6 s): aportó el «sin llamantes directos» y «sin xref a la ranura de vtable
+`0x101417C`», pero sus fronteras de función no coinciden con `.ARM.exidx` (`0x66DE44`, `0x67DFF8` y `0x6899DC`
+no son procedimiento para Ghidra). [Informe](../reports/rea-autodisparador-20261213.md).
+
+Próximo paso exacto: (1) en QEMU, una corrida con `qom-set /machine backup 107010E=00` **antes** de que el invitado
+lo lea y `TRACEFN=67dbf0,67da78,66de44,67e234` con `TRACEREP=1` y `TRACEDEREF=r0:19c:1,r0:1b4:1` (hace falta montar
+el arnés G22: `sh scripts/gui/harness/setup.sh analysis/gui/g22/harness`, hoy sin `vmlinuz`/`base.cpio.gz`); (2) en
+la cámara y solo lectura, los ids de Backup `0x0107010E`, `0x010708FF` y `0x01070900` con el autodisparador en 10 s
+y en Off (`pedido-datos-camara-20261212.md` §7).
+
 ## El disparador del ack del `0x753f`: el volcado de estado y su «primer id ausente» (13-12-2026)
 
 Cerrada por bytes la última pregunta del 12-12: el bloque `0x6922A8` no contesta a un mensaje entrante. `libObj

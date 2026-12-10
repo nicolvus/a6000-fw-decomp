@@ -78,3 +78,23 @@ hará sin autorización expresa; no hay SWD ni instalación en la cámara.**
 - **Qué se obtiene**: los dos únicos datos de las filas 10 y 11 que no están en ningún binario; con ellos
   la palanca 210 se puede sustituir por el camino de fábrica y el `inferencia` de la compensación de `Tv`
   se convierte en medida.
+
+## 7. El autodisparador: el modo que la cámara tiene guardado (cierra la fila 15 de la matriz)
+
+- **Qué falta**: el valor de Backup **`0x0107010E`** (modo del autodisparador) y sus dos compañeros
+  `0x010708FF` (intervalo, periodo del tick) y `0x01070900` (repetición). Es lo que decide si la rama del
+  autodisparador existe: `0x67DD32` lee la copia `[+0x19c]` y `0x67DD36` hace `cmp r3,#2`
+  (`02` = sin autodisparador; `00` = 10 s, `01` = 2 s, `04` = 3 s, por las constantes `0x67E174`/`0x67E17A`/
+  `0x67E180` de `0x67DFF8`). En el emulador vale `02` (leído de vuelta en tres corridas), y **eso** es lo que
+  impide que `pvt_ActionSelfTimer` `0x67E234` se ejecute. El resto de la cadena está en bytes
+  ([`rea-autodisparador-20261213.md`](rea-autodisparador-20261213.md), 76/76 eslabones).
+- **Orden exacta (solo lectura)**:
+  1. `nd C`/lectura de Backup de los ids `0x0107010E`, `0x010708FF` y `0x01070900` en una NAND real (o el
+     volcado de `ParameterStorage` que ya se pide en §2), con el autodisparador en **10 s** y en **Off**.
+  2. Con la cámara en 10 s, una pulsación y la traza de la cola del `AppSystem` sobre las entradas
+     `0x67DBF0`, `0x67DA78`, `0x66DE44` y `0x67E234` (en el arnés: `TRACEFN=67dbf0,67da78,66de44,67e234`
+     con `TRACEREP=1` y `TRACEDEREF=r0:19c:1,r0:1b4:1`).
+- **Qué se obtiene**: con el valor de `0x0107010E` en la cámara, la fila 15 pasa de `NO_VERIFICADO` a
+  `IDÉNTICO`/`EXPLICADO` según lo que haga la traza; y en QEMU la palanca es la misma que ya usa el arnés para
+  otros ajustes (`qom-set /machine backup 107010E=00` antes de que el invitado lo lea). Sin ese valor, cualquier
+  conclusión sobre el autodisparador en la cámara es una analogía, y este proyecto no las admite.

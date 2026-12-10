@@ -1,0 +1,686 @@
+[
+{
+"va": "0x688778",
+"fichero": "0x688778",
+"bytes": "0e010701",
+"esperado": "0e010701",
+"decod": "",
+"nota": "Backup 0x0107010e (= 0x107010e) = modo del autodisparador",
+"ok": true
+},
+{
+"va": "0x68877c",
+"fichero": "0x68877c",
+"bytes": "ff080701",
+"esperado": "ff080701",
+"decod": "",
+"nota": "Backup 0x010708ff (= 0x10708ff) = INTERVAL",
+"ok": true
+},
+{
+"va": "0x688780",
+"fichero": "0x688780",
+"bytes": "00090701",
+"esperado": "00090701",
+"decod": "",
+"nota": "Backup 0x01070900 (= 0x1070900) = REPEAT",
+"ok": true
+},
+{
+"va": "0x689a0a",
+"fichero": "0x689a0a",
+"bytes": "40f24911",
+"esperado": "40f24911",
+"decod": "movw r1, #0x149",
+"nota": "ParamList 0x149 = SELF_TIMER_MODE",
+"ok": true
+},
+{
+"va": "0x689a2c",
+"fichero": "0x689a2c",
+"bytes": "4ff4a571",
+"esperado": "4ff4a571",
+"decod": "mov.w r1, #0x14a",
+"nota": "ParamList 0x14a = INTERVAL",
+"ok": true
+},
+{
+"va": "0x689a52",
+"fichero": "0x689a52",
+"bytes": "40f20d21",
+"esperado": "40f20d21",
+"decod": "movw r1, #0x20d",
+"nota": "ParamList 0x20d = REPEAT",
+"ok": true
+},
+{
+"va": "0x689a7a",
+"fichero": "0x689a7a",
+"bytes": "40f26a21",
+"esperado": "40f26a21",
+"decod": "movw r1, #0x26a",
+"nota": "ParamList 0x26a = WITH_DRIVE_MODE",
+"ok": true
+},
+{
+"va": "0x67dbf4",
+"fichero": "0x67dbf4",
+"bytes": "d749",
+"esperado": "d749",
+"decod": "ldr r1, [pc, #0x35c]",
+"nota": "0x67DBF0: cadena de traza «TIMER_REQ_CMD»",
+"ok": true
+},
+{
+"va": "0x67dd32",
+"fichero": "0x67dd32",
+"bytes": "d4f89c31",
+"esperado": "d4f89c31",
+"decod": "ldr.w r3, [r4, #0x19c]",
+"nota": "lee el MODO (copia de Backup)",
+"ok": true
+},
+{
+"va": "0x67dd36",
+"fichero": "0x67dd36",
+"bytes": "022b",
+"esperado": "022b",
+"decod": "cmp r3, #2",
+"nota": "modo 2 = sin autodisparador",
+"ok": true
+},
+{
+"va": "0x67dd38",
+"fichero": "0x67dd38",
+"bytes": "56d1",
+"esperado": "56d1",
+"decod": "bne #0x67dde8",
+"nota": "modo != 2 -> rama del autodisparador",
+"ok": true
+},
+{
+"va": "0x67de2a",
+"fichero": "0x67de2a",
+"bytes": "0121",
+"esperado": "0121",
+"decod": "movs r1, #1",
+"nota": "estado = 1 (armado)",
+"ok": true
+},
+{
+"va": "0x67de2c",
+"fichero": "0x67de2c",
+"bytes": "c4f8b411",
+"esperado": "c4f8b411",
+"decod": "str.w r1, [r4, #0x1b4]",
+"nota": "escribe el estado del autodisparador",
+"ok": true
+},
+{
+"va": "0x67de32",
+"fichero": "0x67de32",
+"bytes": "c4f8ac21",
+"esperado": "c4f8ac21",
+"decod": "str.w r2, [r4, #0x1ac]",
+"nota": "guarda el código de acción",
+"ok": true
+},
+{
+"va": "0x67de90",
+"fichero": "0x67de90",
+"bytes": "fff7f2fd",
+"esperado": "fff7f2fd",
+"decod": "bl #0x67da78",
+"nota": "envía la petición al ObjCamera",
+"ok": true
+},
+{
+"va": "0x67da9a",
+"fichero": "0x67da9a",
+"bytes": "4ff44451",
+"esperado": "4ff44451",
+"decod": "mov.w r1, #0x3100",
+"nota": "categoría del mensaje",
+"ok": true
+},
+{
+"va": "0x67da9e",
+"fichero": "0x67da9e",
+"bytes": "47f23e52",
+"esperado": "47f23e52",
+"decod": "movw r2, #0x753e",
+"nota": "MSGID_SELF_TIMER_REQ_CMD",
+"ok": true
+},
+{
+"va": "0x67dab4",
+"fichero": "0x67dab4",
+"bytes": "63f6fee5",
+"esperado": "63f6fee5",
+"decod": "blx #0xe16b4",
+"nota": "Param<u32>(secuencia)",
+"ok": true
+},
+{
+"va": "0x67dac2",
+"fichero": "0x67dac2",
+"bytes": "60f60ae5",
+"esperado": "60f60ae5",
+"decod": "blx #0xde4d8",
+"nota": "SetCommonRelayParam(1, ...)",
+"ok": true
+},
+{
+"va": "0x67daec",
+"fichero": "0x67daec",
+"bytes": "49f27251",
+"esperado": "49f27251",
+"decod": "movw r1, #0x9572",
+"nota": "parámetro 0x9572",
+"ok": true
+},
+{
+"va": "0x67db0a",
+"fichero": "0x67db0a",
+"bytes": "5ef61ce3",
+"esperado": "5ef61ce3",
+"decod": "blx #0xdc144",
+"nota": "IssueCommandAsync (PLT MWF::ObjIf)",
+"ok": true
+},
+{
+"va": "0x66de74",
+"fichero": "0x66de74",
+"bytes": "49f20251",
+"esperado": "49f20251",
+"decod": "movw r1, #0x9502",
+"nota": "0x66DE44: lee el resultado 0x9502",
+"ok": true
+},
+{
+"va": "0x66de7c",
+"fichero": "0x66de7c",
+"bytes": "dcf534f8",
+"esperado": "dcf534f8",
+"decod": "bl #0x449ee8",
+"nota": "GetParam(0x9502) + tipo",
+"ok": true
+},
+{
+"va": "0x66de94",
+"fichero": "0x66de94",
+"bytes": "b2f5704f",
+"esperado": "b2f5704f",
+"decod": "cmp.w r2, #0xf000",
+"nota": "resultado OK",
+"ok": true
+},
+{
+"va": "0x66de98",
+"fichero": "0x66de98",
+"bytes": "3ad0",
+"esperado": "3ad0",
+"decod": "beq #0x66df10",
+"nota": "solo si OK",
+"ok": true
+},
+{
+"va": "0x66df10",
+"fichero": "0x66df10",
+"bytes": "d4f8b421",
+"esperado": "d4f8b421",
+"decod": "ldr.w r2, [r4, #0x1b4]",
+"nota": "estado del autodisparador",
+"ok": true
+},
+{
+"va": "0x66df14",
+"fichero": "0x66df14",
+"bytes": "012a",
+"esperado": "012a",
+"decod": "cmp r2, #1",
+"nota": "solo si armado (1)",
+"ok": true
+},
+{
+"va": "0x66df16",
+"fichero": "0x66df16",
+"bytes": "1dd1",
+"esperado": "1dd1",
+"decod": "bne #0x66df54",
+"nota": "si no, no arranca la cuenta",
+"ok": true
+},
+{
+"va": "0x66df24",
+"fichero": "0x66df24",
+"bytes": "c4f8b831",
+"esperado": "c4f8b831",
+"decod": "str.w r3, [r4, #0x1b8]",
+"nota": "transcurrido = 0",
+"ok": true
+},
+{
+"va": "0x66df44",
+"fichero": "0x66df44",
+"bytes": "d4f86812",
+"esperado": "d4f86812",
+"decod": "ldr.w r1, [r4, #0x268]",
+"nota": "TimerEvent del objeto",
+"ok": true
+},
+{
+"va": "0x66df48",
+"fichero": "0x66df48",
+"bytes": "5c22",
+"esperado": "5c22",
+"decod": "movs r2, #0x5c",
+"nota": "id del evento del temporizador",
+"ok": true
+},
+{
+"va": "0x66df4a",
+"fichero": "0x66df4a",
+"bytes": "d4f8a031",
+"esperado": "d4f8a031",
+"decod": "ldr.w r3, [r4, #0x1a0]",
+"nota": "periodo = INTERVAL",
+"ok": true
+},
+{
+"va": "0x66df4e",
+"fichero": "0x66df4e",
+"bytes": "f7f717f0",
+"esperado": "f7f717f0",
+"decod": "bl #0x264f80",
+"nota": "programa el temporizador (clon de 0x131f28)",
+"ok": true
+},
+{
+"va": "0x131f3c",
+"fichero": "0x131f3c",
+"bytes": "4ff09050",
+"esperado": "4ff09050",
+"decod": "mov.w r0, #0x12000000",
+"nota": "categoría del Event 0x1200",
+"ok": true
+},
+{
+"va": "0x131f40",
+"fichero": "0x131f40",
+"bytes": "eef712f9",
+"esperado": "eef712f9",
+"decod": "bl #0x120168",
+"nota": "empaqueta (base, id de objeto, 0x5c)",
+"ok": true
+},
+{
+"va": "0x131f54",
+"fichero": "0x131f54",
+"bytes": "a9f78aeb",
+"esperado": "a9f78aeb",
+"decod": "blx #0xdb66c",
+"nota": "Event::Event(id, 2, 0)",
+"ok": true
+},
+{
+"va": "0x131f5c",
+"fichero": "0x131f5c",
+"bytes": "aaf734ed",
+"esperado": "aaf734ed",
+"decod": "blx #0xdc9c8",
+"nota": "TimerEvent::set(Event*)",
+"ok": true
+},
+{
+"va": "0x131f68",
+"fichero": "0x131f68",
+"bytes": "adf796b9",
+"esperado": "adf796b9",
+"decod": "b.w #0xdf298",
+"nota": "TimerEvent::schedule(ms)",
+"ok": true
+},
+{
+"va": "0x7f01c6",
+"fichero": "0x7f01c6",
+"bytes": "ecf434e2",
+"esperado": "ecf434e2",
+"decod": "blx #0xdc630",
+"nota": "timeGetNow(&ts)",
+"ok": true
+},
+{
+"va": "0x7f01d0",
+"fichero": "0x7f01d0",
+"bytes": "edf474e4",
+"esperado": "edf474e4",
+"decod": "blx #0xddabc",
+"nota": "timeAddMS(&ts, ms)",
+"ok": true
+},
+{
+"va": "0x7f01de",
+"fichero": "0x7f01de",
+"bytes": "ecf4cee1",
+"esperado": "ecf4cee1",
+"decod": "blx #0xdc57c",
+"nota": "TimerManager::remove(rec)",
+"ok": true
+},
+{
+"va": "0x7f01ec",
+"fichero": "0x7f01ec",
+"bytes": "f2f494e4",
+"esperado": "f2f494e4",
+"decod": "blx #0xe2b18",
+"nota": "TimerManager::add(plazo, cb, this)",
+"ok": true
+},
+{
+"va": "0x10343e0",
+"fichero": "0x102c3e0",
+"bytes": "cd007f00",
+"esperado": "cd007f00",
+"decod": "",
+"nota": "ranura .got (ancla .got + 0x7810): callback = 0x7f00cd (Thumb)",
+"ok": true
+},
+{
+"va": "0x7f00e2",
+"fichero": "0x7f00e2",
+"bytes": "2168",
+"esperado": "2168",
+"decod": "ldr r1, [r4]",
+"nota": "r4 = TimerEvent*; [r4] = Event",
+"ok": true
+},
+{
+"va": "0x7f00e8",
+"fichero": "0x7f00e8",
+"bytes": "eef44ee0",
+"esperado": "eef44ee0",
+"decod": "blx #0xde188",
+"nota": "Event::Event(Event const&) (copia)",
+"ok": true
+},
+{
+"va": "0x7f0102",
+"fichero": "0x7f0102",
+"bytes": "04f0adfc",
+"esperado": "04f0adfc",
+"decod": "bl #0x7f4a60",
+"nota": "encola el evento para el AppSystem",
+"ok": true
+},
+{
+"va": "0x67e234",
+"fichero": "0x67e234",
+"bytes": "f0b5",
+"esperado": "f0b5",
+"decod": "push {r4, r5, r6, r7, lr}",
+"nota": "pvt_ActionSelfTimer",
+"ok": true
+},
+{
+"va": "0x67e254",
+"fichero": "0x67e254",
+"bytes": "d4f8a031",
+"esperado": "d4f8a031",
+"decod": "ldr.w r3, [r4, #0x1a0]",
+"nota": "INTERVAL",
+"ok": true
+},
+{
+"va": "0x67e25a",
+"fichero": "0x67e25a",
+"bytes": "d318",
+"esperado": "d318",
+"decod": "adds r3, r2, r3",
+"nota": "transcurrido += intervalo",
+"ok": true
+},
+{
+"va": "0x67e25c",
+"fichero": "0x67e25c",
+"bytes": "c4f8b831",
+"esperado": "c4f8b831",
+"decod": "str.w r3, [r4, #0x1b8]",
+"nota": "guarda el transcurrido",
+"ok": true
+},
+{
+"va": "0x67e2b4",
+"fichero": "0x67e2b4",
+"bytes": "d4f8bc21",
+"esperado": "d4f8bc21",
+"decod": "ldr.w r2, [r4, #0x1bc]",
+"nota": "total",
+"ok": true
+},
+{
+"va": "0x67e2be",
+"fichero": "0x67e2be",
+"bytes": "0ed9",
+"esperado": "0ed9",
+"decod": "bls #0x67e2de",
+"nota": "¿transcurrido >= total? -> dispara",
+"ok": true
+},
+{
+"va": "0x67e2d8",
+"fichero": "0x67e2d8",
+"bytes": "b3f626f6",
+"esperado": "b3f626f6",
+"decod": "bl #0x131f28",
+"nota": "si no, rearma el temporizador",
+"ok": true
+},
+{
+"va": "0x67e2ea",
+"fichero": "0x67e2ea",
+"bytes": "d4f8ac11",
+"esperado": "d4f8ac11",
+"decod": "ldr.w r1, [r4, #0x1ac]",
+"nota": "código de acción",
+"ok": true
+},
+{
+"va": "0x67e2f2",
+"fichero": "0x67e2f2",
+"bytes": "2046",
+"esperado": "2046",
+"decod": "mov r0, r4",
+"nota": "this",
+"ok": true
+},
+{
+"va": "0x67e2f4",
+"fichero": "0x67e2f4",
+"bytes": "0239",
+"esperado": "0239",
+"decod": "subs r1, #2",
+"nota": "acción 3 -> 1",
+"ok": true
+},
+{
+"va": "0x67e2f6",
+"fichero": "0x67e2f6",
+"bytes": "fdf7dbf8",
+"esperado": "fdf7dbf8",
+"decod": "bl #0x67b4b0",
+"nota": "DISPARO (rama acción == 3)",
+"ok": true
+},
+{
+"va": "0x67e320",
+"fichero": "0x67e320",
+"bytes": "fdf7c6f8",
+"esperado": "fdf7c6f8",
+"decod": "bl #0x67b4b0",
+"nota": "DISPARO (rama general)",
+"ok": true
+},
+{
+"va": "0x67b4d0",
+"fichero": "0x67b4d0",
+"bytes": "4ff44451",
+"esperado": "4ff44451",
+"decod": "mov.w r1, #0x3100",
+"nota": "categoría 0x3100",
+"ok": true
+},
+{
+"va": "0x67b4d4",
+"fichero": "0x67b4d4",
+"bytes": "47f20a52",
+"esperado": "47f20a52",
+"decod": "movw r2, #0x750a",
+"nota": "MSGID de la orden de captura",
+"ok": true
+},
+{
+"va": "0x67b4e8",
+"fichero": "0x67b4e8",
+"bytes": "40f21e31",
+"esperado": "40f21e31",
+"decod": "movw r1, #0x31e",
+"nota": "parámetro 0x31e (rama r1 == 0)",
+"ok": true
+},
+{
+"va": "0x67b50a",
+"fichero": "0x67b50a",
+"bytes": "40f2fa31",
+"esperado": "40f2fa31",
+"decod": "movw r1, #0x3fa",
+"nota": "parámetro 0x3fa (rama r1 == 2)",
+"ok": true
+},
+{
+"va": "0x67b52a",
+"fichero": "0x67b52a",
+"bytes": "40f21d31",
+"esperado": "40f21d31",
+"decod": "movw r1, #0x31d",
+"nota": "parámetro 0x31d (resto)",
+"ok": true
+},
+{
+"va": "0x67b5b6",
+"fichero": "0x67b5b6",
+"bytes": "b6f6ddf6",
+"esperado": "b6f6ddf6",
+"decod": "bl #0x132374",
+"nota": "IssueCommandAsync de la orden",
+"ok": true
+},
+{
+"va": "0x69c60e",
+"fichero": "0x69c60e",
+"bytes": "9629",
+"esperado": "9629",
+"decod": "cmp r1, #0x96",
+"nota": "151 casos",
+"ok": true
+},
+{
+"va": "0x69c610",
+"fichero": "0x69c610",
+"bytes": "00f24383",
+"esperado": "00f24383",
+"decod": "bhi.w #0x69cc9a",
+"nota": "fuera de rango",
+"ok": true
+},
+{
+"va": "0x69c614",
+"fichero": "0x69c614",
+"bytes": "dfe811f0",
+"esperado": "dfe811f0",
+"decod": "tbh [pc, r1, lsl #1]",
+"nota": "tabla de despacho",
+"ok": true
+},
+{
+"va": "0x69c662",
+"fichero": "0x69c662",
+"bytes": "2b01",
+"esperado": "2b01",
+"decod": "",
+"nota": "entrada 0x25 (acción del autodisparador) = 0x012b",
+"ok": true
+},
+{
+"va": "0x69c86e",
+"fichero": "0x69c86e",
+"bytes": "bde8b040",
+"esperado": "bde8b040",
+"decod": "pop.w {r4, r5, r7, lr}",
+"nota": "cuerpo del caso 0x25",
+"ok": true
+},
+{
+"va": "0x69c872",
+"fichero": "0x69c872",
+"bytes": "fdf7dbbf",
+"esperado": "fdf7dbbf",
+"decod": "b.w #0x69a82c",
+"nota": "salta a la entrada del autodisparador",
+"ok": true
+},
+{
+"va": "0x69a834",
+"fichero": "0x69a834",
+"bytes": "e3f7febc",
+"esperado": "e3f7febc",
+"decod": "b.w #0x67e234",
+"nota": "thunk 0x69A82C -> pvt_ActionSelfTimer",
+"ok": true
+},
+{
+"va": "0x67e168",
+"fichero": "0x67e168",
+"bytes": "012a",
+"esperado": "012a",
+"decod": "cmp r2, #1",
+"nota": "modo == 1",
+"ok": true
+},
+{
+"va": "0x67e174",
+"fichero": "0x67e174",
+"bytes": "42f21073",
+"esperado": "42f21073",
+"decod": "movw r3, #0x2710",
+"nota": "modo 0 -> 10 000 ms",
+"ok": true
+},
+{
+"va": "0x67e17a",
+"fichero": "0x67e17a",
+"bytes": "4ff4fa63",
+"esperado": "4ff4fa63",
+"decod": "mov.w r3, #0x7d0",
+"nota": "modo 1 -> 2 000 ms",
+"ok": true
+},
+{
+"va": "0x67e180",
+"fichero": "0x67e180",
+"bytes": "40f6b833",
+"esperado": "40f6b833",
+"decod": "movw r3, #0xbb8",
+"nota": "modo 4 -> 3 000 ms",
+"ok": true
+},
+{
+"va": "0x67e18e",
+"fichero": "0x67e18e",
+"bytes": "c4f8bc31",
+"esperado": "c4f8bc31",
+"decod": "str.w r3, [r4, #0x1bc]",
+"nota": "guarda el total",
+"ok": true
+}
+]
