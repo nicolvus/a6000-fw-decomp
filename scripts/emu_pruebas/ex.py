@@ -1,7 +1,7 @@
 """ex.py → extrae la SD de la sesión de c.py y lista ExposureTime/ISO de cada JPEG."""
 import sys, json, shutil, re
 from pathlib import Path
-sys.path.insert(0, '/home/nicolas/Documents/a6000/work/auditoria-427-codex/scripts/emu')
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts/emu"))
 import api
 S = Path(re.search(r"Path\('([^']+)'\)", (Path(__file__).parent / 'c.py').read_text()).group(1))
 dest = S.parent / 'sd-ex'; shutil.rmtree(dest, ignore_errors=True)

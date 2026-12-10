@@ -25,7 +25,7 @@ import tempfile
 import time
 from pathlib import Path
 
-R = Path('/home/nicolas/Documents/a6000/work/auditoria-427-codex')
+R = Path(str(Path(__file__).resolve().parents[2]))
 sys.path[:0] = [str(R / 'scripts'), str(R / 'scripts/emu')]
 import completa as K
 from e25_05 import build_packages as B

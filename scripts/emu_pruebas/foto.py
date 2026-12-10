@@ -1,9 +1,9 @@
 """foto.py NOMBRE [ms] → un pulso del disparador; cuenta JPEG nuevos y tramas 0x1D del objetivo."""
+from pathlib import Path
 import sys, json, time
-R = '/home/nicolas/Documents/a6000/work/auditoria-427-codex'
+R = str(Path(__file__).resolve().parents[2])
 sys.path[:0] = [R + '/scripts', R + '/scripts/emu']
 import api, camara as C
-from pathlib import Path
 U = Path('/home/nicolas/Documents/a6000/work/camara-integrado/build/emu434/auto-t2')
 c = lambda p: api.cliente(U / 'api.sock', p, tope=600)
 log = lambda: (U / 'vm/qemu.log').read_text(errors='replace')

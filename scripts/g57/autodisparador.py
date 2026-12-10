@@ -52,7 +52,7 @@ import time
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[2]
-EMU = Path("/home/nicolas/Documents/a6000/work/auditoria-427-codex/scripts/emu")
+EMU = Path(str(Path(__file__).resolve().parents[2] / "scripts/emu"))
 sys.path[:0] = [str(EMU), str(EMU.parent), str(RAIZ / "scripts/g57")]
 
 import camara as C

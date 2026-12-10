@@ -22,8 +22,8 @@ import re
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[2]
-PARCHE = RAIZ / "scripts/emu_pruebas/parches/204-medida-ae-ventana.patch"
-AUDIT = Path("/home/nicolas/Documents/a6000/work/auditoria-427-codex/scripts/emu/maquina")
+PARCHE = RAIZ / "scripts/emu/maquina/204-medida-ae-ventana.patch"
+AUDIT = Path(str(Path(__file__).resolve().parents[2] / "scripts/emu/maquina"))
 PARCHE_AUDIT = AUDIT / "204-medida-ae-ventana.patch"
 ORDEN = AUDIT / "orden.txt"
 ARRANCA = RAIZ / "scripts/emu_pruebas/arranca_ae.sh"
@@ -57,7 +57,7 @@ def test_el_204_sirve_el_campo_como_ventana_y_no_como_poke() -> None:
 def test_las_palancas_del_204_estan_y_apagadas_por_omision() -> None:
     """La palanca que enciende todo (`medida-ae`) es del 203 y sigue en `false`."""
     texto = PARCHE.read_text()
-    base203 = RAIZ / "scripts/emu_pruebas/parches/203-medida-ae-fuente.patch"
+    base203 = RAIZ / "scripts/emu/maquina/203-medida-ae-fuente.patch"
     assert 'DEFINE_PROP_BOOL("medida-ae", CxdOpdState, medida_ae, false)' in base203.read_text()
     assert 'DEFINE_PROP_UINT32("medida-ae-tv-max", CxdOpdState, medida_ae_tv_max' in texto
     assert "0x1C00" in texto, "el tope rápido por omisión tiene que estar escrito"

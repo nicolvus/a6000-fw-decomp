@@ -17,7 +17,7 @@ if [ -f "$D/api.sock" ]; then
 fi
 cp --reflink=auto "$E/usb/escalera.nand" "$D/camara.nand"
 rm -f "$D/sd.img"
-cd /home/nicolas/Documents/a6000/work/auditoria-427-codex
+cd "$(dirname "$0")/../.."
 A6000_COMPLETO="$HOME/.cache/a6000-emu/maq-pruebas" \
 A6000_ANALISIS=/home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/analysis \
 setsid nohup nice -n 5 $P "$R/scripts/emu_pruebas/srv.py" "$D/camara.nand" "$D/sd.img" "$D" "$D/api.sock" > "$D/srv.log" 2>&1 &

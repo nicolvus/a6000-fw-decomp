@@ -17,7 +17,7 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[2]
 PY = "/home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/.venv/bin/python"
-EMU_SCRIPTS = "/home/nicolas/Documents/a6000/work/auditoria-427-codex/scripts/emu"
+EMU_SCRIPTS = str(Path(__file__).resolve().parents[2] / "scripts/emu")
 
 
 def api(nombre: str, peticion: dict, tope: float = 300) -> dict:

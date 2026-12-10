@@ -123,11 +123,9 @@ def test_la_aceptacion_no_da_por_bueno_lo_que_no_puede_medir():
 
 
 def test_la_aceptacion_vuelve_a_montar_la_tarjeta():
-    """El paso `foto` va sobre la maestra «cámara en uso» y el arranque sin reloj, aparte."""
+    """El paso `foto` va en la misma sesión que prueba la NAND pedida (70d26cdb sustituyó la maestra «cámara en uso»)."""
     texto = (RAIZ / "scripts/emu/aceptar.py").read_text()
-    assert 'K.Sesion(copia, carpeta / "vm", sd=sd, rtc_lost=False' in texto
-    assert 'K.copia_perfil(carpeta / "perfil")' in texto
+    assert 'K.Sesion(copia, carpeta / "vm", sd=sd)' in texto
     assert 'pasos["primera_vez"]' in texto
     # la foto se detecta por nombre **y** tamaño: la tarjeta trae ya la del formateo (C-08, D-36)
     assert "sd_fotos" in texto and "sd_nuevas" in texto and 'pasos["foto"]' in texto
-    assert "NAND ya\n    # sellada" in texto or "sellada" in texto

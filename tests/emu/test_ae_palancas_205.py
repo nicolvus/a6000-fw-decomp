@@ -33,8 +33,8 @@ from pathlib import Path
 import pytest
 
 RAIZ = Path(__file__).resolve().parents[2]
-PARCHE = RAIZ / "scripts/emu_pruebas/parches/205-medida-ae-palancas.patch"
-AUDIT = Path("/home/nicolas/Documents/a6000/work/auditoria-427-codex/scripts/emu/maquina")
+PARCHE = RAIZ / "scripts/emu/maquina/205-medida-ae-palancas.patch"
+AUDIT = Path(str(Path(__file__).resolve().parents[2] / "scripts/emu/maquina"))
 PARCHE_AUDIT = AUDIT / "205-medida-ae-palancas.patch"
 ORDEN = AUDIT / "orden.txt"
 BARRIDO = RAIZ / "scripts/emu_pruebas/ae_barrido.py"

@@ -13,7 +13,7 @@ import shlex
 import sys
 from pathlib import Path
 
-R = Path('/home/nicolas/Documents/a6000/work/auditoria-427-codex')
+R = Path(str(Path(__file__).resolve().parents[2]))
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(R / 'scripts'), str(R / 'scripts/emu')]
 import api
 import camara as C

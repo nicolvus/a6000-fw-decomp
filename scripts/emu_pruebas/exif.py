@@ -4,7 +4,7 @@ from pathlib import Path
 SP = Path(__file__).parent
 P = '/home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/.venv/bin/python'
 r = json.loads(subprocess.run([P, str(SP / 'foto.py'), sys.argv[1]], capture_output=True, text=True).stdout)
-sys.path.insert(0, '/home/nicolas/Documents/a6000/work/auditoria-427-codex/scripts/emu')
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts/emu"))
 import api
 U = Path('/home/nicolas/Documents/a6000/work/camara-integrado/build/emu434/auto-t2')
 dest = U / f'sd-{sys.argv[1]}'

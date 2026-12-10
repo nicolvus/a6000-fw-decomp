@@ -3,7 +3,7 @@ instala por USB, a CORTE_S s del `Done` saca la batería (QEMU fuera, NAND tal c
 apagando con el interruptor entre uno y otro. Anota qué hace Loader3 en cada encendido."""
 import json, sys, time
 from pathlib import Path
-R = Path('/home/nicolas/Documents/a6000/work/auditoria-427-codex')
+R = Path(str(Path(__file__).resolve().parents[2]))
 sys.path[:0] = [str(R / 'scripts'), str(R / 'scripts/emu')]
 import completa as K
 

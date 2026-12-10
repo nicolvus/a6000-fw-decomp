@@ -26,7 +26,7 @@ import time
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[2]
-sys.path.insert(0, "/home/nicolas/Documents/a6000/work/auditoria-427-codex/scripts/emu")
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts/emu"))
 import api
 
 CAJA = (10, 12, 64, 60)          # icono de modo medido sobre las capturas de build/emu434/p2/modo

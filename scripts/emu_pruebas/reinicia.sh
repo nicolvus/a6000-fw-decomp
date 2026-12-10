@@ -34,7 +34,7 @@ else
   cp --reflink=auto $E/usb/escalera.nand $D/camara.nand
 fi
 sed -i "s|build/emu434/[A-Za-z0-9_.-]*|build/emu434/$1|g" $SP/c.py $SP/k.py $SP/foto.py $SP/exif.py
-cd /home/nicolas/Documents/a6000/work/auditoria-427-codex
+cd "$(dirname "$0")/../.."
 A6000_COMPLETO=${A6000_COMPLETO:-$HOME/.cache/a6000-emu/maq-pruebas} A6000_ANALISIS=/home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/analysis setsid nohup nice -n 5 $P $SP/srv.py $D/camara.nand $D/sd.img $D $D/api.sock > $D/srv.log 2>&1 &
 until grep -q 'escuchando\|Traceback' $D/srv.log; do sleep 0.3; done
 if [ -n "$SNAP" ]; then timeout 60 $P $SP/c.py '{"cmd":"hmp","orden":"system_wakeup"}' >/dev/null; timeout 60 $P $SP/c.py '{"cmd":"estado"}' | cut -c1-120

@@ -23,7 +23,7 @@ from PIL import Image
 
 RAIZ = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(RAIZ / "scripts/g57"),
-                "/home/nicolas/Documents/a6000/work/auditoria-427-codex/scripts/emu"]
+                str(Path(__file__).resolve().parents[2] / "scripts/emu")]
 
 import camara as C
 import completa as K

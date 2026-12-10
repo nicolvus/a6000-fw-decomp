@@ -17,7 +17,7 @@ import json
 import sys
 from pathlib import Path
 
-R = Path('/home/nicolas/Documents/a6000/work/auditoria-427-codex')
+R = Path(str(Path(__file__).resolve().parents[2]))
 sys.path[:0] = [str(R / 'scripts'), str(R / 'scripts/emu')]
 import completa as K
 

@@ -32,7 +32,7 @@ if [ -n "$SNAP" ]; then
 else
   cp --reflink=auto "$NAND" "$D/camara.nand"
 fi
-cd /home/nicolas/Documents/a6000/work/auditoria-427-codex
+cd "$(dirname "$0")/../.."
 SENSOR="$R/$ESCENA" \
 EXTRA="-global cxd90014-opd.medida=file:$D/vm/sensor.pgm -global cxd90014-opd.medida-escala=16 -global cxd90014-opd.medida-ae=on -global cxd90014-opd.medida-ae-k=$K -trace enable=cxd_opd_medida $EXTRA_MAS" \
 MODE_DIAL=",mode-dial=5" \

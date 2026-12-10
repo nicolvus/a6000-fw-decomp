@@ -1,9 +1,9 @@
 """vigila_modo.py SEGUNDOS [acciones...] → capturas seguidas; guarda cada cambio del icono de modo (esquina sup. izq.).
 Acciones: tecla[:ms]@t (t en s desde el inicio)."""
-import sys, time, json, hashlib, shutil, re
-sys.path.insert(0, '/home/nicolas/Documents/a6000/work/auditoria-427-codex/scripts/emu')
-import api
 from pathlib import Path
+import sys, time, json, hashlib, shutil, re
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts/emu"))
+import api
 from PIL import Image
 S = Path(re.search(r"Path\('([^']+)'\)", (Path(__file__).parent / 'c.py').read_text()).group(1)); D = S.parent / 'modo'
 D.mkdir(exist_ok=True)

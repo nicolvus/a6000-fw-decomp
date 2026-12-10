@@ -36,7 +36,7 @@ import time
 from pathlib import Path
 
 AQUI = Path(__file__).resolve().parent
-R = Path('/home/nicolas/Documents/a6000/work/auditoria-427-codex')
+R = Path(str(Path(__file__).resolve().parents[2]))
 sys.path[:0] = [str(AQUI), str(R / 'scripts'), str(R / 'scripts/emu')]
 import barrido_escalera as BV  # `eventos()` y `peldano()`: la misma tabla de peldaños
 import completa as K

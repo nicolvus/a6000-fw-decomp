@@ -1,8 +1,8 @@
 """k.py NOMBRE tecla[:ms] ... → pulsa con pausa y captura NOMBRE.png; imprime fila/pestaña y Backup."""
-import sys, json, time
-sys.path.insert(0, '/home/nicolas/Documents/a6000/work/auditoria-427-codex/scripts/emu')
-import api
 from pathlib import Path
+import sys, json, time
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts/emu"))
+import api
 S = Path('/home/nicolas/Documents/a6000/work/camara-integrado/build/emu434/auto-t2/api.sock')
 c = lambda p: api.cliente(S, p, tope=600)
 nombre, *teclas = sys.argv[1:]

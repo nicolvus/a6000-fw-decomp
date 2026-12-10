@@ -30,8 +30,8 @@ import re
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[2]
-PARCHE = RAIZ / "scripts/emu_pruebas/parches/206-medida-ae-cotas.patch"
-AUDIT = Path("/home/nicolas/Documents/a6000/work/auditoria-427-codex/scripts/emu/maquina")
+PARCHE = RAIZ / "scripts/emu/maquina/206-medida-ae-cotas.patch"
+AUDIT = Path(str(Path(__file__).resolve().parents[2] / "scripts/emu/maquina"))
 PARCHE_AUDIT = AUDIT / "206-medida-ae-cotas.patch"
 MOTOR = Path.home() / ".cache/a6000-emu/emu-fidelidad/a6000-qemu/qemu"
 

@@ -18,11 +18,10 @@ import re
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[2]
-PARCHE = RAIZ / "scripts/emu_pruebas/parches/203-medida-ae-fuente.patch"
-PARCHE_AUDIT = Path("/home/nicolas/Documents/a6000/work/auditoria-427-codex/scripts/emu/maquina/"
-                    "203-medida-ae-fuente.patch")
+PARCHE = RAIZ / "scripts/emu/maquina/203-medida-ae-fuente.patch"
+PARCHE_AUDIT = RAIZ / "scripts/emu/maquina/203-medida-ae-fuente.patch"
 ARRANCA = RAIZ / "scripts/emu_pruebas/arranca_ae.sh"
-ORDEN = Path("/home/nicolas/Documents/a6000/work/auditoria-427-codex/scripts/emu/maquina/orden.txt")
+ORDEN = RAIZ / "scripts/emu/maquina/orden.txt"
 
 
 def tv_medido(luma_0_255: float, k: int = 300) -> int:
