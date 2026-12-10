@@ -21,6 +21,9 @@ Kagander/a6k-emulator
 ivica00/bionz-x-research
 NCWU2017/sony-a6000-film-studio
 bonyback1/sony-pmca-ricoh-mod
+masterflai/pmca-re-reloaded
+hyxieshi/a6100-pp
+CliffVale/sony-a6000-firmware-research
 "
 
 for repo in $REPOS; do
