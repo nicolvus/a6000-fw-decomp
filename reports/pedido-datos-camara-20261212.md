@@ -57,3 +57,24 @@ hará sin autorización expresa; no hay SWD ni instalación en la cámara.**
   `input.ko` del `Backup.bin`, más una foto de ese segundo.
 - **Qué se obtiene**: si cae en `440..599` la causa del salto A→P es el dial y el CFW queda descartado
   (hoy es la hipótesis con evidencia negativa del CFW, fila 12 de la matriz).
+
+## 6. El eje ISO: el código vivo y los campos de la rama «ISO fijo» (cierra el resto de las filas 10 y 11)
+
+- **Qué falta**: el byte del **código ISO** que la AE tiene en marcha y los tres campos con los que la
+  decisión recibe un ISO fijo. El resto del eje ya está en bytes (`0x43BC48E0`, `0x43B074E4`,
+  `0x437B074A`/`0x437B0750`, `0x4383FFB6`/`BA`/`C0`: [`ae-eje-iso-20261213.md`](ae-eje-iso-20261213.md) §1-§2).
+- **Orden exacta (solo lectura, sin escribir nada)**:
+
+  ```
+  # 1) el código ISO vivo (u32 con el código en el byte bajo; en la imagen es 0x0B = ISO 100)
+  #    con la cámara en A y el ISO en AUTO, y otra vez con el ISO fijo en 25 600:
+  #    lectura de 1 B en la VA 0x44000418 (PA = VA + 0x40000000 si se mira por el mapa lineal)
+  # 2) la rama «ISO fijo» de la decisión: 1 B en 0x43EA6AD4+0x31 y 2 B en +0x0C (Sv)
+  #    en las mismas dos situaciones
+  # 3) de propina, el Sv que la AE deja en el objeto del par: 2 B en 0x43EA5B4C+0xEC y +0xDE
+  ```
+
+  Con la palanca `A6K_WATCH_CALIDA` (nunca gdbstub, D-43w) o con la sonda de solo lectura del arnés.
+- **Qué se obtiene**: los dos únicos datos de las filas 10 y 11 que no están en ningún binario; con ellos
+  la palanca 210 se puede sustituir por el camino de fábrica y el `inferencia` de la compensación de `Tv`
+  se convierte en medida.

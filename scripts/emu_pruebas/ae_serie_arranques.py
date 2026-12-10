@@ -49,6 +49,8 @@ OFF = 0x40000000
 ID_MINSS = 0x1070205
 PL_OBJ = 0x43EA5B4C
 AE_PTR = 0x43EAE26C
+FP_OBJ = 0x43EA6AD4          # `fp` de la decisión (`*(0x4401EEE4+0x353C)`): banderas Tv/ISO fijo
+ISO_CODIGO = 0x44000418      # global del código ISO que lee 0x4382FD48
 
 # Nombres con los que puede aparecer QEMU en el sistema: `maq-ae`/`maq-pruebas` tienen el binario como
 # `qemu-system-arm` y en otras máquinas va por los enlaces `qemu-a6000-audit`/`qemu-a6000-audi`.  La
@@ -207,7 +209,13 @@ def _brillo(png: Path) -> float:
 
 
 def _extra(p: dict) -> str:
-    return (LEVERS if p.get("levers", "on") == "on" else "").strip()
+    """Palancas del punto: las 202-206, más el ISO por índice (207) si el punto lo pide."""
+    if p.get("levers", "on") != "on":
+        return ""
+    extra = LEVERS
+    if p.get("iso") is not None:
+        extra += f" -global cxd90014-opd.iso-codigo={int(p['iso'])}"
+    return extra.strip()
 
 
 def _arranca(nombre: str, p: dict, snap: str | None = None) -> bool:
@@ -446,10 +454,18 @@ def _una_tanda(p: dict, k: int, snap: str | None = None) -> dict:
     texto = ocr(Path(cap["png"])) if cap.get("ok") else ""
     disparo = _dispara(nombre)
     obj = u32(nombre, AE_PTR)
+    # 207: el par de la decisión está en `+0x74` (Tv), `+0xEC` (0x1000 − Sv = ganancia de ISO,
+    # 0 = ISO 100) y `+0xDE` (Sv).  `+0x76` es `out[1]` y el firmware lo escribe **siempre 0**
+    # (`0x437B07E4 strh r2,[r0,#2]` con `r2 = 0`): leerlo como Sv fue el «Sv = 0» del 09-12.
     par = {"pl_74": u16(nombre, PL_OBJ + 0x74), "pl_76": u16(nombre, PL_OBJ + 0x76),
-           "pl_22": u16(nombre, PL_OBJ + 0x22), "pl_24": u16(nombre, PL_OBJ + 0x24)}
+           "pl_ec": u16(nombre, PL_OBJ + 0xEC), "pl_de": u16(nombre, PL_OBJ + 0xDE),
+           "pl_22": u16(nombre, PL_OBJ + 0x22), "pl_24": u16(nombre, PL_OBJ + 0x24),
+           "iso_codigo": u32(nombre, ISO_CODIGO) & 0xFF,
+           "fp_31": int.from_bytes(ae_api.mem(nombre, FP_OBJ + 0x31 + OFF, 1), "little"),
+           "fp_0c": u16(nombre, FP_OBJ + 0x0C)}
     if 0x80000000 <= obj < 0xC0000000:
         par.update({"ae_38": u16(nombre, obj + 0x38), "ae_3a": u16(nombre, obj + 0x3A),
+                    "ae_5a": u16(nombre, obj + 0x5A), "ae_184": u16(nombre, obj + 0x184),
                     "ae_154": u16(nombre, obj + 0x154), "ae_164": u16(nombre, obj + 0x164)})
     _para(nombre)
     fila = {"punto": nombre, "disparo_intentos": disparo,
@@ -467,7 +483,8 @@ def _una_tanda(p: dict, k: int, snap: str | None = None) -> dict:
                                                           "t_pantalla", "t_corriendo", "vigilante",
                                                           "latidos", "reinicios")}
     if par["pl_74"]:
-        fila["ev100"] = round(ev100(par["pl_74"], par["pl_76"], p.get("f", 3.5)), 3)
+        fila["ev100"] = round(ev100(par["pl_74"], par["pl_ec"], p.get("f", 3.5)), 3)
+        fila["iso"] = round(100.0 * 2.0 ** (par["pl_ec"] / 256.0), 1)
     return fila
 
 
@@ -485,7 +502,8 @@ def main() -> int:
     # resto, y también el primero, desde el snapshot (7 s en vez de ~90 s). Los grupos de un solo punto van en frío.
     grupos: dict[tuple, list[int]] = {}
     for i, p in enumerate(puntos):
-        grupos.setdefault((p["escena"], p.get("k", 113), p.get("levers", "on"), p.get("f")), []).append(i)
+        grupos.setdefault((p["escena"], p.get("k", 113), p.get("levers", "on"), p.get("f"),
+                           p.get("iso")), []).append(i)
     snaps: dict[int, str] = {}
     if a.snapshot:
         for g, idx in enumerate(v for v in grupos.values() if len(v) > 1):
