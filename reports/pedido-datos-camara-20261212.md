@@ -6,20 +6,34 @@ lecturas de hardware. Todo lo demás se ha extraído de los bytes (ver
 [`rea-respondedor-753f-20261212.md`](rea-respondedor-753f-20261212.md)). **Nada de esto se ha hecho ni se
 hará sin autorización expresa; no hay SWD ni instalación en la cámara.**
 
-## 1. Focus Bracket — quién contesta `(0x3100, 0x753F)` (cierra la fila 14 de la matriz)
+## 1. Focus Bracket — el estado de la `ParamList` y quién contesta `(0x3100, 0x753F)` (cierra la fila 14 de la matriz)
 
-- **Qué falta**: la traza del mensaje que rearma el tick. El CMP de `libObj 0x66DE94` espera el par
-  `(0x3100, 0x753F)` con el código de resultado `0x9502 = 0xF000`; el emisor está en `0x66DF90`, en una
-  rama que no se ejecuta, y el respondedor no aparece en `/usr`, `av-cam.bin` ni `im.elf`.
-- **Orden exacta (solo lectura)**: con la 4.35 instalada, `Focus Bracket = 3`, paso `Grueso`, una
-  pulsación de disparo y la herramienta de traza del arnés sobre la cola OSAL **`0x7A0020`** del objeto
-  de `libObj`, capturar los mensajes con id `0x3100` y sus parámetros, más quién publica `0x753F`
-  (dos o tres pulsaciones para ver si cambia el orden). Alternativa: `sha256sum` y copia de
-  `/usr/lib/{libObj,libsdcom,libScalarDaemon}.so` de la cámara para descartar que el `/usr` difiera del
-  del paquete (si difieren, la respuesta puede estar en esos bytes y se vuelve a REA).
-- **Qué se obtiene**: si el respondedor es un proceso del invitado que ya corre en QEMU, el eslabón se
-  modela con lo medido y la serie de 3 se cierra en el emulador. Si no existe en la cámara, el síntoma
-  del usuario (una foto por pulso) queda explicado en el firmware y el arreglo es del CFW.
+- **Qué falta**: el **estado de ejecución de la `ParamList` de `libObj`** —qué ids de
+  `0x1200F001..0x1200F03E` (**62**) están y **cuál es el primero ausente**—, que es lo que decide si el
+  volcado de estado `0x69A204` despacha el caso 22 (`0x6922A8`, el que emite `(0x3100,0x753F)` con
+  `0x9502 = 0xF000`) o cualquier otro de la tabla de 62 entradas de `0x691A2A`. El código está en bytes y
+  se reproduce (`python3 scripts/rea_753f/ack_753f.py --json …` → `ok: true`,
+  [`ack-753f-disparador-20261213.md`](ack-753f-disparador-20261213.md) §1.1-§1.2); lo que no está en
+  ningún binario es **qué ids tiene esa lista en la cámara**. `ack753f-e` no cierra nada: el invitado se
+  quedó en el aviso de fecha/hora y dio `s2req 0`/`n_jpegs 0` (la pantalla, en `build/emu435/ack753f-e/vivo.png`).
+- **Orden exacta (solo lectura)**, con la 4.35 instalada, `Focus Bracket = 3` y paso `Grueso`:
+  1. **Volcado de la `ParamList`**: leer la lista del objeto (el `get` que usa el volcado en `0x69A23C`,
+     `bl 0x42abdc`) para los **62 ids `0x1200F001..0x1200F03E`** y anotar, id a id, **presente/ausente**
+     y **cuál es el primero ausente**; en reposo, con S2 pulsado y justo después del disparo. En QEMU es
+     un `pmemsave` de la lista; en la cámara, la sonda de solo lectura del arnés (`A6K_WATCH_CALIDA`,
+     nunca gdbstub: D-43w).
+  2. **Contadores de impactos** de los tres sitios: `0x69A204` (volcado de estado), `0x691A10`
+     (despachador de 62 casos) y `0x6922A8` (caso 22 = `0x1200F017`). En el emulador, con
+     `qom-set /machine watch-calida …:0x69a204|0x691a10|0x6922a8:…` y el `watch-caliente.txt` de la
+     corrida; en la cámara, `TRACEFN=69a204,691a10,6922a8` con `TRACEREP=1`.
+  3. **Traza del mensaje** `0x3100` y de quién publica `0x753F` sobre la cola OSAL **`0x7A0020`** del
+     objeto de `libObj` (dos o tres pulsaciones, para ver si cambia el orden), más `sha256sum` y copia de
+     `/usr/lib/{libObj,libsdcom,libScalarDaemon}.so` para descartar que el `/usr` de la cámara difiera
+     del paquete (si difiere, la respuesta puede estar en esos bytes y se vuelve a REA).
+- **Qué se obtiene**: el dato que la fila 14 declara que falta. Si el primero ausente es `0x1200F017`, el
+  `0x753F` toca en la cámara y la serie de 3 con tramas `0x1D` se puede modelar; si es otro id, la fila 14
+  pasa a `EXPLICADO` (causa `ejecución`) sin tocar el CFW, y el síntoma del usuario (una foto por pulso)
+  queda explicado por el firmware.
 
 ## 2. `0x109` (`PARAMID_STS_SPINAL`) al pulsar S2
 
@@ -98,3 +112,29 @@ hará sin autorización expresa; no hay SWD ni instalación en la cámara.**
   `IDÉNTICO`/`EXPLICADO` según lo que haga la traza; y en QEMU la palanca es la misma que ya usa el arnés para
   otros ajustes (`qom-set /machine backup 107010E=00` antes de que el invitado lo lea). Sin ese valor, cualquier
   conclusión sobre el autodisparador en la cámara es una analogía, y este proyecto no las admite.
+
+## 8. Carga por USB con la cámara encendida (cierra la fila 19 de la matriz)
+
+- **Qué falta**: si la batería **carga** con el cable USB puesto y la cámara **encendida**, o solo se
+  alimenta, y en qué estado queda el cargador al arrancar. El camino está en bytes
+  ([`docs/capture/usb-carga-encendida.md`](../docs/capture/usb-carga-encendida.md) §2): `0xc8c64`
+  («`Off exit`») llama a `0xc4e8(2,0,?)` **al encender** —carga cortada—, y
+  `usb_buspw_ic_set_charging_enable` (`usb_darwin.ko 0xe70`) solo escribe una traza, así que desde Linux no
+  se activa. Que eso sea lo que pasa en la cámara es **INFERENCIA** declarada en ese informe; el único
+  indicio medido es la prueba `USB-CARGA-1/3` (+0,18 %/min con la orden `USB_CHG_IC_SET` bien aplicada).
+  El emulador **no modela** el OZ8072: la fila 19 no puede pasar a `IDÉNTICO` por QEMU
+  (`build/emu435/usb2/instala.json` solo prueba que la instalación por USB funciona: `usb: true`,
+  `sellado: true`).
+- **Orden exacta (solo lectura, sin escribir NAND ni RAM)**:
+  1. **Corriente real**: medidor USB en serie (V/A, registro cada 5 s) con la cámara **apagada** y luego
+     **encendida** en modo disparo, 10 min cada uno, batería al 60-70 % y el mismo cable/puerto. Es la
+     medida que separa «alimenta» de «carga».
+  2. **Estado del cargador**: con el cable puesto, leer (solo lectura) los 3 B de la copia de ajustes de
+     Darwin `0x20002af9..0x20002afb` y los registros 4/5/6 del OZ8072 por las sombras `0x20002b00..02`
+     —antes y después de encender—, con la sonda del arnés (`A6K_WATCH_CALIDA`), sin gdbstub (D-43w).
+  3. **Rastro del invitado**: `dmesg`/`ulog` de la sesión (líneas de `usb_darwin`/`usb_buspwr` y
+     `USB Power Supply`) con el cable conectado en frío y en caliente.
+- **Qué se obtiene**: si `0xc8c64` corta de verdad la carga al encender (la fila 19 pasa a `EXPLICADO`,
+  causa `emulador`: el cargador no se modela) o si el cargador sigue cargando (la fila pasa a `DIFIERE` y
+  el dato real de la fila hay que reescribirlo). Cierra también el matiz «USB Power Supply» de
+  `USB-CARGA-1/3`, que hoy está a medias.

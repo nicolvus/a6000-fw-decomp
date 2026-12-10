@@ -31,7 +31,7 @@ def export_corrections(conn: sqlite3.Connection, out: Path) -> int:
     rows = conn.execute(
         "SELECT type, status, src_id, dst_id, source_path, line_start, line_end, evidence "
         "FROM relations WHERE type IN ('CORRECTS', 'SUPERSEDES') "
-        "ORDER BY source_path, line_start"
+        "ORDER BY source_path, line_start, type, status, src_id, dst_id"
     ).fetchall()
     lines = [HEADER.format(label="Correcciones y relaciones superadas (CORRECTS / SUPERSEDES)")]
     lines.append(f"Total: {len(rows)} relaciones detectadas de forma determinista "
@@ -57,7 +57,7 @@ def export_open_questions(conn: sqlite3.Connection, out: Path) -> int:
     rows = conn.execute(
         "SELECT DISTINCT dst_id, type, status, source_path, line_start, evidence FROM relations "
         "WHERE status IN ('NO_VERIFICADO', 'CONFLICTO_PENDIENTE') "
-        "ORDER BY source_path, line_start"
+        "ORDER BY source_path, line_start, type, status, dst_id"
     ).fetchall()
     lines = [HEADER.format(label="Preguntas abiertas (relaciones NO_VERIFICADO / CONFLICTO_PENDIENTE)")]
     lines.append(f"Total: {len(rows)} relación(es) del grafo con status abierto. "

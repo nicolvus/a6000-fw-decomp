@@ -2137,3 +2137,36 @@ el bloque `focus` del humo; filas 13 y 14 → `build/emu435/autodisp/a3/serie.js
 `reports/pedido-datos-camara-20261212.md` la lectura de los 62 ids de la `ParamList` con los contadores de
 `0x69A204`/`0x691A10`/`0x6922A8` y la orden de solo lectura de la carga USB, y dejar la matriz sin `NO_VERIFICADO`
 sin orden.
+
+## Corrección de la matriz de fidelidad contra la auditoría (10-12-2026, reloj de la máquina)
+
+**Hecho.** Las cinco filas que la auditoría tumbó, corregidas con el artefacto que sí las sostiene, y D-1…D-15
+atendidas: fila 1 (frío real de la cámara en `analysis/camera-dumps/20261128-409-memclr/klog.txt:182` y del emulador en
+`reports/evidence/desqueeze-auto-20261204/frio-klog.txt:355`; el `add_off_factor: 0x1d` de la cadena de la cámara queda
+escrito como `OFF_BY_CEC_STB` que el modelo no genera, y se retira la afirmación contraria), fila 6 (handshake de
+`docs/capture/e26-r91-comparativa-informes-externos.md:86-89` medido en `build/emu435/serie-usb2/vm/qemu.log:81-94`),
+fila 13 (`build/emu435/palanca2/serie.json`: `0x107020E=01`, puerta armada, 1 `S2REQ`, 1 JPEG; se explica por qué
+`serie435q` no vale), fila 14 (mismo artefacto para «un pulso = una toma»; `ack753f-e` marcado como no válido y §1 del
+pedido reescrito para pedir los **62 ids** de la `ParamList`, cuál es el primero ausente y los contadores de
+`0x69A204`/`0x691A10`/`0x6922A8`), fila 19 (§8 nuevo del pedido: corriente con medidor USB, `0x20002af9..ab`, registros
+del OZ8072 y `ulog`; la fila sigue `NO_VERIFICADO` citándolo). Ruta de la medida del emulador añadida a las ocho filas
+que no la tenían (3, 7, 8, 9, 12, 18, 19, 20). Filas 12 (11 vs 2 estados), 4 (1361,3 s donde están y `instala.jsonl` de
+1657 s), 15 (dos pulsos de `m3`) y 18 (se retira la mitad sin artefacto) ajustadas.
+
+**Probado.** Verificador repetido en un proceso aparte: la corta → rc 1, `todo_ok: false`, `avcam.bytes_en_el_paquete:
+false`, `parches.fb 158`; la larga (`--funciones film,exfine,fb,minss,nr,pp --reconstruye --dat …`) → rc 0,
+**40 booleanas de primer nivel y 0 falsas**, `reconstruye.iguales: true` (33 ficheros), `reconstruye.distintos: []`,
+`dat.miembros 106`, `dat.igual_al_tar: true`, y **0 claves distintas** frente a `build/cfw435/verifica-435.json`.
+Comprobación de rutas de la matriz: 70 distintas, 68 existen tal cual (las dos restantes son la prueba que se cita como
+inexistente y un documento del repo de auditoría). `tests/knowledge`: **3 fallos, 76 pasan**, los mismos tres previos.
+`knowledge/CURRENT.md` recortado de 238 a **127 líneas** sin perder el contexto. `export_corrections.py` con desempate
+estable (D-15). No se arrancó QEMU, no se tocó la cámara, no hubo push.
+
+**Bloqueado / abierto.** Fila 14 y fila 19 siguen `NO_VERIFICADO` **con orden** (pedido §1 y §8): son datos de
+ejecución/hardware que solo se cierran en la cámara, con autorización expresa.
+
+**Próximo paso exacto:** con autorización del usuario, ejecutar en la cámara la orden §1 de
+`reports/pedido-datos-camara-20261212.md` (volcado de la `ParamList` para `0x1200F001..0x1200F03E` con `Focus Bracket =
+3`: anotar presente/ausente y el primer ausente, más los tres contadores) y la §8 (medidor USB apagada vs encendida y los
+3 B de `0x20002af9..ab`). Con el primero ausente de §1 se cierra la fila 14 sin tocar el CFW; con §8, la fila 19 pasa a
+`EXPLICADO` o a `DIFIERE`.

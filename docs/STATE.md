@@ -1101,21 +1101,36 @@ Arnés listo para la medida pendiente: `scripts/g57/serie_435.py` (asistente →
 leídos de vuelta → `spc` de 1500 ms con latido → JPEG por contenido → celda de la cueva por firma y por patrón).
 Informe: `reports/cfw-432-emulador-20261208.md` § Focus Bracket.
 
-## Auditoría final de la matriz de fidelidad (15-12-2026; reloj de la máquina, 10-12-2026)
+## Auditoría final de la matriz de fidelidad y su corrección (auditoría 15-12-2026; corrección 10-12-2026, reloj de la máquina)
 
-**La matriz de 20 filas no se sostiene como prueba: 0 `DIFIERE` (medido), pero 5 filas fallan por la evidencia que
-citan.** Auditoría independiente repitiendo las medidas: ack `(0x3100,0x753F)` `ok` (`id 0x1200F017`, caso 22), ISO por
-índice (`0x43BC496C` = `00 64 00 00` = 25 600), tope de Tv (`0x4354468A/0x4354468E` y el `bhi` de `0x4354469A`), §5 en
-bytes del `upm.ko` (`0x92015A` / `0x920168` / `0x920150`) y la cadena del autodisparador **76/76**. Lo que **no** se
-sostiene: fila 1 (las dos rutas citadas no existen y el `bt.txt` de la cámara **sí** trae `add_off_factor: 0x1d`),
-fila 6 (`docs/capture-pipeline.md` no contiene el handshake `S2REQ→…→READ_START`), filas 13 y 14 (los artefactos
-`build/emu435/serie435q` y `build/emu435/ack753f-e` dan `n_jpegs 0`/`s2req 0`, contra lo que dicen las filas) y fila 19
-(`NO_VERIFICADO` sin orden de solo lectura en `pedido-datos`). El CFW 4.35 (`1aafcfbf…`, `.dat` = `.tar`, instalación
-`usb: true`/`sellado: true` en `build/emu435/{usb2,ruta109c}/instala.json`) verifica **40/40 sin falsas y
-`reconstruye.distintos: []`** solo con `--funciones film,exfine,fb,minss,nr,pp --reconstruye --dat` (lo que usa
-`build/cfw435/build435.py`); con la invocación corta da `avcam.bytes_en_paquete: false` porque el paquete lleva Min.SS
-(`0x437B0754` = `07 f0 b4 df`). Los tres arreglos (Min.SS sin guardián del eje ISO, puerta `0x67DC7E`, base de la cueva)
-tienen regresión y **la prueba se pone roja al revertirlos**, medido en una copia del árbol (`/tmp/a6000-revert`). Humo:
-5 bloques en verde **dos veces**, `ok: true` y `fallo_en: []`. Informe
-[auditoría-final-fidelidad-20261215](../reports/auditoria-final-fidelidad-20261215.md) · PENDIENTES `AUD-FID-MATRIZ` y
-`CFW-435-VERIFICA-FLAGS`.
+**La matriz de 20 filas no se sostenía como prueba: 0 `DIFIERE` (medido), pero 5 filas fallaban por la evidencia que
+citan. Corregida el 10-12-2026, ninguna fila afirma ya algo que su artefacto no diga.**
+La auditoría independiente repitió las medidas: ack `(0x3100,0x753F)` `ok` (`id 0x1200F017`, caso 22), ISO por índice
+(`0x43BC496C` = `00 64 00 00` = 25 600), tope de Tv (`0x4354468A`/`0x4354468E` y el `bhi` de `0x4354469A`), §5 en bytes
+del `upm.ko` (`0x92015A`/`0x920168`/`0x920150`) y la cadena del autodisparador **76/76**.
+**Fila por fila:** la 1 citaba dos rutas que no existen en esta rama (`tests/emu/test_arranque_frio.py` y el dump
+`20261130-420-instalacion`) y afirmaba que la cadena de la cámara no trae `add_off_factor: 0x1d`, cuando **sí** lo trae
+(`analysis/camera-dumps/20261130-419-reflash/lectura/0001-203730/bt.txt:334-335`, = `OFF_BY_CEC_STB` + `SUS_ERROR`, en una
+reanudación y no modelado por el emulador); el frío se prueba con `analysis/camera-dumps/20261128-409-memclr/klog.txt:182`
+(cámara) y `reports/evidence/desqueeze-auto-20261204/frio-klog.txt:355` (emulador), y **no hay prueba automática de frío**
+(`tests/emu/` no la tiene). La 6 atribuía el handshake CAIF a `docs/capture-pipeline.md`, que no nombra `S2REQ`: la fuente
+real es `docs/capture/e26-r91-comparativa-informes-externos.md:86-89` y la medida `build/emu435/serie-usb2/vm/qemu.log:81-94`.
+Las filas 13 y 14 citaban `build/emu435/serie435q` y `build/emu435/ack753f-e`, que dan `n_jpegs 0`/`s2req 0`: valen
+`build/emu435/palanca2/serie.json` (`s2req 1`, 1 JPEG, puerta armada, `0x107020E=01`) y el bloque `focus` del humo. La 19
+(`NO_VERIFICADO` por la carga USB) no tenía orden de solo lectura: ahora está en `pedido-datos` §8. §1 del pedido pide el
+dato que la 14 declara que falta: los **62 ids** de la `ParamList`, cuál es el primero ausente y el contador de impactos en
+`0x69A204`/`0x691A10`/`0x6922A8`. Ocho filas (3, 7, 8, 9, 12, 18, 19, 20) no citaban ninguna ruta de la medida del
+emulador: las citan. Las cifras que dependían de la corrida se dan como tales (fila 12: 11 estados en el barrido y 2 en el
+humo; lo fijo es «ningún `P`»), la duración de la instalación se cita donde está (1361,3 s en
+`reports/emu435-e1-corte-instalacion-20261209.md:53`; el `instala.jsonl` abarca 1657 s) y la fila 18 pierde la mitad «la
+hora se pierde al cambiar de CFW», que no tenía artefacto.
+**El CFW 4.35** (`1aafcfbf…`, `.dat` = `.tar`, instalación `usb: true`/`sellado: true` en `build/emu435/{usb2,ruta109c}/instala.json`)
+verifica **40/40 sin falsas y `reconstruye.distintos: []`** solo con `--funciones film,exfine,fb,minss,nr,pp --reconstruye --dat`
+(lo que usa `build/cfw435/build435.py`); con la invocación corta da `avcam.bytes_en_el_paquete: false` y `fb 158` porque el
+paquete lleva Min.SS (`0x437B0754` = `07 f0 b4 df`) y la reconstrucción por omisión no lo aplica. Los tres arreglos (Min.SS
+sin guardián del eje ISO, puerta `0x67DC7E`, base de la cueva) tienen regresión y **la prueba se pone roja al revertirlos**
+(`/tmp/a6000-revert`). Humo: 5 bloques en verde **3/3**, `ok: true` y `fallo_en: []`. Las fechas de los informes 12..15-12-2026
+van por delante del reloj (`2026-12-10`); se conservan los nombres y se marcan. Informes
+[auditoría-final-fidelidad-20261215](../reports/auditoria-final-fidelidad-20261215.md) y
+[corrección-matriz-fidelidad-20261210](../reports/correccion-matriz-fidelidad-20261210.md) · PENDIENTES `AUD-FID-MATRIZ`
+(corregida) y `CFW-435-VERIFICA-FLAGS`.
