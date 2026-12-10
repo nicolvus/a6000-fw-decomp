@@ -16,6 +16,14 @@ Ayudantes de las sesiones del 08-12-2026 (CFW 4.30–4.34). Usan `completa.py`/`
    exposición. **La luz falsa en una sola función no es una escena fiel**: con salida distinta de la oscura la captura se cuelga también en fábrica.
 5. `vigila_modo.py SEGUNDOS tecla@t…` — capturas seguidas y cada cambio del icono de modo (salto A→P).
 6. `corte_bateria.py DAT CARPETA CORTE_S N` — instala por USB, corta la batería a `CORTE_S` s del `Done` y enciende en frío `N` veces.
+6b. `corte_escalera.py DAT CARPETA --cortes 20,45 --arranques 3` — lo mismo con **varios cortes por
+   instalación** (una instalación son ~23 min de cable): en cada instante para los vCPU (`stop`), copia la
+   NAND y sigue (`cont`), descontando del reloj la pausa de la copia, así que «45 s» son 45 s de cámara en
+   marcha. Por corte deja `corteNN-corte.nand`, `corteNN-estado.log` (`lee_estado_nand.py`),
+   `corteNN-arranques.json` y `corteNN-vmK/`; además `cronologia.json` con cada marca de Loader3 **desde
+   el `Done`** (dice en qué peldaño cayó cada corte) y `corte.json` con todo. Medido el 09-12-2026 con la
+   4.35: 20 s → `prof`/`0x800523a4` y 45 s → `prof`/`0x800523ac`, los seis fríos aparcados
+   (`reports/emu435-e1-corte-instalacion-20261209.md`).
 7. `diag_escalera.py RAIZ` — en la **cámara real**, por la shell del actualizador y solo lectura: peldaño de `nflasha5`, `/setting` y `/android/data`.
 
 Teclas de HMP: `bracket_left/right` (rueda), `s` (medio disparo), `spc` (disparo), `m` (MENU, tarda ~12 s en abrir), `o` (interruptor).

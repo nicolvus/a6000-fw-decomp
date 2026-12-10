@@ -73,6 +73,13 @@ def main() -> int:
     origen, paquete = Path(args[0]), Path(args[1])
     salida = Path(args[args.index('--salida') + 1]) if '--salida' in args else origen.with_name('recuperada.nand')
     espera = float(args[args.index('--espera') + 1]) if '--espera' in args else 480.0
+    # El monitor de QEMU es un socket `AF_UNIX`: la ruta entera tiene que caber en 107 B o QEMU no
+    # puede enlazarla y el guion muere con `OSError: AF_UNIX path too long` **después** de haber
+    # escrito `invl` (medido el 12-12-2026 con `build/emu435/corte435d/recupera45`). Se mira antes.
+    sock = salida.resolve().parent / 'recuperada-vm' / 'mon.sock'
+    if len(str(sock)) > 100:
+        raise SystemExit(f'la carpeta de --salida es demasiado larga para el socket del monitor '
+                         f'({len(str(sock))} B > 100): {sock}\nusa una ruta más corta, p. ej. build/emu435/rec45')
     salida.parent.mkdir(parents=True, exist_ok=True)
     if salida.resolve() != origen.resolve():
         shutil.copyfile(origen, salida)
