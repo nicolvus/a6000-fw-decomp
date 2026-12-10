@@ -1,0 +1,251 @@
+# 211 — El Backup del invitado: ajustes de 1/2/4/8 B y la copia de Loader3 en cada encendido (D-43az)
+#
+# Dos huecos medidos el 13-12-2026 sobre la fila 15 de la matriz de fidelidad
+# (reports/autodisparador-qemu-20261213.md y el informe de esta sesión):
+#
+# 1. `qom-set /machine backup PID=VALOR` (181) exigía `ptr >> 24 == 1`: no podía escribir el periodo
+#    del tick `0x010708FF`, que mide **4 B** (reports/rea-autodisparador-20261213.md §c).  Ahora el
+#    tamaño sale de los dígitos hexa del valor (2, 4, 8 o 16) y se comprueba contra la tabla; la
+#    escritura sigue siendo la misma (bytes + `Data_CalChecksum`), sin tocar el camino de 1 B que usa
+#    el modo de arranque `0x0051000F`.
+# 2. La copia de RAM del Backup la deja Loader3 en **cada** encendido, también en la reanudación
+#    caliente (reports/emu-wbi-100/tema-06-backup.md §4: `0x82EC0000` no es región `wbimem=`, la WBI
+#    no la trae y se recarga del NAND siempre).  En el modelo, el arranque en frío la copia con el
+#    invitado (`stage 1`, `a6kcopy -backup`) pero el arranque HOT salta `stage 1` y la DDR conserva
+#    la copia del encendido anterior: el invitado lee ajustes que ya no están en el chip.  Con
+#    `-M ...,backup-carga=RUTA` el modelo hace esa copia como Loader3 (palabra 0 de la cabecera = PA,
+#    sin recalcular el checksum).
+#
+# Las dos palancas están apagadas por omisión: sin `backup-carga=` no se lee ningún fichero, y una
+# escritura de 1 B se comporta como en 181.  Cómo se detecta lo que arreglan: D-43az (la copia en el
+# encendido en caliente) y D-43bb (los ajustes de 4 B) en docs/emu/DIVERGENCIAS.md; pruebas en
+# tests/emu/test_backup_4b_y_carga.py.
+--- a/qemu/hw/arm/sony_a6000.c
++++ b/qemu/hw/arm/sony_a6000.c
+@@ -247,6 +247,7 @@
+     char *console;                  /* ttynull / ttyAM1 / ttyAM0, NULL=unset */
+     char *shell_socket;             /* UART2 server address HOST:PORT */
+     char *provision;
++    char *backup_carga;              /* 211 -M backup-carga=RUTA: Loader3 recarga la copia de RAM */
+     char *nand_file;
+     char *preload;
+     char *loader;
+@@ -2600,7 +2601,17 @@
+  * (fixed-size property, header checksum = byte sum except +0x20..0x23).
+  */
+ #define A6K_BACKUP_PA 0x82EC0000u     /* header word 0 of /setting/Backup.bin */
+-static bool a6k_backup_set_u8(uint32_t id, uint8_t v)
++/*
++ * 211 — escribir un ajuste de 1, 2, 4 u 8 B en la copia de RAM.
++ *
++ * `181` solo sabía escribir 1 B (exigía `ptr >> 24 == 1`) y hay ajustes que no lo son: el periodo
++ * del tick `0x010708FF` mide **4 B** (reports/rea-autodisparador-20261213.md §c) y `0x0028000F`,
++ * 8 B (reports/emu-wbi-100/tema-06-backup.md §3).  Con la tabla delante, el tamaño del valor tiene
++ * que ser el que declara la entrada (`ptr >> 24`); el checksum es el mismo de
++ * siempre (`Data_CalChecksum`, backup.ko: suma de bytes con +0x20..+0x23 a cero), que es lo que hace
++ * `backupfile_save` al guardar y lo que valida `backupfile_init` al cargar.
++ */
++static bool a6k_backup_set(uint32_t id, const uint8_t *v, uint32_t n)
+ {
+     AddressSpace *as = &address_space_memory;
+     uint8_t h[0x24];
+@@ -2614,6 +2625,9 @@
+         ptab + es * np > doff || !dsz || total > 16 * MiB) {
+         return false;
+     }
++    if (!v || !n || n > 8) {
++        return false;
++    }
+     g_autofree uint8_t *p = g_malloc(total);
+     address_space_read(as, A6K_BACKUP_PA, MEMTXATTRS_UNSPECIFIED, p, total);
+     uint32_t sub = id >> 16, idx = id & 0xffff;
+@@ -2626,23 +2640,75 @@
+         return false;
+     }
+     uint32_t ptr = ldl_le_p(p + ptab + es * (first + idx) + es - 4);
+-    uint32_t off = ptr & 0xffffff;
+-    if ((ptr >> 24) != 1 || off < doff || off >= total) {
++    uint32_t off = ptr & 0xffffff, sz = ptr >> 24;
++    if (sz != n || off < doff || off + n > total) {
+         return false;
+     }
+-    p[off] = v;
++    memcpy(p + off, v, n);
+     uint32_t sum = 0;
+     for (uint64_t i = 0; i < total; i++) {
+         sum += (i < 0x20 || i >= 0x24) ? p[i] : 0;
+     }
+     stl_le_p(p + 0x20, sum);
+     address_space_write(as, A6K_BACKUP_PA + off, MEMTXATTRS_UNSPECIFIED,
+-                        &p[off], 1);
++                        p + off, n);
+     address_space_write(as, A6K_BACKUP_PA + 0x20, MEMTXATTRS_UNSPECIFIED,
+                         p + 0x20, 4);
+     return true;
+ }
+ 
++/* 1 B: el camino de siempre (modo de arranque 0x0051000F) */
++static bool a6k_backup_set_u8(uint32_t id, uint8_t v)
++{
++    return a6k_backup_set(id, &v, 1);
++}
++
++/*
++ * 211 — Loader3 copia `/setting/Backup.bin` a la PA de su cabecera en **cada** encendido
++ * (reports/emu-wbi-100/tema-06-backup.md 4: «la recarga Loader3 desde el NAND en cada arranque
++ * (frío o reanudación)», y `0x82EC0000` no es región `wbimem=`, así que la WBI no la trae).
++ *
++ * En el modelo esa copia la hace el invitado en el arranque en frío (`stage 1`, `a6kcopy -backup`
++ * de `provision/loader.sh`), pero **no la hace nadie en la reanudación caliente**: el arranque HOT
++ * salta `stage 1` (`a6k_boot_reset`), así que la DDR conserva la copia del encendido anterior y el
++ * invitado lee ajustes que ya no están en el chip (D-43az).  Con `-M ...,backup-carga=RUTA` el
++ * modelo hace esa copia como Loader3: lee el fichero del anfitrión, toma la PA de su palabra 0 y la
++ * escribe entera, sin recalcular nada (Loader3 no recalcula: el checksum viaja en el fichero).
++ *
++ * Apagada por omisión: sin la propiedad no se lee ningún fichero ni se toca la DDR.
++ */
++static bool a6k_backup_carga(A6KMachineState *s)
++{
++    AddressSpace *as = &address_space_memory;
++    g_autofree char *datos = NULL;
++    gsize n = 0;
++
++    if (!s->backup_carga) {
++        return false;
++    }
++    if (!g_file_get_contents(s->backup_carga, &datos, &n, NULL)) {
++        warn_report("sony-a6000: 211 backup-carga: no se puede leer %s", s->backup_carga);
++        return false;
++    }
++    const uint8_t *p = (const uint8_t *)datos;
++    if (n < 0x24 || p[0xc] != 'B' || p[0xd] != 'K' || p[0xf] ||
++        (p[0xe] != '4' && p[0xe] != '3' && p[0xe] != '2')) {
++        warn_report("sony-a6000: 211 backup-carga: %s no es una copia BK2/BK3/BK4",
++                    s->backup_carga);
++        return false;
++    }
++    uint32_t pa = ldl_le_p(p);
++    if (n > UINT32_MAX || !a6k_ddr_range(pa, (uint32_t)n)) {
++        warn_report("sony-a6000: 211 backup-carga: 0x%zx B en 0x%08x no caben en la DDR",
++                    (size_t)n, pa);
++        return false;
++    }
++    address_space_write(as, pa, MEMTXATTRS_UNSPECIFIED, datos, n);
++    info_report("sony-a6000: 211 Loader3: Backup de %s, 0x%zx B en 0x%08x (BK%c)",
++                s->backup_carga, (size_t)n, pa, p[0xe]);
++    return true;
++}
++
+ /* ------------------------------------------------------------------------- *
+  * Loader3 as the camera runs it: boottime records, Backup properties and the
+  * LED error code.
+@@ -3795,6 +3861,9 @@
+          */
+         address_space_set(as, A6K_IRAM_BASE, 0, A6K_IRAM_SIZE,
+                           MEMTXATTRS_UNSPECIFIED);
++        /* 211 — Loader3 corre también en un encendido en caliente y es quien deja la copia de RAM
++         * del Backup: va antes de fijar el modo de arranque, que se escribe sobre esa copia. */
++        a6k_backup_carga(s);
+         info_report("sony-a6000: power-on, HOT resume (DDR kept) -> "
+                     "0x%08x", s->hot_entry);
+         if (a6k_backup_set_u8(0x0051000F, 2)) {
+@@ -3833,6 +3902,9 @@
+         address_space_set(as, A6K_IRAM_BASE, 0, A6K_IRAM_SIZE,
+                           MEMTXATTRS_UNSPECIFIED);
+         info_report("sony-a6000: power-on (DDR and IRAM cleared)");
++        /* 211 — la DDR acaba de perderse: Loader3 deja aquí la copia de RAM del Backup.  En el
++         * arranque en frío el invitado la vuelve a copiar en `stage 1` (mismos bytes). */
++        a6k_backup_carga(s);
+         s->off_info_valid = false;          /* micro: off data consumed */
+     }
+     if (s->reset_kind == A6K_RESET_RETAIN) {
+@@ -6121,21 +6193,68 @@
+  */
+ static char *a6k_get_backup(Object *o, Error **errp)
+ {
+-    return g_strdup("");
++    AddressSpace *as = &address_space_memory;
++    uint32_t total, ns, np, ptab, es;
++
++    /* 211: informe de la copia viva (cabecera + checksum almacenado frente al calculado), para
++     * poder comprobar una escritura sin volcar 852 KB por `pmemsave`. */
++    if (!a6k_backup_hdr(&total, &ns, &np, &ptab, &es)) {
++        return g_strdup("sin copia de RAM del Backup");
++    }
++    g_autofree uint8_t *p = g_malloc(total);
++    address_space_read(as, A6K_BACKUP_PA, MEMTXATTRS_UNSPECIFIED, p, total);
++    uint32_t sum = 0;
++    for (uint32_t i = 0; i < total; i++) {
++        sum += (i < 0x20 || i >= 0x24) ? p[i] : 0;
++    }
++    return g_strdup_printf("BK%c pa=0x%08x ns=%u np=%u total=0x%x ck=0x%08x suma=0x%08x %s",
++                           p[0xe], A6K_BACKUP_PA, ns, np, total, ldl_le_p(p + 0x20), sum,
++                           ldl_le_p(p + 0x20) == sum ? "ok" : "stale");
+ }
+ 
+ static void a6k_set_backup(Object *o, const char *v, Error **errp)
+ {
+-    unsigned pid, valor;
++    unsigned pid;
++    uint8_t datos[8];
++    const char *eq = strchr(v, '=');
++    size_t nhex;
+ 
+-    if (sscanf(v, "%x=%x", &pid, &valor) != 2 || valor > 0xff) {
+-        error_setg(errp, "se espera PID=VALOR en hexa (1 B), p. ej. 107031C=06");
++    if (!eq || sscanf(v, "%x", &pid) != 1) {
++        error_setg(errp, "se espera PID=VALOR en hexa, p. ej. 107010E=00 o 10708FF=000003e8");
+         return;
+     }
+-    if (!a6k_backup_set_u8(pid, (uint8_t)valor)) {
+-        error_setg(errp, "no se pudo escribir 0x%X en el Backup: "
+-                   "¿la cámara no ha llegado al userland?", pid);
++    nhex = strlen(eq + 1);
++    if (nhex < 2 || nhex > 16 || nhex % 2 || strspn(eq + 1, "0123456789abcdefABCDEF") != nhex) {
++        error_setg(errp, "el valor tiene que ser hexa de 2, 4, 8 o 16 dígitos (1, 2, 4 u 8 B)");
++        return;
+     }
++    for (size_t i = 0; i < nhex / 2; i++) {
++        unsigned byte;
++        if (sscanf(eq + 1 + 2 * i, "%2x", &byte) != 1) {
++            error_setg(errp, "valor hexa ilegible en el byte %zu", i);
++            return;
++        }
++        datos[i] = (uint8_t)byte;
++    }
++    if (!a6k_backup_set(pid, datos, (uint32_t)(nhex / 2))) {
++        error_setg(errp, "no se pudo escribir 0x%X (%zu B) en el Backup: ¿la cámara no ha llegado "
++                   "al userland, o el tamaño no es el de la tabla?", pid, nhex / 2);
++    }
++}
++
++static char *a6k_get_backupcarga(Object *o, Error **errp)
++{
++    A6KMachineState *s = A6K_MACHINE(o);
++
++    return g_strdup(s->backup_carga ? s->backup_carga : "");
++}
++
++static void a6k_set_backupcarga(Object *o, const char *v, Error **errp)
++{
++    A6KMachineState *s = A6K_MACHINE(o);
++
++    g_free(s->backup_carga);
++    s->backup_carga = v && *v ? g_strdup(v) : NULL;
+ }
+ 
+ static bool a6k_get_bisretain(Object *o, Error **errp)
+@@ -6978,7 +7097,12 @@
+         "image like the real camera (HOT boot); off = always cold power-on");
+     object_class_property_add_str(oc, "backup", a6k_get_backup, a6k_set_backup);
+     object_class_property_set_description(oc, "backup",
+-        "Escritura de un ajuste: PID=VALOR en hexa, p. ej. 107031C=06 (1 B, con checksum)");
++        "Escritura (o informe, leída) de un ajuste: PID=VALOR en hexa con 1, 2, 4 u 8 B, "
++        "p. ej. 107010E=00 o 10708FF=000003e8 (con checksum)");
++    object_class_property_add_str(oc, "backup-carga", a6k_get_backupcarga, a6k_set_backupcarga);
++    object_class_property_set_description(oc, "backup-carga",
++        "Fichero /setting/Backup.bin del anfitrión: Loader3 lo copia a la PA de su cabecera en cada "
++        "encendido (frío y caliente). Vacío (por omisión) = no se toca");
+     object_class_property_add_str(oc, "watch-calida", a6k_get_watchcalida,
+                                   a6k_set_watchcalida);
+     object_class_property_add_str(oc, "captura-orden", a6k_get_capturaorden,

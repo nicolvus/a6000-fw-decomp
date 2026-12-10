@@ -1,0 +1,133 @@
+# 187 — La memoria del sub-micro no se pierde al apagar (D-33)
+#
+# `-M sony-a6000,submicro-mem=FILE`: la memoria del micro (`sm_mem`, las cuatro regiones de
+# RE_REBOOT.md A.4) la alimenta la pila del propio micro, así que en la cámara no se pierde al apagar.
+# El modelo la borraba en cada arranque (`a6k_submicro_poff_reset`) y el invitado volvía a pedir
+# área/fecha/hora aunque el reloj estuviera conservado (D-33): medido que el estado no está ni en el
+# reloj (`runs/d33-reboot`, tres arranques), ni en la NAND (`b2` acepta el aviso y `b3` lo repite), ni
+# en el apagado sucio (`runs/d33-apagado`), ni en el Backup BK4 de la RAM (0 bytes distintos entre
+# antes y después de aceptar el aviso, `runs/d33-bk4`), ni en `/setting/Backup.bin` de la NAND (mismo
+# sha256 antes y después).
+#
+# Fichero: 8 B `A6KSMEM1` + las cuatro regiones.  Sin la propiedad no se lee ni se escribe nada y el
+# apagado sigue borrando la memoria, como antes.
+--- a/qemu/hw/arm/sony_a6000.c
++++ b/qemu/hw/arm/sony_a6000.c
+@@ -295,6 +295,7 @@
+     bool rtc_ack_arm;               /* ack owed to the NEXT exchange (A6K_SUBMICRO_ACK) */
+     bool rtc_lost;
+     char *rtc_persist;              /* -M rtc-persist=FILE: la hora sobrevive al apagado */
++    char *submicro_mem;             /* -M submicro-mem=FILE: la memoria del micro no se pierde */
+     bool wifi_off;                  /* wifi=off: mmc1 bus left empty */
+     /* E-mount lens (docs/reference/RE_LENS_EMOUNT.md section 5) */
+     char *lens;
+@@ -1077,6 +1078,50 @@
+     a6k_submicro_crc(out);
+ }
+ 
++/*
++ * La memoria del sub-micro (`sm_mem`, RE_REBOOT.md A.4) la alimenta la pila del propio micro: en la
++ * cámara no se pierde al apagar.  El modelo la borraba en cada arranque (`a6k_submicro_poff_reset`) y
++ * el invitado volvía a pedir área/fecha/hora aunque el reloj estuviera conservado (D-33).  Con
++ * `-M sony-a6000,submicro-mem=FILE` se guarda y se recupera; sin la propiedad no se toca nada.
++ */
++#define A6K_SMEM_MAGIA "A6KSMEM1"
++static void a6k_sm_mem_guarda(A6KMachineState *s)
++{
++    g_autofree char *ruta = NULL;
++    g_autoptr(GByteArray) buf = g_byte_array_new();
++    GError *err = NULL;
++
++    if (!s->submicro_mem || !*s->submicro_mem) {
++        return;
++    }
++    ruta = g_strdup(s->submicro_mem);
++    g_byte_array_append(buf, (const guint8 *)A6K_SMEM_MAGIA, 8);
++    g_byte_array_append(buf, (const guint8 *)s->sm_mem, sizeof(s->sm_mem));
++    if (!g_file_set_contents(ruta, (const char *)buf->data, buf->len, &err)) {
++        error_report("sony-a6000: submicro-mem=%s: %s", ruta, err->message);
++        g_error_free(err);
++    }
++}
++
++static bool a6k_sm_mem_carga(A6KMachineState *s)
++{
++    g_autofree char *ruta = NULL;
++    gsize n = 0;
++    g_autofree char *datos = NULL;
++
++    if (!s->submicro_mem || !*s->submicro_mem) {
++        return false;
++    }
++    ruta = g_strdup(s->submicro_mem);
++    if (!g_file_get_contents(ruta, &datos, &n, NULL) || n != 8 + sizeof(s->sm_mem) ||
++        memcmp(datos, A6K_SMEM_MAGIA, 8)) {
++        return false;
++    }
++    memcpy(s->sm_mem, datos + 8, sizeof(s->sm_mem));
++    info_report("sony-a6000: memoria del sub-micro conservada en %s", ruta);
++    return true;
++}
++
+ static void a6k_submicro_mem_tx(A6KMachineState *s, const uint8_t *tx)
+ {
+     s->sm_rd_pending = tx[0] == 0x41;
+@@ -1089,6 +1134,7 @@
+         uint8_t *m = a6k_sm_mem(s, ldl_le_p(tx + 1), n);
+         if (m) {
+             memcpy(m, tx + 6, n);
++            a6k_sm_mem_guarda(s);
+         }
+     }
+ }
+@@ -3066,7 +3112,9 @@
+     s->poff_req = 0;
+     s->poff_ack_logged = false;
+     s->sm_rd_pending = false;
+-    memset(s->sm_mem, 0, sizeof(s->sm_mem));
++    if (!s->submicro_mem || !*s->submicro_mem) {
++        memset(s->sm_mem, 0, sizeof(s->sm_mem));
++    }
+     s->sa_tx_valid = s->sa_tx_boot_valid = false;
+     if (s->poff_t) {
+         timer_del(s->poff_t);
+@@ -5698,6 +5746,17 @@
+     A6K_MACHINE(o)->termica = g_strdup(v);
+ }
+ 
++static char *a6k_get_smem(Object *o, Error **errp)
++{
++    return g_strdup(A6K_MACHINE(o)->submicro_mem);
++}
++
++static void a6k_set_smem(Object *o, const char *v, Error **errp)
++{
++    g_free(A6K_MACHINE(o)->submicro_mem);
++    A6K_MACHINE(o)->submicro_mem = g_strdup(v ? v : "");
++}
++
+ static char *a6k_get_rtcpersist(Object *o, Error **errp)
+ {
+     return g_strdup(A6K_MACHINE(o)->rtc_persist);
+@@ -5817,6 +5876,13 @@
+         "off factor it yields) reading the guest's own upm.ko .data; "
+         "read-only, the guest behaviour does not change "
+         "(reports/emu-wbi-100/tema-30-off19.md)");
++    object_class_property_add_str(oc, "submicro-mem", a6k_get_smem,
++                                  a6k_set_smem);
++    object_class_property_set_description(oc, "submicro-mem",
++        "FILE: keep the sub-micro memory (sm_mem, the four regions of RE_REBOOT.md A.4) across "
++        "power-offs in FILE (8 B magic + the regions); the micro is battery powered, so on the "
++        "camera it does not lose them. Empty (default): the memory starts at zero on every "
++        "power-on, as before");
+     object_class_property_add_str(oc, "rtc-persist", a6k_get_rtcpersist,
+                                   a6k_set_rtcpersist);
+     object_class_property_set_description(oc, "rtc-persist",
+@@ -5963,6 +6029,7 @@
+      * juego D (0x244..0x2B4) y nivel 2, igual que el 637 de la trama capturada;
+      * 'thermal-codes=-1,-1' vuelve a reenviar la trama tal cual.  Ver
+      * docs/reports/emu-fidelidad.md 17.8ter. */
++    a6k_sm_mem_carga(A6K_MACHINE(o));      /* la memoria del micro, si `submicro-mem=` la trae */
+     A6K_MACHINE(o)->submicro_box_temp = 0x28f;
+     A6K_MACHINE(o)->submicro_batt_temp = 0x67;
+     info_report("sony-a6000: sub-micro: caja 0x%03x, bateria 0x%02x (upm.data "

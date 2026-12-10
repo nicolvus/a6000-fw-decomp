@@ -148,6 +148,115 @@
 > cámara: el ADC de los canales del dial con la P en pantalla, o la tabla de bandas de `input.ko` del
 > `Backup.bin`. Informe: [emu434-e3-salto-a-p-20261209](../reports/emu434-e3-salto-a-p-20261209.md); fila
 > `EMU-434-E3-MODO` en [PENDIENTES](PENDIENTES.md); divergencias D-43h…D-43j.
+## Emulador: la pantalla negra de después de la foto es el autoapagado de la cámara (08-12-2026, medido)
+
+> `D-29` **cerrada** y `EMU-FID-SEGUNDO-DISPARO` **cerrado**: lo que se leía como «cuelgue de ~2 min después de
+> cada foto» es el **autoapagado de la cámara** por inactividad. Con la pila actual, sobre una copia de
+> `runs/esc184/perfil-camara` y la SD de la cámara (`runs/d29-tras-foto-20261208`, capturas cada 5 s): la foto
+> llega a la tarjeta en **3,6 s** y la pantalla de disparo (45 colores, brillo 10,0) sigue intacta de **+5 a
+> +56 s**; a **+61 s** el panel pasa a **1 color** (973 B, brillo 0) y el `qemu.log` trae
+> `sub-micro off data: factor 8, next 0x21 (off), warm` → `sub-micro power off (factor 8, warm)` → `warm off,
+> sus_error 0: DDR kept (self-refresh)`, con el `klog` cerrando en `PM: Syncing filesystems ... done` /
+> `Freezing user space processes` / `Suspending console(s)`: **lo pide el invitado** con el factor 8 de su
+> temporizador de inactividad (`OFF_BY_APO1`, `k_upm_mss_apo_cb` de `upm.ko`).  **No hay espera de dispositivo ni
+> de registro MMIO**: la pila por el gdbstub da las cuatro CPU `halted` en el reposo del núcleo (`0x40049e9c`) y,
+> ya en el apagado, CPU0 en `0xc00200dc` (la ruta del sub-micro) y CPU1-3 en `0x40283cf8`
+> (`runs/d29-apagado-20261208/pila-t061.0.txt` y `pila-t066.2.txt`).  El valor **es el de la cámara**: su APO1
+> llega a **59,7 s** en una 3.21 sana (`knowledge/PROGRESS.md:1515`) y el ajuste de 1 minuto existe en el
+> firmware (`cmnViewSettingNodeSetupStartPowerSaveOne_Minutes`, `reports/elf-atlas.json:34584`), así que **no hay
+> parche** que poner en `scripts/emu/maquina/` — inventar otra latencia sería la divergencia.  `system_wakeup`
+> (lo que ya hace `aceptar.py:despierta()`) la reenciende por la vía cálida en **~5 s** (`power-on, HOT resume
+> (DDR kept) -> 0x800523cc` + `LD3: Kernel Jump MODE#2`, +66,2 → +71,4 s).  **Cierre:** segundo disparo 5 s
+> después de la primera foto, **2,0 s** y `DSC03047.JPG` con sha distinto de `DSC03046.JPG`, **cero** muestras
+> negras y un solo `power-on` (`runs/d29-cierre-20261208`, `runs/d29-segundo-disparo-20261208`); la cámara hace
+> **2 s** de revisión (`reports/elf-atlas.json:32411`), admite dos tomas en el mismo segundo de EXIF
+> (`analysis/camera-dumps/20261206-sd-usb/DCIM/DSC04305.JPG` y `DSC04306.JPG`) y su ciclo es de **1,4-3,4 s**
+> (`docs/capture/e25-22-protocolo-transporte-fisico.md:35-38`).  Instrumento:
+> `scripts/emu/mide_segundo_disparo.py`; guardia: `tests/emu/test_segundo_disparo.py` (`A6K_SEGUNDO_DISPARO=1`).
+> Informe: [emu-fidelidad](reports/emu-fidelidad.md) §17.30 · [divergencias](emu/DIVERGENCIAS.md) (D-29).
+
+
+## Emulador: el cero del oops de LIRO es de la cámara; el oops es una carrera del invitado (08-12-2026, medido)
+
+> `EMU-FID-LIRO-WBI` **cerrada** y `EMU-FID-LIRO-OOPS` **abierta con la causa en bytes**. El oops de
+> `liro-kliro_99` (trampa `0x43a3aa5a`, `strb r3,[r3]`) es la ruta de **divisor cero** de `__aeabi_idiv` con
+> dividendo 0 (`r0=0 r1=0 r2=0xb0 r4=43f7f5ee`): el bloque de parámetros (`X = 0x43f7f5ee`) está a cero porque
+> el `memcpy` del `cp_backup` de `liro resume` (PA `0x82FFF000`, `+0x3c515`) copia ceros de la copia cálida, y
+> la tarea del imager de av-cam lo rellena **~430 ms después** (cada 66 ms).  Si la conversión
+> (`FUN_43b28d88`, en `liro-kliro_99` dentro de un `osal_snd_sync_msg`) lee antes del primer relleno → `0/0` →
+> oops → el vigilante reinicia (D-37).  **El cero no es nuestro**: el `nflasha5` de la cámara
+> (`analysis/camera-dumps/nand-20261020/dev_nflasha5.bin`, repo principal, `sha256 fe080cda…`) es byte a byte
+> el del actualizador 3.21 (`WBI1`+1 164 secciones) y, decodificado con `fwtool`, tiene el bloque y la página
+> entera **a cero** (`runs/liro-wbi-wbi-camara-20261208/`).  El volcado del emulador coincide en el bloque y
+> difiere en 51 508 B (punteros y los `log` del invitado; 82 páginas de 4 KiB no cero contra 80).  Medido y
+> **descartado** el modelo: ningún dispositivo escribe ese bloque (watchpoint físico, palanca `199`), la carga
+> es determinista (20 B de sellos de tiempo del `log`, fuera del bloque) y el orden de las dos tareas lo decide
+> el planificador del invitado.  `completa.arranques_perfil(16, …, hilos=2)` sin palancas:
+> **`{"total": 16, "vigilante": 7, "oops": 8, "oops_trampa": 7}`** — no se llega a 0 sin inventar conducta.
+> Queda abierto comparar sección por sección el `nflasha5` que **sella el invitado** en la escalera
+> (`WBI1`+999, `SSBI Create Completed!`) con el de la cámara, y **C-30** pasa a petición firme: oops de la
+> cámara con su `Code:` y tiempos del imager.  **Y el disparador no es el reparto de hilos de TCG (08-12,
+> noche):** con `-accel tcg,thread=single` (los cuatro vCPU de uno en uno) salen **las mismas 7 trampas de 16**
+> que con `thread=multi`, y el orden de las dos tareas se invierte igual sin paralelismo (con la palanca `199`:
+> la conversión primero en 5 de 16 y 6 de 16, y **5 de 5** y **6 de 6** de esos arranques toman la trampa).  El
+> paralelismo no decide nada; `single` solo cuesta (foto 6,8-10,1 s contra 3,2-4,4 s, 5 de 16 sin pantalla en
+> 60 s), así que `multi` sigue siendo el defecto y `single` es palanca (`completa.accel_tcg`).  Informe:
+> [emu-fidelidad](reports/emu-fidelidad.md) §17.28 y §17.29 · [divergencias](emu/DIVERGENCIAS.md) (D-37).
+
+## Emulador: el vigilante es fiel y la sección del invitado no tiene final (08-12-2026, medido)
+
+> D-37 queda cerrada sin tocar el modelo del vigilante. Sin `-icount` el reloj virtual de QEMU **es** el del
+> anfitrión, así que la duración de la sección de error no distingue «el invitado trabajó» de «el anfitrión no
+> lo ejecutó»: el parche **`198`** (en la pila, apagado por omisión) cuenta las **instrucciones del invitado** y
+> las deja en el `qemu.log` junto a los ms virtuales, los ms de anfitrión y las lecturas del reloj del SoC. Con
+> `A6K_SIN_CADENA=1` (cada bloque vuelve al bucle de TCG) el conteo es exacto y da **21,7-28,7 M de
+> instrucciones** en los **500,5-500,6 ms** que el vigilante espera, a **43-52 MIPS**: el mismo ritmo que el
+> resto del arranque (50,6-52,6 MIPS), o sea que **el anfitrión no se para**. Y con `A6K_WDT_SIN_RESET=1` el
+> invitado **no sale de la sección**: no vuelve a alimentar el vigilante ni escribe una línea más en el anillo
+> (parado en el oops, `[3.60 s]`), porque la CPU0 lleva CPSR.I=1. La cámara hace lo mismo con sus propios oops
+> (`WDT:RSTREQ_STAT=0x0` → `kernel BUG at …wdt.c:182` → `WARMBOOT`, y volcados cortados a mitad), así que **el
+> vigilante del modelo es fiel y no se toca**. Consecuencia para el criterio de cierre: la hipótesis «lo alarga
+> TCG» se rechaza en su premisa —el factor 8-12× de TCG frente al Cortex-A5 de la cámara solo cambia cuánto
+> trabajo cabe en los 500 ms— y los reinicios (8 de 16) siguen a los oops (6 de 16 con la trampa `0x43a3aa5a`):
+> para llegar a 0 hace falta quitar el oops (**EMU-FID-LIRO-WBI**, dato de cámara en **C-30**), no ajustar el
+> vigilante. `-icount` no sirve en esta máquina (el monitor deja de responder). Informe:
+> [emu-fidelidad](reports/emu-fidelidad.md) §17.27 · [divergencias](emu/DIVERGENCIAS.md) (D-37).
+
+## Emulador: sirve el chip de la cámara y sella con su devinfo (07-12-2026, medido)
+
+> El modelo NAND **es** el chip de la cámara (parche `184`, última de `orden.txt` y defecto): 2048 B de
+> página, 4096 bloques, dos planos, `init_param` medido. La parada del frío era el reparto de una tirada
+> que **arranca en el plano 1** (`page·planos + plano + i`; con `page + i/planos` el bloque de 64 KiB de
+> `dnflasha3` descomprimía 1 251 B y la etapa 1 moría con `FAILED: image stage`). Con el arreglo el frío
+> llega al userland (`runs/arr184`), la escalera por USB **sella con el devinfo de la cámara** hasta
+> `SSBI Create Completed!` (`runs/esc184`) y la aceptación da 12 pasos en verde y 0 rojos
+> (`build-acept184c`): ya no hace falta `A6K_DEVINFO=antiguo`. Las NAND de antes (4096 B de página) hay
+> que reprovisionarlas. El aviso de fecha queda cerrado en frío y en caliente: lo que parecía «pide
+> apagarse» es el autoapagado de la cámara por inactividad (`OFF_BY_APO1`, ~90 s sin teclas). Informe:
+> [emu-fidelidad](reports/emu-fidelidad.md) §17.10 · [divergencias](emu/DIVERGENCIAS.md) (D-30, D-32 y D-33
+> cerradas).
+
+## Emulador: sella, dispara, menú y Fn (06-12-2026, medido)
+
+> La escalera BIS sella por USB (`runs/esc-usb`, `[ 3.805851] SSBI Create Completed!`) y sobre esa NAND la
+> aceptación de una orden da todo en verde salvo `arranque_frio` (opt-in) y `verifica` (falta la base 4.25):
+> `runs/acept-menu`, con el menú abierto y navegado y un JPEG de 6 000×4 000. Fn se mide desde la vista en
+> vivo (`runs/fn-vivo`). El `devinfo` está bisecado: la palabra 4 y la 5 son las que rompen el paso a modo
+> actualización (`runs/sonda-devinfo/biseccion.json`); con `antiguo` sella, con el de la cámara no, y es
+> lo que apunta a la geometría del chip (C-17) y no a la cadena de suspensión. Los snapshots por migración
+> vuelven en **0,92 s** y la cámara restaurada dispara (D-23 cerrada el 08-12: faltaba el `DACR` del mundo
+> seguro y el `vmstate` de los 20 dispositivos del modelo, parche `194`). Informe:
+> [emu-fidelidad](reports/emu-fidelidad.md) §16 y §17.20.
+
+**08-12-2026: el paso `verifica` vuelve a medir.** Ni el código ni la base 4.25 eran el problema: faltaba
+`analysis/gui/g22/base-380.tar`, que no está en ningún disco (los dos worktrees tenían un symlink roto) ni se
+versiona. Se rehace **byte a byte en 9 s** desde los artefactos del 3.38
+(`sony-a6000-electronic-shutter/analysis/e25-27/artifacts-338`) con `scripts/gui/base_380.py --rehace`:
+212 011 520 B, 105 miembros, sha256 `ac842a74…`. Medido sobre el 4.28 entregado: `verifica` **PASS**,
+`todo_ok: true` **sin banderas**: el juego de funciones (el paquete lleva `minss`; sin él el `av-cam` sale
+distinto por 149 B) lo saca del `container.json` de la build —que ahora lo escribe— o, si no lo trae, de la
+tabla del 4.28 entregado, y lo deja escrito en el JSON del paso. Los artefactos del 3.38 siguen en otro clon:
+sin ellos el paso vuelve a `BLOQUEADO` con las rutas exactas. Informe: [emu-fidelidad](reports/emu-fidelidad.md) §17.15 · ficha `EMU-FID-BASE-380`.
 
 ## El grano, sin PC: el arranque lanza el vigilante de las fotos (04-12-2026, medido)
 
@@ -209,6 +318,43 @@
 > QEMU al 10 %), aunque selló con el paquete de SA-3 a las 22:19 con la misma receta. **Causa medida:** `provision.sh` del emulador es de un solo inquilino (todas las provisiones escriben y truncan `$E/state/provision.log` y el bucle acepta el `OK` de otra sesión), así que con dos plazas del arnés la NAND sale a medias y el huésped se cuelga en `init`; el arreglo es de SA-0 (log/estado por sesión o cerrojo propio). Sin NAND sellada no
 > hay aceptación, así que el 4.28 **no está probado** ni en emulador ni en cámara. Informe y comandos
 > exactos: [cfw-428-integracion-20261203](../reports/cfw-428-integracion-20261203.md).
+>
+> **Segunda causa, medida el 05-12 (D-17, EMU-FID-D17):** aunque la NAND salga entera, cada paso de la
+> escalera acaba en **apagado en frío** en vez de en el reinicio que encadena el siguiente: el núcleo
+> suspende, el invitado deja `sus_error 1` y el sub-micro decide `stay off … (factor 29, cold)` →
+> `pmic: supply lost` (`runs/esc3/vm/qemu.log`), así que `escalera.json` sale `{"sellada": false,
+> "pasos": []}`. El núcleo del actualizador (`--updater`, D-16) sí arranca entero pero se para **antes**
+> de escribir el reinicio del SoC (`0x11` en `0xF2915044`, que el modelo ya implementa): con
+> `-d exec -dfilter 0x4004de00..0x4004df50` el invitado no llega a ese hook. Detalle y lista de lo que
+> falta de la cámara: [`docs/emu/DIVERGENCIAS.md`](emu/DIVERGENCIAS.md) (D-16, D-17) y
+> [`docs/emu/PENDIENTES-CAMARA.md`](emu/PENDIENTES-CAMARA.md) (C-15, C-16).
+>
+> **Y la foto, también:** la aceptación sobre la NAND **sellada** y con SD da `arranque`, `ui`,
+> `estado`, `foto` y `apagado` en verde (`runs/acept-sellada`): el CFW escribe
+> `DCIM/10040101/DSC03046.JPG`, un JPEG de 6 000×4 000 (708 710 B hasta el EOI, golden en
+> `tests/emu/data/foto-cfw-428.jpg`). D-20 queda cerrada: la tarjeta solo estorbaba con la NAND sin sellar.
+>
+> **06-12, cierre de Fase 1:** con el termistor arreglado, `escalera <…>.dat --usb` instala el 4.28
+> por el cable virtual (5 %→100 % «Done»), el *loader* encadena cinco pasos y el invitado deja
+> `[ 3.805851] SSBI Create Completed!` → `{"sellada": true}` y `nflasha5.bin` volcado (`runs/esc-usb`).
+> La aceptación del CFW corre entera sobre un maestro limpio sin un solo fallo (`runs/acept-cfw4`).
+>
+> **El 06-12 se cerró la causa de todo lo anterior: era térmica.** La trama del sub-micro llevaba
+> `+0x3A = 0` («sin medida»), upm la lee como la única entrada que sube a nivel 5 y el invitado escribe
+> `OFF_BY_BOX_THERMAL` → suspensión → `stay off, next 0x21` → apagado en frío. Con
+> `170-termistor-caja-medido.patch` (`+0x3A = 0x027D`, el código medido que nunca produce `0x13`) la
+> **NAND de fábrica y la del CFW dejan de apagarse y las dos pintan el diálogo «Ajustar área/fecha/hora.»**
+> (640×480, 134 colores; `runs/box-{fabrica,cfw}`, golden en `tests/emu/test_ui_pinta.py`). Queda vivo
+> solo el error del imager (`GetImagerTemperature`), que no impide pintar.
+>
+> **Control del 05-12 por la noche: el síndrome `sus_error 1` ya no sale y el bloqueo es otro.** Con
+> `escalera` sin `--updater`, palabras viejas: ni suspensión ni apagado, `init` a 16 s y userland vivo
+> (`klog` 403, `ulog` 331, `runs/dev2-viejo`); con las palabras de la cámara sobre la misma imagen: lee
+> otro bloque físico (`0x5a0` en vez de `0x50a`), `error unknown partition table` y el userland no
+> arranca (`runs/dev2-cam`, 358 líneas, `ulog` 0). Provisionar con esas mismas palabras **no cambia
+> nada** (`runs/dev3-cam`, `diff` vacío): la imagen no se reparte con el `devinfo`, solo se lee con él
+> → D-19, y el arreglo es la ficha del chip en el modelo. `--updater` no llega a la escalera: Darwin
+> se queda en `state 4` esperando el PC (D-18; el camino es `escalera <…>.dat --usb`).
 
 ## Descenso de versión al instalar un CFW: no directo; `--reflash`, `dat4` o VERSKIP (29-11-2026, estático)
 
@@ -1134,3 +1280,54 @@ van por delante del reloj (`2026-12-10`); se conservan los nombres y se marcan. 
 [auditoría-final-fidelidad-20261215](../reports/auditoria-final-fidelidad-20261215.md) y
 [corrección-matriz-fidelidad-20261210](../reports/correccion-matriz-fidelidad-20261210.md) · PENDIENTES `AUD-FID-MATRIZ`
 (corregida) y `CFW-435-VERIFICA-FLAGS`.
+## Fidelidad del emulador de máquina completa (05-12-2026)
+
+Primera auditoría por subsistema del emulador (`docs/reports/emu-fidelidad.md`): de once subsistemas
+ninguno está completo, ocho son parciales y dos (sensor/ISP y vídeo) siguen en manos del anfitrión, así
+que hoy **solo** predicen la cámara el arranque y el sellado de la WBI, el Backup/NVRAM, la trama del
+bus de objetivo y el formato/particionado de la NAND.
+
+**El `devinfo` NAND queda cerrado en bytes.** Los 13 u32 que el bootloader deja en `SRAM+0x3F00` para
+`lld.ko` son los de la cámara `0,0xc0000c00,6,1,0x1000,0x56,5,0x186a0,1,0,0,0,1`, leídos en la WBI
+genuina 4.11 (`analysis/camera-dumps/20261128-411-wbi1`, PA `0x4cff9f40` = `lld.ko .bss+0x9f40`) y
+ausentes en cualquier otra sección del volcado. El parche `112` (que los revertía a los valores del
+emulador atribuyéndolos a esa misma WBI) se retira: su justificación era falsa. También era falsa la
+del `111` («la palabra 4 contradecía la página de 4096 B»): la palabra 4 es la cota de bloques por die.
+`tests/emu/test_devinfo_camara.py` lo vigila.
+
+**El «frío se atasca antes de init» no es divergencia del modelo.** Con una NAND de fábrica, el
+invitado reanuda el WBI, corre ~13 s y se suspende con `add_off_factor: 0x13` → `0x1d` →
+`SUS_ERROR` → factor 29: la **misma** cadena que la cámara real hizo con el CFW 4.20
+(`analysis/camera-dumps/20261130-420-instalacion/lectura/0001-211628/bt.txt`, CAM-418). Lo que falla
+es el **estado de partida** (batería/térmico heredados), así que ninguna prueba que empiece en frío con
+esa NAND vale como evidencia; hace falta una NAND sellada o un estado con la batería inyectada.
+Sí son divergencias reales de ese arranque las líneas `L:` de Loader3 (`KEY_L#21 RMEM#FFFFFFFF
+R_REQ#1` frente a `KEY_L#801 RMEM#0 R_REQ#0`, y la versión de PMIC `00.70/00.120` frente a
+`00.46/00.78`), ya anotadas como EMU-FID-L3-LINEA. Registro completo:
+[`docs/emu/DIVERGENCIAS.md`](emu/DIVERGENCIAS.md).
+
+## Cambio de conclusión: el oops de `liro-kliro_99` es una división por cero (08-12-2026)
+
+La ficha EMU-FID-LIRO-OOPS se abrió preguntando «qué registro del modelo deja a NULL el puntero del
+`strb` de `0x43a3aa5a`». **La pregunta estaba mal planteada**: en ese `PC` el invitado ejecuta
+`movs r3,#0` / `strb r3,[r3]`, así que el cero **lo pone él** — es la rutina de pánico de Sony (los
+mismos 30 bytes en el `av-cam` de A6000, A7S y A6300) y sólo se alcanza por las rutas de **`0/0`** de
+`__aeabi_uidiv`/`__aeabi_idiv` (con divisor 0 y dividendo ≠ 0 el helper devuelve −1 y no mata). El
+registro que divide está a cero porque viene así del **bloque que LIRO restaura de su copia cálida**
+(`cp_backup c2fff000 size:1416487 (43f430d9-4409ce00)`): un *watchpoint* de escritura sobre él salta una
+sola vez en toda la bota, en ese `memcpy` del núcleo. No hay dispositivo del modelo implicado, así que
+**el vigilante sigue siendo fiel** (D-37) y lo que queda abierto es el contenido del WBI →
+`EMU-FID-LIRO-WBI`. Medido: 16 arranques, 8 reinicios, 6 oops y **los 6 son la trampa**; 14 con foto.
+Detalle y direcciones en `docs/reports/emu-fidelidad.md` §17.17.
+
+**Con la pila hasta `190`, la aceptación completa sobre el perfil «cámara en uso» no tiene rojos**
+(08-12-2026, §17.18): 15 pasos en verde y **sólo** los dos bloqueos conocidos (`arranque_frio`, opt-in sin
+`A6000_FRIO`/`A6000_NAND`; `funcion_pp`, el ISP emulado no aplica el Picture Profile, D-08). `verifica` mide
+en esta ruta (**36 comprobaciones, `todo_ok`**, base 3.80 rehecha del 3.38, juego de funciones del
+`container.json`) y `foto` deja `DSC03046.JPG` de 6000×4000 con la cola a ceros. Las tres corridas seguidas
+de `tests/emu/test_tiempos_camara.py` dan **18,1 / 16,1 / 24,6 s** a la pantalla de disparo y **3,2 s** de
+foto (cotas 60 s y 4,0 s: no se tocan). Lo que queda como límite es de antes: el oops de LIRO reinicia el
+vigilante en **2 de 5** arranques de esta sesión (`EMU-FID-LIRO-OOPS`/D-37), y aun así **0 de 5** sin
+pantalla y **5 de 5** con foto. Un `watchdog expired` en el `qemu.log` de una corrida no invalida el paso
+—se lee con su log— pero mientras `EMU-FID-LIRO-WBI` siga abierto cualquier paso puede caer en un reinicio
+y hay que repetir la corrida entera, no bajar esperas.

@@ -19,9 +19,17 @@
 #      así que solo aplica detrás de ella.
 #   7. 118-darwin-sio-real: CRC y estado Upd de Darwin (el otro parche grande).
 #   8. 117-cec-standby, 13-termicos, 11-submicro-vivo: periféricos y micro.
-#   9. 111, 113, 114, 127, 115: NAND, L2X0 y escalera/compresor (ficheros propios);
+#   9. 111, 114, 127, 115: NAND, L2X0 y escalera/compresor (ficheros propios);
+#      (`113-nand-devinfo-defecto-escalera` salió el 07-12 a `experimental/`: su defecto
+#      lo pisaba entero `182` y la geometría la arregló `184`; ver experimental/README.md)
 #      127-nand-huecos depende de 114 (mismo cxd90014_nand.c).
 #  10. 16-backup-modelo: ficheros de provision/ (a6kcopy.c, loader.sh).
+#  11. 184-nand-chip-de-la-camara: va la ÚLTIMA aunque su número sea el más bajo de la
+#      cola, porque cambia la geometría del chip (PSZ 2048, 4096 bloques, dos planos) y
+#      reescribe el reparto de grupos de cxd90014_nand.c que 114 y 127 dejaron cerrado.
+#      Desde el 07-12-2026 es el defecto: la NAND que se provisiona con él es la de la
+#      cámara (512 MiB, 2048 B de página); las NAND de antes (4096 B de página) no se
+#      pueden abrir con este modelo y hay que reprovisionarlas (`provision.sh`).
 #
 # Fuera de la lista a propósito: 112-bloque-anadido-autorrelativo NO es un parche del
 # árbol de QEMU (tocaba scripts/wbi/audita_wbi.py de este repositorio) y su cambio ya
@@ -41,15 +49,46 @@
 13-termicos.patch
 11-submicro-vivo.patch
 111-nand-devinfo-camara.patch
-112-nand-devinfo-escalera.patch
 113-contexto-cpu.patch
 114-nand-fiel.patch
 127-nand-huecos.patch
 115-escalera-compresor.patch
 134-anillo-boottime-cargador.patch
 139-trama-sonda.patch
+151-submicro-reinicio.patch
 142-termica-instante.patch
+170-termistor-caja-medido.patch
 146-a6kcopy-fresco.patch
 16-backup-modelo.patch
 152-lente-trama-log.patch
+162-ptw-traza.patch
 160-provision-log-por-nand.patch
+180-snapshot-congelado.patch
+181-backup-escritura.patch
+182-devinfo-camara-por-defecto.patch
+183-nand-lista-bloques-malos.patch
+185-rtc-persistente.patch
+186-termistor-de-la-camara.patch
+187-submicro-memoria.patch
+188-rtc-hora-puesta.patch
+184-nand-chip-de-la-camara.patch
+189-sd-capacidad-de-la-camara.patch
+190-termistor-imager-adc.patch
+194-snapshot-dispositivos.patch
+195-mmio-inventario.patch
+196-palancas-termicas.patch
+197-palancas-lente.patch
+198-vigilante-trabajo-del-invitado.patch
+199-copia-calida-y-escritor.patch
+200-palanca-reloj-dilata.patch
+201-adc-imager-medido.patch
+202-medida-ae-escena.patch
+203-medida-ae-fuente.patch
+204-medida-ae-ventana.patch
+205-medida-ae-palancas.patch
+206-medida-ae-cotas.patch
+207-palanca-calida-en-caliente.patch
+208-palanca-captura-orden.patch
+209-captura-orden-encadena-tras-la-toma.patch
+210-iso-codigo-indice.patch
+211-backup-4b-y-carga.patch

@@ -94,7 +94,10 @@ def main(out: Path, version: str) -> dict:
     pkg = out / f"pkg-{version}"
     base_pp = out / "base-pp.tar"                                   # G31: el parche PP del núcleo va en la imagen (nflasha3), no en RAM
     build_base_pp.main(BASE_TAR, base_pp)
-    res = build_package_nflasha15.main(nf15, pkg, base_pp, version, darwin_v3=True, sin_wbi=True)
+    # `funciones="pp"`: el `av-cam` de esta build es `bionz_cfw` sobre la base 3.80 y nada más (`build_base_pp`
+    # sin `bionz`), que es justo lo que hace `build_cfw_film.bionz_de({"pp"})`. Va al `container.json` para que
+    # `verifica` compare con la pila de verdad (aceptar.py lo lee de ahí).
+    res = build_package_nflasha15.main(nf15, pkg, base_pp, version, darwin_v3=True, sin_wbi=True, funciones="pp")
     (out / "build-nflasha15.json").write_text(json.dumps(rep15, indent=1))
     return res
 

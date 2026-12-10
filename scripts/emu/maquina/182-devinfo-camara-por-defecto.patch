@@ -1,0 +1,23 @@
+--- a/qemu/hw/arm/sony_a6000.c
++++ b/qemu/hw/arm/sony_a6000.c
+@@ -4636,10 +4636,20 @@
+     memory_region_init_ram(&s->arm7_sram, NULL, "a6k.arm7-sram", 16 * KiB,
+                            &error_fatal);
+     memory_region_add_subregion(sysmem, 0x00000000, &s->arm7_sram);
+     {
++        /* 06-12 (tarde): por defecto van las palabras **de la cámara**. El devinfo vivo está
++         * medido en tres fuentes: la SRAM del ARM7 que deja el cargador en +0x3F00, el service
++         * mode de octubre y la copia que hace lld.ko en su .bss, PA 0x8cff9f40 del volcado de
++         * RAM de 1 GiB del 06-12 (analysis/camera-dumps/20261206-serie-color/datos), que es el
++         * mismo desplazamiento que el 0x4cff9f40 de la WBI. Con ellas el frío llega a userland
++         * igual que con las viejas (runs/c17-{camara,antiguo}, 128 líneas de ulog en los dos)
++         * y `A6K_DEVINFO=antiguo` queda solo para bisecar. Lo que sigue abierto es la
++         * **geometría del chip** del modelo, no el devinfo: la resolvió el parche `184`.
++         * El juego viejo del emulador (`113-nand-devinfo-defecto-escalera`, a `experimental/`
++         * desde el 07-12) existía solo para que arrancara la NAND de 4096 B de página. */
+         uint32_t nand_devinfo[13] = {
+             0x00000000, 0xc0000c00, 0x00000006, 0x00000001, 0x00001000,
+             0x00000056, 0x00000005, 0x000186a0, 0x00000001, 0, 0, 0, 0x00000001,
+         };
+         const char *devinfo_env = getenv("A6K_DEVINFO"), *devinfo_p = devinfo_env;
+         for (int i = 0; devinfo_env && *devinfo_env && i < 13; i++) {

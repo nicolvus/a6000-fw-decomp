@@ -1,0 +1,50 @@
+# 186 — El termistor y la batería toman los valores vivos de upm.data (D-31)
+#
+# Medido en analysis/camera-dumps/20261206-serie-color/datos/ram_0x80000000.bin con
+# scripts/emu/va_pa.py --termica: la struct module de upm da .data en PA 0x8d0d4940 y allí
+# +0x390 = 0x028F (655, código de caja), +0x370 = 0x67 (103, InfoLithium), +0x38e = 1 (compuerta
+# del dato) y +0x124 = 2 (nivel de aviso).  Hasta ahora el modelo reenviaba la trama capturada
+# (637) y ponía 0 en el InfoLithium durante los primeros 500 ms; ahora usa los dos valores de la
+# cámara.  655 y 637 caen en la misma banda del juego D (0x244..0x2B4) y dan nivel 2: el cambio no
+# altera la decisión térmica, solo el byte que el invitado guarda en su .data.
+#
+# `thermal-codes=-1,-1` sigue devolviendo el reenvío literal de la trama capturada.
+--- a/qemu/hw/arm/sony_a6000.c
++++ b/qemu/hw/arm/sony_a6000.c
+@@ -2784,12 +2784,13 @@
+     /* 06-12: la trama capturada trae 0x3A = 0, que es «sin medida»; upm lo lee
+      * como la unica entrada que llega a nivel 5 y el invitado escribe
+      * OFF_BY_BOX_THERMAL -> suspension -> apagado en frio (D-17). El termistor
+-     * es dato del modelo: 637 (0x027D) es el codigo medido que nunca produce
+-     * 0x13 (tema-50 3) y cae dentro de la banda del juego D (0x244..0x2B4).
++     * es dato del modelo: 655 (0x028F) es el codigo vivo de upm.data en la
++     * camara del 06-12 (0x244..0x2B4, nivel 2); 637 (0x027D) es el de la trama
++     * capturada y da el mismo nivel.  Ninguno de los dos produce 0x13.
+      * `thermal-codes=BOX[,BATT]` sigue mandando cuando se pasa. */
+-    out[0x3a] = 0x7d;           /* slot A +0x3A/+0x3B: box thermistor, u16 LE */
++    out[0x3a] = 0x8f;           /* slot A +0x3A/+0x3B: box thermistor, u16 LE */
+     out[0x3b] = 0x02;
+-    out[0x3e] = 0;              /* slot A +0x3E: InfoLithium thermistor */
++    out[0x3e] = 0x67;           /* slot A +0x3E: InfoLithium thermistor */
+ }
+ 
+ /*
+@@ -5956,8 +5957,16 @@
+     A6K_MACHINE(o)->warm_resume = true;     /* stock: HOT resume */
+     A6K_MACHINE(o)->mode_dial = 3;          /* P: a real dial always rests somewhere */
+     A6K_MACHINE(o)->darwin_upd = true;      /* stock: Darwin reaches Upd */
+-    A6K_MACHINE(o)->submicro_box_temp = -1;   /* replay the captured frame */
+-    A6K_MACHINE(o)->submicro_batt_temp = -1;
++    /* 06-12: los valores que la camara tiene vivos en upm.data, medidos en
++     * 'ram_0x80000000.bin' (upm .data en PA 0x8d0d4940): +0x390 = 0x028F = 655
++     * (caja) y +0x370 = 0x67 = 103 (InfoLithium).  Los dos caen en la banda del
++     * juego D (0x244..0x2B4) y nivel 2, igual que el 637 de la trama capturada;
++     * 'thermal-codes=-1,-1' vuelve a reenviar la trama tal cual.  Ver
++     * docs/reports/emu-fidelidad.md 17.8ter. */
++    A6K_MACHINE(o)->submicro_box_temp = 0x28f;
++    A6K_MACHINE(o)->submicro_batt_temp = 0x67;
++    info_report("sony-a6000: sub-micro: caja 0x%03x, bateria 0x%02x (upm.data "
++                "de la camara, 06-12)", 0x28f, 0x67);
+ }
+ 
+ static const TypeInfo a6k_info = {

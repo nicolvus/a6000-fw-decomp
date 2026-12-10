@@ -1,0 +1,114 @@
+# 196 — Palancas térmicas medidas: el código de caja del micro y el canal del imager (D-05)
+
+# La cadena térmica del invitado **no se modela**: `upm` compara el código que publica av-cam
+# (`upm.data+0x346`, 4 B `{validez,00,u16}`) con sus cuatro juegos de umbrales de 10 bits y saca nivel
+# (`+0x124`) y `kind` (`+0x120`); con `kind==1` y nivel 3..5 `k_upm_apicb_heat_alert_self_get` (0x520)
+# encola el factor **19** (`0x13`), que es lo que la cámara dejó escrito en su propio boottime
+# (`analysis/camera-dumps/20261130-419-reflash/lectura/0001-203730/bt.txt:229`, `add_off_factor: 0x13`).
+# Por eso las palancas son dos y las dos son datos del invitado:
+#
+#   * caja  — `thermal-codes=BOX[,BATT]` (ya existía, parche 170/186): el código u16 de la trama del
+#             sub-micro, slot A +0x3A.  Datos medidos de la cámara: 655 (0x028F) y 669 (0x029D) en
+#             `upm.data+0x390` de dos volcados (nivel 2, sin aviso), y **0** (sin medida) en la trama
+#             capturada, que es el único valor que llega a nivel 5 y dispara el 19, igual que la cámara.
+#   * sensor — `adc-idle=U.C=V`: valor de reposo de un canal del ADC del CXD90014.  El canal 1.11
+#             (PA 0xF2407040) es el termistor del imager que lee `GetImagerTemperature` (0x435434A8) y
+#             hasta ahora solo se podía dejar en el valor del parche 190 (655).  Con esto se puede
+#             pedir el fondo de escala (1023, que divide por cero y devuelve el código 5) o un valor
+#             caliente (300 cuentas = 0.909 V, 1.95 kΩ, 75.2 °C) sin tocar código del invitado.
+#
+# Por omisión no cambia nada: sin `adc-idle` el ADC queda como estaba y el código de caja sigue siendo
+# el de `186` (655).
+--- a/qemu/hw/arm/sony_a6000.c
++++ b/qemu/hw/arm/sony_a6000.c
+@@ -332,6 +332,7 @@
+     bool powered_off;               /* VM suspended = camera off */
+     /* traza de estrictez y accesos MMIO sin decodificar */
+     char *trazas;                   /* -M trazas=FILE (nop si NULL) */
++    char *adc_idle;                 /* -M adc-idle=U.C=V,… (D-05) */
+     char *estricto;                 /* -M estricto=no|trampa|aborto */
+     int estricto_modo;              /* A6K_ESTRICTO_* */
+     MemoryRegion trampa;
+@@ -4577,6 +4578,44 @@
+     },
+ };
+ 
++/* Palanca termica del sensor (D-05): `-M sony-a6000,adc-idle=U.C=V[,U.C=V]`
++ * fija el valor de reposo de un canal del ADC del CXD90014.  Es la unica forma
++ * de mover la temperatura que ve av-cam por `GetImagerTemperature` (ADC 1.11,
++ * PA 0xF2407040) sin tocar codigo del invitado: la cadena (0x435434A8 -> NTC ->
++ * [CAMERA_MAIN_IM]) es la de la camara y no se modela.
++ *
++ * Los numeros con los que se prueba salen del propio invitado: 1023 cuentas es
++ * el fondo de escala (divide por cero y devuelve el codigo 5, medido en
++ * `runs/temp-gdb3`); 655 (0x028F) es el codigo vivo del termistor en `upm.data`
++ * de la camara (29.8 C); 1000 cuentas son 3.03 V, 207 kohm y -37.7 C (frio extremo); 300
++ * cuentas son 0.909 V, 1.95 kohm y 75.2 C (NTC del literal pool de 0x435434A8:
++ * 3.1 V, 4700 ohm en serie, 10 kohm a 25 C y beta 3380 K).
++ */
++static void a6k_adc_idle(A6KMachineState *s)
++{
++    g_auto(GStrv) it = NULL;
++
++    if (!s->adc_idle) {
++        return;
++    }
++    it = g_strsplit(s->adc_idle, ",", -1);
++    for (int i = 0; it[i]; i++) {
++        unsigned u, c, v;
++
++        if (!*it[i]) {
++            continue;
++        }
++        if (sscanf(it[i], "%u.%u=%u", &u, &c, &v) != 3 || u > 1 || c > 15 ||
++            v > 0xffff || !s->adc[u]) {
++            error_report("sony-a6000: adc-idle=%s: esperado U.C=V "
++                         "(U 0..1, C 0..15, V 0..0xffff)", s->adc_idle);
++            exit(1);
++        }
++        cxd90014_adc_set_idle(s->adc[u], c, (uint16_t)v);
++        info_report("sony-a6000: ADC %u.%u de reposo = %u cuentas", u, c, v);
++    }
++}
++
+ static void a6k_init(MachineState *ms)
+ {
+     A6KMachineState *s = A6K_MACHINE(ms);
+@@ -4865,6 +4904,7 @@
+      * hardware (C-23).  Valor PROVISIONAL: lo sustituira la ficha
+      * EMU-FID-TEMP-IMAGER-VALOR en cuanto la camara diga que trae 0xF2407040. */
+     cxd90014_adc_set_idle(s->adc[1], 11, 0x28f);
++    a6k_adc_idle(s);
+     a6k_apply_mode_dial(s);
+ 
+     /*
+@@ -5821,6 +5861,17 @@
+     A6K_MACHINE(o)->rtc_persist = g_strdup(v ? v : "");
+ }
+ 
++static char *a6k_get_adc_idle(Object *o, Error **errp)
++{
++    return g_strdup(A6K_MACHINE(o)->adc_idle);
++}
++
++static void a6k_set_adc_idle(Object *o, const char *v, Error **errp)
++{
++    g_free(A6K_MACHINE(o)->adc_idle);
++    A6K_MACHINE(o)->adc_idle = g_strdup(v);
++}
++
+ static char *a6k_get_trazas(Object *o, Error **errp)
+ {
+     return g_strdup(A6K_MACHINE(o)->trazas);
+@@ -5943,6 +5994,11 @@
+         "offset); with a saved clock the boot is not a first power-on any more and the "
+         "area/date/time dialog does not appear (D-33). Empty (default): nothing is read or "
+         "written and `rtc-lost` behaves as before (D-01)");
++    object_class_property_add_str(oc, "adc-idle", a6k_get_adc_idle,
++                                  a6k_set_adc_idle);
++    object_class_property_set_description(oc, "adc-idle",
++        "U.C=V[,U.C=V]: valor de reposo de un canal del ADC del CXD90014 "
++        "(D-05: 1.11 es el termistor del imager que lee GetImagerTemperature)");
+     object_class_property_add_str(oc, "trazas", a6k_get_trazas,
+                                   a6k_set_trazas);
+     object_class_property_set_description(oc, "trazas",

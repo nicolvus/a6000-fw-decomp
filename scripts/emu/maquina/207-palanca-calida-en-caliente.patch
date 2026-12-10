@@ -1,0 +1,180 @@
+# 207 — Armar la palanca de vigilancia EN CALIENTE, por firma del binario (FOCUS-BRACKET-EMU)
+#
+# La pregunta que responde: ¿con un pulso se ejecuta `pvt_ActionExeCaptureStart` de `libObj`
+# (VA `0x67DBF0`) y llega a la cueva de la serie?  El watchpoint físico de `199` sirve para verlo
+# —anota todo acceso de la DDR, con CPU y PC, también las búsquedas de instrucción, sin parar la
+# CPU—, pero se arma al inicializar la máquina y **la PA de las páginas del módulo cambia en cada
+# arranque**: el prólogo de `0x67DBF0` salió en PA `0x8AC26BF0` en una corrida y en `0x8A345BF0` en
+# la siguiente (`work/camara-integrado/build/emu435/s2-base{1,2}/base.json`), así que una ventana
+# fija mira otra página y su «cero lecturas» no prueba nada (D-43aa).
+#
+# Esta propiedad recibe una firma del propio fichero —`FICHERO:DESPLAZAMIENTO:TAMAÑO[:LECTURAS]`—,
+# **busca esos bytes en la DDR del modelo** y solapa la ventana de `199` sobre cada copia residente,
+# en el mismo arranque en que se pulsa:
+#
+#   (qemu) qom-set /machine watch-calida /ruta/libObj.so:0x67dbf0:0x40:96
+#
+# No escribe nada en el invitado (la ventana reenvía los accesos a la RAM byte a byte) y no se arma
+# sola: sin la propiedad no hay ni solape ni registro.  El registro va a
+# `$A6K_WATCH_CALIDA_FICHERO-caliente.txt` y cada ventana deja su línea
+# `== armado en caliente firma=<fichero>+0x<desplazamiento> pa=0x<PA> tam=… lecturas=… ==`,
+# para poder atribuir cada acceso a su ventana sin deducir bases (D-43w).
+#
+--- a/qemu/hw/arm/sony_a6000.c
++++ b/qemu/hw/arm/sony_a6000.c
+@@ -6587,6 +6587,143 @@
+     A6K_MACHINE(o)->provision = g_strdup(v);
+ }
+ 
++/*
++ * 207 — armar la palanca de vigilancia EN CALIENTE, por firma del propio binario.
++ *
++ * El watchpoint físico de 199 se arma al inicializar la máquina y con eso no se puede responder
++ * «¿se ejecuta esta función de `libObj` con un pulso?»: la PA de sus páginas **cambia en cada
++ * arranque** (prólogo de `0x67DBF0` en `0x8AC26BF0` y en `0x8A345BF0` en dos corridas seguidas,
++ * `build/emu435/s2-base{1,2}/base.json`), así que una ventana fija mira otra página (D-43aa).  Esta
++ * propiedad recibe una firma del binario —`fichero`, `desplazamiento`, `tamaño`—, **busca esos bytes
++ * en la DDR** y solapa sobre cada copia residente la ventana de 199 (que reenvía el acceso a la RAM
++ * y solo anota quién accede, con CPU y PC).  Se usa en el mismo arranque en que se pulsa:
++ *
++ *   (qemu) qom-set /machine watch-calida /ruta/libObj.so:0x67DBF0:0x40:64
++ *
++ * `:64` es opcional y es el tope de **lecturas** anotadas por ventana (una búsqueda de instrucción
++ * se ve como una lectura cuyo PC cae dentro de la ventana).  Sin efecto sin la propiedad: no toca
++ * el invitado ni se arma sola.
++ */
++static void a6k_c207_ventana(MemoryRegion *ddr, hwaddr pa, uint32_t len,
++                             unsigned lecturas, const char *pref, const char *firma)
++{
++    A6K199Watch *w;
++    g_autofree char *nombre = NULL;
++    g_autofree char *ruta = g_strdup_printf("%s-caliente.txt", pref);
++
++    a6k_c199_lecturas = lecturas;
++    w = g_new0(A6K199Watch, 1);
++    w->ddr = ddr;
++    w->pa = pa;
++    w->len = len;
++    w->ram = memory_region_get_ram_ptr(ddr) + (pa - A6K_DDR_BASE);
++    w->log = fopen(ruta, "a");
++    nombre = g_strdup_printf("a6k207-watch-0x%" PRIx64, (uint64_t)pa);
++    memory_region_init_io(&w->io, NULL, &a6k_c199_wops, w, nombre, len);
++    memory_region_add_subregion_overlap(get_system_memory(), pa, &w->io, 1);
++    w->sig = a6k_c199_watches;
++    a6k_c199_watches = w;
++    if (w->log) {
++        fprintf(w->log, "== armado en caliente firma=%s pa=0x%" PRIx64
++                " tam=0x%x lecturas=%u ==\n", firma, (uint64_t)pa, len, lecturas);
++        fflush(w->log);
++    }
++    info_report("sony-a6000: 207 watch calida: ventana 0x%" PRIx64 "+0x%x (%s)",
++                (uint64_t)pa, len, ruta);
++}
++
++static char *a6k_get_watchcalida(Object *o, Error **errp)
++{
++    return g_strdup("");
++}
++
++static void a6k_set_watchcalida(Object *o, const char *v, Error **errp)
++{
++    MachineState *ms = MACHINE(o);
++    MemoryRegion *ddr = ms->ram;
++    g_autofree char *esp = g_strdup(v);
++    g_autofree char *datos = NULL;
++    g_autofree char *pref = NULL;
++    gsize n = 0;
++    char *c, *f_tam, *f_off, *f_lect = NULL;
++    unsigned long off, tam, lecturas = 0, ncolon = 0;
++    unsigned copias = 0;
++    const uint8_t *firma;
++    uint8_t *base;
++    uint64_t total, i;
++    const char *p;
++
++    if (!v || !*v) {
++        return;
++    }
++    for (p = esp; *p; p++) {
++        ncolon += (*p == ':');
++    }
++    if (ncolon < 2 || ncolon > 3) {
++        error_setg(errp, "207: se espera fichero:desplazamiento:tamano[:lecturas]");
++        return;
++    }
++    c = strrchr(esp, ':');
++    if (ncolon == 3) {
++        f_lect = c + 1;
++        *c = 0;
++        c = strrchr(esp, ':');
++    }
++    f_tam = c + 1;
++    *c = 0;
++    c = strrchr(esp, ':');
++    f_off = c + 1;
++    *c = 0;
++    off = strtoull(f_off, NULL, 0);
++    tam = strtoul(f_tam, NULL, 0);
++    if (f_lect) {
++        lecturas = strtoul(f_lect, NULL, 0);
++    }
++    if (tam < 4 || tam > 0x100) {
++        error_setg(errp, "207: tamano fuera de 4..0x100 (%lu)", tam);
++        return;
++    }
++    if (!ddr || !memory_region_is_ram(ddr)) {
++        error_setg(errp, "207: la DDR del modelo no esta lista todavia");
++        return;
++    }
++    if (!g_file_get_contents(esp, &datos, &n, NULL)) {
++        error_setg(errp, "207: no se puede leer \"%s\"", esp);
++        return;
++    }
++    if (off + tam > n) {
++        error_setg(errp, "207: 0x%lx+0x%lx se sale de \"%s\" (%" G_GSIZE_FORMAT " B)",
++                   off, tam, esp, n);
++        return;
++    }
++    firma = (const uint8_t *)datos + off;
++    base = memory_region_get_ram_ptr(ddr);
++    total = memory_region_size(ddr);
++    pref = g_strdup(getenv("A6K_WATCH_CALIDA_FICHERO") ?
++                    getenv("A6K_WATCH_CALIDA_FICHERO") : "a6k-watch-calida");
++    for (i = 0; i + tam <= total; ) {
++        uint8_t *m = memmem(base + i, total - i, firma, tam);
++        hwaddr pa;
++
++        if (!m) {
++            break;
++        }
++        pa = A6K_DDR_BASE + (hwaddr)(m - base);
++        g_autofree char *firma_id = g_strdup_printf("%s+0x%lx", esp, off);
++
++        a6k_c207_ventana(ddr, pa, (uint32_t)tam, lecturas, pref, firma_id);
++        copias++;
++        i = (uint64_t)(m - base) + 1;
++    }
++    if (!copias) {
++        warn_report("sony-a6000: 207 watch calida: la firma de \"%s\"+0x%lx (%lu B) no esta "
++                    "en la DDR: no se arma nada", esp, off, tam);
++        return;
++    }
++    info_report("sony-a6000: 207 watch calida: %u copia(s) residentes de \"%s\"+0x%lx, "
++                "lecturas=%lu", copias, esp, off, lecturas);
++}
++
+ static void a6k_class_init(ObjectClass *oc, const void *data)
+ {
+     MachineClass *mc = MACHINE_CLASS(oc);
+@@ -6719,6 +6856,11 @@
+     object_class_property_add_str(oc, "backup", a6k_get_backup, a6k_set_backup);
+     object_class_property_set_description(oc, "backup",
+         "Escritura de un ajuste: PID=VALOR en hexa, p. ej. 107031C=06 (1 B, con checksum)");
++    object_class_property_add_str(oc, "watch-calida", a6k_get_watchcalida,
++                                  a6k_set_watchcalida);
++    object_class_property_set_description(oc, "watch-calida",
++        "207: arma el watchpoint fisico de 199 EN CALIENTE sobre la copia residente que case "
++        "con una firma del binario: FICHERO:DESPLAZAMIENTO:TAMANO[:LECTURAS]");
+     object_class_property_add_str(oc, "lens", a6k_get_lens, a6k_set_lens);
+     object_class_property_add_str(oc, "lens-firmware-error",
+                                   a6k_get_lens_fw_error, a6k_set_lens_fw_error);

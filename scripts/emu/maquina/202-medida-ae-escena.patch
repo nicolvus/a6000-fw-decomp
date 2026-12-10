@@ -1,0 +1,360 @@
+# 202 — La medida de la escena: la rejilla del OPD sale de la luma del sensor (palanca)
+#
+# Qué se modela y por qué (todo lo de abajo, contra bytes de av-cam.bin 3.21; el av-cam
+# que corre en la 4.34 del emulador es idéntico en estos tres sitios, comprobado byte a
+# byte: 0x437B061C, 0x4383FE10 y 0x43855C84):
+#
+#   * La rejilla de fotometría por zonas son 9x11 = 99 entradas de 12 B en `ctx+0x1EC`,
+#     fila a 0x84 B: `u16 count` en +0x00, `u32 sum` en +0x04 y `u32` en +0x08
+#     (REA sobre el consumidor 0x43855C84: `local_40 = param_1 + fila*0x84 + 0x1EC` y
+#     `FUN_4355faf0(sum, count)`, es decir `sum/count` = media de la zona, con división
+#     sin comprobar el divisor).
+#   * El consumidor es Stage_OPD (0x4385B90C -> 0x43A7B9A6 -> 0x43855C84) y lee el
+#     contexto del KickFOPD, cuya dirección de destino publica el firmware en +0x17D4
+#     (439739F0).  Es el mismo sitio donde el modelo escribía el relleno plano.
+#   * La decisión de la AE (0x437B061C, llamada desde el control de exposición
+#     0x4383FF8E) recibe `[AE+0x164] - FUN_4382fefc([AE+0x15E])`: el par (Tv, ISO) sale
+#     de la medida de luz que el firmware guarda en su objeto de AE.
+#
+# Qué NO se modela, porque no está verificado (y así se queda escrito):
+#   * la escala absoluta del píxel y la ventana de detección: van en dos propiedades
+#     (`medida-escala`, `medida-cuenta`) con valor por defecto, y el informe dice qué
+#     margen hay y con qué ARW habría que calibrarlas;
+#   * el tercer u32 de la zona sigue escribiéndose igual que `sum`;
+#   * que la AE consuma esta rejilla: por defecto la palanca va APAGADA y el modelo se
+#     comporta exactamente como antes.
+#
+# Medido en el emulador (09-12-2026):
+#   * la vista en vivo lanza un pase de OPD por cuadro con los habilitadores 0b
+#     (unidades 0, 1 y 3; la 2, el pase de sincronía del IDT, apagada): con el criterio
+#     viejo (las cuatro unidades) la rejilla NO se escribía nunca (724 `cxd_opd_done`,
+#     0 escrituras).  Con la palanca puesta se deposita en cada pase.
+#   * la dirección de +0x17D4 en el arranque temprano todavía no es de DRAM: escribir
+#     allí colgaba la máquina a los 16 pases (build/emu434/s4), así que ahora solo se
+#     escribe si cae en DRAM y está alineada.
+--- a/qemu/hw/misc/cxd90014_opd.c	2026-12-09 01:30:56.425656390 -0300
++++ b/qemu/hw/misc/cxd90014_opd.c	2026-12-09 01:30:56.428138336 -0300
+@@ -31,6 +31,8 @@
+  */
+ 
+ #include "qemu/osdep.h"
++#include "qemu/cutils.h"
++#include "qapi/error.h"
+ #include "hw/sysbus.h"
+ #include "hw/irq.h"
+ #include "hw/qdev-properties.h"
+@@ -61,6 +63,13 @@
+     uint32_t start_us;
+     QEMUTimer *done;
+     qemu_irq irq[OPD_NUNIT];
++    /* 202: la medida derivada de la escena (palanca, ver la cabecera) */
++    char *medida;
++    uint32_t medida_escala;
++    uint32_t medida_cuenta;
++    char *medida_cargada;       /* ruta cuya luma está en medida_luma */
++    uint8_t *medida_luma;
++    int medida_w, medida_h;
+ };
+ 
+ #define R(o) (s->r[(o) / 4])
+@@ -85,33 +94,220 @@
+  * liro-kliro_102 at 0x43A3AA5A).
+  * Model: a flat mid-grey scene, count 0x400 and sum / w2 = count * 0x200.
+  * hypothesis: the scale of sum and w2 and the rest of the result block.
++ *
++ * 202 (09-12-2026) — la medida sale de la escena, con palanca y apagable.
++ *
++ * Lo VERIFICADO en bytes (analysis/s120_idt_opd y docs/reference/RE_CAPTURE_COMPLETION.md
++ * §Gate 3, comprobado otra vez contra av-cam.bin):
++ *   - entrada del transform de develop `43855C84`: `param_1 + row*0x84 + 0x1EC`, row 0..8,
++ *     y dentro de la fila 11 columnas de 12 B (`local_40 += 6` u16), o sea 9x11 = 99 zonas;
++ *   - de cada zona toma `u16 count` en +0x00, `u32 sum` en +0x04 y `u32` en +0x08, y
++ *     divide `sum / count` (FUN_4355faf0) SIN comprobar el divisor: si count es 0, el
++ *     invitado se va al manejador de división por cero (el oops de la captura);
++ *   - el consumidor es Stage_OPD (4385B90C -> 43A7B9A6 -> 43855C84) y el bloque que lee
++ *     es el contexto del KickFOPD, cuya dirección de destino publica el propio firmware
++ *     en +0x17D4 del bloque OPD (439739F0); aquí se escribe ahí (`base = R(0x17D4)`);
++ *   - la AE de av-cam (0x437B061C, a la que llama el control de exposición 0x4383FF8E)
++ *     recibe como presupuesto `[AE+0x164] - FUN_4382fefc([AE+0x15e])`, es decir el par
++ *     (Tv, ISO) sale de una medida de luz que el firmware guarda en su objeto de AE.
++ * NO_VERIFICADO (no se modela, se deja como estaba o se marca):
++ *   - la escala ABSOLUTA del píxel: qué valor de `sum/count` corresponde a qué luminancia.
++ *     Se calibra con un ARW real de la cámara (ver `medida-escala` más abajo), no se
++ *     deduce de bytes;
++ *   - la ventana de detección: cuántos píxeles suma cada zona (`medida-cuenta`);
++ *   - el significado del tercer u32 de la zona: se sigue escribiendo igual que `sum`,
++ *     como hasta ahora;
++ *   - que la AE lea justo esta rejilla: eso lo decide la medida, no este comentario.
++ *
++ * Palanca (por defecto APAGADA: el modelo se comporta exactamente como antes):
++ *   -global cxd90014-opd.medida=file:RUTA   rejilla derivada de la luma de RUTA (PGM P5 o
++ *                                            PPM P6, 8 bits), la misma imagen que ve el
++ *                                            sensor cuando se pasa el mismo fichero a
++ *                                            lv-source.
++ *   -global cxd90014-opd.medida-escala=N     luma 0..255 -> unidad de píxel del OPD.
++ *   -global cxd90014-opd.medida-cuenta=N     píxeles por zona (nunca 0).
++ * Las tres se pueden cambiar en marcha con `qom-set` (el fichero se recarga cuando cambia
++ * la ruta), así que una misma sesión sirve para comparar escenas.
+  */
+ #define OPD_GRID_OFF    0x1EC
+ #define OPD_GRID_ROWS   9
+ #define OPD_GRID_COLS   11
+ #define OPD_GRID_STRIDE 0x84
+ 
++/*
++ * 202 — carga de la escena de la que sale la medida.  Acepta PGM (P5) y PPM (P6) de 8
++ * bits; de P6 se toma la luma BT.601 entera, redondeada.  Se cachea por ruta: si la
++ * palanca `medida` cambia (qom-set), se recarga.  No modela nada de la cámara: es la
++ * imagen que se le da al sensor en `lv-source`.
++ */
++static bool opd_medida_carga(CxdOpdState *s, const char *ruta, Error **errp)
++{
++    g_autofree char *buf = NULL;
++    gsize len;
++    g_autoptr(GError) gerr = NULL;
++    unsigned long v[3];
++    size_t p = 2;
++    bool rgb;
++
++    if (!g_file_get_contents(ruta, &buf, &len, &gerr)) {
++        error_setg(errp, "cxd90014-opd: medida: %s", gerr->message);
++        return false;
++    }
++    if (len < 2 || buf[0] != 'P' || (buf[1] != '5' && buf[1] != '6')) {
++        error_setg(errp, "cxd90014-opd: medida: '%s' no es PGM/PPM binario",
++                   ruta);
++        return false;
++    }
++    rgb = buf[1] == '6';
++    for (int i = 0; i < 3; i++) {
++        for (;;) {
++            while (p < len && g_ascii_isspace(buf[p])) {
++                p++;
++            }
++            if (p < len && buf[p] == '#') {
++                while (p < len && buf[p] != '\n') {
++                    p++;
++                }
++                continue;
++            }
++            break;
++        }
++        if (p >= len || !g_ascii_isdigit(buf[p])) {
++            error_setg(errp, "cxd90014-opd: medida: '%s': cabecera rota", ruta);
++            return false;
++        }
++        v[i] = 0;
++        while (p < len && g_ascii_isdigit(buf[p]) && v[i] < 100000) {
++            v[i] = v[i] * 10 + (buf[p++] - '0');
++        }
++    }
++    if (p >= len || !g_ascii_isspace(buf[p])) {
++        error_setg(errp, "cxd90014-opd: medida: '%s': cabecera rota", ruta);
++        return false;
++    }
++    p++;
++    if (!v[0] || !v[1] || v[0] > 16384 || v[1] > 16384 || !v[2] || v[2] > 255) {
++        error_setg(errp, "cxd90014-opd: medida: '%s': tamaño/maxval no sirve "
++                   "(%lux%lu, maxval %lu)", ruta, v[0], v[1], v[2]);
++        return false;
++    }
++    size_t canales = rgb ? 3 : 1;
++    if (len - p < (size_t)v[0] * v[1] * canales) {
++        error_setg(errp, "cxd90014-opd: medida: '%s': truncado", ruta);
++        return false;
++    }
++    g_free(s->medida_luma);
++    s->medida_w = v[0];
++    s->medida_h = v[1];
++    s->medida_luma = g_malloc((size_t)v[0] * v[1]);
++    const uint8_t *d = (const uint8_t *)buf + p;
++    for (size_t i = 0; i < (size_t)v[0] * v[1]; i++) {
++        uint32_t y;
++        if (rgb) {
++            y = (299u * d[3 * i] + 587u * d[3 * i + 1] + 114u * d[3 * i + 2]
++                 + 500u) / 1000u;
++        } else {
++            y = d[i];
++        }
++        s->medida_luma[i] = MIN(255u, (uint8_t)(y * 255u / v[2]));
++    }
++    g_free(s->medida_cargada);
++    s->medida_cargada = g_strdup(ruta);
++    return true;
++}
++
++/* luma media de una zona de la rejilla (muestreada, no todos los píxeles) */
++static uint32_t opd_medida_zona(CxdOpdState *s, int r, int c)
++{
++    int x0 = (int)((int64_t)c * s->medida_w / OPD_GRID_COLS);
++    int x1 = (int)((int64_t)(c + 1) * s->medida_w / OPD_GRID_COLS);
++    int y0 = (int)((int64_t)r * s->medida_h / OPD_GRID_ROWS);
++    int y1 = (int)((int64_t)(r + 1) * s->medida_h / OPD_GRID_ROWS);
++    uint64_t acc = 0;
++    uint32_t n = 0;
++
++    if (x1 <= x0 || y1 <= y0) {
++        return 0;
++    }
++    /* como mucho 64x64 muestras por zona: 99 zonas por pase */
++    int dx = MAX(1, (x1 - x0) / 64);
++    int dy = MAX(1, (y1 - y0) / 64);
++
++    for (int y = y0; y < y1; y += dy) {
++        const uint8_t *fila = s->medida_luma + (size_t)y * s->medida_w;
++        for (int x = x0; x < x1; x += dx) {
++            acc += fila[x];
++            n++;
++        }
++    }
++    return n ? (uint32_t)((acc + n / 2) / n) : 0;
++}
++
+ static void opd_write_results(CxdOpdState *s)
+ {
+     uint32_t base = R(0x17D4);
+     uint8_t e[12];
+-    uint16_t count = 0x400;
++    uint16_t count = s->medida_cuenta ? s->medida_cuenta : 0x400;
+     uint32_t sum = count * 0x200u;
+ 
+     if (!base) {
+         return;
+     }
++    /*
++     * 202 — la dirección la publica el firmware en +0x17D4 y en el arranque temprano
++     * el registro todavía no tiene el valor bueno: medido el 09-12, escribir en un
++     * pase anterior a que el invitado la programe dejaba la máquina colgada tras 16
++     * pases (build/emu434/s4/vm/qemu.log).  Solo se deposita si cae en DRAM y está
++     * alineada; el resto de los casos se traza y no se toca memoria.
++     */
++    if (!s->medida || !*s->medida) {
++        if (base < 0x80000000u || base >= 0xC0000000u || (base & 3)) {
++            trace_cxd_opd_medida(2, "-", base, 0, 0);
++            return;
++        }
++    } else if (base < 0x80000000u || base >= 0xC0000000u || (base & 3)) {
++        trace_cxd_opd_medida(3, "-", base, 0, 0);
++        return;
++    }
++    if (s->medida && *s->medida) {
++        const char *ruta;
++        if (strstart(s->medida, "file:", &ruta) && *ruta &&
++            !(s->medida_cargada && !strcmp(s->medida_cargada, ruta))) {
++            Error *local = NULL;
++            /* la palanca cambió en marcha: se recarga; si falla, se apaga */
++            if (!opd_medida_carga(s, ruta, &local)) {
++                g_free(s->medida);
++                s->medida = NULL;
++            }
++            error_free(local);
++        }
++    }
+     memset(e, 0, sizeof(e));
+-    stw_le_p(e, count);
+-    stl_le_p(e + 4, sum);
+-    stl_le_p(e + 8, sum);
+     for (int r = 0; r < OPD_GRID_ROWS; r++) {
+         for (int c = 0; c < OPD_GRID_COLS; c++) {
+             hwaddr a = base + OPD_GRID_OFF + r * OPD_GRID_STRIDE + c * 12;
++            uint32_t v = 0x200;         /* relleno de siempre si no hay escena */
++
++            if (s->medida_luma && s->medida && *s->medida) {
++                /*
++                 * La luma 0..255 se lleva a la unidad del píxel del OPD con
++                 * `medida-escala` (NO_VERIFICADO en absoluto: se calibra con un ARW
++                 * real).  `count` nunca es 0 para no disparar la división del
++                 * invitado.
++                 */
++                v = opd_medida_zona(s, r, c) * s->medida_escala;
++            }
++            sum = (uint32_t)count * v;
++            stw_le_p(e, count);
++            stl_le_p(e + 4, sum);
++            stl_le_p(e + 8, sum);   /* tercer campo: como hasta ahora */
+             address_space_write(&address_space_memory, a,
+                                 MEMTXATTRS_UNSPECIFIED, e, sizeof(e));
+         }
+     }
++    trace_cxd_opd_medida(s->medida && *s->medida ? 1 : 0,
++                         s->medida_cargada ? s->medida_cargada : "-",
++                         s->medida_escala, count, sum);
+     trace_cxd_opd_done(0x100 | OPD_GRID_ROWS);
+ }
+ 
+@@ -123,6 +319,18 @@
+     if ((R(opd_unit[0] + 8) & 0xFF) && (R(opd_unit[1] + 8) & 0xFF) &&
+         (R(opd_unit[2] + 8) & 0xFF) && (R(opd_unit[3] + 8) & 0xFF)) {
+         opd_write_results(s);
++    } else if (s->medida && *s->medida) {
++        /*
++         * 202 — con la palanca puesta, la rejilla se deposita en CADA pase de
++         * detección, no solo en el de la foto.  Medido en el emulador: la vista en
++         * vivo lanza un pase por cuadro con los habilitadores 0b (unidades 0, 1 y 3;
++         * la 2, el pase de sincronía del IDT, va apagada), así que exigir las cuatro
++         * dejaba la rejilla sin escribir nunca (`cxd_opd_done` 724 veces, `medida` 0).
++         * Que el hardware real deposite los resultados con la unidad 2 apagada es una
++         * hipótesis: el bloque de detección es el mismo y el firmware lee el mismo
++         * contexto.  Marcado en el informe.
++         */
++        opd_write_results(s);
+     }
+ 
+     for (int k = 0; k < OPD_NUNIT; k++) {
+@@ -239,10 +447,38 @@
+     s->done = timer_new_ns(QEMU_CLOCK_VIRTUAL, opd_done, s);
+ }
+ 
++static void opd_realize(DeviceState *dev, Error **errp)
++{
++    CxdOpdState *s = CXD_OPD(dev);
++    const char *ruta;
++
++    if (s->medida && *s->medida) {
++        if (!strstart(s->medida, "file:", &ruta) || !*ruta) {
++            error_setg(errp, "cxd90014-opd: medida must be empty or "
++                       "'file:PATH' (got '%s')", s->medida);
++            return;
++        }
++        if (!opd_medida_carga(s, ruta, errp)) {
++            return;
++        }
++        if (!s->medida_cuenta) {
++            s->medida_cuenta = 0x400;
++        }
++    }
++}
++
+ static const Property opd_props[] = {
+     DEFINE_PROP_UINT64("base", CxdOpdState, base, 0xF3030000), /* log */
+     /* hypothesis: completion delay, see header */
+     DEFINE_PROP_UINT32("start-us", CxdOpdState, start_us, 1000),
++    /*
++     * 202 — palanca de la medida (ver la cabecera).  Vacía por defecto: la rejilla
++     * sigue siendo el relleno plano de siempre y nada cambia.  Se puede cambiar en
++     * marcha con `qom-set` (el fichero se recarga al cambiar la ruta).
++     */
++    DEFINE_PROP_STRING("medida", CxdOpdState, medida),
++    DEFINE_PROP_UINT32("medida-escala", CxdOpdState, medida_escala, 16),
++    DEFINE_PROP_UINT32("medida-cuenta", CxdOpdState, medida_cuenta, 0x400),
+ };
+ 
+ /*
+@@ -271,6 +507,7 @@
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+     dc->vmsd = &vmstate_cxd_opd;
++    dc->realize = opd_realize;
+ 
+     device_class_set_legacy_reset(dc, opd_reset);
+     device_class_set_props(dc, opd_props);
+--- a/qemu/hw/misc/trace-events	2026-12-09 01:30:56.426595400 -0300
++++ b/qemu/hw/misc/trace-events	2026-12-09 01:30:56.428481553 -0300
+@@ -451,6 +451,7 @@
+ cxd_opd_start(uint32_t ctrl, uint32_t en0, uint32_t en1, uint32_t en2, uint32_t en3) "start, +0x00C 0x%x, unit enables 0x%02x 0x%02x 0x%02x 0x%02x"
+ cxd_opd_done(uint32_t units) "done, status bit 0 set in units 0x%x"
+ cxd_opd_wr(uint32_t pa, uint32_t v, uint32_t m) "wr 0x%08x = 0x%08x (mask 0x%08x)"
++cxd_opd_medida(uint32_t on, const char *ruta, uint32_t escala, uint32_t cuenta, uint32_t suma) "medida on=%u ruta=%s escala=%u cuenta=%u suma=%u"
+ # cxd90014_cec.c
+ cxd90014_cec_tx(unsigned len, unsigned hdr, int op, unsigned result) "TX len %u hdr 0x%02x op %d -> status 0x%x"
+ cxd90014_cec_tx_done(unsigned result) "TX done status 0x%x"

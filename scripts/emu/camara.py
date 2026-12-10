@@ -157,6 +157,41 @@ def backup(sesion, pid: int, *, base: int = BASE_BACKUP, lector: Backup | None =
 
 # --------------------------------------------------------------------------- contador de capturas
 
+def pon_en_ram(sesion, pid: int, valor: bytes, *, base: int = BASE_BACKUP) -> dict:
+    """Escribe un ajuste `pid` = `valor` en la **copia de RAM** del Backup, desde el propio modelo.
+
+    Es la tabla que lee el userland (la misma que escribe la interfaz al cambiar un ajuste), así que
+    sirve para medir el efecto de una función sin recorrer el menú. La escritura la hace la propiedad
+    `backup` de la máquina (`181-backup-escritura.patch`): `qom-set /machine backup PID=VALOR`, con el
+    checksum `Data_CalChecksum` recalculado dentro del modelo. Antes se probó con el gdbstub: el byte
+    entraba igual, pero el invitado se quedaba atascado al desenganchar (D-26).
+
+    Se admiten ajustes de **1, 2, 4 y 8 B** (el parche `211`, que generaliza la escritura de `181`:
+    el periodo del tick del autodisparador `0x010708FF` mide 4 B y `0x0028000F`, 8 B).  El tamaño
+    que se manda tiene que ser el que declara la tabla del Backup; se valida contra el Backup antes
+    de mandar nada, y el resultado se comprueba leyendo la RAM (`pmemsave`), no se da por hecho.
+    """
+    import struct as _struct
+
+    if len(valor) not in (1, 2, 4, 8):
+        return {"ok": False, "error": f"tamaños admitidos: 1, 2, 4 u 8 B (llegaron {len(valor)} B)"}
+    b = lector_backup(sesion, base)
+    entrada = b.entrada(pid)
+    if entrada is None:
+        return {"ok": False, "error": f"el Backup no tiene 0x{pid:X}"}
+    _, ptr = _struct.unpack_from("<HI", b.d, entrada)
+    tam = ptr >> 24
+    if tam != len(valor):
+        return {"ok": False, "error": f"0x{pid:X} mide {tam if tam not in (0, 0xFF) else '?'} B, "
+                                      f"no {len(valor)} B"}
+    antes = b.get(pid)
+    orden = f"qom-set /machine backup {pid:X}={valor.hex()}"
+    salida = sesion.hmp(orden)
+    despues = backup(sesion, pid, base=base)
+    return {"ok": despues == valor, "antes": antes.hex(), "despues": despues.hex() if despues else None,
+            "orden": orden, "salida": salida.strip()[-120:]}
+
+
 def fotos(ficheros: list[str]) -> list[str]:
     """De una lista de rutas de la SD (`sd_lista`), las capturas: `DCIM/**/*.JPG|*.JPEG|*.ARW`."""
     return [f for f in ficheros
@@ -268,27 +303,133 @@ def fila_resaltada(png: Path, banda: int = 6, arriba: int = 55, abajo: int = 415
     return y0, y1
 
 
-def pestana_resaltada(png: Path, banda: int = 60, iconos: int = 6) -> int | None:
+# Propiedades del Backup que resumen el estado que las pruebas miran (ids verificados en cámara y en
+# el menú del emulador: `reports/emu-wbi-100/tema-06-backup.md` y `build/emu425/aceptacion428.py`).
+IDS_ESTADO = (0x1070107, 0x107020C, 0x107020D, 0x107020E, 0x107020F, 0x1070210, 0x1070211,
+              0x1070216, 0x107021A, 0x107031C)
+
+
+def estado(sesion, png: Path, *, lector: Backup | None = None,
+           ids: tuple[int, ...] = IDS_ESTADO) -> dict:
+    """Estado de la cámara **leído**, no interpretado: píxeles del búfer + Backup + contadores.
+
+    Es la sustitución del OCR como fuente de decisión (fase 1.4): la pantalla se describe con su
+    firma SHA-1 y con la fila/pestaña resaltadas medidas por color; los ajustes se leen del Backup
+    que el userland tiene en RAM (`backup()`); el resto son contadores. El OCR queda para comprobar
+    rótulos, nunca para decidir. Devuelve un dict serializable (JSON) para que la aceptación lo
+    guarde tal cual.
+    """
+    import hashlib
+
+    datos = Path(png).read_bytes()
+    fuera: dict = {"pantalla": str(png), "firma": hashlib.sha1(datos).hexdigest()[:16]}
+    try:
+        fuera["fila"] = list(fila_resaltada(png) or ())
+        fuera["pestana"] = pestana_resaltada(png)
+    except (OSError, ValueError) as e:                     # PNG ilegible: se anota, no se inventa
+        fuera["error_pixeles"] = f"{type(e).__name__}: {e}"
+    lector = lector or lector_backup(sesion)
+    fuera["backup"] = {f"0x{i:07X}": (b.hex() if (b := backup(sesion, i, lector=lector)) else None)
+                       for i in ids}
+    try:
+        fuera["capturas"] = cuenta_fotos(fotos(sesion.sd_lista())) if getattr(sesion, "sd", None) else 0
+    except (OSError, AttributeError):
+        fuera["capturas"] = None
+    klog = sesion.klog()
+    fuera["klog"] = klog[-1][:160] if klog else ""
+    return fuera
+
+
+def pestana_resaltada(png: Path, iconos: int = 6, alto: int = 112, umbral: int = 150,
+                      filas: int = 50) -> int | None:
     """Índice del icono **activo** de la barra de pestañas del menú (0 = el de más a la izquierda).
 
-    Medido en la NAND 4.25 (`build/emu/SA0-probe/500-probe-up0.png`): la pestaña activa se pinta con una
-    caja **naranja** (el mismo naranja del botón de acción de los diálogos), así que se cuentan los píxeles
-    naranjas de cada tramo de la franja superior y gana el que más tiene. Devuelve None si no hay ninguno
-    (vista en vivo, una lista sin barra, o naranja repartido).
+    Medido en el menú del CFW 4.28 (`runs/func-menu/01-menu.png` y `02-menu-derecha.png`, 640×480): la
+    celda activa lleva un **marco claro** de 1-2 px en sus dos bordes verticales —x=319 y 419 para la
+    4ª celda (la de aplicaciones), x=419 y 519 para la 5ª (reproducción)— con ≥80 filas por encima de
+    150 de luminancia; las demás columnas no pasan de 30. Se buscan esas dos verticales y el índice sale
+    del centro. La **barra naranja** de debajo del número es el subrayado de la *página*, no la pestaña:
+    por eso la versión anterior (contar naranja en la franja) devolvía otra cosa. Devuelve None si no
+    hay marco (vista en vivo, una lista sin barra de pestañas).
+    """
+    from PIL import Image
+    im = Image.open(png).convert("L")
+    if im.height < alto + 8:
+        return None
+    px = im.load()
+    bordes = [x for x in range(im.width)
+              if sum(1 for y in range(5, alto) if px[x, y] > umbral) >= filas]
+    if len(bordes) < 2:
+        return None
+    ancho = im.width / iconos
+    centro = (bordes[0] + bordes[-1]) / 2
+    return min(int(centro / ancho), iconos - 1)
+
+
+def huella_jpeg(datos: bytes) -> dict:
+    """Huella de los **píxeles** de un JPEG (no del fichero): sha de los píxeles y sus medias.
+
+    Medido el 06-12-2026 (EMU-FID-EFECTO-PP-FALSO): dos fotos con distinto Picture Profile difieren en
+    74 bytes, **todos dentro de APP1/EXIF**, y los píxeles decodificados son idénticos. Comparar el
+    `sha256` del fichero daba por bueno un efecto que la imagen no tiene; esto lo dice como es.
+    """
+    import io
+
+    from PIL import Image, ImageStat
+    try:
+        im = Image.open(io.BytesIO(datos)).convert("RGB")
+    except (OSError, ValueError):        # JPEG truncado o que no es JPEG: se dice, no se adivina
+        return {"pixeles": None, "motivo": "no decodifica"}
+    return {"pixeles": hashlib.sha256(im.tobytes()).hexdigest()[:16], "tam": list(im.size),
+            "media": [round(x, 1) for x in ImageStat.Stat(im).mean]}
+
+
+def lee_xp(texto: str, palabras: int | None = None) -> list[int]:
+    """Palabras de un volcado `xp /Nxw` del monitor de QEMU (`palabras` recorta o deja tal cual).
+
+    Sirve para **vigilar un registro** sin gdb: el monitor lee la memoria física por el espacio de
+    direcciones de la máquina, así que un bloque MMIO devuelve lo que el modelo tenga latchado. Es lo
+    que se usó el 08-12-2026 para ver que el invitado escribe una curva de tono de 96 palabras en
+    `0xF3215300` (D-08) y que **no** la reescribe al cambiar el selector del Picture Profile en el
+    Backup: cuatro volcados idénticos palabra a palabra con PP1, PP10 y Off (`runs/d08-isp2`).
+
+    No inventa: sin líneas con dirección devuelve la lista vacía, para que quien llame distinga «el
+    monitor no contestó» de «el registro vale 0».
+    """
+    fuera: list[int] = []
+    for linea in texto.splitlines():
+        if ":" not in linea:
+            continue
+        for trozo in linea.split(":", 1)[1].split():
+            try:
+                fuera.append(int(trozo, 16))
+            except ValueError:
+                pass
+    return fuera if palabras is None else fuera[:palabras]
+
+
+def celda_resaltada(png: Path, y0: int = 280, celdas: int = 6, minimo: int = 200) -> int | None:
+    """Celda seleccionada de la rejilla de Fn (0 = la de más a la izquierda), sin OCR.
+
+    Medido en el Fn del CFW 4.28 desde la vista en vivo (`runs/fn-vivo/1-fn.png`, 640×480): la rejilla
+    ocupa de `y≈280` al pie, con seis celdas de `w/6`, y la seleccionada se pinta con el naranja de
+    siempre (la primera lleva 3 281 px naranjas en la banda de la rejilla). El rótulo de arriba («Cebra»)
+    también es naranja, así que se cuenta solo por debajo de `y0`. Devuelve None si no hay rejilla.
     """
     from PIL import Image
     im = Image.open(png).convert("RGB")
-    if im.height < banda + 10:
+    if im.height <= y0 + 10:
         return None
-    ancho = im.width // iconos
-    d = im.crop((0, 0, im.width, banda)).tobytes()
-    cuenta = [0] * iconos
-    for i in range(0, len(d), 3):
-        r, g, b = d[i], d[i + 1], d[i + 2]
-        if r > 110 and 0.25 * r < g < 0.7 * r and b < 0.4 * r:
-            cuenta[(i // 3) % im.width // ancho] += 1
-    mejor = max(range(iconos), key=lambda i: cuenta[i])
-    return mejor if cuenta[mejor] > 500 else None
+    px = im.load()
+    ancho = im.width // celdas
+    cuenta = [0] * celdas
+    for y in range(y0, im.height - 60):
+        for x in range(im.width):
+            r, g, b = px[x, y]
+            if r > 110 and 0.25 * r < g < 0.7 * r and b < 0.4 * r:
+                cuenta[min(x // ancho, celdas - 1)] += 1
+    mejor = max(range(celdas), key=lambda i: cuenta[i])
+    return mejor if cuenta[mejor] > minimo else None
 
 
 # --------------------------------------------------------------------------- código ARM
@@ -364,8 +505,31 @@ def teclas_dialogo(txt: str = "", repeticiones: int = 0) -> tuple[str, ...]:
     return ORDEN_DIALOGO[repeticiones % len(ORDEN_DIALOGO)]
 
 
+def espera_pantalla(sesion, carpeta: Path, *, quietas: int = 3, tope: float = 60.0,
+                    cada: float = 2.0, nombre: str = "espera.png") -> Path:
+    """Espera a que la pantalla deje de cambiar (`quietas` capturas iguales seguidas).
+
+    `listo()` vuelve en cuanto el último diálogo desaparece, pero el userland sigue pintando la vista
+    en vivo unos segundos: pulsar justo entonces pierde la tecla (medido el 06-12 con dos QEMU en
+    marcha: la captura salía a medias y `m` no abría el MENÚ). Se mira el PNG byte a byte, sin OCR.
+    """
+    fin = time.monotonic() + tope
+    previo, iguales = None, 0
+    png = sesion.captura(carpeta / nombre)
+    while time.monotonic() < fin:
+        datos = png.read_bytes()
+        iguales = iguales + 1 if datos == previo else 1
+        if iguales >= quietas:
+            return png
+        previo = datos
+        time.sleep(cada)
+        png = sesion.captura(carpeta / nombre)
+    return png
+
+
 def listo(sesion, carpeta: Path, dialogos: int = 4, *, tope: int = 90, espera: float = 8,
-          espera_dialogo: float = 12, espera_tecla: float = 1.5) -> list[str]:
+          espera_dialogo: float = 12, espera_tecla: float = 1.5,
+          tope_s: float = 300.0) -> list[str]:
     """Deja la cámara en la pantalla de disparo aceptando los diálogos de primera vez.
 
     Orden de las cosas (importante): **primero se espera a que el diálogo esté en pantalla y solo
@@ -378,6 +542,11 @@ def listo(sesion, carpeta: Path, dialogos: int = 4, *, tope: int = 90, espera: f
 
     Si la misma pantalla se repite (misma firma SHA-1 de la captura, que no depende del OCR), se prueban
     variantes de teclas (`teclas_dialogo`). Devuelve el OCR de los diálogos aceptados.
+
+    `tope_s` es un tope de reloj de pared: cada vuelta cuesta una captura, un OCR y una espera, así que
+    con un diálogo que reaparece (la base de datos de imágenes tarda 22 s y se relanza) la espera podía
+    irse a 10-12 min. Al agotarse se deja `sesion.dialogos_incompletos = True` y se vuelve con lo visto,
+    para que quien llama lo diga en vez de colgarse (medido el 06-12: dos corridas se quedaron ahí).
     """
     import completa as K
 
@@ -385,7 +554,11 @@ def listo(sesion, carpeta: Path, dialogos: int = 4, *, tope: int = 90, espera: f
     pulsadas = libres = 0
     anterior, repes = None, 0
     primero = True
+    fin = time.monotonic() + tope_s
     for _ in range(tope):
+        if time.monotonic() > fin:
+            sesion.dialogos_incompletos = True
+            return vistos
         png = sesion.captura(carpeta / "dlg.png")
         if K.dialogo(png):
             libres = 0
@@ -395,10 +568,13 @@ def listo(sesion, carpeta: Path, dialogos: int = 4, *, tope: int = 90, espera: f
             firma = hashlib.sha1(png.read_bytes()).hexdigest()   # la misma pantalla, mismo PNG
             repes = repes + 1 if firma == anterior else 0
             anterior = firma
-            if primero:                     # el diálogo ya está delante: ahora sí, «abajo» = Cancelar
+            # «abajo» solo sirve para llegar a un botón de Cancelar; en un aviso de un solo botón
+            # («PlayMemories Home / www.sony.net/pm», medido el 06-12) mueve el foco fuera del botón y
+            # los «Intro» siguientes no hacen nada: el aviso no se cerraba nunca.
+            if primero and "cancelar" in txt.lower():
                 sesion.tecla("down")
                 time.sleep(espera_tecla)
-                primero = False
+            primero = False
             for k in teclas_dialogo(txt, repes):
                 sesion.tecla(k)
                 time.sleep(espera_tecla)
@@ -411,6 +587,17 @@ def listo(sesion, carpeta: Path, dialogos: int = 4, *, tope: int = 90, espera: f
             # mueve la hora y la región y de la que solo se sale con «m»: de ahí las sesiones raras.
             # Si ya estamos dentro de esa página, también se sale con «m».
             txt = texto(png)
+            # La NAND sellada por el camino de la cámara arranca dentro de la aplicación de
+            # PlayMemories (aviso «www.sony.net/pm» y luego «Introducción al servicio»): no es un
+            # diálogo naranja sino dos pantallas con las que hay que salir para llegar a la vista en
+            # vivo. Medido el 06-12: el aviso se cierra con «Intro» y la aplicación con MENU.
+            if re.search(r"sony\.net/pm|playmemories|introducci", txt, re.IGNORECASE):
+                libres = 0
+                pulsadas += 1
+                vistos.append(txt)
+                sesion.tecla("ret" if "aceptar" in txt.lower() else "m")
+                time.sleep(espera_dialogo)
+                continue
             if aviso_fecha(txt) or pagina_fecha(txt):
                 libres = 0
                 pulsadas += 1
@@ -423,7 +610,12 @@ def listo(sesion, carpeta: Path, dialogos: int = 4, *, tope: int = 90, espera: f
             sesion.hmp("system_wakeup")
         else:
             libres += 1
-        if libres >= 4 and pulsadas >= dialogos:
+        # Criterio de salida: pantalla estable sin diálogo. Antes se exigía además haber pulsado
+        # `dialogos` (4) avisos, y una corrida con solo tres se quedaba dando vueltas hasta el tope y
+        # bloqueaba todo lo que venía detrás (medido el 06-12 en `runs/acept-pp2`: `ui` bloqueado con
+        # la cámara ya en la pantalla de disparo). Seis pantallas seguidas sin diálogo son ~60 s de
+        # cámara estable; `pulsadas` queda solo como dato.
+        if libres >= 6:
             return vistos
         time.sleep(espera)
     return vistos

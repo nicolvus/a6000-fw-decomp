@@ -6,6 +6,9 @@ Pasos: sustituir `0700_part_image/dev/nflasha15` y su línea de `part_image.sum`
 tar, el `nflasha15` y la suma verifican byte a byte.
 Uso: build_package_nflasha15.py NFLASHA15_NUEVO SALIDA [--base-tar TAR] [--version 3.39]
 La base por defecto es el CFW 3.38 (`analysis/e25-27/artifacts-338/firmware.integrated.tar`: EFCS desactivado = electrónico).
+
+`--funciones` (G125) se guarda en el `container.json` de la salida: es lo único que dice con qué pila se construyó
+el `av-cam`, y sin ese dato `verifica` compara contra una pila que no es la del paquete (`aceptar.py` lo lee de ahí).
 """
 import argparse
 import hashlib
@@ -30,7 +33,8 @@ def sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def main(new15: Path, out: Path, base_tar: Path, version: str, darwin_v3: bool = False, sin_wbi: bool = False) -> dict:
+def main(new15: Path, out: Path, base_tar: Path, version: str, darwin_v3: bool = False, sin_wbi: bool = False,
+         funciones: str | None = None) -> dict:
     out.mkdir(parents=True, exist_ok=True)
     blob, base = new15.read_bytes(), base_tar.read_bytes()
     entries, _ = tarball.parse(base)
@@ -67,7 +71,7 @@ def main(new15: Path, out: Path, base_tar: Path, version: str, darwin_v3: bool =
             if name not in repl:
                 assert got_members[name] == data, name
     B.package_checksums(pkg)
-    result = {"version": version, "darwin_v3": darwin_v3, "sin_wbi": sin_wbi, "base_tar": str(base_tar), "tar_sha256": sha(tar_bytes), "part_sum_linea": detail["line_after"],
+    result = {"version": version, "funciones": funciones, "darwin_v3": darwin_v3, "sin_wbi": sin_wbi, "base_tar": str(base_tar), "tar_sha256": sha(tar_bytes), "part_sum_linea": detail["line_after"],
               "dat": str(pkg / "firmware_packed.dat"), "dat_sha256": B.sha256(pkg / "firmware_packed.dat"),
               "estado": "CONSTRUIDO OFFLINE — INSTALACIÓN NO AUTORIZADA"}
     (out / "container.json").write_text(json.dumps(result, indent=1))
@@ -82,5 +86,6 @@ if __name__ == "__main__":
     ap.add_argument("--version", default="3.39")
     ap.add_argument("--darwin-v3", action="store_true", help="añade el parche EFCS v3 de Darwin (R82, commit 20b33eed)")
     ap.add_argument("--sin-wbi", action="store_true", help="quita nflasha5 (WBI de Sony) para forzar arranque en frío (G11 §11)")
+    ap.add_argument("--funciones", help="G125: el --funciones con el que se construyó el av-cam (va al container.json)")
     a = ap.parse_args()
-    print(json.dumps(main(a.nflasha15, a.salida, a.base_tar, a.version, a.darwin_v3, a.sin_wbi), indent=1))
+    print(json.dumps(main(a.nflasha15, a.salida, a.base_tar, a.version, a.darwin_v3, a.sin_wbi, a.funciones), indent=1))

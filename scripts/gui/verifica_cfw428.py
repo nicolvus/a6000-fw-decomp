@@ -41,6 +41,7 @@ for _d in ("scripts/gui", "scripts", "scripts/lut", "scripts/g57"):
     sys.path.insert(0, str(ROOT / _d))
 
 import avcam_dinamico as D
+import base_380
 import build_cfw_completo as C
 import build_cfw_film as F
 import build_package_wbi_propio as P
@@ -431,6 +432,8 @@ def main_cli(argv: list[str]) -> int:
     ap.add_argument("--funciones", help="G125: funciones con las que se construyó (por defecto, las del 4.28); p. ej. "
                                         "film,pp,exfine,nr,fb,og para una build con OpenGate")
     a = ap.parse_args(argv)
+    if base_380.asegura() is None:      # `avcam_checks` saca de la base 3.80 el `av-cam` de origen
+        raise SystemExit(base_380.causa())
     fun = None if not a.funciones else frozenset(x for x in a.funciones.split(",") if x)
     res = verifica(a.final, a.base, completo=not a.rapido, reconstruye_usr=a.reconstruye, funciones=fun)
     if a.dat:

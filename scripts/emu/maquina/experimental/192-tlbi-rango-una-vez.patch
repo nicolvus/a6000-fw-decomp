@@ -1,0 +1,71 @@
+# 192 — FUERA de la pila (08-12-2026): no arregla el vigilante de D-37.
+#
+# Medido en runs/d37-ablacion: junto con 191 reinicia igual (3 de 8). El recorrido de ~580 000 TLBIMVAIS de
+# flush_tlb_kernel_range ya estaba descartado por medida; este parche lo colapsaba y no cambió nada.
+# Se conserva como medida, no se aplica.
+#
+# 192 — Un recorrido de TLBIMVAIS pagina a pagina se resuelve con una sola
+#       invalidacion completa (D-37)
+#
+# Medido con gdb (runs/d37-tlb/gdb.txt): el nucleo de la camara llama a
+# flush_tlb_kernel_range (lr 0x40043834, kallsyms de la camara) con
+# 0x3f002000..0xcc84f000, unas 580 000 paginas, y v7wbi_flush_kern_tlb_range
+# (0x40049e2c) hace un TLBIMVAIS por pagina. En el chip son pocos ms; en TCG
+# cada TLBIMVAIS es una invalidacion sincronizada de las cuatro vCPU y el
+# bucle pasa de los 500 ms del vigilante: en runs/d37-pc la CPU0 esta en
+# 0x40049e44 (justo tras el mcr) con IRQ activadas mientras su tic deja de
+# refrescar el vigilante. Las tablas de paginas ya estan cambiadas al empezar
+# el bucle, asi que tras 64 paginas seguidas de una CPU una invalidacion
+# completa sincronizada equivale al resto del recorrido, que se omite. Una
+# pagina que no sigue a la anterior empieza otro recorrido (vmalloc deja una
+# pagina de guarda entre areas).
+--- a/qemu/target/arm/tcg/tlb-insns.c
++++ b/qemu/target/arm/tcg/tlb-insns.c
+@@ -63,12 +63,46 @@
+     tlb_flush_all_cpus_synced(cs);
+ }
+ 
++/*
++ * 192 — D-37 (sony-a6000): the camera kernel calls flush_tlb_kernel_range
++ * with 0x3f002000..0xcc84f000 (runs/d37-tlb), ~580 000 TLBIMVAIS one page at a
++ * time.  On the chip that is a few ms; here every one is an all-CPU synced
++ * flush and the loop outlasts the 500 ms watchdog.  The page tables are
++ * already updated when such a loop starts, so once a CPU has issued
++ * TLBI_RUN_FULL consecutive pages, one synced flush of everything is
++ * equivalent for the rest of that run: later pages of the same run are
++ * skipped.  A page that does not follow the previous one starts a new run
++ * (vmalloc ranges are separated by a guard page).
++ */
++#define TLBI_RUN_FULL 64
++
++static struct {
++    uint64_t next;
++    uint32_t run;
++    bool full;
++} tlbi_run[64];
++
+ static void tlbimva_is_write(CPUARMState *env, const ARMCPRegInfo *ri,
+                              uint64_t value)
+ {
+     CPUState *cs = env_cpu(env);
++    uint64_t page = value & TARGET_PAGE_MASK;
++    int i = cs->cpu_index % ARRAY_SIZE(tlbi_run);
+ 
+-    tlb_flush_page_all_cpus_synced(cs, value & TARGET_PAGE_MASK);
++    if (page != tlbi_run[i].next) {
++        tlbi_run[i].run = 0;
++        tlbi_run[i].full = false;
++    }
++    tlbi_run[i].next = page + TARGET_PAGE_SIZE;
++    if (tlbi_run[i].full) {
++        return;
++    }
++    if (++tlbi_run[i].run >= TLBI_RUN_FULL) {
++        tlbi_run[i].full = true;
++        tlb_flush_all_cpus_synced(cs);
++        return;
++    }
++    tlb_flush_page_all_cpus_synced(cs, page);
+ }
+ 
+ static void tlbimvaa_is_write(CPUARMState *env, const ARMCPRegInfo *ri,

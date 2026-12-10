@@ -1,0 +1,342 @@
+# 184 — El modelo NAND sirve el chip de la cámara (2048 B de página, 4096 bloques, dos planos)
+#
+# EN LA PILA desde el 07-12-2026, la ÚLTIMA de `orden.txt`: es el defecto. Con él, el devinfo de la
+# cámara (parche 182) deja de ser «no fiel en su efecto»: el frío llega al userland y la escalera
+# sella con las palabras de la cámara hasta `SSBI Create Completed!` (`runs/esc184`, `build-acept184c`).
+# OJO: cambia la geometría del chip, así que **las NAND de antes no se abren** con este modelo; hay
+# que reprovisionarlas (volver a programar la NAND, ver `scripts/emu/montar.sh`).
+#
+# Medido con este parche puesto (06-12-2026):
+#   * la provisión escribe la NAND entera y termina en `a6k-provision: OK`
+#     (`runs/nand184c-prov.log`), algo que antes fallaba con `mumin_mount() failed [-65543]`.
+#   * `mumin_mount()` monta y el kernel lee la tabla de particiones completa:
+#     `nflasha0: p1 p2 p3 p4 p5 p6 p7 p10 p11 p15 p16 p17 p18 p23` (`runs/diag184c`,
+#     klog de 173 líneas).
+#   * 07-12-2026: la parada en frío era el reparto de una tirada que ARRANCA en el plano 1
+#     (`pg_de_grupo` ponía `page + i/planos`): la primera página de `dnflasha3` que pide el
+#     descompresor es «plano 1 página 0 sector 2», y lo que sigue es el plano 0 **página 1**.
+#     Corregido a `página del grupo = page * planos + plano + i`, el bloque 0 de `dnflasha3`
+#     descomprime 65 536 B idénticos a los de la imagen oficial (`runs/ldec184b`).
+#
+# El reparto del grupo de dos planos está sacado de `nand.ko` y de la traza del modelo; el detalle
+# y la evidencia, en `docs/emu/NAND_PROTOCOL.md` §1.3:
+#   * el bloque lo elige el PLANO, no la entrada de la lista de GINFO (la lista repite el par:
+#     `b0 0x7aa b1 0x7aa`),
+#   * `pblk` es índice de PAR y el bloque físico es `2*par + plano` (`reg[0x270] = 1`),
+#   * la página de una tirada es lineal sobre el grupo (`page * planos + plano`), que es lo que
+#     deja caber 128 páginas = 64 pasos x 2 planos,
+#   * `read_extra_of_top_pages` cuenta PARES (`blk 0xc n 2042` = 2048 - 6 reservados).
+--- a/qemu/hw/block/cxd90014_nand.c
++++ b/qemu/hw/block/cxd90014_nand.c
+@@ -37,9 +37,9 @@
+ #define TYPE_CXD_NAND "cxd90014-nand"
+ OBJECT_DECLARE_SIMPLE_TYPE(CXDNandState, CXD_NAND)
+ 
+-#define NBLK        2048
++#define NBLK        4096
+ #define PPB         64
+-#define PSZ         4096
++#define PSZ         2048
+ #define XSZ         8
+ #define NPAGES      (NBLK * PPB)
+ #define DATA_SIZE   ((uint64_t)NPAGES * PSZ)
+@@ -332,74 +332,116 @@
+     return true;
+ }
+ 
+-/* argument sub-structures */
+-static uint32_t pblk_of(hwaddr pblk_pa)          /* PBLK{die,plane,pblk} */
++/* argument sub-structures.
++ *
++ * El dado tiene dos planos y el bloque físico se numera entretejido: el plano 1 empieza un bloque
++ * después del plano 0 (`reg[0x270] = 1` en el controlador vivo de la cámara,
++ * regiones-20261020/nandreg_0x20000_0x10000.bin). O sea que el bloque que viaja en las estructuras
++ * es el índice de *par* (0..2047) y el plano elige cuál de los dos, igual que dice nand.ko cuando
++ * convierte página → (grupo, plano, página).
++ */
++static uint32_t blk_fis(uint32_t par, uint32_t plane)
++{
++    return (par << 1) | (plane & 1);
++}
++
++static uint32_t pblk_of(hwaddr pblk_pa)          /* PBLK{die,plane,pblk} -> bloque físico */
+ {
+-    return g32(pblk_pa + 8);
++    return blk_fis(g32(pblk_pa + 8), g32(pblk_pa + 4));
+ }
+ 
+ static uint32_t grp_blk(hwaddr grp_pa, uint32_t plane, uint32_t *nplanes)
+ {
+     hwaddr info = g32(grp_pa + 4);               /* PBLKGROUP{g0, GINFO*} */
+-    uint32_t n = g32(info + 4);                  /* GINFO{i0, n, pblks*} */
++    uint32_t n = g32(info + 4);                  /* GINFO{i0, n, pblks*}: n = planos del grupo */
+     if (nplanes) {
+-        *nplanes = n;
++        *nplanes = MAX(n, 1);
+     }
+-    return g32(g32(info + 8) + 4 * MIN(plane, n ? n - 1 : 0));
++    /* La lista del grupo repite el mismo par de bloques una vez por plano (medido con
++     * A6K_NAND_LOG: b0 0x7aa b1 0x7aa): el bloque lo elige el plano, no la entrada. */
++    return blk_fis(g32(g32(info + 8)), plane);
+ }
+ 
+ /* ---------------- ARM7 firmware commands ---------------- */
+ 
+-static uint32_t do_read(CXDNandState *s, uint32_t blk, uint32_t page,
+-                        uint32_t n, hwaddr sg, hwaddr xbuf, uint32_t *done)
++/*
++ * Reparto de una operación de varias páginas. El PAGEGROUP trae el plano de arranque (+4) y la
++ * página del bloque (+8), y la tirada sigue el orden del grupo: la página del grupo es
++ * `page * planos + plano` y avanza una por sector-página, así que los planos se turnan y la
++ * página sube cada vez que el plano vuelve a 0 (medido en `dnflasha3`: con el plano 1 página 0
++ * arrancando en el sector 2, lo que sigue es el plano 0 **página 1**, no la página 0).
++ * `mumin_read_pages` sólo exige `page + n <= dev->[0x14]`, el total de páginas del dispositivo,
++ * así que una tirada puede cruzar de un bloque al otro. Sin grupo es el caso de siempre.
++ */
++static bool pg_de_grupo(hwaddr grp, uint32_t blk, uint32_t plane0, uint32_t page,
++                        uint32_t i, uint32_t *b, uint32_t *p)
++{
++    if (!grp) {
++        *b = blk;
++        *p = page + i;
++        return *p < PPB;
++    }
++    uint32_t nplanes = 1;
++    grp_blk(grp, 0, &nplanes);
++    nplanes = MAX(nplanes, 1);
++    uint32_t pgr = page * nplanes + plane0 + i;
++    *b = grp_blk(grp, pgr % nplanes, NULL);
++    *p = pgr / nplanes;
++    return *b < NBLK && *p < PPB;
++}
++
++static uint32_t do_read(CXDNandState *s, hwaddr grp, uint32_t blk, uint32_t plane,
++                        uint32_t page, uint32_t n, hwaddr sg, hwaddr xbuf, uint32_t *done)
+ {
+     SGCur c;
+     uint32_t res = AR_OK;
+     trace_cxd_nand_op("read", blk, page, n);
+-    if (blk >= NBLK || page + n > PPB) {
+-        return AR_PARAM;
+-    }
+     sg_init(&c, sg);
+     for (uint32_t i = 0; i < n; i++) {
+-        if (!pg_prog(s, blk, page + i)) {
++        uint32_t b, p;
++        if (!pg_de_grupo(grp, blk, plane, page, i, &b, &p)) {
++            return AR_PARAM;
++        }
++        if (!pg_prog(s, b, p)) {
+             res = AR_BLANK;          /* hypothesis: blank-page detection */
+         }
+-        const A6KFallo *f = nand_fallo(s, 'r', blk, page + i);
++        const A6KFallo *f = nand_fallo(s, 'r', b, p);
+         if (f) {
+             res = f->code;           /* same data, the chip reports the error */
+         }
+-        sg_xfer(&c, pg_data(s, blk, page + i), PSZ, true);
++        sg_xfer(&c, pg_data(s, b, p), PSZ, true);
+         if (xbuf) {
+-            gwrite(xbuf + 8 * i, pg_extra(s, blk, page + i), XSZ);
++            gwrite(xbuf + 8 * i, pg_extra(s, b, p), XSZ);
+         }
+     }
+     *done = n;
+     return res;
+ }
+ 
+-static uint32_t do_write(CXDNandState *s, uint32_t blk, uint32_t page,
+-                         uint32_t n, hwaddr sg, hwaddr xbuf, uint32_t *done)
++static uint32_t do_write(CXDNandState *s, hwaddr grp, uint32_t blk, uint32_t plane,
++                         uint32_t page, uint32_t n, hwaddr sg, hwaddr xbuf, uint32_t *done)
+ {
+     SGCur c;
+     uint8_t tmp[PSZ], x[XSZ];
+     trace_cxd_nand_op("write", blk, page, n);
+-    if (blk >= NBLK || page + n > PPB) {
+-        return AR_PARAM;
+-    }
+     sg_init(&c, sg);
+     for (uint32_t i = 0; i < n; i++) {
+-        const A6KFallo *f = nand_fallo(s, 'w', blk, page + i);
++        uint32_t b, p;
++        if (!pg_de_grupo(grp, blk, plane, page, i, &b, &p)) {
++            return AR_PARAM;
++        }
++        const A6KFallo *f = nand_fallo(s, 'w', b, p);
+         if (f) {
+             *done = i;               /* program failure: page left as it was */
+             return f->code;
+         }
+         sg_xfer(&c, tmp, PSZ, false);
+-        prog_bytes(pg_data(s, blk, page + i), tmp, PSZ);
++        prog_bytes(pg_data(s, b, p), tmp, PSZ);
+         if (xbuf) {
+             gread(xbuf + 8 * i, x, XSZ);
+-            prog_bytes(pg_extra(s, blk, page + i), x, XSZ);
++            prog_bytes(pg_extra(s, b, p), x, XSZ);
+         }
+-        pg_set_prog(s, blk, page + i);
++        pg_set_prog(s, b, p);
+     }
+     *done = n;
+     return AR_OK;
+@@ -489,11 +531,14 @@
+         hwaddr pgp = g32(it);           /* PAGEGROUP{die,plane,page,grp*} */
+         uint32_t soff = g32(it + 4), nsec = g32(it + 8);
+         uint32_t plane = g32(pgp + 4), page = g32(pgp + 8);
+-        uint32_t blk = grp_blk(g32(pgp + 12), plane, NULL);
++        hwaddr grp = g32(pgp + 12);
+         uint64_t sec = (uint64_t)page * (PSZ / 512) + soff;
+         for (uint32_t k = 0; k < nsec; k++, sec++) {
+-            uint32_t pp = sec / (PSZ / 512);
+-            if (blk >= NBLK || pp >= PPB || clen + 512 > sizeof(s->scratch)) {
++            /* el mismo reparto que read/write_pages_in_pblkgroup: página lineal sobre el grupo y
++             * planos turnándose (pg_de_grupo); sin él se leían las páginas del plano 0 seguidas */
++            uint32_t blk, pp;
++            if (!pg_de_grupo(grp, 0, plane, page, sec / (PSZ / 512) - page, &blk, &pp) ||
++                clen + 512 > sizeof(s->scratch)) {
+                 res = AR_PARAM;
+                 break;
+             }
+@@ -549,7 +594,7 @@
+         blk = pblk_of(g32(pp));
+         page = g32(pp + 4);
+         n = g32(a + 4);
+-        res = (cmd == 6 ? do_read : do_write)(s, blk, page, n, g32(a + 12),
++        res = (cmd == 6 ? do_read : do_write)(s, 0, blk, 0, page, n, g32(a + 12),
+                                               g32(a + 16), &out1);
+         break;
+     case 5:     /* read_pages_in_pblkgroup(PAGEGROUP, n, -, SG, extra) */
+@@ -558,8 +603,18 @@
+         blk = grp_blk(g32(pp + 12), g32(pp + 4), NULL);
+         page = g32(pp + 8);
+         n = g32(a + 4);
+-        res = (cmd == 5 ? do_read : do_write)(s, blk, page, n, g32(a + 12),
+-                                              g32(a + 16), &out1);
++        if (getenv("A6K_NAND_LOG")) {
++            static int traza;
++            if (traza++ < 400) {
++                uint32_t npx;
++                grp_blk(g32(pp + 12), 0, &npx);
++                fprintf(stderr, "grp %s plane %u page %u n %u nb %u b0 0x%x b1 0x%x\n",
++                        cmd == 5 ? "rd" : "wr", g32(pp + 4), page, n, npx, blk,
++                        npx > 1 ? grp_blk(g32(pp + 12), 1, NULL) : 0);
++            }
++        }
++        res = (cmd == 5 ? do_read : do_write)(s, g32(pp + 12), blk, g32(pp + 4), page, n,
++                                              g32(a + 12), g32(a + 16), &out1);
+         break;
+     case 7:     /* read_extra_of_page(PPAGE, extra8) */
+     case 10:    /* write_extra_of_page */
+@@ -583,19 +638,27 @@
+     case 4: {   /* read_extra_of_top_pages(PBLK, n, extra, stat):
+                  * extra of page 0 of n consecutive blocks starting at PBLK
+                  * (V: MUMIN asks blk 0xc n 2036 = every user block) */
++        /* `pblk` es el índice de *par* y `n` cuenta pares (medido: 0xc con n 2042 = 2048 - 6
++         * reservados), así que la tirada avanza de dos en dos bloques físicos, con el plano del
++         * PBLK. Con `blk + i` se leerían los planos 1 de pares ajenos. */
++        uint32_t par = g32(g32(a) + 8);
+         blk = pblk_of(g32(a));
+         n = g32(a + 4);
+         x = g32(a + 8);
+         hwaddr st = g32(a + 12);
+         trace_cxd_nand_op("topextra", blk, 0, n);
+-        for (uint32_t i = 0; i < n && blk + i < NBLK; i++) {
+-            gwrite(x + 8 * i, pg_extra(s, blk + i, 0), XSZ);
++        if (getenv("A6K_NAND_LOG")) {
++            fprintf(stderr, "top blk 0x%x n %u\n", blk, n);
++        }
++        for (uint32_t i = 0; i < n && par + i < NBLK / 2; i++) {
++            uint32_t b = blk_fis(par + i, g32(g32(a) + 4));
++            gwrite(x + 8 * i, pg_extra(s, b, 0), XSZ);
+             address_space_stb(&address_space_memory, st + i, nand_ecc_status(s, blk + i, 0),
+                               MEMTXATTRS_UNSPECIFIED, NULL);
+         }
+         /* blank pages are not an error here: MUMIN rejects 0xFFFDFFF0
+          * from read_extra_of_top_pages as "Invalid error" (V) */
+-        res = blk + n > NBLK ? AR_PARAM : AR_OK;
++        res = par + n > NBLK / 2 ? AR_PARAM : AR_OK;
+         break;
+     }
+     case 15: {  /* read_extra_pagegroup(PBLKGROUP, page, extra16, stat) */
+@@ -685,6 +748,15 @@
+         res = AR_PARAM;
+     }
+     trace_cxd_nand_arm7_cmd(cmd, res, out1);
++    if (getenv("A6K_NAND_LOG")) {
++        static unsigned largo;
++        if (++largo % 2000 == 0) {
++            fprintf(stderr, "latido %u cmd %u res 0x%x\n", largo, cmd, res);
++        }
++    }
++    if (getenv("A6K_NAND_LOG") && res != AR_OK && res != AR_BLANK) {
++        fprintf(stderr, "cmd %u res 0x%x blk 0x%x page %u n %u\n", cmd, res, blk, page, n);
++    }
+     p32(SRAM_POUT1, out1);
+     p32(SRAM_POUT2, out2);
+     p32(SRAM_RESULT, res);
+@@ -834,14 +906,14 @@
+  */
+ static const uint32_t init_reg_param[50] = {
+     0x00000000, 0x000001f4, 0x000001f4, 0x000001f4, 0x000001f4, 0x00000001,
+-    0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000001,
+-    0x00000001, 0x00000001, 0x00001f1f, 0x00000b4d, 0x0000001a, 0x0000000c,
+-    0x00000000, 0x00000040, 0x00000001, 0x00001000, 0x00000100, 0x00000000,
+-    0x00000000, 0x00420010, 0x00000000, 0x00000000, 0x00000000, 0x00000008,
+-    0x00000003, 0x00000001, 0x0001a000, 0x00000000, 0x0000ffff, 0x00000001,
+-    0x00000000, 0x00000000, 0x00000000, 0x0000001a, 0x001f013b, 0x0000ffff,
+-    0x000000ec, 0x00000000, 0x00000010, 0x00000001, 0x00000800, 0x0000002e,
+-    0x00000005, 0x0000c350,
++    0x00000001, 0x00000000, 0x00000000, 0x00000001, 0x00000001, 0x00000001,
++    0x00000001, 0x00000001, 0x00001010, 0x00000e1a, 0x0000001a, 0x0000000c,
++    0x00000001, 0x00000040, 0x00000001, 0x00000800, 0x00000040, 0x00000000,
++    0x00000000, 0x000a0008, 0x00000000, 0x00000000, 0x00000000, 0x00000009,
++    0x00000005, 0x00000001, 0x0001a003, 0x00000000, 0x0000ffff, 0x00000001,
++    0x00000000, 0x00000001, 0x00000000, 0x0000001a, 0x001f013b, 0x0000ffff,
++    0x000000ad, 0x00000101, 0x00000010, 0x00000001, 0x00001000, 0x00000056,
++    0x00000005, 0x000186a0,
+ };
+ 
+ static void nand_reset(DeviceState *dev)
+@@ -858,8 +930,8 @@
+     s->reg[0x300 / 4] = init_reg_param[168 / 4];
+     s->reg[0x3C0 / 4] = init_reg_param[172 / 4];
+     s->reg[0x780 / 4] = init_reg_param[176 / 4];
+-    s->reg[0x6D0 / 4] = 8;
+-    s->reg[0x6E0 / 4] = 8;
++    s->reg[0x6D0 / 4] = PSZ / 512;
++    s->reg[0x6E0 / 4] = PSZ / 512;
+     s->latch = 0;
+     s->arm7_booting = false;
+ }
+
+--- a/qemu/hw/arm/sony_a6000.c
++++ b/qemu/hw/arm/sony_a6000.c
+@@ -4651,16 +4651,16 @@
+         rom_add_blob_fixed("a6k.nand-ibt", ibt, sizeof(ibt), 0xC0000C00);
+         static const uint32_t ip[5 + 50] = {
+             0x00000000, 0xC0000C00, 0x00000006, 0x00000001, 0xC0001514,
+-            0x00000000, 0x000001f4, 0x000001f4, 0x000001f4, 0x000001f4,
+-            0x00000001, 0x00000000, 0x00000000, 0x00000000, 0x00000000,
+-            0x00000000, 0x00000001, 0x00000001, 0x00000001, 0x00001f1f,
+-            0x00000b4d, 0x0000001a, 0x0000000c, 0x00000000, 0x00000040,
+-            0x00000001, 0x00001000, 0x00000100, 0x00000000, 0x00000000,
+-            0x00420010, 0x00000000, 0x00000000, 0x00000000, 0x00000008,
+-            0x00000003, 0x00000001, 0x0001a000, 0x00000000, 0x0000ffff,
+-            0x00000001, 0x00000000, 0x00000000, 0x00000000, 0x0000001a,
+-            0x001f013b, 0x0000ffff, 0x000000ec, 0x00000000, 0x00000010,
+-            0x00000001, 0x00000800, 0x0000002e, 0x00000005, 0x0000c350,
++            0x00000000, 0x000001F4, 0x000001F4, 0x000001F4, 0x000001F4,
++            0x00000001, 0x00000001, 0x00000000, 0x00000000, 0x00000001,
++            0x00000001, 0x00000001, 0x00000001, 0x00000001, 0x00001010,
++            0x00000E1A, 0x0000001A, 0x0000000C, 0x00000001, 0x00000040,
++            0x00000001, 0x00000800, 0x00000040, 0x00000000, 0x00000000,
++            0x000A0008, 0x00000000, 0x00000000, 0x00000000, 0x00000009,
++            0x00000005, 0x00000001, 0x0001A003, 0x00000000, 0x0000FFFF,
++            0x00000001, 0x00000000, 0x00000001, 0x00000000, 0x0000001A,
++            0x001F013B, 0x0000FFFF, 0x000000AD, 0x00000101, 0x00000010,
++            0x00000001, 0x00001000, 0x00000056, 0x00000005, 0x000186A0,
+         };
+         rom_add_blob_fixed("a6k.nand-initparam", ip, sizeof(ip), 0xC0001500);
+     }

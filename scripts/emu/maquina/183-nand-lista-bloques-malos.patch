@@ -1,0 +1,30 @@
+--- a/qemu/hw/arm/sony_a6000.c
++++ b/qemu/hw/arm/sony_a6000.c
+@@ -4533,18 +4533,19 @@
+         uint32_t two = cpu_to_le32(2);
+         rom_add_blob_fixed("a6k.arm7-status", &two, 4, 0x3F40);
+ 
+-        /* On-chip RAM left by the bootloader: initial bad-block list and
+-         * init_param + init_reg_param for nand.ko boot_mode=1/resume.
+-         * Both read from the real camera (/dev/mem, PA 0xC0000C00 /
+-         * 0xC0001500, re/device/hwdump/IRAM.BIN): u16 list {0x10 (factory
+-         * bad block of this unit), 0..5 (boot area)}, init_param[2] = 7. */
++        /* On-chip RAM left by the bootloader: initial bad-block list.
++         * Los bytes son los de la cámara: el eSRAM de 1 MiB desde 0xC0000000 volcado por SWD el
++         * 08-11 en cuatro sesiones idénticas (analysis/camera-dumps/20261108-swd-3{44a,48,50,52}/
++         * esram-0xc0000000.bin) trae en 0xC0000C00 las seis entradas {0..5} —los bloques que
++         * reserva nand.ko— y ninguna marca de fábrica (C-06). La lista que había antes metía un
++         * 0x10 como «bloque malo de fábrica» que no está en ningún volcado. */
+         static const uint16_t ibt[16] = {
+-            0x0010, 0, 1, 2, 3, 4, 5, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF,
+-            0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF,
++            0, 1, 2, 3, 4, 5, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF,
++            0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF,
+         };
+         rom_add_blob_fixed("a6k.nand-ibt", ibt, sizeof(ibt), 0xC0000C00);
+         static const uint32_t ip[5 + 50] = {
+-            0x00000000, 0xC0000C00, 0x00000007, 0x00000004, 0xC0001514,
++            0x00000000, 0xC0000C00, 0x00000006, 0x00000001, 0xC0001514,
+             0x00000000, 0x000001f4, 0x000001f4, 0x000001f4, 0x000001f4,
+             0x00000001, 0x00000000, 0x00000000, 0x00000000, 0x00000000,
+             0x00000000, 0x00000001, 0x00000001, 0x00000001, 0x00001f1f,

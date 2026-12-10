@@ -1,0 +1,19 @@
+--- a/qemu/hw/sd/sd.c
++++ b/qemu/hw/sd/sd.c
+@@ -2790,7 +2790,15 @@
+         }
+ 
+         blk_size = blk_getlength(sd->blk);
+-        if (blk_size > 0 && !is_power_of_2(blk_size)) {
++        /*
++         * La tarjeta de la camara (C-08: `mmca10p1` de 31 374 336 KiB, o sea 62 756 864 sectores
++         * con el MBR delante) NO es potencia de 2. La regla de QEMU protege el CSD v1 (SDSC, que
++         * redondea con CMULT); en v2 la capacidad va exacta en C_SIZE, en unidades de 512 KiB, asi
++         * que una SDHC/SDXC de ese tamano se puede servir tal cual: lo unico que hay que exigir es
++         * que sea multiplo de esa unidad para que C_SIZE sea entero.
++         */
++        if (blk_size > 0 && !is_power_of_2(blk_size) &&
++            !(blk_size > SDSC_MAX_CAPACITY && (blk_size % (512 * KiB)) == 0)) {
+             int64_t blk_size_aligned = pow2ceil(blk_size);
+             char *blk_size_str;
+ 

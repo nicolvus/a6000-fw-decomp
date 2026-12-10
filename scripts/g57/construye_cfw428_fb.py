@@ -28,7 +28,8 @@ def main(out: Path, version: str, funciones: frozenset[str]) -> dict:
     rep15 = F.build_nflasha15.main(F.C.DEV_A / "nflasha15", files, nf15)
     base = out / "base-film.tar"
     rep_base = F.build_base_pp.main(F.C.BASE_TAR, base, bionz=F.bionz_de(funciones))
-    res = F.build_package_nflasha15.main(nf15, out / f"pkg-{version}", base, version, darwin_v3=True, sin_wbi=True)
+    res = F.build_package_nflasha15.main(nf15, out / f"pkg-{version}", base, version, darwin_v3=True, sin_wbi=True,
+                                         funciones=",".join(sorted(funciones)))
     (out / "build-nflasha15.json").write_text(json.dumps(rep15, indent=1))
     (out / "build-base.json").write_text(json.dumps(rep_base, indent=1))
     res["libobj_serie"] = {"cueva": hex(FB.CAVE), "celda": hex(FB.CELDA), "espera_ms": FB.ESPERA_MS}

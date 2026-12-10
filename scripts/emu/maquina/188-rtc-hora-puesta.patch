@@ -1,0 +1,76 @@
+# 188 — Con la hora puesta, el micro deja de decir «RTC perdido» (D-33)
+#
+# Medido el 07-12 (`runs/d33-intro`, `runs/d33-caliente`): las corridas anteriores cerraban el aviso
+# de área/fecha/hora con Cancelar, y con eso la fecha queda «No ajustado». Recorrido el asistente
+# entero (Intro → área → Fecha/Hora → Intro → botón Intro → PlayMemories), apagado con la palanca y
+# vuelto a encender en caliente (DDR conservada, la cámara con la batería puesta), el modelo seguía
+# presentando `DATE[1]` y la palabra de traspaso 0x800210E4 = 1 de la página de fábrica: el invitado
+# veía otra primera puesta en marcha y volvía a pedir la fecha.
+#
+# La cámara, con la hora puesta, presenta `DATE[2]` en cada encendido (MODE#1/#2/#11, 60+ capturas).
+# El parche baja `rtc_lost` cuando el invitado escribe la hora en el sub-micro y reescribe la palabra
+# en la página de traspaso (y en su copia de fábrica) tras cada restauración. Medido con él
+# (`runs/d33-fix`): reencendido en caliente con `DATE[2]` y sin aviso. Sin escritura de la hora
+# (NAND de fábrica, `rtc-lost=on`) el camino de D-01 queda igual.
+--- a/qemu/hw/arm/sony_a6000.c
++++ b/qemu/hw/arm/sony_a6000.c
+@@ -936,6 +936,7 @@
+  * Formato: 8 B `A6KRTC01` + 8 B de desfase en segundos (int64 LE).  Fichero corto o con otra firma
+  * = se ignora (y se reescribe en cuanto el invitado vuelva a poner la hora).
+  */
++static void a6k_handoff_rtc(A6KMachineState *s);
+ #define A6K_RTC_MAGIA "A6KRTC01"
+ 
+ static void a6k_rtc_persist_guarda(A6KMachineState *s)
+@@ -1012,6 +1013,16 @@
+     want.tm_sec = w[5];
+     qemu_get_timedate(&now, 0);
+     s->rtc_offset = mktimegm(&want) - mktimegm(&now);
++    /*
++     * D-33: con la hora puesta, el reloj de respaldo ya tiene base. El micro deja de decir «RTC
++     * perdido» y el siguiente encendido (caliente o en frío con la pila puesta) presenta
++     * DATE[2] y la palabra de traspaso 0x800210E4 = 0, como en las capturas MODE#1/#2/#11.  Sin
++     * esto el modelo seguía en rtc-lost toda la sesión y el invitado volvía a pedir la fecha.
++     */
++    if (s->rtc_lost) {
++        s->rtc_lost = false;
++        a6k_handoff_rtc(s);
++    }
+     a6k_rtc_persist_guarda(s);
+     memcpy(s->rtc_set, w, 6);
+     s->rtc_set_valid = true;
+@@ -2966,6 +2977,7 @@
+     address_space_read(&address_space_memory, A6K_HANDOFF_PAGE,
+                        MEMTXATTRS_UNSPECIFIED, blob, A6K_HANDOFF_SIZE);
+     s->handoff_live = true;
++    a6k_handoff_rtc(s);
+ }
+ 
+ static void a6k_handoff_restore(A6KMachineState *s)
+@@ -2976,6 +2988,26 @@
+         memcpy(blob, s->handoff_pristine, A6K_HANDOFF_SIZE);
+     }
+     s->handoff_live = false;
++    a6k_handoff_rtc(s);
++}
++
++/*
++ * D-33: la palabra «RTC perdido» del traspaso la deriva el cargador del estado del micro en cada
++ * encendido [hipótesis de RE_RTC.md §2].  Se reescribe en la página (y en su copia de fábrica) tras
++ * cualquier restauración, para que una reanudación en caliente o un reinicio no devuelvan el 1 de
++ * la página de fábrica cuando el invitado ya puso la hora.
++ */
++static void a6k_handoff_rtc(A6KMachineState *s)
++{
++    uint8_t *blob = rom_ptr(A6K_HANDOFF_PAGE, A6K_HANDOFF_SIZE);
++    uint32_t off = A6K_HANDOFF_RTC_LOST - A6K_HANDOFF_PAGE;
++
++    if (blob) {
++        stl_le_p(blob + off, s->rtc_lost ? 1 : 0);
++    }
++    if (s->handoff_pristine) {
++        stl_le_p((uint8_t *)s->handoff_pristine + off, s->rtc_lost ? 1 : 0);
++    }
+ }
+ 
+ /*

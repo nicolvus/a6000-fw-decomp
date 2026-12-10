@@ -121,8 +121,8 @@ diff -ruN a/qemu/hw/arm/sony_a6000.c b/qemu/hw/arm/sony_a6000.c
 +                A6K_PMIC_CUST0, A6K_PMIC_CUST1);
 +    /* DATE[1] = clock without base (rtc-lost), DATE[2] = kept; FILE#/RST#/ERR#
 +     * and DDR# are the measured constants (DDR#0 in every capture) */
-+    info_report("sony-a6000: L: check BACKUP[FILE#1 RST#0 ERR#0-0 DATE[%d] "
-+                "DDR[0]]", s->rtc_lost ? 1 : 2);
++    info_report("sony-a6000: L: check BACKUP[FILE#1 RST#0 ERR#0-0] DATE[%d] "
++                "DDR[0]", s->rtc_lost ? 1 : 2);
 +    /* what the readers of the status mirror see; bit 6 of +0x14 is the gate of
 +     * the BIS check (0xc01f281e), and it is 0 in every measured boot */
 +    info_report("sony-a6000: pmic: status +0x01=%02x +0x02=%02x +0x06=%02x "

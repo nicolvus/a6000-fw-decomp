@@ -1,0 +1,48 @@
+--- a/qemu/target/arm/ptw.c
++++ b/qemu/target/arm/ptw.c
+@@ -72,6 +72,29 @@
+     void *out_host;
+ } S1Translate;
+ 
++/*
++ * A6K_PTW_LOG=1: por qué una traducción acaba en aborto externo (FSR 0x17,
++ * «synchronous external abort on translation table walk»). Imprime la dirección
++ * virtual, la física del descriptor que no se pudo leer y los TTBR: eso no lo da
++ * ni `-d int` ni el gdbstub (QEMU no expone CP15 por ahí).
++ */
++static void a6k_ptw_log(S1Translate *ptw, CPUARMState *env)
++{
++    static int on = -1;
++
++    if (on < 0) {
++        on = g_getenv("A6K_PTW_LOG") != NULL;
++    }
++    if (!on) {
++        return;
++    }
++    fprintf(stderr, "PTW-FALLO va=0x%" HWADDR_PRIx " pa=0x%" HWADDR_PRIx
++            " ttbr0=0x%" PRIx64 " ttbr1=0x%" PRIx64 " mmuidx=%d\n",
++            ptw->out_virt, ptw->out_phys, env->cp15.ttbr0_el,
++            env->cp15.ttbr1_el, (int)ptw->in_mmu_idx);
++}
++
++
+ static bool get_phys_addr_nogpc(CPUARMState *env, S1Translate *ptw,
+                                 vaddr address,
+                                 MMUAccessType access_type, MemOp memop,
+@@ -679,6 +702,7 @@
+             data = address_space_ldl_le(as, ptw->out_phys, attrs, &result);
+         }
+         if (unlikely(result != MEMTX_OK)) {
++            a6k_ptw_log(ptw, env);
+             fi->type = ARMFault_SyncExternalOnWalk;
+             fi->ea = arm_extabort_type(result);
+             return 0;
+@@ -725,6 +749,7 @@
+             data = address_space_ldq_le(as, ptw->out_phys, attrs, &result);
+         }
+         if (unlikely(result != MEMTX_OK)) {
++            a6k_ptw_log(ptw, env);
+             fi->type = ARMFault_SyncExternalOnWalk;
+             fi->ea = arm_extabort_type(result);
+             return 0;

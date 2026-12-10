@@ -1,0 +1,203 @@
+--- a/qemu/hw/misc/cxd90014_opd.c
++++ b/qemu/hw/misc/cxd90014_opd.c
+@@ -88,7 +88,7 @@
+      * 204: la salida se sirve como VENTANA de solo lectura sobre los dos campos
+      * del presupuesto de la AE, no como poke (ver la cabecera del bloque).
+      */
+-    struct CxdAeVentana *ae_ventana[3];
++    struct CxdAeVentana *ae_ventana[5];
+     uint32_t medida_ae_tv_max;
+     /*
+      * 205: el presupuesto que se sirve a mano (0 = apagado).  Existe para poder
+@@ -112,6 +112,23 @@
+     uint32_t medida_ae_techo;
+     uint32_t medida_ae_obj_va;
+     bool ae_techo_trazado;
++    /*
++     * 206 — el SUELO de Tv (`[objeto_de_la_AE+0x38]`, 0x0A00 medido = 64 s) y el
++     * tramo de la línea de programa.  Los dos son estado de la DDR restaurada, no
++     * algo que el firmware calcule al arrancar (medido el 09-12-2026: dos
++     * watchpoints de hardware sobre los campos no disparan en todo el arranque y
++     * la imagen del av-cam tiene ceros ahí; la función que los copia,
++     * 0x438358F4, lee `[obj+0x14c]`/`[obj+0x14e]`, que en el invitado valen 0).
++     * La decisión 0x437B061C no puede dar una Tv más rápida que
++     * `min([arg3+0x1c], [obj+0x3a])`, y `[arg3+0x1c]` = 0x1095 (1/1,4 s) también
++     * es estado restaurado; sin tocar los dos, la AE no puede exponer una escena
++     * clara (Ev100 4,2 como máximo contra 9,52 del ancla).  Valores del modelo:
++     * suelo 0x0B08 (30 s) y techo 0x1BF7 (1/4000), el rango de Tv de la A6000 —
++     * NO_VERIFICADO en la cámara: lo cierra leer `*(0x43EAE26C)+0x38/+0x3a`.
++     */
++    uint32_t medida_ae_suelo;
++    bool medida_ae_pl;
++    uint32_t medida_ae_pl_obj;
+     uint16_t ae_valor;
+     bool ae_valor_listo;
+     uint64_t ae_escrituras_ignoradas;
+@@ -329,6 +346,36 @@
+     return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4);
+ }
+ 
++/* Lee un u32 de la DDR del invitado en una VA (VA → PA con `medida_ae_off`). */
++static uint32_t opd_lee_u32(CxdOpdState *s, uint32_t va)
++{
++    uint32_t pa = va + s->medida_ae_off;
++    uint32_t valor = 0;
++
++    if (pa < 0x80000000u || pa >= 0xC0000000u) {
++        return 0;
++    }
++    if (address_space_read(&address_space_memory, pa, MEMTXATTRS_UNSPECIFIED,
++                           &valor, sizeof(valor)) != MEMTX_OK) {
++        return 0;
++    }
++    return valor;
++}
++
++/* Escribe un u16 del invitado en una VA.  Devuelve true si la escritura entró. */
++static bool opd_poke_u16(CxdOpdState *s, uint32_t va, uint16_t valor)
++{
++    uint32_t pa = va + s->medida_ae_off;
++    uint8_t campo[2];
++
++    if (pa < 0x80000000u || pa >= 0xC0000000u) {
++        return false;
++    }
++    stw_le_p(campo, valor);
++    return address_space_write(&address_space_memory, pa, MEMTXATTRS_UNSPECIFIED,
++                               campo, sizeof(campo)) == MEMTX_OK;
++}
++
+ /* Tv medido = 0x1000 + 256*log2(k * Llineal), acotado a [1/4 s, 4 s] */
+ static uint32_t opd_medida_ae_valor(CxdOpdState *s)
+ {
+@@ -415,26 +462,39 @@
+      * traza `ae-techo` para que no pase inadvertido.
+      */
+     if (s->medida_ae_techo) {
+-        uint32_t pa_obj = s->medida_ae_obj_va + s->medida_ae_off;
+-        uint32_t obj = 0;
+-        uint8_t campo[2];
+-
+-        if (pa_obj >= 0x80000000u && pa_obj < 0xC0000000u &&
+-            address_space_read(&address_space_memory, pa_obj, MEMTXATTRS_UNSPECIFIED,
+-                               &obj, sizeof(obj)) == MEMTX_OK && obj) {
+-            uint32_t pa = obj + 0x3a + s->medida_ae_off;
+-
+-            stw_le_p(campo, (uint16_t)s->medida_ae_techo);
+-            if (pa >= 0x80000000u && pa < 0xC0000000u) {
+-                address_space_write(&address_space_memory, pa, MEMTXATTRS_UNSPECIFIED,
+-                                    campo, sizeof(campo));
+-                if (!s->ae_techo_trazado) {
+-                    s->ae_techo_trazado = true;
+-                    trace_cxd_opd_medida(9, "ae-techo", obj, s->medida_ae_techo, pa);
+-                }
+-            }
++        uint32_t obj = opd_lee_u32(s, s->medida_ae_obj_va);
++
++        if (obj && opd_poke_u16(s, obj + 0x3a, (uint16_t)s->medida_ae_techo) &&
++            !s->ae_techo_trazado) {
++            s->ae_techo_trazado = true;
++            trace_cxd_opd_medida(9, "ae-techo", obj, s->medida_ae_techo, obj + 0x3a);
+         }
+     }
++    /*
++     * 206 — el suelo de Tv del mismo objeto (`[AE+0x38]`).  Sin él la decisión se
++     * queda en el suelo de fábrica (0x0A00 = 64 s) o en el que traiga la DDR.
++     */
++    if (s->medida_ae_suelo) {
++        uint32_t obj = opd_lee_u32(s, s->medida_ae_obj_va);
++
++        if (obj) {
++            opd_poke_u16(s, obj + 0x38, (uint16_t)s->medida_ae_suelo);
++        }
++    }
++    /*
++     * 206 — el tramo de Tv de la LÍNEA DE PROGRAMA (`[arg3+0x1a]`/`[arg3+0x1c]`,
++     * o sea `[0x43EA5B4C+0x22]`/`[+0x24]`, con `arg3 = 0x4383fb6c(...) + 8`; bytes
++     * en `0x4383ff80: add.w r2, r6, #8`) NO se siembra aquí: se sirve como VENTANA
++     * de memoria en `opd_realize` (traza `ae-pl-ventana`).  Un poke desde este
++     * pase NO funcionaba y además rompía el bloque: estos dos campos caen dentro de
++     * la propia región `cxd90014-opd.ae-pl`, que pertenece a este mismo dispositivo,
++     * así que el guardián de reentrada de QEMU (`system/memory.c:545`,
++     * `mr->dev->mem_reentrancy_guard`) lo descartaba con
++     * `Blocked re-entrant IO on MemoryRegion: cxd90014-opd.ae-pl`
++     * (medido el 09-12-2026 en `build/emu434/ae-m2/vm/qemu.log:12`) y la decisión
++     * seguía leyendo 0x0A00/0x1095 del invitado.  La ventana sí gana: la lectura no
++     * entra en el dispositivo desde el dispositivo.
++     */
+     if (s->ae_valor_listo) {
+         trace_cxd_opd_medida(5, "medida-ae", s->medida_ae_va, s->ae_valor,
+                              s->medida_ae_k);
+@@ -460,6 +520,21 @@
+         return s->medida_ae_tv_max;
+     }
+     /*
++     * 206 — las dos cotas del tramo de Tv que la LÍNEA DE PROGRAMA le pasa a la
++     * decisión (`[arg3+0x1a]` y `[arg3+0x1c]`, o sea `[obj+0x22]`/`[obj+0x24]`
++     * con `arg3 = 0x4383fb6c(...) + 8`).  Aquí se sirven como VENTANA y no como
++     * poke porque el invitado las reescribe en cada disparo (medido el
++     * 09-12-2026: con el poke puesto la decisión seguía leyendo 0x0A00/0x1095).
++     * Con las cotas del modelo (30 s … 1/4000) el tramo de la línea de programa
++     * elige el Tv del presupuesto: `cmp r5,r6`/`cmp r5,r7` de 0x437B06C2…0x437B06F2.
++     */
++    if (w->campo == 0x22 && s->medida_ae_suelo) {
++        return s->medida_ae_suelo;
++    }
++    if (w->campo == 0x24 && s->medida_ae_techo) {
++        return s->medida_ae_techo;
++    }
++    /*
+      * 205 — presupuesto servido a mano.  Manda sobre el valor derivado de la
+      * escena y sobre el del invitado: es la entrada de la decisión, y el barrido
+      * necesita cambiarla sin reiniciar (`qom-set /machine ae-fijo 0x1400`).
+@@ -757,6 +832,35 @@
+             memory_region_add_subregion_overlap(get_system_memory(), pa, &w->mr, 1);
+         }
+     }
++    /*
++     * 206 — las cotas de la línea de programa, como ventana sobre el objeto que
++     * el getter 0x4383fb6c devuelve (VA fija de la imagen; la entrada de la GOT
++     * 0x4401eee4 que la guarda es 0x44022648 → 0x43ea5b4c, comprobado en marcha
++     * el 09-12-2026).  Se encienden con `medida-ae-pl=on` y las dos cotas dadas.
++     */
++    if (s->medida_ae && s->medida_ae_pl && s->medida_ae_suelo && s->medida_ae_techo &&
++        s->medida_ae_pl_obj) {
++        static const uint32_t campo_pl[2] = { 0x22, 0x24 };
++
++        for (int i = 0; i < 2; i++) {
++            uint32_t pa = s->medida_ae_pl_obj + campo_pl[i] + s->medida_ae_off;
++
++            if (pa < 0x80000000u || pa >= 0xC0000000u) {
++                error_setg(errp, "cxd90014-opd: medida-ae-pl: PA %#x fuera de la DDR", pa);
++                return;
++            }
++            struct CxdAeVentana *w = g_new0(struct CxdAeVentana, 1);
++
++            w->s = s;
++            w->campo = campo_pl[i];
++            s->ae_ventana[3 + i] = w;
++            memory_region_init_io(&w->mr, OBJECT(dev), &opd_ae_ventana_ops, w,
++                                  "cxd90014-opd.ae-pl", 2);
++            memory_region_add_subregion_overlap(get_system_memory(), pa, &w->mr, 1);
++        }
++        trace_cxd_opd_medida(10, "ae-pl-ventana", s->medida_ae_pl_obj, s->medida_ae_suelo,
++                             s->medida_ae_techo);
++    }
+ }
+ 
+ static const Property opd_props[] = {
+@@ -796,6 +900,14 @@
+     DEFINE_PROP_UINT32("medida-ae-techo", CxdOpdState, medida_ae_techo, 0),
+     DEFINE_PROP_UINT32("medida-ae-obj-va", CxdOpdState, medida_ae_obj_va, 0x43EAE26C),
+     /*
++     * 206 — el suelo de Tv ([AE+0x38]) y el tramo de la línea de programa.
++     * Apagados por omisión (0 / off): sin palancas el invitado se queda con lo
++     * que trae la DDR y el emulador se comporta como antes.
++     */
++    DEFINE_PROP_UINT32("medida-ae-suelo", CxdOpdState, medida_ae_suelo, 0),
++    DEFINE_PROP_BOOL("medida-ae-pl", CxdOpdState, medida_ae_pl, false),
++    DEFINE_PROP_UINT32("medida-ae-pl-obj", CxdOpdState, medida_ae_pl_obj, 0x43EA5B4C),
++    /*
+      * 205 — el presupuesto servido a mano (`medida_ae_fijo`) NO va aquí: QEMU
+      * rechaza escribir una propiedad de dispositivo después de `realize`
+      * («Attempt to set property … on anonymous device … after it was realized»,

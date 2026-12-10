@@ -1,0 +1,30 @@
+cxd_nand_op topextra blk 0x7d2 page 0 n 46
+cxd_nand_arm7_cmd ARM7 cmd 4 -> result 0 out 0
+cxd_nand_arm7_cmd ARM7 cmd 14 -> result 0 out 1
+cxd_nand_op rdextra blk 0x7ff page 1 n 1
+cxd_nand_arm7_cmd ARM7 cmd 7 -> result 0 out 0
+cxd_nand_op read blk 0x7ff page 0 n 1
+cxd_nand_arm7_cmd ARM7 cmd 6 -> result 0 out 1
+cxd_nand_op topextra blk 0xc page 0 n 1990
+cxd_nand_arm7_cmd ARM7 cmd 4 -> result 0 out 0
+cxd_nand_op rdextra blk 0x7d2 page 0 n 1
+cxd_nand_arm7_cmd ARM7 cmd 7 -> result 0 out 0
+cxd_nand_op rdextra blk 0x7d3 page 0 n 1
+cxd_nand_arm7_cmd ARM7 cmd 7 -> result 0 out 0
+cxd_nand_op rdextra blk 0x7d4 page 0 n 1
+cxd_nand_arm7_cmd ARM7 cmd 7 -> result 0 out 0
+cxd_nand_op rdextra blk 0x7d5 page 0 n 1
+cxd_nand_arm7_cmd ARM7 cmd 7 -> result 0 out 0
+cxd_nand_op rdextra blk 0x7d6 page 0 n 1
+cxd_nand_arm7_cmd ARM7 cmd 7 -> result 0 out 0
+cxd_nand_op rdextra blk 0x7d7 page 0 n 1
+cxd_nand_arm7_cmd ARM7 cmd 7 -> result 0 out 0
+cxd_nand_op rdextra blk 0x7d8 page 0 n 1
+cxd_nand_arm7_cmd ARM7 cmd 7 -> result 0 out 0
+cxd_nand_op rdextra blk 0x7d9 page 0 n 1
+cxd_nand_arm7_cmd ARM7 cmd 7 -> result 0 out 0
+cxd_nand_op rdextra blk 0x7da page 0 n 1
+cxd_nand_arm7_cmd ARM7 cmd 7 -> result 0 out 0
+cxd_nand_op rdextra blk 0x7db page 0 n 1
+cxd_nand_arm7_cmd ARM7 cmd 7 -> result 0 out 0
+cxd_nand_op rdextra blk 0x7dc page 0 n 1

@@ -63,4 +63,18 @@ if [ ! -f "$MAQ/pmca/pmca/usb/driver/generic/socket.py" ]; then
   cp "$E/tools/pmca-socket/socket.py" "$MAQ/pmca/pmca/usb/driver/generic/socket.py"
   (cd "$MAQ/pmca" && patch -p1 -s < "$E/tools/pmca-socket/sony-pmca-re-socket.patch")
 fi
+# `references/pmca` viene sin `pmca/firmware/` (y sin su `spk`), y sin ese paquete
+# `pmca-console.py firmware` no puede importar y la instalación por USB no arranca
+# (medido el 06-12: `ImportError: cannot import name 'firmware' from 'pmca'`).
+# Se admite el árbol completo por A6000_PMCA_SRC; si no está, se avisa y `--usb` queda fuera.
+if [ ! -f "$MAQ/pmca/pmca/firmware/__init__.py" ]; then
+  if [ -n "${A6000_PMCA_SRC:-}" ] && [ -d "$A6000_PMCA_SRC/pmca/firmware" ]; then
+    cp -a "$A6000_PMCA_SRC/pmca/firmware" "$MAQ/pmca/pmca/" &&
+    cp -a "$A6000_PMCA_SRC/pmca/spk" "$MAQ/pmca/pmca/" 2>/dev/null || true
+    echo "montar: pmca/firmware copiado de $A6000_PMCA_SRC"
+  else
+    echo "montar: AVISO: $MAQ/pmca/pmca/firmware no existe; 'escalera --usb' fallará." >&2
+    echo "montar:        exporta A6000_PMCA_SRC=<árbol completo de Sony-PMCA-RE> y vuelve a montar." >&2
+  fi
+fi
 echo "montar: listo en $E ($("$E/qemu/build/qemu-system-arm" -M help | grep -c sony-a6000) máquina sony-a6000)"
