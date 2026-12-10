@@ -6,7 +6,7 @@ P = '/home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/.venv/bin/pytho
 r = json.loads(subprocess.run([P, str(SP / 'foto.py'), sys.argv[1]], capture_output=True, text=True).stdout)
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts/emu"))
 import api
-U = Path('/home/nicolas/Documents/a6000/work/camara-integrado/build/emu434/auto-t2')
+U = Path('/home/nicolas/Documents/a6000/work/camara-integrado/build/emu434/fm1')
 dest = U / f'sd-{sys.argv[1]}'
 shutil.rmtree(dest, ignore_errors=True)
 api.cliente(U / 'api.sock', {'cmd': 'sd', 'accion': 'extrae', 'destino': str(dest)}, tope=600)

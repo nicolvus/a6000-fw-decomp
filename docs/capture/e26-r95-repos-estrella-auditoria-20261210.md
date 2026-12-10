@@ -36,7 +36,7 @@ objetivo, pulsación larga de ISO para activarlo). **Nada de esto estaba en nues
 |---|---|
 | `GetMinSS` en `0x438df240`, 8 B `f7 b5 06 46 42 f2 f3 fb` | **idéntico**; 6 llamadores por `BL`: `0x438df8aa`, `0x438dfa0a`, `0x438dfb94`, `0x438dfd72`, `0x438dffd6`, `0x43b21f32` |
 | lee la focal en `[ae_ctx+0x51c]` (u16, con tope inferior `0x1e`) y llama a la tabla en `0x43830180` | **idéntico** (`ldrh.w r0,[r6,#0x51c]; cmp r0,#0x1e; movlo r0,#0x1e; bl 0x43830180`) |
-| tabla FL→Tv de ~26 tramos, `0x1000…0x1a00`, «≈ 1/FL» | **medida**: pares (umbral, Tv) en `0x43bf433c`: 1→`0x1000`, 30→`0x1500`, 60→`0x1600`, 125→`0x1700`, 250→`0x1800`, 500→`0x1900`, 800→`0x19aa` |
+| tabla FL→Tv de 27 tramos, `0x1000…0x1a00`, «≈ 1/FL» | **medida**: pares (umbral, Tv) en `0x43bf4340`: 1→`0x1000`, 30→`0x1500`, 60→`0x1600`, 125→`0x1700`, 250→`0x1800`, 500→`0x1900`, 800→`0x19aa` |
 | devuelve por omisión `0x1600` (1/60) o `0x1755` según modo | **idéntico** (`mov.w r0,#0x1600` / `movw r0,#0x1755` en `0x438df298/92`) |
 
 Hallazgo propio al leer la función de la tabla (`0x43830180`): **tiene un atajo de anulación** —si el byte `[obj+0x87]` es
@@ -94,7 +94,7 @@ no podemos repetir.
 | Afirmación de un repo | Resultado |
 |---|---|
 | `GetMinSS` en `0x438df240` (MinSS-mod) | **Verificado** (8 B idénticos, 6 llamadores). Los llamadores arman un arreglo de Tv `{0x1800, …}` y llaman a `0x43aebe32`: alimentan la **línea de programa** de la AE, la misma que modelan `pl_22/pl_24` (D-43o) |
-| Tabla FL→Tv en `0x43830180` y atajo `[obj+0x87]/[obj+0x88]` | **Verificado** y **ampliado**: la tabla está en `0x43bf433c` (1/FL por tercios) y la función tiene un atajo de anulación que ellos no citan |
+| Tabla FL→Tv en `0x43830180` y atajo `[obj+0x87]/[obj+0x88]` | **Verificado** y **ampliado**: la tabla está en `0x43bf4340` (1/FL por tercios) y la función tiene un atajo de anulación que ellos no citan |
 | Hook de PhotonBin 6MP: `libmpr.so+0x381a18`, `2de9f04f 93b006af` (prism-research `mods/a6000/photon_bin_6mp`) | **Verificado** en el `libmpr.so` de nuestro paquete (sha256 `9a74a3bb…`) |
 | Escritor de la curva gamma del ISP `0x43b67414` (`00 f5 a8 30`) y de la matriz `0x43b675e0` (`70 b5 0c 46`) (Frame Lab y prism `look`) | **Verificados**. El gamma es `add r0,#0x15000; add r0,#0x300; r2=0x180; b.w memcpy`: copia 96 palabras a `base+0x15300` (SRAM del ISP, PA `0xF3215300`) |
 | La matriz de color está en `0xF321550C` (9 × s16 Q10) | **Coincide** con la estructura que escribe `0x43b675e0` (campos de 1, 1, 1, 2, 2… B); sin medir en cámara |
@@ -130,3 +130,65 @@ no podemos repetir.
 No ejecuté nada. No se leyó entero el código de Frame Lab, Darkroom01 ni RevA6000mp (se leyeron sus docs de firmware y
 emulador). Las pruebas «en cámara» de terceros son su palabra. `GetMinSS` y el hook de `WriteRawFile` están verificados en los
 bytes, **no** su comportamiento: eso se mide en el arnés o en una cámara con autorización.
+
+## 6. Pruebas y comparación con nuestra vía (10-12-2026)
+
+Todo con **los bytes reales** de `av-cam.bin` ejecutados en Unicorn (`scripts/gui/getminss.py`, `tests/gui/test_getminss.py`, 45 pruebas).
+
+### 6.1 Lo medido
+
+- **La A6000 ya aplica un mínimo por focal**: `GetMinSS` entera, con la focal en `[ctx+0x51c]`, devuelve en P, A, S y M
+  `clamp(tabla(FL), 0x1600, 0x1900)` = entre **1/60 y 1/500** (la focal se sube a 30 mm antes de la tabla). Confirma lo que decía
+  `vasilylun` ejecutando los bytes de Sony, no leyéndolos:
+
+  | FL (mm) | 24 | 35 | 50 | 85 | 100 | 135 | 200 | 300 | 500 | 600 |
+  |---|---|---|---|---|---|---|---|---|---|---|
+  | tabla | `14aa` | `1555` | `15aa` | `16aa` | `16aa` | `1755` | `17aa` | `1855` | `1900` | `1955` |
+  | `GetMinSS` | `1600` | `1600` | `1600` | `16aa` | `16aa` | `1755` | `17aa` | `1855` | `1900` | `1900` |
+
+- La tabla de `0x43bf4340` tiene 27 tramos (umbral, Tv), de (1, `0x1000`) a (800, `0x19aa`), en tercios de paso.
+- El **atajo de anulación** `[obj+0x87] != 0 → [obj+0x88]` de la función de la tabla funciona (se ejecuta y devuelve el valor puesto).
+- El gamma y la matriz del ISP se escriben con un `memcpy` de 96 palabras a `base+0x15300` (SRAM del ISP); la matriz tiene su propio escritor.
+
+### 6.2 Lo añadido: `scripts/gui/min_ss_focal_patch.py` (prototipo, **fuera de toda build**)
+
+Presets `SLW- / SLOW / STD / FAST / FST+` = −2 … +2 pasos sobre el Tv por focal de fábrica, solo en **modo A**, con el **mismo byte de
+Backup** `0x1070205`: los índices 0–6 (Off y las seis velocidades fijas) dejan `GetMinSS` intacta y 7–11 son los presets.
+Gancho de 4 B en `0x438df2b0`, cueva de 84 B en `0x43fb87e0` (ZONA_G18, tras la de Min.SS, a cero en fábrica). Pruebas con la
+función **real**: Off y fijas = fábrica; los cinco presets = base −0x200 … +0x200 para 24–600 mm; P/S/M sin cambio; y la cueva
+de la decisión trata 7–11 como Off (convivencia). Nada de esto entra en `build_cfw` ni tiene fila de menú.
+
+| FL | fábrica | SLW- | SLOW | STD | FAST | FST+ |
+|---|---|---|---|---|---|---|
+| 24 | `1600` | `1400` | `1500` | `1600` | `1700` | `1800` |
+| 100 | `16aa` | `14aa` | `15aa` | `16aa` | `17aa` | `18aa` |
+| 200 | `17aa` | `15aa` | `16aa` | `17aa` | `18aa` | `19aa` |
+| 600 | `1900` | `1700` | `1800` | `1900` | `1a00` | `1b00` |
+
+### 6.3 Cuál es mejor, y para qué
+
+| Criterio | Nuestra: suelo en la decisión (`min_ss_patch`, `0x437b0754`) | `GetMinSS` (prototipo / repo de referencia) |
+|---|---|---|
+| Qué cambia | El suelo `[AE+0x38]` que lee la decisión del par (SS, ISO), una vez por foto | El Tv mínimo que `GetMinSS` entrega a los 6 constructores de la línea de programa |
+| Dependencia de la focal | **Ninguna**: solo velocidades fijas | **Sí**: lee la focal y la tabla de Sony |
+| Presets estilo A6300 (`SLW-…FST+`) | No se pueden expresar | Sí (±1/±2 pasos) |
+| Comportamiento al topar el ISO máximo | Medido en QEMU y visto por el usuario en cámara: con la 4.35 `L` manda siempre (el ISO sube al techo y la toma se subexpone) | **Sin medir**: depende de cómo la línea de programa use el mínimo |
+| Modos que afecta | A y M (la decisión recibe el modo) | Solo A (la cueva lo comprueba), pero el gancho vive en una función con 6 llamadores |
+| Prueba | Unicorn con la decisión real + QEMU con la serie de AE + cámara del usuario (E2) | Unicorn con `GetMinSS` real; el repo de referencia dice haberlo probado en cámara |
+| Riesgo | Conocido (4.30–4.35 iteradas) | Nuevo: el Tv pasa por los 6 constructores y no sabemos cuáles consumen el mínimo |
+
+**Veredicto.** Para **velocidades fijas**, la nuestra es mejor: está medida en QEMU y en cámara y controla qué pasa al topar el ISO.
+Para **presets por focal**, solo sirve la de `GetMinSS`: nuestra decisión no ve la focal. Lo razonable es **mantener las dos**:
+fijas en la decisión y presets en `GetMinSS`, como ya permiten los índices 0–6 y 7–11 del mismo byte. Falta antes (a) la fila de menú
+con las cinco opciones, (b) comprobar en una cámara, con tu autorización, que el efecto es el de la tabla y qué hacen P y S,
+y (c) decidir si al topar el ISO el mínimo debe ceder (comportamiento «blando» de Sony) o no; **NO_VERIFICADO**.
+
+### 6.4 Lo que no se añadió, y por qué
+
+- **PhotonBin 6MP**: el enganche (`libmpr.so+0x381a18`) es real, pero hace falta compilar C para ARM (aquí no hay `arm-*-gcc`; solo
+  `clang`), una cueva en `libHapiLib.so` y otra en `libmprdummy.so`, y el emulador no escribe RAW por esa vía. Sin banco de pruebas no
+  se integra. MIT (© ivica00): reutilizable cuando haya cómo medirlo.
+- **Gamma y matriz del ISP**: nuestro Film aplica la receta por la ruta del PP (`SetDAEParam`, D-08) y la de ellos escribe la SRAM
+  del ISP directamente. Ambas terminan en el ISP; cuál da mejor resultado solo lo dice una cámara. El emulador no ejecuta el ISP
+  (el inventario de MMIO no tiene ningún acceso a `0xF3215xxx`).
+- **OpenFilm6K, Frame Lab, RevA6000mp**: GPL-3.0, no se copian; sin utilidad directa para el CFW ni el emulador.
