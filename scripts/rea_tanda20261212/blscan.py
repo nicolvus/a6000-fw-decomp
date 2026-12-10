@@ -1,7 +1,10 @@
+# ruff: noqa  (script de evidencia de un solo uso, REA 12-12-2026)
 """Localiza todas las llamadas bl (Thumb-2) a una VA dada, sin desincronizar: decodifica los 4 bytes
 en cada posición par y comprueba el destino (no depende del flujo de desensamblado)."""
 import sys
+
 import numpy as np
+
 sys.path.insert(0, '/tmp/rea-run')
 import dz
 
@@ -40,4 +43,4 @@ if __name__ == '__main__':
     for arg in sys.argv[2:]:
         obj = int(arg, 0)
         r = llamadas(b, obj)
-        print(hex(obj), '->', len(r), 'llamadas:', [(hex(x), '%04x%04x' % (y, z)) for x, y, z in r[:12]])
+        print(hex(obj), '->', len(r), 'llamadas:', [(hex(x), f'{y:04x}{z:04x}') for x, y, z in r[:12]])

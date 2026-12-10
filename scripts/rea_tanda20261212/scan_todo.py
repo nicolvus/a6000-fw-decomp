@@ -1,9 +1,13 @@
+# ruff: noqa  (script de evidencia de un solo uso, REA 12-12-2026)
 """Barrido exhaustivo del /usr del invitado (nflasha15) por constantes 0xF000 y 0x9502.
 
 Para cada fichero ELF ARM: movw/movt #0xf000 (cualquier registro) y movw #0x9502.
 Comprueba además si la dirección cae dentro de una sección ejecutable (.text) o de datos.
 """
-import os, sys, struct, json
+import json
+import os
+import sys
+
 sys.path.insert(0, '/tmp/rea-run')
 import dz
 

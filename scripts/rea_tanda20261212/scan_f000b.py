@@ -1,5 +1,10 @@
+# ruff: noqa  (script de evidencia de un solo uso, REA 12-12-2026)
 """0xF000 como inmediato modificado Thumb-2 (and/orr/add/cmp...) y como dato en .rodata/.data."""
-import os, sys, struct, json
+import json
+import os
+import struct
+import sys
+
 sys.path.insert(0, '/tmp/rea-run')
 import dz
 

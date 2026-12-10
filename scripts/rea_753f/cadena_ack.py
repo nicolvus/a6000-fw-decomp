@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# ruff: noqa  (script de evidencia de un solo uso, REA 12-12-2026)
 """Imprime la cadena del respondedor de `(0x3100, 0x753F)` con bytes y la vuelca a evidencia.
 
 Cadena: `0x6922A8` (movw r0,#0x753f; ldr r1,=0x3100753F; b 0x691ACC) → `0x691ACC` (mov r2,r4; bl) →

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# ruff: noqa  (script de evidencia de un solo uso, REA 12-12-2026)
 """Descomprime las particiones de los paquetes 4.34/4.35 que hay en `build/` para el barrido del respondedor de
 `(0x3100, 0x753F)`.
 

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# ruff: noqa  (script de evidencia de un solo uso, REA 12-12-2026)
 """Análisis de la instantánea de RAM: ¿queda código sin dueño? ¿hay tabla con `0x753F`?
 
 Complementa `barrido_wbi.py` (constantes). Aquí:

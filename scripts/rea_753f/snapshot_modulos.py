@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# ruff: noqa  (script de evidencia de un solo uso, REA 12-12-2026)
 """Qué módulos están cargados en la instantánea de RAM (`nflasha5` → `wbi321`) y si son idénticos.
 
 Motivo: el respondedor de `(0x3100, 0x753F)` podría ser código que **sólo** existe en RAM. La

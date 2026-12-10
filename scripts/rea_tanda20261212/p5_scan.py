@@ -1,5 +1,10 @@
+# ruff: noqa  (script de evidencia de un solo uso, REA 12-12-2026)
 """Busca ids de 16 y 32 bits (movw y dword) en todos los ELF del /usr del invitado."""
-import os, sys, struct, json
+import json
+import os
+import struct
+import sys
+
 sys.path.insert(0, '/tmp/rea-run')
 import dz
 

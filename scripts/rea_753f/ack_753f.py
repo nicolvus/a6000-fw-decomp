@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# ruff: noqa  (script de evidencia de un solo uso, REA 12-12-2026)
 """La cadena del ack del `(0x3100, 0x753f)` desde sus bytes: volcado de estado → despachador → emisor.
 
 Responde con bytes la pregunta que quedó abierta el 12-12-2026 («¿quién dispara el bloque `0x6922A8`?»)

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# ruff: noqa  (script de evidencia de un solo uso, REA 12-12-2026)
 """Verificación independiente del censo de `0x753F` en los 2 767 binarios únicos del barrido.
 
 Usa la decodificación a mano de `barrido_wbi.py` (que se contrasta con Capstone en su `--autotest`)

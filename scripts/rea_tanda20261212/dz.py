@@ -1,11 +1,14 @@
+# ruff: noqa  (script de evidencia de un solo uso, REA 12-12-2026)
 """Utilidades mínimas de bytes para la tanda REA 12-12-2026: ELF + Capstone + búsquedas.
 
 Sin dependencias fuera de capstone/pyelftools. Los .so del invitado vienen de
 firmware/extracted/fw321/.../nflasha15_unpacked_unpacked/lib y av-cam.bin de
 analysis/rea-independent/input (VA base 0x43541000, mapa plano offset = VA - base).
 """
-import struct, subprocess, os
-from capstone import Cs, CS_ARCH_ARM, CS_MODE_ARM, CS_MODE_THUMB
+import os
+import struct
+
+from capstone import CS_ARCH_ARM, CS_MODE_ARM, CS_MODE_THUMB, Cs
 from elftools.elf.elffile import ELFFile
 
 # La raíz se deduce del propio fichero (scripts/rea_tanda20261212/dz.py) para poder mover el repo.
@@ -17,7 +20,7 @@ def path(n):
         return n
     if n in ("av-cam.bin", "av-cam-a6300.bin", "av-cam-a7s.bin"):
         return ROOT + "/analysis/rea-independent/input/" + n
-    if n.startswith("lib") or n.startswith("view") or n in ("cmnviewViewModel",):
+    if n.startswith(("lib", "view")) or n in ("cmnviewViewModel",):
         return LIBDIR + "/" + n + ".so" if not n.endswith(".so") else LIBDIR + "/" + n
     if n in ("libObj", "libScalarDaemon", "libsdcom", "viewUnified2", "libbackup", "libmprctrl"):
         return LIBDIR + "/" + n + ".so"
@@ -47,7 +50,7 @@ class Bin:
             for sec in f.iter_sections():
                 if sec["sh_flags"] & 0x2 and sec["sh_size"]:
                     self.maps.append((sec["sh_addr"], sec["sh_addr"] + sec["sh_size"], sec.name))
-        except Exception as e:
+        except Exception:
             self.elf = None
             self.loads = [(base or 0, 0, len(self.data))]
             self.maps = []
@@ -71,9 +74,8 @@ class Bin:
     def sym_at(self, va):
         best = None
         for v, sz, n in self.symlist:
-            if v <= va < v + max(sz, 1):
-                if best is None or v > best[0]:
-                    best = (v, sz, n)
+            if v <= va < v + max(sz, 1) and (best is None or v > best[0]):
+                best = (v, sz, n)
         return best
 
     def funcs_in(self, va):
@@ -113,9 +115,8 @@ class Bin:
         """símbolo FUNC que contiene va, si hay .symtab"""
         best = None
         for v, sz, n in self.symlist:
-            if v <= va < v + max(sz, 1):
-                if best is None or v > best[0]:
-                    best = (v, sz, n)
+            if v <= va < v + max(sz, 1) and (best is None or v > best[0]):
+                best = (v, sz, n)
         return best
 
 def thumb_pat_movw(rd, imm16):
@@ -173,7 +174,7 @@ def exidx_funcs(b):
     for i in range(0, size - 7, 8):
         w1 = struct.unpack("<I", data[i:i + 4])[0]
         out.append(prel31(w1, addr + i))
-    out = sorted(set(x for x in out if 0 < x < 0x2000000))
+    out = sorted({x for x in out if 0 < x < 0x2000000})
     return out
 
 def func_containing(b, va, funcs=None):

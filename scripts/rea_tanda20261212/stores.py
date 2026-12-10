@@ -1,7 +1,10 @@
+# ruff: noqa  (script de evidencia de un solo uso, REA 12-12-2026)
 """Busca escrituras a desplazamientos concretos en av-cam.bin (Thumb-2): str/strh/strb con imm12,
 y str con imm8 (T3/T4). Devuelve (VA, tipo, Rt, Rn, desplazamiento)."""
 import sys
+
 import numpy as np
+
 sys.path.insert(0, '/tmp/rea-run')
 import dz
 

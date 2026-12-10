@@ -1,5 +1,10 @@
+# ruff: noqa  (script de evidencia de un solo uso, REA 12-12-2026)
 """Barrido del /usr del invitado + av-cam: quién usa las constantes 0x9502 y 0xf000."""
-import os, sys, struct, json
+import json
+import os
+import struct
+import sys
+
 sys.path.insert(0, "/tmp/rea-run")
 import dz
 
@@ -39,16 +44,13 @@ def scan_candidates():
             continue
         # ¿ELF ARM?
         is_elf = raw[:4] == b"\x7fELF"
-        base = pow2 = None
         if is_elf:
             try:
                 b = dz.Bin(fp)
-                base = 0
             except Exception:
                 continue
         else:
             b = None
-            base = AVCAM_BASE
         c = {"file": os.path.relpath(fp, dz.ROOT), "size": len(raw), "movw_9502": [], "movw_f000": [], "par_9502_f000": []}
         # movw #0x9502 / #0xf000 en Thumb (cualquier registro)
         for imm, key in ((0x9502, "movw_9502"), (0xf000, "movw_f000")):
@@ -63,7 +65,7 @@ def scan_candidates():
                     c[key].append({"va": hex(va) if va else None, "off": hex(i), "reg": r})
                     i += 1
         # pares {0x9502,0xf000} contiguos (u16/u16 o u16/u32) en cualquier parte
-        pats = [("<H", struct.pack("<H", 0x9502) + struct.pack("<H", 0xf000)),
+        [("<H", struct.pack("<H", 0x9502) + struct.pack("<H", 0xf000)),
                 (None, struct.pack("<HH", 0x9502, 0xf000))]
         i = 0
         while True:

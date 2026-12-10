@@ -1,7 +1,12 @@
-import sys, re, json, collections
+# ruff: noqa  (script de evidencia de un solo uso, REA 12-12-2026)
+import collections
+import json
+import re
+import sys
+
 sys.path.insert(0, '/tmp/rea-run')
 import dz
-from capstone import Cs, CS_ARCH_ARM, CS_MODE_THUMB
+from capstone import CS_ARCH_ARM, CS_MODE_THUMB, Cs
 
 b = dz.Bin('libObj')
 md = Cs(CS_ARCH_ARM, CS_MODE_THUMB)

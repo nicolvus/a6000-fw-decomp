@@ -1,7 +1,10 @@
-import struct, sys
+# ruff: noqa  (script de evidencia de un solo uso, REA 12-12-2026)
+import struct
+import sys
+
 sys.path.insert(0,'/tmp/rea-run')
 import dz
-from elftools.elf.elffile import ELFFile
+
 
 def ror_imm(imm12):
     imm8, rot = imm12 & 0xFF, ((imm12 >> 8) & 0xF) * 2
@@ -9,7 +12,6 @@ def ror_imm(imm12):
 
 def build(b):
     f = b.elf
-    import sys
     # .rel.plt → símbolo por r_offset
     slot2name = {}
     rp = f.get_section_by_name('.rel.plt')

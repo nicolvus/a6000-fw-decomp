@@ -24,7 +24,7 @@ Build auditada: `build/cfw435/final/package-4.35/firmware_packed.dat`, **sha256 
 | 11 | ISO fijo 25 600 | El ISO es un **código de índice**, no un Backup: tabla `av-cam 0x43BC48E0`, `0x23` = 25 600 (`reports/rea-datos-pendientes-20261212.md` §3) | No probado: no hay eje ISO en el modelo; **no existe** id de Backup del ISO (la premisa anterior era falsa) | **NO_VERIFICADO** | `emulador` (falta el eje ISO por índice) |
 | 12 | Modo: sin salto A→P | Icono del modo pintado por `viewUnified2` desde el dial; el CFW no toca la cadena (0 bytes en 10 tramos) | 343 capturas / 120 s con dial A, 11 estados, **ningún `P`**; mover el dial reproduce el salto de 0,36 s | **EXPLICADO** (A y P son bandas contiguas del ADC del dial) | `emulador` (no modela la lectura analógica) |
 | 13 | Focus Bracket: un pulso | `0x107020E`/`0x107020F` en Backup; puerta `pvt_ActionExeCaptureStart`; cueva con base real | Un pulso = una toma: `S2REQ` 1, `EXP_READY` 1, JPEG (`build/emu435/serie435q`) | **IDÉNTICO** con la 4.35 (con la 4.34 la cueva se cortaba en `0x264EE4`) | `CFW` (arreglado: puerta + base) |
-| 14 | Focus Bracket: serie de 3 con tramas `0x1D` | El rearme del tick lo hace el CMP `libObj 0x66DE94`, que espera `(0x3100, 0x753F)`; el emisor vive en `0x66DF90` (rama que no se ejecuta) y **nadie contesta** `0x9502=0xF000`: no está en `/usr`, `av-cam` ni `im.elf` | 1 toma; el consumidor `0x989A54` corre 385 veces pero solo en el arranque; el mensaje del pulso no vuelve (`bl 0x132374` → `0x131BCC` → `0x13228C` → `b.w 0xde480`) | **NO_VERIFICADO** (buscado en toda la imagen; si el barrido final no lo encuentra, la traza es dato de ejecución) | `emulador`/`CFW` (depende del respondedor) |
+| 14 | Focus Bracket: serie de 3 con tramas `0x1D` | El ack que rearma el tick lo emite el **volcado de estado de `libObj`** cuando el primer id ausente de la `ParamList` es `0x1200F017` (`0x69A22E` → `0x69A3A8` → `0x691A10` caso 22 → `0x6922A8` → `0x691ACC` → `0x6908CC` → `0x690868`: `ObjMsg(0x3100,id)` + `Param<int,7>(0xf000)` + `AddParam(0x9502)`), con el `tbh` de `0x691A26` y la tabla en `0x691A2A` | El código existe y corre en el invitado, pero **qué ids tiene la `ParamList` es estado de ejecución**: en QEMU las corridas no valen (D-43au la PA de la ventana cambia de dueño dentro de la corrida; D-43av el invitado queda en el menú de cuadrícula y `S2` no dispara; watchdog a 102 s). Un pulso sigue dando una toma: `build/emu435/ack753f-e/serie.json` | **NO_VERIFICADO** (el dato es el estado de la `ParamList`, no está en ningún binario) | `emulador`/`CFW`: depende de ese estado |
 | 15 | Autodisparador | `pvt_ActionSelfTimer` `0x67E234`; disparo por `0x67E2F6/0x320` | La serie del autodisparador no dispara en QEMU (`EMU-FID-AUTODISPARADOR`); en la cámara no está medido | **NO_VERIFICADO** | `emulador` |
 | 16 | Film/PP: receta neutra en el paquete | `viewUnified2.so+0x7D7FA0`, `i16[41][9]` = `receta_gui(orden())` (G119) | **0 diferencias** y los 738 B una sola vez en el `nflasha15` del paquete (`reports/evidence/humo-435-20261212/receta-paquete-435.json`) | **IDÉNTICO** | — |
 | 17 | Film: ΔE predicho por look | Tomas reales del 01-12-2026 (38 looks) | ΔE 8,09 → **5,54** de media, baja en 38/38, peor 15,9 → 7,1 (`reports/film-looks-vs-referencia-20261208.md`) | **EXPLICADO** (el núcleo BIONZ no se emula; se cierra fuera de QEMU) | `emulador` (no emula el BIONZ) |
@@ -34,11 +34,15 @@ Build auditada: `build/cfw435/final/package-4.35/firmware_packed.dat`, **sha256 
 
 ## Lo que falta para cerrar la matriz
 
-1. **Fila 14**: el barrido de la imagen completa del respondedor de `(0x3100, 0x753F)`
-   (`reports/rea-respondedor-753f-20261212.md`). Si no aparece en ningún binario, la fila pasa a
-   `NO_VERIFICADO` **definitivo** con la traza en ejecución como único dato y su orden en
-   [`pedido-datos-camara-20261212.md`](pedido-datos-camara-20261212.md).
-2. **Fila 11**: eje ISO por índice (`0x43BC48E0`, valor `0x23` = 25 600) en el modelo; con eso la fila 10
-   y la 11 se cierran juntas.
-3. **Fila 15**: autodisparador; mismo patrón que la 14 (falta el respondedor o el disparador de la tarea).
+1. **Fila 14**: la cadena del ack está cerrada en bytes
+   ([`ack-753f-disparador-20261213.md`](ack-753f-disparador-20261213.md) y
+   [`rea-respondedor-753f-20261212.md`](rea-respondedor-753f-20261212.md)); lo que falta es **qué ids
+   tiene la `ParamList` de la cámara** (estado de ejecución). Orden en
+   [`pedido-datos-camara-20261212.md`](pedido-datos-camara-20261212.md) §1: los 62 ids del volcado y
+   cuál es el primero que falta, más contador de impactos en `0x69A204`/`0x691A10`/`0x6922A8`.
+2. **Fila 11**: eje ISO por índice (`av-cam 0x43BC48E0`, `0x23` = 25 600) en el modelo. **No es dato de
+   cámara**: el índice y la tabla están en bytes, así que esta fila se cierra modelando el eje (trabajo de
+   emulador pendiente, no bloqueado por nadie). Con ella se cierra también la fila 10.
+3. **Fila 15**: autodisparador; es el mismo patrón que la 14 (el disparador es estado de la `ParamList` o
+   de la cola), más `pvt_ActionSelfTimer` en `0x67E234` con sus llamantes `0x67E2F6/0x67E320`.
 4. **Fila 19**: la carga por USB no está en el alcance del emulador; se queda como límite declarado.

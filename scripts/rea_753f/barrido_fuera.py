@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# ruff: noqa  (script de evidencia de un solo uso, REA 12-12-2026)
 """Barrido de los binarios que quedaron **fuera** de los 15 grupos de `barrido.py`.
 
 `barrido.py` recorrió `firmware/extracted/{fw321,a7s-fw320,a6300-fw201}` + los stage del

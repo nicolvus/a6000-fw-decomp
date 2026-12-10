@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# ruff: noqa  (script de evidencia de un solo uso, REA 12-12-2026)
 """Grafo de llamadas de `libObj.so` por FDE de `.ARM.exidx`, para el respondedor de `(0x3100, 0x753F)`.
 
 No hay `.symtab` (el módulo va estriado), así que los límites de función se sacan de `.ARM.exidx` (prel31) y las

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# ruff: noqa  (script de evidencia de un solo uso, REA 12-12-2026)
 """¿Hay un respondedor **genérico**, que no materialice `0x753F`?
 
 El constructor de ack canónico (`libObj` `0x4D4168`) recibe el id como **argumento**

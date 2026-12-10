@@ -1,7 +1,13 @@
-import sys, re, subprocess, json
+# ruff: noqa  (script de evidencia de un solo uso, REA 12-12-2026)
+import json
+import re
+import subprocess
+import sys
+
 sys.path.insert(0, '/tmp/rea-run')
-import dz, plt
-from capstone import Cs, CS_ARCH_ARM, CS_MODE_THUMB
+import dz
+import plt
+from capstone import CS_ARCH_ARM, CS_MODE_THUMB, Cs
 
 b = dz.Bin('libScalarDaemon')
 M = plt.build(b)

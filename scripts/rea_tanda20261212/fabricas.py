@@ -1,7 +1,13 @@
-import sys, re, subprocess, json
+# ruff: noqa  (script de evidencia de un solo uso, REA 12-12-2026)
+import json
+import re
+import subprocess
+import sys
+
 sys.path.insert(0, '/tmp/rea-run')
-import dz, plt
-from capstone import Cs, CS_ARCH_ARM, CS_MODE_THUMB
+import dz
+import plt
+from capstone import CS_ARCH_ARM, CS_MODE_THUMB, Cs
 
 b = dz.Bin('libScalarDaemon')
 M = plt.build(b)
@@ -38,9 +44,8 @@ def extent(va):
 def nombre_en(va):
     best = None
     for n, v in DYN.items():
-        if v <= va < v + 0x400:
-            if best is None or v > best[1]:
-                best = (n, v)
+        if v <= va < v + 0x400 and (best is None or v > best[1]):
+            best = (n, v)
     return best[0] if best else None
 
 def crear_tabla(fn_va, nombre):

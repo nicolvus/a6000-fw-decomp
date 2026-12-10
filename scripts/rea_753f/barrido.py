@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# ruff: noqa  (script de evidencia de un solo uso, REA 12-12-2026)
 """Barrido de la imagen completa por el respondedor de `(0x3100, 0x753F)` (Focus Bracket, CMP `0x66DE94`).
 
 Recorre TODOS los ficheros de las imágenes que hay en disco (paquete 3.21 y paquetes 4.34/4.35 descomprimidos,

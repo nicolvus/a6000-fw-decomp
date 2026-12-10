@@ -1,4 +1,8 @@
-import os, sys, json
+# ruff: noqa  (script de evidencia de un solo uso, REA 12-12-2026)
+import json
+import os
+import sys
+
 sys.path.insert(0, '/tmp/rea-run')
 import dz
 

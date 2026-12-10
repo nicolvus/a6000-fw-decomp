@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# ruff: noqa  (script de evidencia de un solo uso, REA 12-12-2026)
 """Barrido de `nflasha5` (WBI1 = instantánea de RAM de la cámara) y de sus 1164 secciones.
 
 Motivo: `nflasha5` (42 293 120 B) es el único miembro del paquete que **no** barrió
