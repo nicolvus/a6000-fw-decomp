@@ -19,6 +19,10 @@ def _needs_firmware(path: Path) -> bool:
 
 
 def _skip_in_ci(path: Path, missing_file: bool = False) -> bool:
+    # A6000_SKIP_FALTANTES=1 (opt-in, local): un FileNotFoundError en recolección o en la prueba es omisión, no fallo.
+    # Sirve en un worktree sin los volcados no versionados; sin la variable todo sigue como antes.
+    if os.environ.get("A6000_SKIP_FALTANTES"):
+        return missing_file
     return bool(os.environ.get("CI")) and not FIRMWARE.exists() and (missing_file or _needs_firmware(path))
 
 
