@@ -192,3 +192,11 @@ y (c) decidir si al topar el ISO el mínimo debe ceder (comportamiento «blando�
   del ISP directamente. Ambas terminan en el ISP; cuál da mejor resultado solo lo dice una cámara. El emulador no ejecuta el ISP
   (el inventario de MMIO no tiene ningún acceso a `0xF3215xxx`).
 - **OpenFilm6K, Frame Lab, RevA6000mp**: GPL-3.0, no se copian; sin utilidad directa para el CFW ni el emulador.
+
+### 6.5 Repo aparte GPL-3.0: `nicolvus/a6000-extras-gpl` (privado)
+
+Lo que no puede vivir aquí (MIT) por derivar de GPL-3.0, o que se quería probar aparte, está en <https://github.com/nicolvus/a6000-extras-gpl>
+(commit `fde2989`, 93 pruebas): los **dos Min.SS** (el suelo fijo de la decisión y los presets por focal sobre `GetMinSS`, que comparten el
+byte de Backup `0x1070205` con índices 0–6 y 7–11), las **34 películas de OpenFilm6K** con su lector de `.cube` (probado con las 29 LUT
+reales) y **PhotonBin 6MP** (MIT, vendorizado; el payload ARM se compila con `clang` + `ld.lld` y mide 2078 B en una cueva de 2312 B).
+Hallazgo: **siete LUT de OpenFilm6K llevan basura de `adb`/`dd`** pero tienen los datos completos. Sigue sin medirse nada en cámara.
