@@ -1030,9 +1030,24 @@ viva → ese cero `NO_VERIFICADO`). **El ajuste en el chip no llega**: `setting_
 con `107010E=00` y `10708FF=000003e8` y releyó `igual: true`, y el invitado siguió leyendo `02` y `00000000`
 (D-43az). Efectos laterales medidos: la ventana `207` se arma sobre **copias viejas** de `libObj` cuando el
 arranque es en caliente (D-43ax) y `warm-resume=off` no se puede pedir con `-global` ni llega a la UI en 240 s
-(D-43ay). Informes `reports/autodisparador-qemu-20261213.md` y `reports/autodisparador-backup-20261214.md` · fila 15 de
-la matriz ⇒ **`DIFIERE`** (`ejecución`) · PENDIENTES `EMU-FID-AUTODISPARADOR` (y `EMU-BACKUP-ORIGEN`, cerrado el
-14-12 en lo que se puede medir sin cámara).
+(D-43ay). Informes `reports/autodisparador-qemu-20261213.md` y `reports/autodisparador-backup-20261214.md`.
+
+**Cerrado el 15-12-2026** ([`reports/autodisparador-campo-19c-20261215.md`](../reports/autodisparador-campo-19c-20261215.md)):
+**el `[+0x19c] = 2` lo pone el constructor del objeto** — `0x69CF4C` llama al relleno `0x68C62A` con
+`r0 = objeto+0x19C` (`0x69CFD2`/`0x69CFD6`) y el relleno hace `movs r2,#2` (`0x68C62C`) + `str r2,[r0]`
+(`0x68C632`); la pulsación solo **lee** el campo (`0x67DD32`). Del bloque de 0x29 B hay doce escrituras en ocho funciones y solo
+dos escriben un ajuste: `0x68870A` (acción **`0x31`** → `0x68B4BC` → `0x68B608` → `0x688684`) y `0x689AAC`
+(acción **`0x2a`** → `0x689F44` → `0x68A114` → `0x6899DC`), resueltas en la tabla `0x69C618` del despachador
+`0x69C608`. Medido en `build/emu435/autodisp/m3` (seis ventanas **con el prólogo comprobado**, sin escrituras
+del arnés, dos pulsos): puerta 16 búsquedas, y armado/`0x68B4BC`/`0x68870A`/`0x689AAC` **0**; el bloque de
+estado conserva los valores del constructor (modo 2, intervalo 0) en tres lecturas y una copia estable
+(`0x843CD62C`). El Backup **real** del chip dice `107010E = 02`: con ese valor las dos ramas posibles dan 2, así
+que la rama directa medida es la correcta, y el `00` del 13-12 era una escritura del arnés que el invitado pisa
+al **guardar su estado** (al pulsar la copia de RAM lee `02`/`00c8b2d3`; D-43bc, y con eso queda explicado el `02`
+de `EMU-BACKUP-ORIGEN`). D-43ax, premisa corregida: no hay «copias viejas» sino una copia física por página.
+· fila 15 de la matriz ⇒ **`EXPLICADO`** (`ejecución`) · PENDIENTES `EMU-FID-AUTODISPARADOR` **cerrado**;
+queda solo el dato de ejecución de la cámara (orden de solo lectura §6 del informe) y la serie de 10 s en QEMU
+como `NO_VERIFICADO`.
 
 ## Focus Bracket y `libObj` en la máquina completa (09-12-2026, sesión H)
 

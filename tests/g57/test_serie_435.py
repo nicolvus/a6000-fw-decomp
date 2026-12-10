@@ -654,3 +654,30 @@ def test_la_cadena_del_ack_753f_esta_en_los_bytes_de_la_imagen_instalada():
     assert r["cola"] == "2246fef7fdfe"                      # mov r2,r4; bl 0x6908cc
     assert r["pool_753f"] == "0x3100753f"
     assert r["emisor_por_id"]["0x1200f017"] == "0x753f"
+
+
+# --- D-43ax: la ventana se arma sobre TODAS las copias; hay que decir en cuál corrió -------------
+def test_cada_copia_trae_su_propia_cuenta_y_su_base():
+    """Con tres copias en la DDR, el recuento junto ya no sirve: la ventana dice cuál se ejecutó.
+
+    Medido el 13-12-2026 (`build/emu435/autodisp/a5`): las ventanas del mismo fichero cayeron en tres
+    bases (`0x87E3A000`, `0x8796A000`, `0x81DA2000`) y la única que corrió fue la primera.  La PA de
+    cada ventana da su base (`pa − off`) y cada copia lleva sus propias búsquedas y su `delta`.
+    """
+    texto = (
+        "== armado en caliente firma=/l/libObj.so+0x67dbf0 pa=0x87e3abf0 tam=0x10 lecturas=64 ==\n"
+        "== armado en caliente firma=/l/libObj.so+0x67dbf0 pa=0x8796abf0 tam=0x10 lecturas=64 ==\n"
+        "61900 ms lectura   pa=0x87e3abf0 tam=2 valor=0x4df0 cpu=1 pc=0x87e3abf0\n"
+        "61902 ms lectura   pa=0x87e3abf2 tam=2 valor=0x5c97 cpu=1 pc=0x87e3abf2\n"
+    )
+    vs = [{"etiqueta": "puerta_0x67dbf0", "fichero": "/l/libObj.so", "off": 0x67DBF0,
+           "va": 0x67DBF0, "tam": 0x10}]
+    r = serie.analiza_watch(texto, vs)["puerta_0x67dbf0"]
+    assert r["ejecutada"] is True and r["busquedas"] == 2
+    assert [c["pa"] for c in r["copias"]] == [0x87E3ABF0, 0x8796ABF0]
+    assert [c["base"] for c in r["copias"]] == [0x877BD000, 0x872ED000]
+    assert [c["ejecutada"] for c in r["copias"]] == [True, False]
+    assert r["copias"][0]["deltas"] == [0] and r["copias"][1]["deltas"] == []
+    assert r["copias"][1]["delta_unico"] is None
+    # la forma de siempre sigue intacta: `bases()` y las pruebas del 13-12 leen `ventanas`
+    assert r["ventanas"] == [{"pa": 0x87E3ABF0, "tam": 0x10}, {"pa": 0x8796ABF0, "tam": 0x10}]

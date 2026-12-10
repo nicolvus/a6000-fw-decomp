@@ -670,9 +670,8 @@ def test_ticket_no_borra_los_de_procesos_vivos(tmp_path: Path, monkeypatch) -> N
 def test_la_vista_en_vivo_no_cuenta_como_menu_abierto(tmp_path):
     """`asegura_menu` daba por abierto el menú con solo ver texto OCR; la vista en vivo también lo tiene. El menú siempre
     pinta una barra naranja de selección."""
-    from PIL import Image, ImageDraw
-
     import harness as H
+    from PIL import Image, ImageDraw
 
     vivo = Image.new("RGB", (640, 480))
     ImageDraw.Draw(vivo).text((20, 100), "P 30 F-- ISO AUTO", fill=(255, 255, 255))

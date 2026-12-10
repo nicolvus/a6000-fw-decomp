@@ -179,3 +179,95 @@ def test_las_tomas_y_sus_intervalos_salen_de_los_jpeg():
     assert r["intervalos_s"] == [10.0, 10.0]
     assert r["tramas_1d"] == 2
     assert r["veredicto"] == "armado y disparado"
+
+
+# --- el campo `[+0x19c]`: quién lo pone en 2 y cómo se lee (13-12-2026) --------------------------
+def test_las_ventanas_del_campo_son_las_de_los_bytes_de_la_imagen():
+    """Cada ventana nueva empieza en la instrucción que se dice, con los bytes de la imagen instalada.
+
+    El campo `[+0x19c]` es la primera palabra del estado del autotemporizador del objeto.  Lo escriben
+    el constructor (`0x69CFD6` → relleno `0x68C62A`), el relleno suelto, el camino del Backup
+    (`0x68870A`) y el de la ParamList `0x149` (`0x689AAC`); la pulsación solo lo **lee** (`0x67DD32`).
+    """
+    b = LIBOBJ.read_bytes()
+    assert b[0x67DD32:0x67DD3A] == bytes.fromhex("d4f89c3102 2b56d1".replace(" ", ""))
+    assert b[0x68870A:0x68870E] == bytes.fromhex("c4f89c31")     # str.w r3,[r4,#0x19c]
+    assert b[0x689AAC:0x689AB0] == bytes.fromhex("c4f89c31")     # str.w r3,[r4,#0x19c]
+    assert b[0x68C62C:0x68C634] == bytes.fromhex("022201240a210260")   # movs r2,#2 … str r2,[r0]
+    assert b[0x69CFD2:0x69CFD6] == bytes.fromhex("05f5ce70")     # add.w r0,r5,#0x19c
+    assert b[0x69CFD6:0x69CFDA] == bytes.fromhex("eff728fb")     # bl 0x68c62a (relativo)
+    assert auto.VENTANAS["store688_0x68870a"] == (0x68870A, auto.TAM)
+    assert auto.VENTANAS["store689_0x689aac"] == (0x689AAC, auto.TAM)
+    assert auto.VENTANAS["restaura_0x68b4bc"] == (0x68B4BC, auto.TAM)
+    assert auto.VENTANAS["ctor_0x69cfd6"] == (0x69CFD6, auto.TAM)
+    assert len(auto.CAMPO) == 6           # D-43ad: seis ventanas caben en un arranque
+
+
+def test_el_bloque_del_estado_es_el_que_escribe_el_relleno():
+    """`patron_bloque` es lo que deja `0x68C62A` en `[+0x19c]`, con el modo que se le pida.
+
+    De fábrica el constructor deja **modo 2** (sin autotemporizador) y el resto constante; con el
+    Backup en `0x107010E=00` y `0x10708FF=1000` el mismo bloque queda con modo 0 e intervalo 1000 ms.
+    """
+    b = LIBOBJ.read_bytes()
+    # movs r2,#2; movs r4,#1; movs r1,#0xa; str r2,[r0]; str r4,[r0,#0x10]; str r4,[r0,#0x14]
+    assert b[0x68C62C:0x68C634] == bytes.fromhex("022201240a210260")  # movs r2,#2 … str r2,[r0]
+    defecto = auto.patron_bloque(2, 0)
+    assert len(defecto) == 0x29 and defecto[0] == 2 and defecto[0x0C] == 0x0A
+    assert defecto[0x10] == 1 and defecto[0x14] == 1 and defecto[0x18] == 0
+    assert defecto[0x1C:0x20] == b"\xff\xff\xff\xff"
+    backup = auto.patron_bloque(0, 1000)
+    assert backup[0] == 0 and backup[4:8] == (1000).to_bytes(4, "little")
+    assert backup[0x0C:] == defecto[0x0C:]
+
+
+def test_la_copia_viva_es_la_que_ejecuta_la_puerta_y_las_demas_no_cuentan():
+    """D-43ax: con dos copias, solo vale el cero de la copia en la que corre `0x67DBF0`.
+
+    La ventana de la puerta se armó en las dos copias; el invitado ejecutó la de base
+    `0x877BD000`.  El cero de `store688` en la otra copia no dice nada del campo.
+    """
+
+    class S:
+        """Sesión de mentira: la DDR de cada copia es el bloque del fichero."""
+
+        def memoria(self, pa, n):
+            return LIBOBJ.read_bytes()[0x67DBF0:0x67DBF0 + n]
+
+    def watch(ejecutada_en):
+        return {"puerta_0x67dbf0": {"ejecutada": True, "delta_unico": True,
+                                    "copias": [{"pa": 0x87E3ABF0, "tam": 0x10, "base": 0x877BD000,
+                                                "ejecutada": True, "delta_unico": True,
+                                                "busquedas": 8, "deltas": [0], "pcs": []},
+                                               {"pa": 0x8796ABF0, "tam": 0x10, "base": 0x872ED000,
+                                                "ejecutada": False, "delta_unico": None,
+                                                "busquedas": 0, "deltas": [], "pcs": []}]},
+                    "store688_0x68870a": {"ejecutada": False, "delta_unico": None,
+                                          "copias": [{"pa": 0x8796ABF0 - 0x76A6, "tam": 0x10,
+                                                      "base": 0x872ED000, "ejecutada": False,
+                                                      "delta_unico": None, "busquedas": 0,
+                                                      "deltas": [], "pcs": []}]}}
+
+    class D:
+        def __call__(self, **kw):
+            return None
+
+    vs = [{"etiqueta": "puerta_0x67dbf0", "fichero": str(LIBOBJ), "off": 0x67DBF0, "tam": 0x10},
+          {"etiqueta": "store688_0x68870a", "fichero": str(LIBOBJ), "off": 0x68870A, "tam": 0x10}]
+    r = auto.copia_viva(S(), vs, watch(True), D())
+    assert r["_viva"]["base"] == 0x877BD000 and r["_viva"]["copias"] == 1
+    assert r["store688_0x68870a"]["copias"][0]["en_la_viva"] is False
+    assert r["store688_0x68870a"]["en_la_viva"] is False
+
+
+def test_el_resumen_lleva_los_cuatro_escritores_del_campo():
+    w = _watch(puerta_0x67dbf0=True, arma_0x67de2a=False, ctor_0x69cfd6=True,
+               defecto_0x68c62a=False, store688_0x68870a=False, store689_0x689aac=False,
+               restaura_0x68b4bc=False)
+    r = auto.resumen({"watch": w, "jpegs": {}, "disparos": {},
+                      "copia_viva": {"_viva": {"base": 0x877BD000, "copias": 1}}})
+    campo = r["campo"]
+    assert campo["clave"] == "campo_0x19c"
+    assert campo["escritores"]["ctor_0x69cfd6"] is True
+    assert campo["escritores"]["store688_0x68870a"] is False
+    assert campo["restaura"] is False and campo["base_viva"] == 0x877BD000

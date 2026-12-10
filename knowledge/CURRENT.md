@@ -1,17 +1,22 @@
-> **El autodisparador no se arma en QEMU ni con el ajuste a `00`, y ya está descartado que sea por el Backup: la copia de RAM *es* el fichero (medido el 14-12-2026) y el corte es de ejecución — el campo `[+0x19c]` del objeto.**
-> `qom-set /machine backup 107010E=00` leído de vuelta (`00` antes y después del pulso) y un pulso de `S2`: `S2REQ` 1,
-> `EXP_READY` 1 y **1 JPEG a los 2,0 s**. Con tres ventanas de la palanca `207` en la **misma página** y una sola base de
-> módulo (`0x05A07000`): puerta `0x67DBF0` **8 búsquedas** y **rama del modo 2** `0x67DD3A` **5**, las dos a los 61 398 ms;
-> **armado `0x67DE2A` 0**; `0x66DE44` («TIMER START») y `0x67E2F6` (tick) **0**; `tramas_1d` **0** (también con Focus
-> Bracket ×3 y paso Grueso). Con los bytes de `0x67DD36`/`0x67DD38` eso solo cuadra con `[+0x19c] == 2`, y su único
-> escritor es `pvt_ActionSetSelfTimerModefromBackup` `0x688684` (`0x68870A`), que no se ha medido corriendo. El ajuste
-> **en el chip** sí llega: la copia de RAM es byte a byte el fichero a los 2,4 s del frío y el parche `211` la refresca en
-> cada encendido (`backup-carga=RUTA`) y deja escribir ajustes de 4 B (`0x010708FF`). Las dos funciones que escriben
-> `[+0x19c]` (`0x688684` ← `0x68b608`, `0x6899dc` ← `0x68a114`) no están en el `tbh` de `0x69C608` y en `r1` la ventana de
-> `0x688684` se armó en otra copia que la que pulsa. Fila 15 de la matriz ⇒ **`DIFIERE`** (`ejecución`); la 14 sigue
-> `NO_VERIFICADO`. Informes [autodisparador-qemu-20261213](../reports/autodisparador-qemu-20261213.md) y
-> [autodisparador-backup-20261214](../reports/autodisparador-backup-20261214.md) · PENDIENTES
-> `EMU-FID-AUTODISPARADOR`/`EMU-PILA-211` · DIVERGENCIAS D-43ax/ay/az/ba/bb · `scripts/g57/autodisparador.py`.
+> **El `[+0x19c] = 2` del autodisparador lo pone el constructor del objeto, y la fila 15 pasa a `EXPLICADO` (15-12-2026, medido).**
+> `pvt_Action*` `0x69CF4C` llama al relleno `0x68C62A` con `r0 = objeto+0x19C` (`0x69CFD2`/`0x69CFD6`) y el relleno hace
+> `movs r2,#2` (`0x68C62C`) + `str r2,[r0]` (`0x68C632`): el campo nace en 2 («sin autotemporizador»). La pulsación solo lo
+> **lee** (`0x67DD32`, y `0x67DE8C` en el camino del armado) y el `cmp r3,#2`/`bne` de `0x67DD36`/`0x67DD38` decide. El bloque de
+> 0x29 B tiene doce escrituras en ocho funciones del invitado; solo dos ponen un ajuste: `0x68870A` (acción **`0x31`** →
+> `0x68B4BC` → `0x68B608` → `0x688684`, `…ModefromBackup`) y `0x689AAC` (acción **`0x2a`** → `0x689F44` → `0x68A114` → `0x6899DC`,
+> ParamList `0x149`), resueltas en la tabla `0x69C618` del despachador `0x69C608` (la pulsación es la acción **`0x0f`**). Medido
+> en `build/emu435/autodisp/m3` (seis ventanas **con el prólogo comprobado contra el fichero**, sin ninguna escritura del arnés,
+> dos pulsos): la puerta hace 16 búsquedas en dos ráfagas (21 419 ms `cpu=3`, 55 125 ms `cpu=2`, `pa=0x8B1BEBF0`,
+> `pc=0x06084BF0`) y `0x67DE2A`/`0x68B4BC`/`0x68870A`/`0x689AAC` hacen **0**; el bloque de estado conserva los valores del
+> constructor (modo 2, intervalo 0) en tres lecturas y **una** copia estable (`0x843CD62C`). El Backup **real** del chip dice
+> `107010E = 02`: con ese valor las dos ramas posibles dan 2, así que la rama directa medida (1 `S2REQ`, 1 `EXP_READY`, 1 JPEG a
+> los 4,0 s) es la correcta, y el `00` de las corridas del 13-12 era una escritura del arnés que el invitado **reescribe** al
+> guardar su estado (al pulsar la copia de RAM lee `02`/`00c8b2d3`; D-43bc — y con eso queda explicado el `02` de
+> `EMU-BACKUP-ORIGEN`). D-43ax, premisa corregida: no hay «copias viejas» sino **una copia física por página** del módulo.
+> Fila 15 de la matriz ⇒ **`EXPLICADO`** (`ejecución`); la 14 sigue `NO_VERIFICADO`, y de la 15 queda solo el dato de
+> ejecución de la cámara (orden de solo lectura en el informe §6). Informe
+> [autodisparador-campo-19c-20261215](../reports/autodisparador-campo-19c-20261215.md) · PENDIENTES `EMU-FID-AUTODISPARADOR`
+> (cerrado) · DIVERGENCIAS D-43ax/ba/bc · `scripts/g57/autodisparador.py`.
 
 > **El eje ISO de la AE está cerrado en bytes: el `Sv` del par es `[0x43EA5B4C+0xEC]`/`[+0xDE]`, no `[+0x76]` (13-12-2026, medido).**
 > La decisión `0x437B061C` escribe `out[1] = 0` **siempre** (`0x437B07DC`/`0x437B07E4`); el par de verdad lo deja el llamador en

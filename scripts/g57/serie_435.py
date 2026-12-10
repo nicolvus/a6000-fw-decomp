@@ -520,7 +520,7 @@ def analiza_watch(texto: str, ventanas: list[dict]) -> dict:
                                     "va": v.get("va", v["off"]),
                                     "ventanas": [], "lecturas": 0, "escrituras": 0,
                                     "busquedas": 0, "pcs": [], "delta": None,
-                                    "deltas": [], "delta_unico": None,
+                                    "deltas": [], "delta_unico": None, "copias": [],
                                     "ejecutada": False}
                     for v in ventanas}
     for linea in texto.splitlines():
@@ -535,7 +535,8 @@ def analiza_watch(texto: str, ventanas: list[dict]) -> dict:
                         and firma.rsplit("+0x", 1)[0].split("/")[-1]
                         == v["fichero"].split("/")[-1]):
                     por_etiqueta[v["etiqueta"]]["ventanas"].append(
-                        {"pa": int(m.group("pa"), 16), "tam": int(m.group("tam"), 16)})
+                        {"pa": int(m.group("pa"), 16), "tam": int(m.group("tam"), 16),
+                         "lecturas": 0, "escrituras": 0, "busquedas": 0, "deltas": [], "pcs": []})
                     break
             continue
         a = RE_ACCESO.match(linea)
@@ -543,26 +544,48 @@ def analiza_watch(texto: str, ventanas: list[dict]) -> dict:
             continue
         pa, pc = int(a.group("pa"), 16), int(a.group("pc"), 16)
         for d in por_etiqueta.values():
-            if any(w["pa"] <= pa < w["pa"] + w["tam"] for w in d["ventanas"]):
+            for w in d["ventanas"]:
+                if not (w["pa"] <= pa < w["pa"] + w["tam"]):
+                    continue
                 if a.group("tipo") == "lectura":
                     d["lecturas"] += 1
+                    w["lecturas"] += 1
                 else:
                     d["escrituras"] += 1
+                    w["escrituras"] += 1
                 if (a.group("quien") == "cpu" and int(a.group("cpu")) >= 0
                         and int(a.group("tam")) <= 4 and (pa - pc) % 0x1000 == 0):
                     d["busquedas"] += 1
+                    w["busquedas"] += 1
                     d["delta"] = pa - pc
                     if pa - pc not in d["deltas"]:
                         d["deltas"].append(pa - pc)
+                    if pa - pc not in w["deltas"]:
+                        w["deltas"].append(pa - pc)
                     if len(d["pcs"]) < 8:
                         d["pcs"].append({"ms": int(a.group("ms")), "pa": pa, "pc": pc,
                                          "cpu": int(a.group("cpu"))})
                 break
+            else:
+                continue
+            break
     for d in por_etiqueta.values():
         # D-43au: con más de un desplazamiento la ventana mezcla copias (o una página que cambió de
         # dueño), y entonces ni el cero ni el recuento dicen qué se ejecutó.
         d["delta_unico"] = len(d["deltas"]) == 1 if d["deltas"] else None
         d["ejecutada"] = d["busquedas"] > 0
+        # D-43ax: la palanca 207 arma **una ventana por copia residente**.  La cuenta por copia es la
+        # que permite decir en cuál se ejecutó la función cuando hay tres copias de `libObj`: la PA de
+        # cada ventana da la base (`pa − off`) y las búsquedas de esa ventana, su delta.
+        d["copias"] = [{"pa": w["pa"], "tam": w["tam"], "base": w["pa"] - d["off"],
+                        "lecturas": w["lecturas"], "escrituras": w["escrituras"],
+                        "busquedas": w["busquedas"], "deltas": w["deltas"],
+                        "delta_unico": len(w["deltas"]) == 1 if w["deltas"] else None,
+                        "ejecutada": w["busquedas"] > 0, "pcs": w["pcs"]}
+                       for w in d["ventanas"]]
+        # `ventanas` se queda con la forma de siempre (`pa`, `tam`): es lo que leen `bases()` y las
+        # pruebas del arnés desde el 13-12; la cuenta por copia va en `copias`.
+        d["ventanas"] = [{"pa": c["pa"], "tam": c["tam"]} for c in d["copias"]]
     return por_etiqueta
 
 
