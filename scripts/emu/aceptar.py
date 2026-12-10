@@ -273,7 +273,11 @@ def maquina(nand: Path, carpeta: Path, segundos: int = 180, dialogos: int = 4) -
             # fuente). Se vigila la curva de tono del CamCore: 96 palabras en `0xF3215300`, que el
             # invitado deja escritas al arrancar (medido el 08-12-2026, `runs/d08-isp2`).
             def tono_isp() -> list[int]:
-                return C.lee_xp(s.hmp("xp /96xw 0xf3215300"), 96)
+                # las tres unidades del ISP (10-12-2026, parche 213): la tabla que el invitado deja escrita
+                # va a `0xF3015300` y `0xF3115300` (0x43B67414 copia 0x180 B a base+0x15300 con base
+                # 0xF3000000 y 0xF3100000); `0xF3215300` solo se rellena en otras sesiones
+                return [w for a in ("f3015300", "f3115300", "f3215300")
+                        for w in C.lee_xp(s.hmp(f"xp /96xw 0x{a}"), 96)]
             isp_antes = tono_isp()
             antes2 = K.sd_fotos(sd)
             puesto = C.pon_en_ram(s, 0x107031C, nuevo)
@@ -303,7 +307,7 @@ def maquina(nand: Path, carpeta: Path, segundos: int = 180, dialogos: int = 4) -
             # modelo del codificador.
             sin_efecto = bool(jpeg.get("base") and jpeg.get("tras")) and not distintas
             isp_despues = tono_isp()
-            isp = {"pa": "0xf3215300", "palabras": 96,
+            isp = {"pa": ["0xf3015300", "0xf3115300", "0xf3215300"], "palabras": 96,
                    "antes": hashlib.sha256(str(isp_antes).encode()).hexdigest()[:16],
                    "despues": hashlib.sha256(str(isp_despues).encode()).hexdigest()[:16],
                    "cambia": isp_antes != isp_despues, "leidas": len(isp_antes), "muestra": isp_antes[:6]}

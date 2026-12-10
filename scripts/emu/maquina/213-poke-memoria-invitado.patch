@@ -1,0 +1,67 @@
+Escritura de bytes en memoria física del invitado desde el monitor (`qom-set /machine poke PA=BYTES`), sin gdbstub (D-26); EMU-ISP-FORZAR-62B.
+--- a/qemu/hw/arm/sony_a6000.c
++++ b/qemu/hw/arm/sony_a6000.c
+@@ -6242,6 +6242,53 @@
+     }
+ }
+ 
++/*
++ * 213 — escribir bytes en memoria física del invitado desde el monitor, sin gdbstub (D-26).
++ * Uso: `qom-set /machine poke 4A6E1234=0100` (PA en hexa, = y bytes en hexa). Sirve para parchear un
++ * byte de un objeto del firmware (p. ej. `[obj+0x62B]`, EMU-ISP-FORZAR-62B) sin parar la CPU. El
++ * valor leído es el de la última escritura.
++ */
++static char *a6k_poke_ultimo;
++
++static char *a6k_get_poke(Object *o, Error **errp)
++{
++    return g_strdup(a6k_poke_ultimo ? a6k_poke_ultimo : "");
++}
++
++static void a6k_set_poke(Object *o, const char *v, Error **errp)
++{
++    unsigned long long pa;
++    uint8_t datos[64];
++    const char *eq = strchr(v, '=');
++    size_t nhex;
++
++    if (!eq || sscanf(v, "%llx", &pa) != 1) {
++        error_setg(errp, "se espera PA=BYTES en hexa, p. ej. 4A6E1234=01");
++        return;
++    }
++    nhex = strlen(eq + 1);
++    if (nhex < 2 || nhex > 2 * sizeof(datos) || nhex % 2 ||
++        strspn(eq + 1, "0123456789abcdefABCDEF") != nhex) {
++        error_setg(errp, "los bytes tienen que ser hexa par, de 1 a %zu B", sizeof(datos));
++        return;
++    }
++    for (size_t i = 0; i < nhex / 2; i++) {
++        unsigned byte;
++        if (sscanf(eq + 1 + 2 * i, "%2x", &byte) != 1) {
++            error_setg(errp, "byte %zu ilegible", i);
++            return;
++        }
++        datos[i] = (uint8_t)byte;
++    }
++    if (address_space_write(&address_space_memory, pa, MEMTXATTRS_UNSPECIFIED,
++                            datos, nhex / 2) != MEMTX_OK) {
++        error_setg(errp, "no se pudo escribir en 0x%llx", pa);
++        return;
++    }
++    g_free(a6k_poke_ultimo);
++    a6k_poke_ultimo = g_strdup(v);
++}
++
+ static char *a6k_get_backupcarga(Object *o, Error **errp)
+ {
+     A6KMachineState *s = A6K_MACHINE(o);
+@@ -7099,6 +7146,9 @@
+     object_class_property_set_description(oc, "backup",
+         "Escritura (o informe, leída) de un ajuste: PID=VALOR en hexa con 1, 2, 4 u 8 B, "
+         "p. ej. 107010E=00 o 10708FF=000003e8 (con checksum)");
++    object_class_property_add_str(oc, "poke", a6k_get_poke, a6k_set_poke);
++    object_class_property_set_description(oc, "poke",
++        "Escribe bytes en memoria física del invitado: PA=BYTES en hexa (1 a 64 B), sin gdbstub");
+     object_class_property_add_str(oc, "backup-carga", a6k_get_backupcarga, a6k_set_backupcarga);
+     object_class_property_set_description(oc, "backup-carga",
+         "Fichero /setting/Backup.bin del anfitrión: Loader3 lo copia a la PA de su cabecera en cada "
