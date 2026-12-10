@@ -1,0 +1,102 @@
+=== llamante de la espera (tail call si [0x43fea32c]==1): 0x436e8398..0x436e83d4 ===
+436e8398  084b       ldr r3, [pc, #0x20]  ; lit[436e83bc]=0x901f8c
+436e839a  10b5       push {r4, lr}
+436e839c  7b44       add r3, pc  ; => 0x43fea32c
+436e839e  1b68       ldr r3, [r3]
+436e83a0  012b       cmp r3, #1
+436e83a2  03d1       bne #0x436e83ac
+436e83a4  bde81040   pop.w {r4, lr}
+436e83a8  f8f704ba   b.w #0x436e07b4
+436e83ac  15f076ff   bl #0x436fe29c
+436e83b0  0028       cmp r0, #0
+436e83b2  14bf       ite ne
+436e83b4  0320       movne r0, #3
+436e83b6  0020       moveq r0, #0
+436e83b8  10bd       pop {r4, pc}
+436e83ba  00bf       nop 
+436e83bc  8c1f       subs r4, r1, #6
+436e83be  9000       lsls r0, r2, #2
+436e83c0  034b       ldr r3, [pc, #0xc]  ; lit[436e83d0]=0x901f66
+436e83c2  7b44       add r3, pc  ; => 0x43fea32c
+436e83c4  1b68       ldr r3, [r3]
+436e83c6  012b       cmp r3, #1
+436e83c8  01d1       bne #0x436e83ce
+436e83ca  faf795bc   b.w #0x436e2cf8
+436e83ce  7047       bx lr
+436e83d0  661f       subs r6, r4, #5
+436e83d2  9000       lsls r0, r2, #2
+436e83d4  10b5       push {r4, lr}
+
+=== precondiciones de la espera: 0x436e0934 (puerta ctx+0x16) y 0x436e074c (PowMode) ===
+436e0934  10b5       push {r4, lr}
+436e0936  f9f3a1fc   bl #0x43ada27c
+436e093a  054c       ldr r4, [pc, #0x14]  ; lit[436e0950]=0x93e5a4
+436e093c  7c44       add r4, pc  ; => 0x4401eee4
+436e093e  0128       cmp r0, #1
+436e0940  03d0       beq #0x436e094a
+436e0942  044b       ldr r3, [pc, #0x10]  ; lit[436e0954]=0x1164
+436e0944  e358       ldr r3, [r4, r3]
+436e0946  987d       ldrb r0, [r3, #0x16]
+436e0948  10bd       pop {r4, pc}
+436e094a  0020       movs r0, #0
+436e094c  10bd       pop {r4, pc}
+436e074c  024b       ldr r3, [pc, #8]  ; lit[436e0758]=0x93e790
+436e074e  034a       ldr r2, [pc, #0xc]  ; lit[436e075c]=0x1164
+436e0750  7b44       add r3, pc  ; => 0x436e18b8 " P["
+436e0752  9b58       ldr r3, [r3, r2]
+436e0754  1868       ldr r0, [r3]
+436e0756  7047       bx lr
+
+=== ID de mando 0x17 recibido = LENS ERR (0x436e2a50): NO es el evento ===
+436e2a50  0bf10100   add.w r0, fp, #1
+436e2a54  fef738fb   bl #0x436e10c8
+436e2a58  0920       movs r0, #9
+436e2a5a  fff79ffc   bl #0x436e239c
+436e2a5e  9a4b       ldr r3, [pc, #0x268]  ; lit[436e2cc8]=0x5b450f
+436e2a60  40f22510   movw r0, #0x125
+436e2a64  0021       movs r1, #0
+436e2a66  7b44       add r3, pc  ; => 0x43c96f79 "[MOUNT_DEBUG]: [BL ERR]LENS ERR"
+436e2a68  0322       movs r2, #3
+436e2a6a  fdf7a1fc   bl #0x436e03b0
+436e2a6e  0023       movs r3, #0
+436e2a70  3b70       strb r3, [r7]
+436e2a72  3fe0       b #0x436e2af4
+
+=== veneers de la tabla de operaciones ([0x44020048]+0x14): 0x43560da8 / 0x43560dc4 / 0x43560de0 ===
+43560da8  08b5       push {r3, lr}
+43560daa  044b       ldr r3, [pc, #0x10]  ; lit[43560dbc]=0xabe132
+43560dac  044a       ldr r2, [pc, #0x10]  ; lit[43560dc0]=0x16dc
+43560dae  7b44       add r3, pc  ; => 0x4356248e
+43560db0  9b58       ldr r3, [r3, r2]
+43560db2  5b69       ldr r3, [r3, #0x14]
+43560db4  d3f89c30   ldr.w r3, [r3, #0x9c]
+43560db8  9847       blx r3
+43560dba  08bd       pop {r3, pc}
+43560dbc  32e1       b #0x43561024
+43560dbe  ab00       lsls r3, r5, #2
+43560dc0  dc16       asrs r4, r3, #0x1b
+43560dc2  0000       movs r0, r0
+43560dc4  08b5       push {r3, lr}
+43560dc6  044b       ldr r3, [pc, #0x10]  ; lit[43560dd8]=0xabe116
+43560dc8  044a       ldr r2, [pc, #0x10]  ; lit[43560ddc]=0x16dc
+43560dca  7b44       add r3, pc  ; => 0x435624aa
+43560dcc  9b58       ldr r3, [r3, r2]
+43560dce  5b69       ldr r3, [r3, #0x14]
+43560dd0  d3f8a030   ldr.w r3, [r3, #0xa0]
+43560dd4  9847       blx r3
+43560dd6  08bd       pop {r3, pc}
+43560dd8  16e1       b #0x43561008
+43560dda  ab00       lsls r3, r5, #2
+43560ddc  dc16       asrs r4, r3, #0x1b
+43560dde  0000       movs r0, r0
+43560de0  37b5       push {r0, r1, r2, r4, r5, lr}
+43560de2  054c       ldr r4, [pc, #0x14]  ; lit[43560df8]=0xabe0fa
+43560de4  054d       ldr r5, [pc, #0x14]  ; lit[43560dfc]=0x16dc
+43560de6  7c44       add r4, pc  ; => 0x435624c6
+43560de8  6459       ldr r4, [r4, r5]
+43560dea  069d       ldr r5, [sp, #0x18]
+43560dec  6469       ldr r4, [r4, #0x14]
+43560dee  0095       str r5, [sp]
+43560df0  d4f8a440   ldr.w r4, [r4, #0xa4]
+43560df4  a047       blx r4
+43560df6  3ebd       pop {r1, r2, r3, r4, r5, pc}

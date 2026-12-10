@@ -23,6 +23,14 @@ import liro_vm as L
 # colas de salida de av-cam que el invitado no debe recibir: teclas (las pone el anfitrión), servicios del núcleo y trazas
 NO_REENVIAR = {0x7A0020, 0x910040, 0x910041, 0x910042, 0x924127, 0x8F0139, 0x8F013A, 0x920021}
 
+# G22-LENTE: lo único que av-cam espera para dar por recibido `CAM_INFO2` es el evento 0x17, bit 0x1000, que enciende
+# `0x436e2c3c` (`movs r0,#0x17; mov.w r1,#0x1000; bl <ops+0x9c>` = `set_flg`) cuando su máquina de estado de la montura
+# (`0x436e2374`) vale 0. `AVCAM_LENTE=1` (opt-in) enciende ese bit desde el puente cada avance del reloj; por omisión NO se toca.
+LENTE_SET = 0x436E2C3C                      # set_flg(0x17, 0x1000) en av-cam 3.21
+LENTE_BYTES = bytes.fromhex("17204ff48051 7ef6b1f8")  # sus 10 bytes, verificados antes de inyectar
+LENTE_ADDR = 0x17                           # objeto de evento de la espera (`0x436e2d90`, patrón 0x1000, modo 1)
+LENTE_PATRON = 0x1000
+
 
 CACHE_COLAS = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "a6000-avcam-colas.json"
 
@@ -113,10 +121,23 @@ class Puente:
         self.n_in = self.n_out = 0
         self.hdr_env: bytes | None = None  # última copia (sin los campos de libObj) enviada al invitado
         self.t_heap = 0.0
+        self.lente = self._lente_activa()
         self.fin = threading.Event()
         self._vigila(os.environ.get("AVCAM_VIGILA", ""))
         self.hilo = threading.Thread(target=self._reloj, daemon=True)
         self.hilo.start()
+
+    def _lente_activa(self) -> bool:
+        """`AVCAM_LENTE=1` (apagado por omisión): inyectar `CAM_INFO2` en la LIRO VM. Se comprueba el código de av-cam antes de tocarlo;
+        si los bytes no son los medidos, la inyección no se activa (se anota el motivo en el registro)."""
+        if os.environ.get("AVCAM_LENTE", "0") != "1":
+            return False
+        visto = bytes(self.vm.uc.mem_read(LENTE_SET, len(LENTE_BYTES)))
+        if visto != LENTE_BYTES:
+            self._anota(lente="bytes-inesperados", direccion=f"{LENTE_SET:#x}", leido=visto.hex(), esperado=LENTE_BYTES.hex())
+            return False
+        self._anota(lente="activa", set_flg=f"{LENTE_SET:#x}", evento=f"{LENTE_ADDR:#x}", patron=f"{LENTE_PATRON:#x}")
+        return True
 
     def _vigila(self, spec: str) -> None:
         """Diagnóstico (desactivado por defecto): `AVCAM_VIGILA=dir:tam` (hex, p. ej. `43e9b548:60`) anota en el registro cada escritura del rango con su pc y valor."""
@@ -164,6 +185,8 @@ class Puente:
             self.t_heap = time.monotonic() + 30
             self._anota(heap_mib=round((self.vm.heap - L.HEAP) / 2**20, 1), en_uso_mib=round(sum(self.vm.bloques.values()) / 2**20, 1))
         self.vm.limite = self.t_virt0 + (time.monotonic() - self.t_real0) * 1000 * self.escala
+        if self.lente:  # G22-LENTE (opt-in): «la cámara ha comunicado CAM_INFO2» = set_flg(0x17, 0x1000)
+            L.senal_flg(self.vm, LENTE_ADDR, LENTE_PATRON)
         L.planifica(self.vm, 20_000_000)
         self._saca()
 

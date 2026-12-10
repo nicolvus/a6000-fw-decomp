@@ -1,0 +1,150 @@
+=== espera de CAM_INFO2: 0x436e2cf8 (av-cam.bin 3.21, base 0x43541000) ===
+436e2cf8  7fb5       push {r0, r1, r2, r3, r4, r5, r6, lr}
+436e2cfa  404c       ldr r4, [pc, #0x100]  ; lit[436e2dfc]=0x93c1e4
+436e2cfc  7c44       add r4, pc  ; => 0x4401eee4
+436e2cfe  fdf719fe   bl #0x436e0934
+436e2d02  0028       cmp r0, #0
+436e2d04  79d0       beq #0x436e2dfa
+436e2d06  fdf721fd   bl #0x436e074c
+436e2d0a  0528       cmp r0, #5
+436e2d0c  75d1       bne #0x436e2dfa
+436e2d0e  3c4d       ldr r5, [pc, #0xf0]  ; lit[436e2e00]=0x8afb5c
+436e2d10  7d44       add r5, pc  ; => 0x43f92870
+436e2d12  2b78       ldrb r3, [r5]
+436e2d14  012b       cmp r3, #1
+436e2d16  0cd1       bne #0x436e2d32
+436e2d18  1230       adds r0, #0x12
+436e2d1a  7ef67ff8   bl #0x43560e1c
+436e2d1e  1720       movs r0, #0x17
+436e2d20  6ff48051   mvn r1, #0x1000
+436e2d24  7ef64ef8   bl #0x43560dc4
+436e2d28  0023       movs r3, #0
+436e2d2a  1720       movs r0, #0x17
+436e2d2c  2b70       strb r3, [r5]
+436e2d2e  7ef683f8   bl #0x43560e38
+436e2d32  f6f3faff   bl #0x43ad9d2a
+436e2d36  f7f30df8   bl #0x43ad9d54
+436e2d3a  0546       mov r5, r0
+436e2d3c  fef7e6fd   bl #0x436e190c
+436e2d40  8542       cmp r5, r0
+436e2d42  5ad0       beq #0x436e2dfa
+436e2d44  f3f339f9   bl #0x43ad5fba
+436e2d48  2e4b       ldr r3, [pc, #0xb8]  ; lit[436e2e04]=0x79e45e
+436e2d4a  4ff47a71   mov.w r1, #0x3e8
+436e2d4e  7b44       add r3, pc  ; => 0x43e811b0
+436e2d50  db6a       ldr r3, [r3, #0x2c]
+436e2d52  c01a       subs r0, r0, r3
+436e2d54  4008       lsrs r0, r0, #1
+436e2d56  00f5fa70   add.w r0, r0, #0x1f4
+436e2d5a  7cf6c9fe   bl #0x4355faf0
+436e2d5e  2a4b       ldr r3, [pc, #0xa8]  ; lit[436e2e08]=0x21e0
+436e2d60  e358       ldr r3, [r4, r3]
+436e2d62  da7b       ldrb r2, [r3, #0xf]
+436e2d64  1ab9       cbnz r2, #0x436e2d6e
+436e2d66  294b       ldr r3, [pc, #0xa4]  ; lit[436e2e0c]=0x8afad9
+436e2d68  0932       adds r2, #9
+436e2d6a  7b44       add r3, pc  ; => 0x43f92847
+436e2d6c  01e0       b #0x436e2d72
+436e2d6e  284b       ldr r3, [pc, #0xa0]  ; lit[436e2e10]=0x8afad3
+436e2d70  7b44       add r3, pc  ; => 0x43f92847
+436e2d72  284d       ldr r5, [pc, #0xa0]  ; lit[436e2e14]=0x8afacd
+436e2d74  1a70       strb r2, [r3]
+436e2d76  7d44       add r5, pc  ; => 0x43f92847
+436e2d78  2b78       ldrb r3, [r5]
+436e2d7a  8342       cmp r3, r0
+436e2d7c  3dd9       bls #0x436e2dfa
+436e2d7e  1b1a       subs r3, r3, r0
+436e2d80  4ff48051   mov.w r1, #0x1000
+436e2d84  1720       movs r0, #0x17
+436e2d86  0122       movs r2, #1
+436e2d88  dbb2       uxtb r3, r3
+436e2d8a  2b70       strb r3, [r5]
+436e2d8c  0093       str r3, [sp]
+436e2d8e  03ab       add r3, sp, #0xc
+436e2d90  7ef626f8   bl #0x43560de0
+436e2d94  0446       mov r4, r0
+436e2d96  0028       cmp r0, #0
+436e2d98  2fd0       beq #0x436e2dfa
+436e2d9a  10f1320f   cmn.w r0, #0x32
+436e2d9e  1ed1       bne #0x436e2dde
+436e2da0  1d4b       ldr r3, [pc, #0x74]  ; lit[436e2e18]=0x8afac6
+436e2da2  0126       movs r6, #1
+436e2da4  1d4c       ldr r4, [pc, #0x74]  ; lit[436e2e1c]=0x87eac6
+436e2da6  7b44       add r3, pc  ; => 0x43f61870
+436e2da8  7c44       add r4, pc  ; => 0x43f61872
+436e2daa  1e70       strb r6, [r3]
+436e2dac  2388       ldrh r3, [r4]
+436e2dae  9b19       adds r3, r3, r6
+436e2db0  2380       strh r3, [r4]
+436e2db2  fdf773fa   bl #0x436e029c
+436e2db6  0146       mov r1, r0
+436e2db8  f8b9       cbnz r0, #0x436e2dfa
+436e2dba  2b78       ldrb r3, [r5]
+436e2dbc  3246       mov r2, r6
+436e2dbe  40f22510   movw r0, #0x125
+436e2dc2  0093       str r3, [sp]
+436e2dc4  2388       ldrh r3, [r4]
+436e2dc6  0193       str r3, [sp, #4]
+436e2dc8  154b       ldr r3, [pc, #0x54]  ; lit[436e2e20]=0x5b4277
+436e2dca  7b44       add r3, pc  ; => 0x43c97045 "[MOUNT_ERROR]: [BL]CAM_INFO2_RCV_WAIT_TIMEOUT_ERR[Timer=%d(ms)][ErrCnt=%d]"
+436e2dcc  fdf7f0fa   bl #0x436e03b0
+436e2dd0  1448       ldr r0, [pc, #0x50]  ; lit[436e2e24]=0x5b427c
+436e2dd2  2978       ldrb r1, [r5]
+436e2dd4  7844       add r0, pc  ; => 0x43c97054 "[BL]CAM_INFO2_RCV_WAIT_TIMEOUT_ERR[Timer=%d(ms)][ErrCnt=%d]"
+436e2dd6  2288       ldrh r2, [r4]
+436e2dd8  1ff29efc   bl #0x43902718
+436e2ddc  0de0       b #0x436e2dfa
+436e2dde  124b       ldr r3, [pc, #0x48]  ; lit[436e2e28]=0x5b42a2
+436e2de0  0021       movs r1, #0
+436e2de2  0090       str r0, [sp]
+436e2de4  0122       movs r2, #1
+436e2de6  40f22510   movw r0, #0x125
+436e2dea  7b44       add r3, pc  ; => 0x43c97090 "[MOUNT_ERROR]: [BL]CAM_INFO2_RCV_WAIT_TWAI_ERR ercd=%d"
+436e2dec  fdf7e0fa   bl #0x436e03b0
+436e2df0  0e48       ldr r0, [pc, #0x38]  ; lit[436e2e2c]=0x5b42a7
+436e2df2  2146       mov r1, r4
+436e2df4  7844       add r0, pc  ; => 0x43c9709f "[BL]CAM_INFO2_RCV_WAIT_TWAI_ERR ercd=%d"
+436e2df6  1ff28ffc   bl #0x43902718
+436e2dfa  7fbd       pop {r0, r1, r2, r3, r4, r5, r6, pc}
+
+=== quien enciende el evento: 0x436e2b48..0x436e2b8a y 0x436e2c3c ===
+436e2b48  2046       mov r0, r4
+436e2b4a  f7f303f9   bl #0x43ad9d54
+436e2b4e  0546       mov r5, r0
+436e2b50  fef7dcfe   bl #0x436e190c
+436e2b54  8542       cmp r5, r0
+436e2b56  03d1       bne #0x436e2b60
+436e2b58  fff70cfc   bl #0x436e2374
+436e2b5c  0028       cmp r0, #0
+436e2b5e  6dd0       beq #0x436e2c3c
+436e2b60  fff708fc   bl #0x436e2374
+436e2b64  0128       cmp r0, #1
+436e2b66  10d1       bne #0x436e2b8a
+436e2b68  08e0       b #0x436e2b7c
+436e2b6a  01f027f8   bl #0x436e3bbc
+436e2b6e  0328       cmp r0, #3
+436e2b70  0bd1       bne #0x436e2b8a
+436e2b72  fdf7dffe   bl #0x436e0934
+436e2b76  0028       cmp r0, #0
+436e2b78  6ad1       bne #0x436e2c50
+436e2b7a  06e0       b #0x436e2b8a
+436e2b7c  6ff48051   mvn r1, #0x1000
+436e2b80  1720       movs r0, #0x17
+436e2b82  7ef61ff9   bl #0x43560dc4
+436e2b86  fff7fbfb   bl #0x436e2380
+436e2c32  6b79       ldrb r3, [r5, #5]
+436e2c34  172b       cmp r3, #0x17
+436e2c36  7ff408af   bne.w #0x436e2a4a
+436e2c3a  09e7       b #0x436e2a50
+436e2c3c  1720       movs r0, #0x17
+436e2c3e  4ff48051   mov.w r1, #0x1000
+436e2c42  7ef6b1f8   bl #0x43560da8
+436e2c46  00f0b9ff   bl #0x436e3bbc
+436e2c4a  0228       cmp r0, #2
+436e2c4c  8dd1       bne #0x436e2b6a
+
+=== getter del contador de espera: 0x436e2cec ===
+436e2cec  014b       ldr r3, [pc, #4]  ; lit[436e2cf4]=0x8afb55
+436e2cee  7b44       add r3, pc  ; => 0x43f92847
+436e2cf0  1878       ldrb r0, [r3]
+436e2cf2  7047       bx lr

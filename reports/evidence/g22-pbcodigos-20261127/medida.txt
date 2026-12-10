@@ -1,0 +1,27 @@
+== Comparación honesta: el códec NO cambia nada (corrección de la primera lectura) ==
+# La primera lectura comparó la COLA de los códigos de pb11 (0xe..0x17, que sí dan 0 parámetros)
+# con la CABEZA de pb12 (0x0..0x2). Mirando el mismo código en los dos perfiles:
+
+# pb11 (SD_MEDIA_CODEC=0, puerto 8689)
+G   model/MEDIA 0: 6 parametros [a/101/24a58d8] [a/100/2234400] [a/102/24acc98] ...
+G   model/MEDIA 0x1: 12 parametros [1/4b/2] [1/4c/2] [1/4d/0] ...
+G   model/MEDIA 0x2: 1 parametros [5/105/1]
+G   model/MEDIA 0xe: 0 parametros ... 0x17: 0 parametros
+
+# pb12 (SD_MEDIA_CODEC=1, puerto 8689)
+G   model/MEDIA 0: 6 parametros [a/101/15c7790] [a/100/11256e8] [a/102/11259c8] ...
+G   model/MEDIA 0x1: 12 parametros [1/4b/2] [1/4c/2] [1/4d/0] ...
+G   model/MEDIA 0x2: 1 parametros [5/105/1]
+G   model/MEDIA 0xe: 0 parametros ... 0x17: 0 parametros
+
+CONCLUSIÓN: model/MEDIA lleva datos (6/12/1 parámetros en los códigos 0/1/2) con el índice AV sin cabecera,
+y el códec del registro (+0x38) no influye: el interruptor SD_MEDIA_CODEC se retira.
+
+== @M010 (ModelBrowser): solo contesta ESTADO, el contenido está vacío ==
+G   @M010 0x3: 1 parametros [1/402/ffffffff]
+G   @M010 0x4: 1 parametros [1/401/ffffffff]
+G   @M010 0x5: 2 parametros [1/12000001/ffffffff] [1/100/ffffffff]
+G   @M010 0x0 / 0x1 / 0x2 / 0x6..0x17: 0
+
+== La vista pide el código 1 y recibe 0 (por eso el fotograma queda vacío) ==
+getModelInfo(@M010, 1) -> 0
