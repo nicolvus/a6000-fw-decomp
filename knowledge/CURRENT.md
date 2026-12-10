@@ -1,5 +1,14 @@
 # Estado actual — léeme primero
 
+> **Focus Bracket: el pulso ejecuta portón, sitio y emisor; el consumidor `0x3100:0x750a` no está en los bytes (12-12-2026).**
+> Medido sin la aceleración de las ventanas (D-43ak cerrada: era `-accel tcg,thread=multi,tb-size=64`): un pulso ejecuta
+> `libObj` `0x67DBF0` (48 búsquedas), el sitio `0x67DD58` (10) y el emisor `0x67B4B0` (38); 2 pulsos = 2 JPEG
+> (`build/emu435/diag750b`). En `libScalarDaemon` el id se resuelve con `getMessageCategoryId` (tabla `0x163F04`): `0x750a`
+> y el id de cabecera `0x424` no están en ningún rango y `0x3100` → `CommandProcessorFactoryAudio` →
+> `CommandProcessorAudioSetParameters`; la rama de Audio hace 0 búsquedas y la página del despacho no se pagina ni tras el
+> pulso (`build/emu435/diag750c`). Sin el que contesta (`0x9502 == 0xF000`) el CMP `0x66DE44` no rearma el tick: una toma
+> por pulso. La `0x109` no es divergencia y en la cámara sigue `NO_VERIFICADO`. D-43ao · [Informe](reports/focus-bracket-consumidor-750a-20261212.md).
+
 > **`Stage_EncodeJpeg_MainYC`: residente siempre, y la firma de D-43ae era la del fichero equivocado (09-12-2026, sesión R).**
 > La etapa vive en `av-cam.bin` en `0x385E90` (VA `0x438C6E90`) y Loader3 copia el fichero **entero** (11 427 236 B) a
 > `0x83541000` en todo arranque que carga la imagen (RAMCFG de la cámara, `\av-cam.bin`, 12 MB); nunca se pagina al disparar.

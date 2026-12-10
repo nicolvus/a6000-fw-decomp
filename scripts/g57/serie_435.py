@@ -215,6 +215,15 @@ CODIFICA = 0x438C6F68          # `Stage_EncodeJpeg_MainYC` de `av-cam`: una vez 
 # `scripts/g57/focus_bracket_patch.py` con `BASE = 0x43541000`), no el que sale de `AVCAM_DELTA`.
 CODIFICA_OFF = 0x385F68
 AVCAM = RAIZ / "analysis/rea-independent/input/av-cam.bin"
+#: El `/usr/lib/libScalarDaemon.so` que el invitado carga (el del `.dat`, idéntico al de la 4.34/4.35
+#: en estos sitios; el CFW no lo reescribe: el paquete 4.35 solo trae `libObj`, `viewUnified*`,
+#: `libmprctrl` y `CautionConfig`).  Sirve para seguir el mensaje `0x3100:0x750a` **dentro del
+#: invitado**: si el pulso llega a su despacho, estas tres ventanas lo cuentan por ejecución.
+DAEMON = (RAIZ / "firmware/extracted/fw321/firmware.tar_unpacked/0700_part_image/"
+                 "dev/nflasha15_unpacked_unpacked/lib/libScalarDaemon.so")
+DESPACHO = 0xF9AE4             # `CommandProcessorFactory::createProcessor(MESSAGE_ID)`: el escalón
+SDCOM = 0xF9E44                # `CommandProcessorFactory::createProcessor(SDComMsg&)`: saca el id
+AUDIO = 0x13A498               # `CommandProcessorFactoryAudio::createProcessor`: la clase 0x3100
 AVCAM_DELTA = 0x43540E10       # VA − desplazamiento en el volcado de `av-cam`: el literal de 0x1E997C
                                # (0x00F90139, el parámetro del pin) es el que carga 0x4372A760 desde 0x4372A78C
 AVCAM_TECLA = 0x4372A758       # la función de `av-cam` que lee el pin del disparador (0x43B5E0CC)
@@ -250,6 +259,15 @@ def ventanas_arma(libobj: Path) -> list[dict]:
          "va": TICK, "tam": TAM_VENTANA},
         {"etiqueta": "codifica_0x438c6f68", "fichero": str(AVCAM),
          "off": CODIFICA_OFF, "va": CODIFICA, "tam": TAM_VENTANA},
+        # El consumidor del mensaje, dentro del invitado (`libScalarDaemon.so`): la entrada que
+        # saca el id del `SDComMsg` (`0xF9E44`), el escalón id→clase (`0xF9AE4`) y el procesador
+        # de la clase `0x3100` (`0x13A498`, la fábrica de Audio: ver `reports/` de esta sesión).
+        {"etiqueta": "daemon_sdcom_0xf9e44", "fichero": str(DAEMON), "off": SDCOM,
+         "va": SDCOM, "tam": TAM_VENTANA},
+        {"etiqueta": "daemon_despacho_0xf9ae4", "fichero": str(DAEMON), "off": DESPACHO,
+         "va": DESPACHO, "tam": TAM_VENTANA},
+        {"etiqueta": "daemon_audio_0x13a498", "fichero": str(DAEMON), "off": AUDIO,
+         "va": AUDIO, "tam": TAM_VENTANA},
     ]
 
 
@@ -279,6 +297,35 @@ def arma_caliente(s: K.Sesion, diario: Diario, ventanas: list[dict], lecturas: i
         salida.append({"etiqueta": v["etiqueta"], "orden": orden, "monitor": texto.strip()[-300:]})
         diario(fase="arma", **salida[-1])
     return salida
+
+
+def rearma_caliente(s: K.Sesion, diario, ventanas: list[dict], intentos: int = 8,
+                    espera_s: float = 3.0) -> dict:
+    """Reintenta armar las ventanas **que no se armaron**, con latido entre intentos.
+
+    Medido el 12-12-2026 (`build/emu435/diag750b`): al armar antes del pulso, la firma de
+    `libScalarDaemon.so+0xF9E44` y `+0xF9AE4` no está en la DDR —el módulo se pagina por demanda y su
+    despacho solo se toca cuando llega un mensaje— mientras que la de `0x13A498` sí estaba.  Un
+    «no se arma» antes del pulso no dice nada; armarla después sí.  Se para cuando todas están.
+    """
+    res: dict[str, dict] = {}
+    pendientes = list(ventanas)
+    for i in range(1, intentos + 1):
+        for v in list(pendientes):
+            texto = s.hmp(orden_arma(v)).strip()
+            armada = "copia(s) residentes" in texto
+            res[v["etiqueta"]] = {"armada": armada, "intentos": i, "monitor": texto[-160:]}
+            diario(fase="rearma", etiqueta=v["etiqueta"], n=i, armada=armada,
+                   monitor=texto[-160:])
+            if armada:
+                pendientes.remove(v)
+        if not pendientes:
+            break
+        s.tecla("s", 250)
+        time.sleep(espera_s)
+    for v in pendientes:                       # las que nunca se armaron quedan con su último estado
+        res.setdefault(v["etiqueta"], {"armada": False, "intentos": intentos})
+    return res
 
 
 RE_ARMADO = re.compile(r"== armado en caliente firma=(?P<firma>.+) pa=0x(?P<pa>[0-9a-f]+) "
@@ -421,10 +468,19 @@ def busca_109(s, desde: int, hasta: int, trozo: int = 0x4000000, *,
     return fuera
 
 
+#: Los ajustes que se leen de vuelta antes y después del pulso.  Los seis primeros son la serie
+#: (Focus Bracket y su paso, `0x107020E`/`0x107020F`) y el resto los tres que
+#: `pvt_ActionSetSelfTimerModefromBackup` (`libObj` 0x688684) copia al objeto: `0x107010E` decide la
+#: rama (`[+0x19c] == 2` es «sin autodisparador», `0x67DD40`) y `0x10708FF`/`0x1070900` son el
+#: periodo del tick y el REPEAT de la serie.
+AJUSTES = (0x107020C, 0x107020D, 0x107020E, 0x107020F, 0x1070210, 0x1070211,
+           0x107010E, 0x10708FF, 0x1070900)
+
+
 def lee_ajustes(s: K.Sesion) -> dict:
     lector = C.lector_backup(s)
     return {f"0x{i:07X}": (b.hex() if (b := C.backup(s, i, lector=lector)) else None)
-            for i in (0x107020C, 0x107020D, 0x107020E, 0x107020F, 0x1070210, 0x1070211)}
+            for i in AJUSTES}
 
 
 def fotos(s: K.Sesion) -> dict[str, str]:
@@ -503,6 +559,23 @@ def busca_celda(s: K.Sesion, diario: Diario, desde: int = 0x80000000,
     return {"copias": copias, "patron": patron}
 
 
+def opciones_extra(carpeta: Path, objetivo: str, *, vigila: bool, acelera: bool) -> tuple[str, ...]:
+    """Las opciones de `-M` y de traza de la corrida, en un sitio que se puede probar sin QEMU.
+
+    D-43ak: `-accel tcg,thread=multi,tb-size=64` se puso por el solape de E/S de las ventanas 207
+    (D-43ab lo necesitaba por memoria: 2,05 GB con la caché de TB de fábrica), pero medido junto al
+    disparo lo deja en `S2REQ` 0 aunque la pantalla de disparo esté delante.  Por eso la aceleración
+    **se pide** (`--acelera`) y no se hereda: una corrida con ventanas armadas tiene que poder
+    disparar, o no mide el disparo.  El coste de no pedirla es memoria del anfitrión, no fidelidad.
+    """
+    extra = ("-M", (f"sony-a6000,rtc-persist={carpeta / 'reloj.bin'},"
+                     f"submicro-mem={carpeta / 'micro.bin'}{objetivo}"),
+             "-trace", "enable=a6k_lens_frame", "-D", str(carpeta / "qemu-trace.log"))
+    if vigila and acelera:
+        extra = (*extra, "-accel", "tcg,thread=multi,tb-size=64")
+    return extra
+
+
 def copia_calida(carpeta: Path, diario: Diario) -> dict:
     """Los volcados de la palanca `199` (`A6K_COPIA_CALIDA`): origen y destino del `memcpy` de LIRO.
 
@@ -548,6 +621,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--calida", action="store_true",
                     help="volca la copia cálida del modelo (palanca 199) antes del memcpy de LIRO: "
                          "son los bytes con los que arranca la RAM, no los que deja el invitado")
+    ap.add_argument("--arma-tras-pulso", action="store_true",
+                    help="reintenta armar las ventanas que fallaron y da un pulso de control: las "
+                         "páginas del daemon se pagan por demanda (medido 12-12-2026)")
+    ap.add_argument("--reintentos-arma", type=int, default=8,
+                    help="intentos del rearme tras el pulso (con latido entre ellos)")
+    ap.add_argument("--acelera", action="store_true",
+                    help="añade `-accel tcg,thread=multi,tb-size=64` (memoria del anfitrión, pero "
+                         "medido mata el disparo: D-43ak)")
     ap.add_argument("--sin-objetivo", action="store_true",
                     help="no pasar lens=ekit (control: el modelo sin objetivo)")
     a = ap.parse_args(argv)
@@ -556,7 +637,6 @@ def main(argv: list[str] | None = None) -> int:
     carpeta.mkdir(parents=True, exist_ok=True)
     diario = Diario(carpeta / "serie.jsonl")
     nand, sd = carpeta / "camara.nand", carpeta / "sd.img"
-    reloj, micro = carpeta / "reloj.bin", carpeta / "micro.bin"
     if not nand.exists():
         shutil.copyfile(a.nand, nand)      # la maestra se copia, nunca se arranca
     if not sd.exists():
@@ -570,12 +650,7 @@ def main(argv: list[str] | None = None) -> int:
     # D-43ab) el pulso de S2 no produce ninguna captura (`build/emu435/serie435s`: 0 S2REQ
     # con tres segundos de pulsación y la pantalla de disparo delante).
     vigila = a.arma or a.param109
-    extra = ("-M", f"sony-a6000,rtc-persist={reloj},submicro-mem={micro}{objetivo}",
-             "-trace", "enable=a6k_lens_frame", "-D", str(carpeta / "qemu-trace.log"))
-    if vigila:
-        # D-43ab: el solape de E/S fuerza salida del TB en cada acceso; con la caché de TB por
-        # defecto QEMU pasó de 1,2 a 2,05 GB y el OOM del anfitrión lo mató dos veces.
-        extra = (*extra, "-accel", "tcg,thread=multi,tb-size=64")
+    extra = opciones_extra(carpeta, objetivo, vigila=vigila, acelera=a.acelera)
     env_extra = {"A6K_WATCH_CALIDA_FICHERO": str(carpeta / "watch")} if vigila else {}
     if a.calida:
         env_extra["A6K_COPIA_CALIDA"] = str(carpeta / "calida")
@@ -634,6 +709,20 @@ def main(argv: list[str] | None = None) -> int:
             time.sleep(2.0)
         t_disparo = time.monotonic()
         diario(fase="disparo", spc_ms=a.spc_ms, fotos_antes=list(antes))
+        if vigila and a.arma_tras_pulso:
+            # Las páginas del daemon se pagan por demanda: si el pulso las toca, después del pulso
+            # se pueden armar (medido: antes del pulso `0xF9E44`/`0xF9AE4` no están en la DDR).  Se
+            # rearma y se da un **pulso de control** para ver, con la ventana puesta, quién ejecuta.
+            time.sleep(6)
+            armadas = {x["etiqueta"] for x in res.get("arma", []) if "residentes" in x["monitor"]}
+            faltan = [v for v in filtra_ventanas(ventanas_arma(libobj), a.ventanas)
+                      if v["etiqueta"] not in armadas]
+            res["rearma"] = rearma_caliente(s, diario, faltan, intentos=a.reintentos_arma)
+            s.tecla("spc", a.spc_ms)
+            diario(fase="pulso_tras_rearma", spc_ms=a.spc_ms,
+                   armadas=sorted(armadas),
+                   rearmadas=sorted(k for k, v in res["rearma"].items() if v.get("armada")))
+            time.sleep(8)
         nuevas: dict[str, float] = {}
         while time.monotonic() - t_disparo < a.espera_serie:
             time.sleep(3)

@@ -1877,3 +1877,24 @@ un `spc` de 1500 ms con latido y medir JPEG en la SD + `impactos_cueva.py` = `[0
   `0x4372A758`» es `0x4372A94C`); los bytes vigilados eran los buenos.
 * Pendiente `EMU-AVCAM-FIRMA-207`; DIVERGENCIAS D-43ae **cerrada en la herramienta**. Informe:
   [cfw-43ae-stage-encodejpeg-20261209](../reports/cfw-43ae-stage-encodejpeg-20261209.md).
+
+## Focus Bracket — el consumidor del pedido de captura no está en los bytes (12-12-2026)
+
+Medido en QEMU con la palanca `207` y **sin** la aceleración que el arnés ponía sola (D-43ak, cerrada): un pulso de
+1500 ms ejecuta el portón `libObj 0x67DBF0` (48 búsquedas de instrucción), el sitio inmediato `0x67DD58` (10) y el emisor
+`0x67B4B0` (38); 2 pulsos = 2 `S2REQ`, 2 `EXP_READY` y 2 JPEG (`build/emu435/diag750b`). RE contra bytes: el paquete de
+`libObj 0x131BCC` lleva id de cabecera `0x424` y payload `{0x3100, 0x750a, …}`; `libScalarDaemon` despacha
+`createProcessor(SDComMsg&)` (`0xF9E44`) → `createProcessor(id)` (`0xF9AE4`, `0xF9B6E` = `cmp #0x3100`) → tabla de rangos
+`0x163F04`, donde `0x750a`/`0x424` no están y `0x3100` lleva a `CommandProcessorFactoryAudio` →
+`CommandProcessorAudioSetParameters`. La rama de Audio (`0x13A498`) hace 0 búsquedas y la página del despacho no llega a
+residente ni con 8 reintentos tras el pulso (`build/emu435/diag750c`) ⇒ nadie contesta el CMP `0x66DE44` (`0x9502 ==
+0xF000`) y el tick no rearma: una toma por pulso. La `0x109` sigue sin productor de 1 (`PrmNumber(0)` en los cinco
+publicadores; puerta parcheada `0x67DC7E`) y en la cámara `NO_VERIFICADO`. Herramientas: ventanas del daemon, `--acelera`
+y `--arma-tras-pulso` en `scripts/g57/serie_435.py` (con pruebas en `tests/g57/test_serie_435.py`, 103 en verde), nota 19
+en `scripts/emu_pruebas/README.md`. Divergencia **D-43ao**; pendiente FOCUS-BRACKET-ORDEN-750A.
+[Informe](../reports/focus-bracket-consumidor-750a-20261212.md).
+
+Próximo paso exacto: pedir a la cámara (solo lectura) `sha256sum /usr/lib/libsdcom.so /usr/lib/libScalarDaemon.so` y una
+traza de la cola OSAL `0x7A0020` (o del mensaje con el campo `0x9502`) durante una toma con Focus Bracket = 3 y paso
+Grueso; con ese remitente, modelar el que contesta como palanca apagada por omisión y repetir
+`serie_435.py --arma --ventanas emisor_0x67b4b0,puerta_0x67dbf0,cueva_0x264ed8,tick_0x67e2e0 --arma-tras-pulso`.

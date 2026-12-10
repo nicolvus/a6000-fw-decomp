@@ -86,3 +86,10 @@ Esperas: nunca `pgrep -f` con un patrón que aparezca en el propio comando; espe
     arranques en frío. Lánzalo con `sh scripts/agent/pesado.sh -m 4G python3 scripts/emu_pruebas/humo.py`.
 17. `poda_sesiones.sh [DIAS] [--aplica]`: lista (dry-run) o borra solo `camara.nand`, `sd.img` y `*.mig` de sesiones viejas; no toca logs, JSON ni capturas.
     Las esperas de `reinicia.sh` y `ae_serie_arranques.py` son por condición (QEMU ausente, par estable, servidor escuchando), no `sleep` fijos.
+
+19. `serie_435.py --arma --ventanas ETIQUETAS --arma-tras-pulso` — la palanca `207` **sin** la aceleración que mata el
+    disparo (D-43ak; `--acelera` la pide). Ventanas nuevas del consumidor: `daemon_sdcom_0xf9e44`,
+    `daemon_despacho_0xf9ae4` y `daemon_audio_0x13a498` de `libScalarDaemon.so`. Las páginas del daemon se pagan por
+    demanda: al armar antes del pulso su firma no está en la DDR, y `--arma-tras-pulso` reintenta el armado después del
+    pulso (y da un pulso de control). Medido: el pulso ejecuta el portón, el sitio `0x67DD58` y el emisor `0x67B4B0`, y
+    la rama de Audio no (`build/emu435/diag750{b,c}`, D-43ao).

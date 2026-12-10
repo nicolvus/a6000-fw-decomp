@@ -1,3 +1,17 @@
+> **Focus Bracket: el pulso emite el pedido y nadie contesta (12-12-2026, medido).** Con la palanca `207` y **sin**
+> `-accel tcg,thread=multi,tb-size=64` (D-43ak, hoy cerrada: era la opción, no el invitado), un pulso de 1500 ms ejecuta
+> el portón `libObj` `0x67DBF0` (48 búsquedas de instrucción = 2 vueltas con 2 pulsos), el sitio inmediato `0x67DD58`
+> (10) y **el emisor `0x67B4B0` (38)**; 2 pulsos = 2 `S2REQ`, 2 `EXP_READY` y 2 JPEG (`build/emu435/diag750b`). El
+> consumidor del mensaje **no está en los bytes**: el despacho de `libScalarDaemon` (`createProcessor(SDComMsg&)`
+> `0xF9E44` → `createProcessor(id)` `0xF9AE4`, id por `SDComMsgUtil::getMessageId` de `libsdcom.so`) usa la tabla de
+> rangos `0x163F04`, donde `0x750a` y el id de cabecera `0x424` no están y `0x3100` lleva a
+> `CommandProcessorFactoryAudio` → `CommandProcessorAudioSetParameters`; la rama de Audio (`0x13A498`) hace **0**
+> búsquedas y la página del despacho no llega a residente ni con 8 reintentos tras el pulso (`build/emu435/diag750c`).
+> Sin respuesta no corre el CMP `0x66DE44` (`0x9502 == 0xF000`) ni el tick: **una toma por pulso**. La `0x109` sigue sin
+> productor de 1 (5 publicadores con `PrmNumber(0)`; la puerta está parcheada `0x67DC7E`) y su valor en la cámara sigue
+> `NO_VERIFICADO`. Divergencia nueva **D-43ao** (dato de cámara: quién contesta). Informe
+> [focus-bracket-consumidor-750a-20261212](../reports/focus-bracket-consumidor-750a-20261212.md).
+
 > **Focus Bracket: el eslabón que falta no es la `0x109` sino el CMP que rearma el tick (09-12-2026, sesión Q).** El
 > invitado **sí** ejecuta la captura del objeto con un pulso (con la palanca 208 armada y sin ella: `S2REQ` 1 y
 > `EXP_READY` 1, `build/emu435/serie435{v,y}`) y entra **una vez** en el emisor `libObj` `0x67B4B0`; la **segunda**

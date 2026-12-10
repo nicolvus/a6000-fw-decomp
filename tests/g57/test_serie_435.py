@@ -168,7 +168,10 @@ def test_las_ventanas_son_las_de_la_pregunta_y_sus_desplazamientos():
     assert vs["emisor_0x67b4b0"]["off"] == 0x67B4B0           # único productor de 0x3100:0x750a
     assert vs["tick_0x67e2e0"]["off"] == 0x67E2E0             # tick del autodisparador (0x67E2F6)
     assert vs["codifica_0x438c6f68"]["off"] == 0x385F68        # verificado por bytes (BASE 0x43541000)
-    assert len(vs) == 10
+    assert vs["daemon_sdcom_0xf9e44"]["off"] == 0xF9E44        # `createProcessor(SDComMsg&)`
+    assert vs["daemon_despacho_0xf9ae4"]["off"] == 0xF9AE4     # el escalón id→clase
+    assert vs["daemon_audio_0x13a498"]["off"] == 0x13A498      # la clase 0x3100 (Audio)
+    assert len(vs) == 13
     assert all(v["tam"] == 0x40 for v in vs.values())
 
 
@@ -353,3 +356,114 @@ def test_las_tramas_del_objetivo_se_leen_del_fichero_de_la_traza():
     fuente = (RAIZ / "scripts/g57/serie_435.py").read_text()
     trozo = fuente[fuente.index("tramas_lente"):fuente.index('res["tramas_1d"]')]
     assert "qemu-trace.log" in trozo and "read_text" in trozo, trozo
+
+
+# --- el consumidor del mensaje en libScalarDaemon (pregunta de la sesión del 12-12-2026) ---------
+#
+# El mensaje `0x3100:0x750a` que emite `libObj 0x67B4B0` no se puede seguir por bytes hasta un
+# receptor sin mirar el despacho del daemon escalar: `libScalarDaemon.so` convierte un id en una
+# *clase* con una tabla de rangos (`getMessageCategoryId`, 0xF9A94) y luego construye el
+# `CommandProcessorFactory<Clase>` y le pide un procesador.  Las ventanas del arnés tienen que caer
+# en esos tres sitios, y en la copia del `/usr` que el invitado carga (no en una inventada).
+
+def test_las_ventanas_del_daemon_son_las_del_despacho_y_el_prologo_coincide():
+    """Los tres sitios del despacho, con su prólogo de bytes (sin esto la ventana mira otro sitio)."""
+    daemon = serie.DAEMON
+    assert daemon.is_file(), daemon
+    b = daemon.read_bytes()
+    assert b[serie.DESPACHO:serie.DESPACHO + 2] == b"\x90\xb5"        # `push {r4,r7,lr}` del escalón
+    assert b[serie.SDCOM:serie.SDCOM + 2] == b"\x12\x4b"             # `ldr r3,[pc,#0x48]` de la entrada
+    assert b[serie.AUDIO:serie.AUDIO + 2] == b"\x98\xb5"             # `push {r3,r4,r7,lr}` de Audio
+    # el segmento ejecutable tiene `p_vaddr == p_offset`: desplazamiento de fichero == VA
+    import struct as _s
+    e_phoff = _s.unpack_from("<I", b, 0x1C)[0]
+    e_phnum = _s.unpack_from("<H", b, 0x2C)[0]
+    cargas = [_s.unpack_from("<8I", b, e_phoff + i * 32) for i in range(e_phnum)]
+    for off in (serie.DESPACHO, serie.SDCOM, serie.AUDIO):
+        assert any(t == 1 and o == 0 and va == 0 and off < fs for t, o, va, _pa, fs, _ms, _fl, _al in cargas)
+
+
+def test_las_ventanas_incluyen_el_daemon_y_la_audio_no_dependen_del_libobj():
+    """Las tres ventanas nuevas van con el fichero del daemon, no con el `libObj` que se les pase."""
+    ventanas = {v["etiqueta"]: v for v in serie.ventanas_arma(Path("/tmp/libObj.so"))}
+    for etiqueta, off in (("daemon_despacho_0xf9ae4", serie.DESPACHO),
+                          ("daemon_sdcom_0xf9e44", serie.SDCOM),
+                          ("daemon_audio_0x13a498", serie.AUDIO)):
+        v = ventanas[etiqueta]
+        assert v["fichero"] == str(serie.DAEMON) and v["off"] == off and v["va"] == off
+    # y el filtro deja armar exactamente las seis de una corrida (D-43ad: diez abortan el modelo)
+    seis = serie.filtra_ventanas(serie.ventanas_arma(Path("/tmp/libObj.so")),
+                                 "emisor_0x67b4b0,puerta_0x67dbf0,sitios_0x67dd50,"
+                                 "daemon_sdcom_0xf9e44,daemon_despacho_0xf9ae4,daemon_audio_0x13a498")
+    assert len(seis) == 6
+
+
+# --- la aceleración de las ventanas se pide, no se hereda (D-43ak) --------------------------------
+
+def test_las_ventanas_no_heredan_la_aceleracion_que_mata_el_disparo(tmp_path):
+    """D-43ak: con `-accel tcg,thread=multi,tb-size=64` el pulso de S2 no produce captura.
+
+    Esa aceleración se puso por el solape de E/S de la palanca 207 (D-43ab, memoria del anfitrión),
+    pero medida junto al disparo lo deja en `S2REQ` 0.  Por eso el arnés **no** la pone salvo que se
+    pida: una corrida con ventanas armadas tiene que poder disparar, o no mide el disparo.
+    """
+    sin = serie.opciones_extra(tmp_path, ",lens=ekit", vigila=True, acelera=False)
+    assert "-accel" not in sin
+    con = serie.opciones_extra(tmp_path, ",lens=ekit", vigila=True, acelera=True)
+    assert con[con.index("-accel") + 1] == "tcg,thread=multi,tb-size=64"
+    # el objetivo y la traza de las tramas van siempre
+    assert "sony-a6000,rtc-persist=" in sin[1] and sin[1].endswith(",lens=ekit")
+    assert "enable=a6k_lens_frame" in sin
+    # sin vigilancia no se arma ninguna ventana (ni se pide la aceleración)
+    assert "watch" not in " ".join(serie.opciones_extra(tmp_path, "", vigila=False, acelera=True))
+
+
+# --- el modo de autodisparador que decide la rama del disparo -----------------------------------
+
+def test_se_leen_los_tres_ajustes_que_deciden_la_rama_del_disparo():
+    """`pvt_ActionSetSelfTimerModefromBackup` (`libObj` 0x688684) copia a `[+0x19c]` tres ids.
+
+    Bytes: `0x6886CC` carga el literal `0x107010E` (modo de autodisparador), `0x6886E4` el
+    `0x10708FF` (periodo del tick, `[+0x1a0]`) y `0x6886F4` el `0x1070900` (REPEAT, `[+0x1a4]`).
+    La rama del disparo inmediato exige `[+0x19c] == 2` (`0x67DD40`), así que sin leer el 0x107010E
+    no se puede decir si el modelo está en el mismo estado que la cámara al pulsar.
+    """
+    for pid in (0x107010E, 0x10708FF, 0x1070900):
+        assert pid in serie.AJUSTES
+
+
+# --- armar **después** del pulso: la página del despachador se pagina por demanda -----------------
+
+def test_rearmar_tras_el_pulso_reintenta_las_ventanas_que_no_se_armaron():
+    """Medido el 12-12-2026: al armar antes del pulso, `libScalarDaemon 0xF9E44/0xF9AE4` no está en
+
+    la DDR («la firma … no esta en la DDR») y su ventana no se arma; la de `0x13A498` sí.  Eso no
+    dice nada del pulso: el código del daemon se pagina por demanda.  El rearme **después** del
+    pulso lo mide, y solo reintenta las que fallaron.
+    """
+    leidas = []
+
+    class S:
+        def hmp(self, orden):
+            leidas.append(orden)
+            # la primera ventana se arma a la tercera; la segunda nunca
+            n = sum(1 for o in leidas if "0x111" in o)
+            return "1 copia(s) residentes" if ("0x111" in orden and n >= 3) else "no esta en la DDR"
+
+        def tecla(self, *a, **k):
+            return None
+
+    class D:
+        def __call__(self, **kw):
+            return None
+
+    ventanas = [{"etiqueta": "a", "fichero": "/f/libScalarDaemon.so", "off": 0x111, "va": 0x111, "tam": 64},
+                {"etiqueta": "b", "fichero": "/f/libScalarDaemon.so", "off": 0x222, "va": 0x222, "tam": 64}]
+    import time as _t
+    _t.sleep, dormir = (lambda *_a, **_k: None), _t.sleep
+    try:
+        r = serie.rearma_caliente(S(), D(), ventanas, intentos=4, espera_s=0)
+    finally:
+        _t.sleep = dormir
+    assert r["a"]["armada"] is True and r["a"]["intentos"] == 3
+    assert r["b"]["armada"] is False and r["b"]["intentos"] == 4
