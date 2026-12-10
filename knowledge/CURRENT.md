@@ -1,3 +1,13 @@
+> **El eje ISO de la AE está cerrado en bytes: el `Sv` del par es `[0x43EA5B4C+0xEC]`/`[+0xDE]`, no `[+0x76]` (13-12-2026, medido).**
+> La decisión `0x437B061C` escribe `out[1] = 0` **siempre** (`0x437B07DC`/`0x437B07E4`); el par de verdad lo deja el llamador en
+> `+0x74` (Tv), `+0xEC` (`0x1000 − Sv`, ganancia; 0 = ISO 100) y `+0xDE` (`Sv`), así que el «`Sv = 0`» del 09-12 era un campo
+> constante del firmware. El ISO es un **código de índice** (tabla `0x43BC48E0`, `0x23` = 25 600) con un solo indexador (el EXIF,
+> `0x437B4048`), el código vivo en `0x44000418` y `Sv = ((0x3B − c) << 8)/3` (`0x43B074E4`). Parche **210** (`iso-codigo`, apagado
+> por omisión): 12 puntos en A (ISO AUTO / 25 600 × Off/1-125/1-1000 × clara/tenue) dan **12/12** el par que predicen los bytes
+> (`tenue 1/125` = `0x16F7` con +6,33 EV de ISO; ISO fijo = `Sv 0x801` ⇒ 25 530) y 2 puntos en la 4.35 dan la subexposición de
+> 1,33 EV al tocar el techo. Informe [ae-eje-iso-20261213](../reports/ae-eje-iso-20261213.md) · filas 10-11 de la matriz ·
+> `AE-EMU-ISO` · DIVERGENCIAS D-43aw.
+
 > **El disparador del ack de `(0x3100,0x753f)` está en los bytes: el volcado de estado despacha el PRIMER id ausente de la `ParamList` (13-12-2026, medido en bytes).**
 > `libObj 0x69A204` recorre los ids `0x1200F001..0x1200F03E` (`0x69A22E` → `0x1200F001`; tope `0x69A448` = `0x1200F03F`) y al
 > final despacha **el primero que no está** (`0x69A3A4` `mov r0,r5` · `0x69A3A6` `ldr r1,[r7,#0x14]` · `0x69A3A8` `bl 0x691a10`).

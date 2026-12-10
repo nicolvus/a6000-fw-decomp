@@ -980,6 +980,28 @@ ventana del 204 servía `+0x1C` de `0x43F79F94`, que **no** es el objeto de la A
 esos cuatro campos en la cámara (D-43m, `AE-EMU-TOPE`). Informe:
 `reports/ae-tope-y-palancas-20261209.md`.
 
+## El eje ISO de la AE, cerrado en bytes (13-12-2026)
+
+**El `Sv` del par no está donde se creía.** `0x437B061C` escribe `out[0] = Tv`, **`out[1] = 0` siempre**
+(`0x437B07DC  movs r2,#0` → `0x437B07E4  strh r2,[r0,#2]`), `out[2] = 0x1000 − Sv` y `out[3] = Sv`; el
+llamador los deja en `[0x43EA5B4C+0x74]`, `[+0x76]`, `[+0xEC]` y `[+0xDE]` (`0x4383FF9E`/`B6`/`BA`/`C0`). El
+«el modelo deja `Sv = 0`» del 09-12 era `+0x76`, un campo constante del firmware: **no era un fallo del
+modelo**. El ISO del par es `100 · 2^(out[2]/256)`.
+
+**El ISO de `av-cam` es un código de índice, no un Backup.** Tabla `0x43BC48E0` (45 `u32`; `0x0B` = 100,
+**`0x23` = 25 600** en `0x43BC496C` = `00 64 00 00`), indexada **sólo** por el escritor de EXIF
+(`0x437B4048  ldr.w r6,[r3,r0,lsl #2]`, base `0x437B404A + 0x410896`); el código vivo está en el global
+`0x44000418` (`0x0B` en la imagen) y lo convierte `0x43B074E4` con `Sv = ((0x3B − código) << 8)/3`. La
+decisión recibe un ISO fijo por `[0x43EA6AD4+0x31]`/`[+0x0C]`, y su ventana de ISO es `[0x801,0x1800]`
+(⇒ ISO ≤ 25 530).
+
+**Medido con el modelo (parche 210, `iso-codigo`, apagado por omisión):** 12 puntos en A — ISO AUTO y
+25 600 × `Vel. mín. A` Off/1-125/1-1000 × clara/tenue — dan **12/12** el par que predicen los bytes
+(`max(L,Tv)` con el ISO de relleno): `tenue 1/125` = `0x16F7` con +6,33 EV de ISO (8 034) y `Ev100` de la
+escena; ISO fijo 25 600 = `Sv 0x801` (25 530). Con la cueva de la 4.34, `tenue 1/1000` suelta el suelo
+(E2); con la 4.35 lo mantiene y subexpone 1,33 EV (2 puntos medidos). Informe:
+`reports/ae-eje-iso-20261213.md` · DIVERGENCIAS D-43aw · filas 10 y 11 de la matriz · `AE-EMU-ISO`.
+
 ## Focus Bracket y `libObj` en la máquina completa (09-12-2026, sesión H)
 
 **La propiedad `0x109` (`PARAMID_STS_SPINAL`) no puede valer 1 en el disparo.** Los cinco sitios que la

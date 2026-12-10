@@ -1988,3 +1988,32 @@ ahora si la carpeta de `--salida` no cabe en un socket `AF_UNIX` (fallaba **desp
 Próximo paso exacto: leer el **sector 0 de `nflasha5`** de la cámara con `scripts/cam/reinicia_escalera.py <repo>
 <firmware.tar|.dat> --solo-leer` (solo lectura, sin SWD) y, si dice `prof`, cerrar `EMU-434-E1-ESCALERA` con
 `reinicia_escalera.py` sin `--solo-leer` + no tocar la cámara ≥5 min con la batería llena.
+
+## Sesión L (13-12-2026) — el eje ISO de la AE: del código de índice al `Sv`, y la serie de 12 puntos
+
+**Bytes (sin cámara).** El ISO de `av-cam` es un código 0…0x2C en la tabla `0x43BC48E0` (`0x0B` = 100, `0x23` = 25 600 en
+`0x43BC496C` = `00 64 00 00`) y **sólo** la indexa el escritor de EXIF (`0x437B4048  ldr.w r6,[r3,r0,lsl #2]`, base
+`0x437B404A + 0x410896`). El código vivo está en el global `0x44000418` (`0x0B` en la imagen) y lo convierte `0x43B074E4` con
+`Sv = ((0x3B − c) << 8)/3`; la decisión recibe un ISO fijo por `[0x43EA6AD4+0x31]`/`[+0x0C]` (`0x437B074A`/`0x437B0750`) y su
+ventana de ISO es `[0x801,0x1800]` (`0x4383C7A8`/`0x4383C7C4`). **Corrección:** el `Sv` del par es `out[3]` → `[0x43EA5B4C+0xDE]`
+y su complemento `out[2]` → `[+0xEC]`; `[+0x76]` es `out[1]` y la decisión lo escribe **siempre 0** (`0x437B07DC`/`0x437B07E4`),
+así que el «el modelo deja `Sv = 0`» de la sesión G era el campo equivocado. Extractor:
+`scripts/rea_tanda20261212/iso_sv_eje.py` → `build/emu435/aeiso/re/{iso_sv_eje.json,desensamblado.txt}`.
+
+**Modelo.** Parche **210** (`cxd90014-opd.iso-codigo`, apagado por omisión con `0xFFFFFFFF`): escribe el código en `0x44000418`,
+pone la rama «ISO fijo» de la decisión y suma `0x1000 − Sv` al presupuesto de luz servido (esta última, **inferencia**
+declarada: en `av-cam` no hay código que compense el `Tv` con el ISO fijo). D-43aw.
+
+**Medido.** 12 puntos, un arranque por punto, NAND 4.34 (`build/emu434/aeiso/serie-arranques/`): **12/12 COINCIDE** con
+`max(L,Tv)` y el techo de ISO — `tenue 1/125` = `0x16F7` con +6,33 EV de ISO (0x654, ISO 8 034) y `Ev100` de la escena; ISO
+fijo 25 600 = `Sv 0x801` (25 530) con `Tv = 0x18A4` en tenue y `0x1BF7` en clara (sobrexpone 1,91 EV, el límite de 1/4000);
+`tenue 1/1000` suelta el suelo con la cueva 4.34 (E2). 2 puntos en la NAND 4.35 (`build/emu434/aeiso435/`): el suelo manda y
+**subexpone 1,33 EV**. Informe `reports/ae-eje-iso-20261213.md`.
+
+**Validación.** `pytest tests/emu tests/g57` → **258 pasan, 3 saltados** (11 nuevos en `tests/emu/test_ae_iso_eje.py`);
+`ruff check` limpio en los cuatro ficheros tocados; `-device cxd90014-opd,help` lista `iso-codigo`; 0 `Blocked re-entrant IO`;
+QEMU apagado al terminar. Commits locales `camara-integrado` 8e0268ee · `auditoria-427-codex` b29f1e6a (sin push).
+
+**Próximo paso exacto:** pedir a la cámara (solo lectura) 1 B en la VA `0x44000418` y 3 B en `0x43EA6AD4+0x31/+0x0C` con ISO AUTO
+y con ISO fijo 25 600 (`reports/pedido-datos-camara-20261212.md` §6); si coinciden con lo que escribe la palanca 210, quitar la
+palanca y dejar el eje como camino del invitado, y cerrar `AE-EMU-ISO`.
