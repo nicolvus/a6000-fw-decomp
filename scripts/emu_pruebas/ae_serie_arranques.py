@@ -116,13 +116,21 @@ def un_punto(p: dict, k: int, snap: str | None = None) -> dict:
     if snap:
         _arranca(nombre, p, snap)
         r = ae_api.api(nombre, {"cmd": "estado"})
-        # Medido el 09-12-2026: con sensor y palancas 202-206 el estado restaurado llega con la pantalla negra (solo el
-        # icono del modo) y sin medida: faltan vmstate de aif/dmac/mdma/vph y de los campos nuevos del OPD. Se detecta.
-        cap = ae_api.api(nombre, {"cmd": "captura", "nombre": f"{k:02d}-restaurada"})
-        if cap.get("ok") and _brillo(Path(cap["png"])) < 20:
+        # Medido el 09-12-2026: el estado restaurado llega con la cámara en `paused (suspended)` (apagado automático
+        # por inactividad, con el contador de antes de guardar): sin `system_wakeup` la pantalla sale negra y no hay
+        # medida. Se despierta y se espera a que redibuje; si no vuelve, el punto se descarta con error.
+        ae_api.api(nombre, {"cmd": "hmp", "orden": "system_wakeup"})
+        vivo = False
+        for _ in range(15):
+            time.sleep(2)
+            cap = ae_api.api(nombre, {"cmd": "captura", "nombre": f"{k:02d}-restaurada"})
+            if cap.get("ok") and _brillo(Path(cap["png"])) > 20:
+                vivo = True
+                break
+        if not vivo:
             ae_api.api(nombre, {"cmd": "parar"})
             time.sleep(3)
-            return {"punto": nombre, "error": "snapshot restaurado con la pantalla negra (ver EMU-434-SNAPSHOT-AE)"}
+            return {"punto": nombre, "error": "snapshot restaurado sin pantalla tras system_wakeup"}
     else:
         _arranca(nombre, p)
         r = ae_api.api(nombre, {"cmd": "listo", "tope": 240}, tope=280)
@@ -163,7 +171,7 @@ def un_punto(p: dict, k: int, snap: str | None = None) -> dict:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--puntos", required=True)
-    ap.add_argument("--snapshot", action="store_true", help="EXPERIMENTAL, no válido con sensor y palancas AE (EMU-434-SNAPSHOT-AE): arranca desde snapshot los puntos con la misma escena, k y palancas")
+    ap.add_argument("--snapshot", action="store_true", help="arranca desde snapshot los puntos con la misma escena, k y palancas")
     a = ap.parse_args()
     puntos = json.loads(Path(a.puntos).read_text())
     carpeta = EMU / (puntos[0].get("sesion") or "ae-serie-arranques")

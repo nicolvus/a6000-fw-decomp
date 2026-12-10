@@ -73,9 +73,9 @@ Esperas: nunca `pgrep -f` con un patrón que aparezca en el propio comando; espe
     0 `watchdog expired`, `build/emu434/snap-rest/`). Vale solo con los mismos `props`, `EXTRA`, `SENSOR` y `MODE_DIAL` que al guardar y
     con la NAND/SD de ese instante (los copia `snapshot.sh`). No sirve para instalar por USB ni para la escalera (es el trabajo en sí).
     Cada `BASE` pesa ~750 MB: bórrala al acabar.
-    **Series con sensor y palancas AE (`ae_serie_arranques.py --snapshot`, `SNAP=… arranca_ae.sh`): NO válidas todavía.** Medido el 09-12-2026
-    (`maq-ae`, NAND 4.35, escena `clara.png`): el estado restaurado llega con la pantalla negra (solo el icono del modo, brillo medio 0,3 frente
-    a 181 en frío) y sin medida (`pl_74 = 0`); la serie tardó 5 min 17 s, no menos. Causa probable: sin `vmstate` en `aif`/`dmac`/`mdma`/`vph`
-    y en los campos que añaden 202–206 al `opd` (el 194 solo cubre otros 20 dispositivos). La opción queda como experimental y descarta el punto
-    con error si la pantalla vuelve negra. `corte_bateria.py` no se migra: parte de una instalación por USB y de arranques en frío tras el corte,
-    que son el objeto de la prueba.
+    **Series con sensor y palancas AE** (`ae_serie_arranques.py --snapshot`, `SNAP=… arranca_ae.sh`): válidas, medido el 09-12-2026
+    (`maq-ae`, NAND 4.35, escena `clara.png`, 3 puntos): `pl_74` = 5601 / 5879 / 6647, idéntico a la serie en frío, y 2 min 45 s frente a
+    ~5 min (el primer punto del grupo paga el arranque en frío; cada uno más cuesta ~30 s en vez de ~100 s). El «fallo» anterior (pantalla
+    negra, `pl_74 = 0`) **no era de `vmstate`**: la cámara restaurada llega en `paused (suspended)`, el apagado automático por inactividad con
+    el contador de antes de guardar; con `system_wakeup` y esperar el redibujado vuelve viva. La serie lo hace y descarta el punto si no
+    vuelve. `corte_bateria.py` no se migra: parte de una instalación por USB y de arranques en frío tras el corte, que son el objeto de la prueba.
