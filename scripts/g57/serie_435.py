@@ -40,9 +40,16 @@ sys.path[:0] = [str(EMU), str(EMU.parent)]
 
 import camara as C
 import completa as K
+import firma_avcam
 import param_109
 
-NAND_435 = RAIZ / "build/emu435/usb/escalera.nand"
+#: La NAND **con el CFW 4.35 instalado**.  No vale cualquiera de `build/emu435/usb*/`: medido el
+#: 10-12-2026, `usb` (sha256 `a4c84e40…`) arranca con **982 secciones** y `usb2`/`usb3` con 1006, pero
+#: **solo `usb5` (`56356041…`) da 1033** y deja residente la cueva de `focus_bracket_serie`
+#: (`serie_435.busca_celda` → `copias`, `build/emu435/fb753c`).  Con la de 982 el arranque es el de
+#: fábrica: la puerta de la `0x109` no está parcheada y la cueva no existe, así que la corrida mide
+#: otro firmware (D-43aq).
+NAND_435 = RAIZ / "build/emu435/usb5/escalera.nand"
 NAND_434 = RAIZ / "build/emu434/usb/escalera.nand"
 
 # La cueva de `focus_bracket_serie` en `libObj.so` (desplazamiento de fichero == VA en el módulo) y
@@ -212,9 +219,29 @@ TICK = 0x67E2E0                # tick del autodisparador: `0x67E2F6`/`0x67E320` 
 CODIFICA = 0x438C6F68          # `Stage_EncodeJpeg_MainYC` de `av-cam`: una vez por toma (G65)
 # El volcado de `av-cam` **no es lineal** con la VA (como `libObj`): el desplazamiento verificado por
 # bytes del gancho de la codificación es 0x385F68 (`ff f7 e2 fe`, el `bl` de fábrica que sustituye
-# `scripts/g57/focus_bracket_patch.py` con `BASE = 0x43541000`), no el que sale de `AVCAM_DELTA`.
-CODIFICA_OFF = 0x385F68
+# `scripts/g57/focus_bracket_patch.py` con `BASE = 0x43541000`), pero **esos 4 B los reescribe el
+# CFW** (`bl ENVOLTORIO`): la firma de la ventana `207` se busca en la DDR, así que tiene que ser la
+# de la imagen **instalada** (D-43ae).  La da `firma_avcam.ventana_codifica()`, 4 B más allá del
+# gancho, donde no llega ningún parche (EMU-AVCAM-FIRMA-207).
+CODIFICA_OFF = firma_avcam.CODIFICA_OFF
 AVCAM = RAIZ / "analysis/rea-independent/input/av-cam.bin"
+
+# --- ¿quién contesta el CMP del rearme? (bytes del 12-12-2026, §1 de `rea-datos-pendientes`) ------
+#
+# El manejador `0x66DE44` lee el parámetro `0x9502` del mensaje y solo rearma el tick si vale
+# `0xF000`; en **todas** las salidas emite `(0x3100, 0x753f)` con `0x68d49c` (parámetro `0x18f`) y
+# vuelve a armar el temporizador (`0x68d2cc`, `0x193`).  `0x753f` solo aparece en `libObj` (3 sitios:
+# este emisor, el filtro `0x69a800` y la suscripción `0x6922a8`), así que el que **contesta** no está
+# en el `/usr`: lo que sí se puede medir es si el mensaje sale, si alguien lo recibe y si el
+# consumidor del `0x750a` (`0x989a54`, ver D-43ao) llega a ejecutarse.
+HANDLER = 0x66DE74             # `movw r1,#0x9502`, el `bl 0x449ee8` y el `cmp.w r2,#0xf000` (0x66DE94)
+RESPUESTA = 0x66DF10           # la rama «éxito» del CMP: `0x66DF4E` es el sitio que parchea la cueva
+EMITE753F = 0x66DF90           # `movw r3,#0x753f` + `bl 0x68d49c`: el único emisor de (0x3100,0x753f)
+FILTRO = 0x69A7F0              # arma el filtro (0x3100,0x753f) y llama al manejador en `0x69A810`
+CONSUMIDOR = 0x989A54          # `GetCategoryId()==0x3100 && GetMessageId()==0x750a` (corrige D-43ao)
+DESPACHO_CADENA = 0x989DCC     # llama a `0x989A54` y sigue la cadena de receptores del objeto
+ENVIA = 0x132374               # empaqueta (`0x131BCC`) y manda (`0x13228C` → `0xde480`)
+REARME = 0x131F28              # `bl 0x131F28`: el rearme del tick que parchea la cueva de la serie
 #: El `/usr/lib/libScalarDaemon.so` que el invitado carga (el del `.dat`, idéntico al de la 4.34/4.35
 #: en estos sitios; el CFW no lo reescribe: el paquete 4.35 solo trae `libObj`, `viewUnified*`,
 #: `libmprctrl` y `CautionConfig`).  Sirve para seguir el mensaje `0x3100:0x750a` **dentro del
@@ -257,8 +284,28 @@ def ventanas_arma(libobj: Path) -> list[dict]:
          "va": EMISOR, "tam": TAM_VENTANA},
         {"etiqueta": "tick_0x67e2e0", "fichero": str(libobj), "off": TICK,
          "va": TICK, "tam": TAM_VENTANA},
-        {"etiqueta": "codifica_0x438c6f68", "fichero": str(AVCAM),
-         "off": CODIFICA_OFF, "va": CODIFICA, "tam": TAM_VENTANA},
+        # La codificación de `av-cam`: la firma de la **imagen instalada**, no la de fábrica (D-43ae).
+        {"etiqueta": "codifica_0x438c6f6c", "fichero": str(firma_avcam.FICHERO),
+         "off": CODIFICA_OFF, "va": firma_avcam.direccion(CODIFICA_OFF), "tam": TAM_VENTANA},
+        # El CMP del rearme y su respuesta: el manejador (`0x66DE44`), la rama de éxito, el único
+        # emisor de (0x3100,0x753f) y el filtro que se lo entrega al manejador.
+        {"etiqueta": "handler_0x66de74", "fichero": str(libobj), "off": HANDLER,
+         "va": HANDLER, "tam": TAM_VENTANA},
+        {"etiqueta": "respuesta_0x66df10", "fichero": str(libobj), "off": RESPUESTA,
+         "va": RESPUESTA, "tam": TAM_VENTANA},
+        {"etiqueta": "emite753f_0x66df90", "fichero": str(libobj), "off": EMITE753F,
+         "va": EMITE753F, "tam": TAM_VENTANA},
+        {"etiqueta": "filtro_0x69a7f0", "fichero": str(libobj), "off": FILTRO,
+         "va": FILTRO, "tam": TAM_VENTANA},
+        # El consumidor de `0x3100:0x750a` (D-43ao): su despacho de cadena y el envío del mensaje.
+        {"etiqueta": "consumidor_0x989a54", "fichero": str(libobj), "off": CONSUMIDOR,
+         "va": CONSUMIDOR, "tam": TAM_VENTANA},
+        {"etiqueta": "despacho_0x989dcc", "fichero": str(libobj), "off": DESPACHO_CADENA,
+         "va": DESPACHO_CADENA, "tam": TAM_VENTANA},
+        {"etiqueta": "envia_0x132374", "fichero": str(libobj), "off": ENVIA,
+         "va": ENVIA, "tam": TAM_VENTANA},
+        {"etiqueta": "rearme_0x131f28", "fichero": str(libobj), "off": REARME,
+         "va": REARME, "tam": TAM_VENTANA},
         # El consumidor del mensaje, dentro del invitado (`libScalarDaemon.so`): la entrada que
         # saca el id del `SDComMsg` (`0xF9E44`), el escalón id→clase (`0xF9AE4`) y el procesador
         # de la clase `0x3100` (`0x13A498`, la fábrica de Audio: ver `reports/` de esta sesión).
@@ -271,7 +318,14 @@ def ventanas_arma(libobj: Path) -> list[dict]:
     ]
 
 
-def orden_arma(v: dict, lecturas: int = 96) -> str:
+#: Tope de lecturas **por ventana** de la palanca 207.  Ojo: el tope se gasta también con las
+#: lecturas que hace el propio arnés (`pmemsave` de `busca_celda` barre la DDR en trozos de 64 MiB),
+#: así que 96 se agotaba antes del pulso y un «cero búsquedas» podía ser el tope, no el invitado
+#: (medido el 10-12-2026 en `build/emu435/fb753c`: la ventana del consumidor quedó en 64 de 96).
+LECTURAS = 4000
+
+
+def orden_arma(v: dict, lecturas: int = LECTURAS) -> str:
     """La orden del monitor: la propiedad 207 espera `fichero:desplazamiento:tamaño[:lecturas]`."""
     return (f"qom-set /machine watch-calida {v['fichero']}:{v['off']:#x}:{v['tam']:#x}:{lecturas}")
 
@@ -288,7 +342,7 @@ def filtra_ventanas(ventanas: list[dict], etiquetas: str | None) -> list[dict]:
     return fuera
 
 
-def arma_caliente(s: K.Sesion, diario: Diario, ventanas: list[dict], lecturas: int = 96) -> list[dict]:
+def arma_caliente(s: K.Sesion, diario: Diario, ventanas: list[dict], lecturas: int = LECTURAS) -> list[dict]:
     """Arma las ventanas una a una y guarda lo que contesta el monitor (una línea por ventana)."""
     salida = []
     for v in ventanas:
@@ -621,6 +675,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--calida", action="store_true",
                     help="volca la copia cálida del modelo (palanca 199) antes del memcpy de LIRO: "
                          "son los bytes con los que arranca la RAM, no los que deja el invitado")
+    ap.add_argument("--rearma-todos", action="store_true",
+                    help="vuelve a armar TODAS las ventanas después del primer pulso y da un pulso de "
+                         "control: las páginas que el invitado no había tocado no están residentes al "
+                         "armar (D-43aa) y un cero de la primera pasada no prueba nada")
     ap.add_argument("--arma-tras-pulso", action="store_true",
                     help="reintenta armar las ventanas que fallaron y da un pulso de control: las "
                          "páginas del daemon se pagan por demanda (medido 12-12-2026)")
@@ -709,6 +767,18 @@ def main(argv: list[str] | None = None) -> int:
             time.sleep(2.0)
         t_disparo = time.monotonic()
         diario(fase="disparo", spc_ms=a.spc_ms, fotos_antes=list(antes))
+        if vigila and a.rearma_todos:
+            # D-43aa: la ventana se arma buscando la firma en la DDR; la página de una función que
+            # todavía no se ha ejecutado **no está residente**, así que la primera pasada puede no
+            # encontrar nada.  Se arma otra vez **después** del pulso (memmem sobre la DDR otra vez,
+            # acumulando) y se da un pulso de control: lo que se ejecute a partir de ahí cuenta.
+            time.sleep(6)
+            todos = filtra_ventanas(ventanas_arma(libobj), a.ventanas)
+            res["rearma"] = arma_caliente(s, diario, todos)
+            res["rearma_pulso"] = True
+            diario(fase="rearma_todos", n=len(todos))
+            s.tecla("spc", a.spc_ms)
+            time.sleep(8)
         if vigila and a.arma_tras_pulso:
             # Las páginas del daemon se pagan por demanda: si el pulso las toca, después del pulso
             # se pueden armar (medido: antes del pulso `0xF9E44`/`0xF9AE4` no están en la DDR).  Se

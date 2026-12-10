@@ -167,11 +167,20 @@ def test_las_ventanas_son_las_de_la_pregunta_y_sus_desplazamientos():
     assert vs["avcam_pin_0x1e9948"]["off"] == 0x1E9948       # VA 0x4372A758 − 0x43540E10
     assert vs["emisor_0x67b4b0"]["off"] == 0x67B4B0           # único productor de 0x3100:0x750a
     assert vs["tick_0x67e2e0"]["off"] == 0x67E2E0             # tick del autodisparador (0x67E2F6)
-    assert vs["codifica_0x438c6f68"]["off"] == 0x385F68        # verificado por bytes (BASE 0x43541000)
+    assert vs["codifica_0x438c6f6c"]["off"] == 0x385F6C        # la firma de la imagen instalada (D-43ae)
     assert vs["daemon_sdcom_0xf9e44"]["off"] == 0xF9E44        # `createProcessor(SDComMsg&)`
     assert vs["daemon_despacho_0xf9ae4"]["off"] == 0xF9AE4     # el escalón id→clase
     assert vs["daemon_audio_0x13a498"]["off"] == 0x13A498      # la clase 0x3100 (Audio)
-    assert len(vs) == 13
+    # el CMP del rearme y su respuesta (12-12-2026): manejador, rama de éxito, emisor de 0x753f,
+    # filtro, consumidor de 0x750a, cadena, envío y rearme del tick
+    assert vs["handler_0x66de74"]["off"] <= 0x66DE94 < vs["handler_0x66de74"]["off"] + 0x40
+    assert vs["respuesta_0x66df10"]["off"] == 0x66DF10 and vs["emite753f_0x66df90"]["off"] == 0x66DF90
+    assert vs["filtro_0x69a7f0"]["off"] == 0x69A7F0
+    assert vs["consumidor_0x989a54"]["off"] == 0x989A54
+    assert vs["despacho_0x989dcc"]["off"] == 0x989DCC
+    assert vs["envia_0x132374"]["off"] == 0x132374
+    assert vs["rearme_0x131f28"]["off"] == 0x131F28
+    assert len(vs) == 21
     assert all(v["tam"] == 0x40 for v in vs.values())
 
 
@@ -229,10 +238,11 @@ def test_las_ventanas_cubren_emisor_tick_y_codificacion(tmp_path):
     assert emisor["fichero"] == str(libobj)
     tick = ventanas["tick_0x67e2e0"]
     assert tick["off"] <= 0x67E2F6 < tick["off"] + tick["tam"]      # el disparo del autodisparador
-    jpeg = ventanas["codifica_0x438c6f68"]
-    assert jpeg["va"] == 0x438C6F68                                  # `Stage_EncodeJpeg_MainYC`
-    assert jpeg["off"] == 0x385F68          # verificado por bytes: `ff f7 e2 fe` en el volcado
-    assert jpeg["fichero"] == str(serie.AVCAM)
+    jpeg = ventanas["codifica_0x438c6f6c"]
+    assert jpeg["va"] == 0x438C6F6C                                  # `Stage_EncodeJpeg_MainYC`
+    assert jpeg["off"] == 0x385F6C          # 4 B después del `bl` que reescribe el CFW (D-43ae)
+    assert jpeg["fichero"] == str(serie.firma_avcam.FICHERO)
+    assert not serie.firma_avcam.pisa_bytes_del_cfw(jpeg["off"])     # la firma sobrevive al parche
 
 
 def test_la_copia_calida_del_modelo_se_pide_con_palanca():
@@ -467,3 +477,87 @@ def test_rearmar_tras_el_pulso_reintenta_las_ventanas_que_no_se_armaron():
         _t.sleep = dormir
     assert r["a"]["armada"] is True and r["a"]["intentos"] == 3
     assert r["b"]["armada"] is False and r["b"]["intentos"] == 4
+
+
+# --- lo medido el 12-12-2026: la NAND, el tope de lecturas y el rearme completo -------------------
+
+
+def test_la_nand_por_omision_es_la_del_cfw_435():
+    """`usb/escalera.nand` arranca de fábrica (982 secciones): la serie tiene que usar la del CFW.
+
+    Medido el 12-12-2026 con `Load Image WBI1 … N sections` del modelo: `usb` = 982, `usb2`/`usb3` =
+    1006 y **`usb5` = 1033**, que es la única que deja residente la cueva de `focus_bracket_serie`
+    (`build/emu435/fb753c/serie.json → celda.copias`, 1 copia).  Con la de 982 la corrida mide el
+    firmware de fábrica y todas las ventanas de `libObj` dicen la verdad de otro firmware.
+    """
+    assert serie.NAND_435.name == "escalera.nand"
+    assert serie.NAND_435.parent.name == "usb5", serie.NAND_435
+    if serie.NAND_435.is_file():
+        import hashlib
+
+        assert (
+            hashlib.sha256(serie.NAND_435.read_bytes())
+            .hexdigest()
+            .startswith("56356041")
+        )
+
+
+def test_el_tope_de_lecturas_de_la_ventana_no_se_lo_come_el_arnes():
+    """El tope de `207` es **por ventana** y lo gastan también los `pmemsave` del arnés.
+
+    Medido en `build/emu435/fb753c`: con 96, la ventana del consumidor quedó en 64 de 96 —24
+    búsquedas de instrucción y 40 lecturas de `busca_celda`— y el registro se cortó.  Por eso el
+    valor va por omisión en `LECTURAS` y la orden lo lleva.
+    """
+    assert serie.LECTURAS >= 512
+    v = {
+        "etiqueta": "x",
+        "fichero": "/f/libObj.so",
+        "off": 0x989A54,
+        "va": 0x989A54,
+        "tam": 0x40,
+    }
+    assert serie.orden_arma(v).endswith(f":{serie.LECTURAS}")
+    assert serie.orden_arma(v, lecturas=96).endswith(":96")
+
+
+def test_el_rearme_completo_es_un_argumento_y_rearma_todas(tmp_path):
+    """`--rearma-todos`: la página de una función que aún no ha corrido no está residente (D-43aa).
+
+    El rearme de `rearma_caliente` se salta las ventanas que ya se armaron; éste las vuelve a armar
+    **todas** después del pulso y da un pulso de control, que es la única forma de que un «cero
+    búsquedas» de la primera pasada no sea un artefacto de la página ausente.
+    """
+    fuente = (RAIZ / "scripts/g57/serie_435.py").read_text()
+    assert '"--rearma-todos"' in fuente
+    trozo = fuente[
+        fuente.index("if vigila and a.rearma_todos:") : fuente.index(
+            "if vigila and a.arma_tras_pulso:"
+        )
+    ]
+    assert "arma_caliente(s, diario, todos)" in trozo  # todas, no solo las que faltan
+    assert 's.tecla("spc", a.spc_ms)' in trozo  # pulso de control
+
+
+def test_las_ventanas_del_cmp_son_las_de_los_bytes_del_12_12():
+    """Los ocho sitios nuevos, con sus bytes: `0x9502`/CMP, la rama de éxito y el emisor de `0x753f`."""
+    libobj = RAIZ / "build/cfw435/stage/files/lib/libObj.so"
+    if not libobj.is_file():
+        pytest.skip("falta el libObj del stage")
+    b = libobj.read_bytes()
+    assert b[0x66DE74:0x66DE78] == bytes.fromhex("49f20251")  # `movw r1,#0x9502`
+    assert b[0x66DE94:0x66DE98] == bytes.fromhex("b2f5704f")  # `cmp.w r2,#0xf000`
+    assert b[0x66DF90:0x66DF94] == bytes.fromhex(
+        "47f23f53"
+    )  # `movw r3,#0x753f` (el único emisor)
+    assert b[0x69A800:0x69A804] == bytes.fromhex("47f23f53")  # el filtro de `0x69a7f0`
+    assert b[0x66DF10:0x66DF12] == bytes.fromhex("d4f8")  # la rama de éxito del CMP
+    assert b[0x989A6C:0x989A70] == bytes.fromhex("b4f5445f")  # `cmp.w r4,#0x3100`
+    assert b[0x989A74:0x989A78] == bytes.fromhex(
+        "47f20a53"
+    )  # `movw r3,#0x750a` (el consumidor)
+    assert b[0x989DDE:0x989DE2] == bytes.fromhex(
+        "fff739fe"
+    )  # `bl 0x989a54` (la cadena)
+    assert b[0x131F28:0x131F2C] == bytes.fromhex("2de9f041")  # el rearme del tick
+    assert b[0x132374:0x132376] == bytes.fromhex("b0b5")  # el que empaqueta y manda
