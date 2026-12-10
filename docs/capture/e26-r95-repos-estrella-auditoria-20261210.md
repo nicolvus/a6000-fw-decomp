@@ -82,3 +82,51 @@ parámetros de viñeta y grano. **GPL-3.0**: nuestro repo es MIT, así que no se
 
 No se ejecutó ni compiló nada de terceros. `vasilylun` y `Oein` no tienen licencia: solo lectura. GPL-3.0 (OpenFilm6K, Frame Lab,
 RevA6000mp) no es compatible con copiar a este repo MIT. Todo lo de la cámara real de otros es dicho por ellos, no medido aquí.
+
+## 5. Segunda pasada, profunda (10-12-2026): qué sirve de verdad al CFW y al emulador
+
+Todo se contrastó con **nuestros** ficheros (`av-cam.bin` `b60c845c…`, `libmpr.so` extraído del paquete, `libObj.so`) y con el
+inventario de MMIO del emulador. «Verificado» = bytes idénticos a los que cita el repo; «dicho por ellos» = prueba en cámara que
+no podemos repetir.
+
+### 5.1 Contrastes con nuestros bytes
+
+| Afirmación de un repo | Resultado |
+|---|---|
+| `GetMinSS` en `0x438df240` (MinSS-mod) | **Verificado** (8 B idénticos, 6 llamadores). Los llamadores arman un arreglo de Tv `{0x1800, …}` y llaman a `0x43aebe32`: alimentan la **línea de programa** de la AE, la misma que modelan `pl_22/pl_24` (D-43o) |
+| Tabla FL→Tv en `0x43830180` y atajo `[obj+0x87]/[obj+0x88]` | **Verificado** y **ampliado**: la tabla está en `0x43bf433c` (1/FL por tercios) y la función tiene un atajo de anulación que ellos no citan |
+| Hook de PhotonBin 6MP: `libmpr.so+0x381a18`, `2de9f04f 93b006af` (prism-research `mods/a6000/photon_bin_6mp`) | **Verificado** en el `libmpr.so` de nuestro paquete (sha256 `9a74a3bb…`) |
+| Escritor de la curva gamma del ISP `0x43b67414` (`00 f5 a8 30`) y de la matriz `0x43b675e0` (`70 b5 0c 46`) (Frame Lab y prism `look`) | **Verificados**. El gamma es `add r0,#0x15000; add r0,#0x300; r2=0x180; b.w memcpy`: copia 96 palabras a `base+0x15300` (SRAM del ISP, PA `0xF3215300`) |
+| La matriz de color está en `0xF321550C` (9 × s16 Q10) | **Coincide** con la estructura que escribe `0x43b675e0` (campos de 1, 1, 1, 2, 2… B); sin medir en cámara |
+| Focus bracket de la A6100: mensaje `(0x3100,0x6530)` / `0x9c40` | **No trasladable**: ni `0x6530` ni `0x9c40` salen como `movw` en nuestro `libObj.so` |
+| Escrituras del ISP en nuestro emulador | **Sin cobertura**: el inventario de MMIO (`analysis/emu-mmio-d06`) no tiene ningún acceso a `0xF3215xxx`; el emulador no llega al ISP ni lo modela |
+
+### 5.2 Repo por repo: CFW y emulador
+
+| Repo | Sirve al CFW | Sirve al emulador | Licencia / uso |
+|---|---|---|---|
+| vasilylun/SonyA6000-MinSS-mod | **Sí, alto**: presets por focal sobre `GetMinSS`; etiqueta en el HUD; probado en cámara (dicho por ellos) | Parcial: la medida de AE ya pasa por la línea de programa; con focal de la lente emulada se puede probar un preset | sin licencia: reimplementar |
+| prism-research `mods/a6000/photon_bin_6mp` | **Sí, nuevo**: RAW de 6 MP 2×2 en `WriteRawFile`; verificado en cámara 3.21 (dicho por ellos, 01-12) | No (el emulador no hace RAW ni ISP) | MIT (© ivica00): reutilizable con atribución |
+| prism-research `mods/a6000/look`, Frame Lab `docs/PICTURE-PROFILES.md` | **Sí, medio**: gamma y matriz del ISP **con persistencia** y sin parpadeo; el doc lista qué intentos fallaron (el EC rellena la tabla en ~20 ms) | Limitado a un modelo de SRAM plana en `0xF3215300..0xF321547F` | prism MIT; Frame Lab GPL-3.0 (solo leer) |
+| prism-research `iso_min_ss`, `focus_bracket_*`, `silent_*` | Solo método (otros cuerpos) | No | MIT |
+| RevA6000mp (Holrigue) | **No directamente**; pero su `fw-build.md` y `firmware-policy.md` **consumen nuestro arnés** (`completa.py`, `escalera --usb`, `audit_package`) y dicen haber validado el procedimiento con un volcado real de A6000 en WSL2 | **Sí, como contraste externo**: un tercero reproduce nuestra cadena; sus límites coinciden con los nuestros (codificador de vídeo no emulado) | GPL-3.0: solo leer |
+| Kagander/a6000-Mods | No (RAM-only, otra vía); aporta el patrón «comprueba el código original y se niega» | Probado contra `a6k-emulator`; sin novedades | MIT |
+| Frame Lab, Darkroom01 | No | No | GPL-3.0 / MIT; Darkroom01 sin una sola prueba en cámara |
+| OpenFilm6K | Solo como medida externa del Film (29 LUT 64³, 34 cadenas) | No | GPL-3.0: no copiar |
+| a5000-cfw | No (otro cuerpo) | Idea: `emunand` con reescritura a la SD y modelo de contadores (GAP A–E) para un NAND más fiel; no urgente | sin licencia: solo leer |
+
+### 5.3 Qué hacer con ello
+
+1. **`CFW-MINSS-PRESETS-FOCAL`** (ya abierto): primera prioridad; el repo está probado en cámara y el enganche está contrastado.
+2. **`CFW-PHOTONBIN-6MP`** (nuevo): función nueva y verificada en el enganche; MIT. Riesgo: 6 MP 14 bit no comprimido y dos llamadas por foto.
+3. **`FILM-ISP-GAMMA-ESTATICO`** (nuevo): en el CFW se puede hacer **persistente** lo que ellos hacen en RAM: la tabla de 96 palabras
+   en el paquete y `0x43b67414` copiando de ahí. Es una vía distinta de nuestra receta por `viewUnified2.so`; su aplicación a PP sigue
+   abierta en D-08. Nada de esto se puede medir en el emulador: no ejecuta el ISP.
+4. **`EMU-ISP-SRAM`** (nuevo, bajo): si se quiere ver el ISP escribir su gamma en las pruebas, modelar `0xF3215300..0xF321547F` como SRAM
+   plana; hoy ningún acceso del arranque, el menú ni la foto llega ahí.
+
+### 5.4 Límites de esta pasada
+
+No ejecuté nada. No se leyó entero el código de Frame Lab, Darkroom01 ni RevA6000mp (se leyeron sus docs de firmware y
+emulador). Las pruebas «en cámara» de terceros son su palabra. `GetMinSS` y el hook de `WriteRawFile` están verificados en los
+bytes, **no** su comportamiento: eso se mide en el arnés o en una cámara con autorización.
