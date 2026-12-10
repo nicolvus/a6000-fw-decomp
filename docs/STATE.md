@@ -1004,7 +1004,19 @@ escena; ISO fijo 25 600 = `Sv 0x801` (25 530). Con la cueva de la 4.34, `tenue 1
 
 ## El autodisparador en la máquina completa: el ajuste no basta (13-12-2026, medido)
 
-**La cadena está en bytes pero el emulador no la arma, y no es por el ajuste.** Con
+**La cadena está en bytes, el emulador no la arma, y ya no es por el ajuste ni por la lectura del Backup
+(14-12-2026).** Medido después: la copia de RAM de `0x82EC0000` es **byte a byte** `/setting/Backup.bin` a los
+2,39-2,51 s del arranque en frío (0 diferencias en 852 647 B, `ck == suma` `0x0575562e`; la deja Loader3, o sea
+`stage 1`/`a6kcopy -backup`) y no la pisa la WBI (fuera de sus 1 033 secciones, en la lista `keep` del descriptor
+`A6KW`); el hueco de D-43az era la **reanudación caliente**, que salta `stage 1` — y el parche `211` lo cubre con
+`-M ...,backup-carga=RUTA` (copia en cada encendido; medido: copia a los 0,8 s, `probe/q4`) además de permitir
+escribir ajustes de 1/2/4/8 B (`0x010708FF` mide 4: D-43bb). Con el ajuste puesto en la copia y seis ventanas
+(`build/emu435/autodisp/r1`, pantalla a los 57,6 s): puerta 8 búsquedas, `0x67DD3A` 5, `0x67DE2A` 0, `0x66DE44` 0,
+tick 0, 1 JPEG a los 2,0 s, `tramas_1d` 0. **El corte es de ejecución**: las dos funciones que escriben
+`[+0x19c]` tienen un único llamante directo (`0x688684` ← `0x68b608`; `0x6899dc` ← `0x68a114`) y **ninguna está
+en el `tbh` de `0x69C608`**; en `r1` la ventana de `0x688684` se armó en otra copia que la que pulsa (tres bases),
+así que su cero sigue `NO_VERIFICADO`. Falta la traza de la cámara de `0x688684`/`[+0x19c]` al pulsar. Antes de
+esto, lo medido el 13-12: Con
 `qom-set /machine backup 107010E=00` (copia de RAM del Backup que el invitado lee, parche `181`) y la lectura de
 vuelta en `00` antes y después del pulso, un pulso de `S2` sigue dando `S2REQ` 1, `EXP_READY` 1 y **1 JPEG a los
 2,0 s**. Palanca `207` en el mismo arranque: la puerta `0x67DBF0` hace **8 búsquedas** y la **rama del modo 2**
@@ -1018,8 +1030,9 @@ viva → ese cero `NO_VERIFICADO`). **El ajuste en el chip no llega**: `setting_
 con `107010E=00` y `10708FF=000003e8` y releyó `igual: true`, y el invitado siguió leyendo `02` y `00000000`
 (D-43az). Efectos laterales medidos: la ventana `207` se arma sobre **copias viejas** de `libObj` cuando el
 arranque es en caliente (D-43ax) y `warm-resume=off` no se puede pedir con `-global` ni llega a la UI en 240 s
-(D-43ay). Informe `reports/autodisparador-qemu-20261213.md` · fila 15 de la matriz ⇒ **`DIFIERE`** (`emulador`) ·
-PENDIENTES `EMU-FID-AUTODISPARADOR` y `EMU-BACKUP-ORIGEN`.
+(D-43ay). Informes `reports/autodisparador-qemu-20261213.md` y `reports/autodisparador-backup-20261214.md` · fila 15 de
+la matriz ⇒ **`DIFIERE`** (`ejecución`) · PENDIENTES `EMU-FID-AUTODISPARADOR` (y `EMU-BACKUP-ORIGEN`, cerrado el
+14-12 en lo que se puede medir sin cámara).
 
 ## Focus Bracket y `libObj` en la máquina completa (09-12-2026, sesión H)
 
