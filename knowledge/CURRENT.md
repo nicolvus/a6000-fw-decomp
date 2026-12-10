@@ -1,3 +1,15 @@
+> **El humo de la 4.35 se corre en un comando y sale 3/3 en verde; el snapshot, por condición (13-12-2026, medido).**
+> `scripts/emu_pruebas/humo.py` encadena los cinco puntos con veredicto y ruta de evidencia —Min.SS 6/6 con el `pl_74` de
+> la referencia, modo A→P sin ninguna `P`, Focus Bracket un pulso = una toma con la serie de 3 `NO_VERIFICADA` por D-43ao,
+> escalera 3/3 directos a `WBI1` con el interruptor apagando y Film/PP por bytes con 0 diferencias— y devuelve **código 0**
+> solo si todos están en verde (`build/emu435/humo436/{r1d,r2d,r3d}/humo.json`). El `clara-off` sin medida del 12-12 era
+> **infraestructura**: seis causas medidas y arregladas en `restaura.py` — base guardada dormida, «escuchando» con la DDR
+> a medio cargar, vigilante que reinicia a los 500 ms del `load`, fotograma restaurado con el invitado parado, espera de
+> QEMU por un nombre de proceso inexistente, `guardar` «completado» sin `.mig` y un `<defunct>` contando como máquina
+> viva—. La espera es por condición: migración hecha + `BK4` en 0x82EC0000 + pantalla + `running` + el invitado
+> **escribiendo** en su log, sostenido 1,5 s. **Corrige** el «`clara-off` sin medida por el snapshot» del bloque de abajo.
+> [Informe](reports/humo-436-20261213.md) · PENDIENTES `EMU-436-HUMO`.
+
 # Estado actual — léeme primero
 
 > **El humo de la 4.35 está corrido sobre la NAND sellada (12-12-2026, medido).** `build/emu435/usb2/escalera.nand`

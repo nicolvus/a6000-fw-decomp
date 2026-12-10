@@ -1,3 +1,24 @@
+> **La restauración de snapshot es por condición y el humo de la 4.35 sale 3/3 en verde (13-12-2026, medido).**
+> El `clara-off` que el 12-12 quedó «sin medida» por el snapshot no era ruido: **seis** causas medidas. (M1) una base
+> guardada con la cámara **dormida** restaura negro para siempre (`listo` se rendía por su tope, `dialogos_incompletos`,
+> y `prepara_snap` guardaba igual; 3/3 reproducido, brillo 0,3 con `system_wakeup` y teclas); (M2) el servidor decía
+> «escuchando» con la máquina en `paused (inmigrate)` y la DDR a medio cargar — de ahí los 16 B a cero en 0x82EC0000;
+> (M3) el `cxd4115-wdt` vence **500,5 ms** después del `load` y reinicia, y el fotograma restaurado se pinta **antes** de
+> que el invitado ejecute (brillo bueno con el invitado parado: 3 capturas idénticas, `ulog` sin avanzar); (M4) la espera
+> de «una QEMU a la vez» miraba `qemu-a6000-audi`, que en `maq-ae` **no existe** (el binario es `qemu-system-arm`) y no
+> esperaba a nadie; (M5) `guardar` decía «completado» **sin fichero** (`info migrate` conserva el `Status: completed`
+> anterior) y `_base_valida` ignoraba el resultado de `_arranca`, se caía con `ConnectionRefusedError` y dejaba su QEMU
+> viva; (M6) un QEMU `<defunct>` contaba como máquina viva y `_sin_qemu` no daba el sí nunca. Arreglo por condición en
+> `scripts/emu_pruebas/restaura.py` (migración terminada + `BK4` en RAM + pantalla + **`running`** + **el invitado escribe
+> en su log**, sostenido 1,5 s, con latido de `system_wakeup`), usado por `srv.py` antes de anunciar «escuchando» y por
+> cada punto; `guardar` exige `running` y un `.mig` > 1 MB; los zombis no cuentan y el servidor colgado se mata por PID.
+> `humo.py` en un comando: **Min.SS 6/6** (5601/5879/6647 y 4260/5879/6647, `tandas 1`, `disparo 1`, 0 reinicios),
+> **modo A→P** sin ninguna `P` (343 capturas, 2 estados), **Focus Bracket** un pulso = una toma (2/2/2) con la serie de 3
+> **NO_VERIFICADA** (D-43ai/D-43ao), **escalera** 3/3 directos a `WBI1` con el interruptor apagando y **Film/PP** con 0
+> diferencias y las etiquetas en el `string_english.uxc`. `humo-referencia.json` **no se tocó**. Evidencia:
+> `build/emu435/humo436/{r1d,r2d,r3d}/humo.json` (código 0 las tres; 622/834/620 s),
+> [informe](reports/humo-436-20261213.md) · PENDIENTES `EMU-436-HUMO`.
+
 > **El humo de la 4.35, cerrado sobre la NAND sellada que ya existía (12-12-2026, medido).** Seis puntos sobre
 > `build/emu435/usb2/escalera.nand` (sha256 `ae9e8bb9…`), **sin reinstalar** (una instalación son ~23 min y ya estaba):
 > Min.SS **6/6** con el `pl_74` de la referencia (clara `0x15E1`→`0x16F7`→`0x19F7`; tenue `0x10A4`→`0x16F7`→`0x19F7`) y la

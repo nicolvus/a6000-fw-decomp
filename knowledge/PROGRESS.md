@@ -1,3 +1,28 @@
+## Humo de la 4.35 en un comando, y la restauración de snapshot por condición (13-12-2026)
+
+`scripts/emu_pruebas/humo.py` corre los cinco puntos y devuelve **código 0** solo si todos están en verde: Min.SS 6/6 con
+el `pl_74` de la referencia (5601/5879/6647 clara, 4260/5879/6647 tenue, `tandas 1`, `disparo 1`, cero reinicios por
+vigilante), modo A→P con 343 capturas y **ninguna** `P`, Focus Bracket **un pulso = una toma** (2 `S2REQ`/2 `EXP_READY`/2
+JPEG) con la serie de 3 **NO_VERIFICADA** por D-43ai/D-43ao y la orden de solo lectura en el JSON, escalera 3/3 directos
+a `WBI1 MODE#11` con el interruptor apagando, y Film/PP por bytes (tabla `i16[41][9]` con 0 diferencias + las etiquetas
+en el `string_english.uxc` del paquete). Tres corridas seguidas en verde: `build/emu435/humo436/{r1d,r2d,r3d}/humo.json`
+(622, 834 y 620 s).
+
+El fallo intermitente de `clara-off` del 12-12 eran **seis** cosas, todas medidas: base guardada con la cámara dormida
+(restaura negro para siempre), «escuchando» antes del `load` (DDR a medio cargar → `no hay cabecera BK4`), el
+`cxd4115-wdt` venciendo 500,5 ms tras el `load`, el fotograma restaurado con el invitado parado, la espera de QEMU por
+`qemu-a6000-audi` (que no existe), `guardar` diciendo «completado» sin `.mig` y un `<defunct>` contando como máquina
+viva. `scripts/emu_pruebas/restaura.py` (**nuevo**) espera por condición —migración, `BK4`, pantalla, `running` y el
+invitado escribiendo en su log, sostenido 1,5 s, con latido y reinicio de la cuenta si vence el vigilante— y lo usan
+`srv.py` y cada punto; `guardar` ya no acepta una base muerta; los zombis no cuentan y el servidor colgado se mata por
+PID. `humo-referencia.json` **no se tocó** (el arreglo no mueve ningún `pl_74`).
+[Informe](../reports/humo-436-20261213.md).
+
+Próximo paso exacto: ninguno en QEMU para este humo. Lo que falta es de la cámara (solo lectura): (1) `sha256sum
+/usr/lib/libsdcom.so /usr/lib/libScalarDaemon.so` y copia de los dos, más una toma con Focus Bracket = 3 leyendo la cola
+OSAL `0x7A0020` o el mensaje con `0x9502`, para modelar al consumidor de `0x3100:0x750a`; (2) el id de Backup del ISO
+(`AE-EMU-ISO`); (3) comprobar si el vigilante reinicia en la cámara en las mismas condiciones.
+
 # Progreso — sistema de conocimiento Sony A6000
 
 ## HUMO-435 — el humo completo sobre la NAND sellada, punto por punto (12-12-2026)

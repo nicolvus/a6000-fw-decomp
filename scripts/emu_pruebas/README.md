@@ -89,11 +89,34 @@ Esperas: nunca `pgrep -f` con un patrón que aparezca en el propio comando; espe
     vuelve. `corte_bateria.py` no se migra: parte de una instalación por USB y de arranques en frío tras el corte, que son el objeto de la prueba.
 15. `SNAP=auto sh reinicia.sh NOMBRE`: crea sola la base «lista» la primera vez (104 s) y la reutiliza (8 s). Clave: NAND + binario de QEMU +
     `MODE_DIAL`/`EXTRA`/`SENSOR`. Borrar bases: `rm -rf build/emu434/auto-*`. Lánzalo con `sh scripts/agent/pesado.sh` para acotar la RAM.
-16. `humo.py`: el humo de Min.SS de la 4.35 (clara/tenue × Off/1-125/1-1000) en un comando, con veredicto y `exit 1` si algún `pl_74` no
-    coincide con `humo-referencia.json`. Medido el 09-12-2026: **6/6 en 248 s** (2 bases en frío + 6 restauraciones) frente a ~11 min con seis
-    arranques en frío. Lánzalo con `sh scripts/agent/pesado.sh -m 4G python3 scripts/emu_pruebas/humo.py`.
+16. `humo.py`: el humo completo de la 4.35 en un comando, **cinco puntos con veredicto** y un JSON con la ruta de evidencia de cada uno:
+    (1) `minss` — los seis puntos clara/tenue × Off/1-125/1-1000 con `ae_serie_arranques.py --snapshot` contra `humo-referencia.json`;
+    (2) `modo` — `barrido_modo.py` 120 s con dial A: **ningún** estado `P`, con capturas y estados; (3) `focus` — `serie_435.py --pulsos 2`:
+    un pulso, una toma, y la serie de 3 **NO_VERIFICADA** (D-43ai/D-43ao) con la orden de solo lectura que falta; (4) `escalera` — `frias.py
+    --arranques 3`: los fríos directos a `WBI1`, sin repetir la escalera y con el interruptor apagando; (5) `film` — `scripts/lut/receta_paquete.py`
+    (tabla `i16[41][9]`, 0 diferencias) y `scripts/lut/etiquetas_menu.py` (etiquetas del CFW en el `string_english.uxc` del paquete).
+    `exit 0` solo si los cinco están en verde; si algo falla, `exit 1` y `fallo_en` dice el punto. `--solo minss,film` acota; `--salida` elige la
+    carpeta (por omisión `build/emu435/humo436/<fecha>/`, con `humo.json`). Medido el 13-12-2026: **los cinco en verde, 3/3 corridas**
+    (`build/emu435/humo436/{r1b,r2b,r3b}/humo.json`, código 0); el bloque de Min.SS, ~5 min con las dos bases (cada base se **verifica** restaurándola).
+    Lánzalo con `sh scripts/agent/pesado.sh -m 4G python3 scripts/emu_pruebas/humo.py`.
+
+16b. `restaura.py` + `diag_restaura.py` — la restauración de snapshot, **por condición**: `restaura.espera` (migración terminada, cabecera
+    `BK4` en 0x82EC0000 y pantalla pintada, con `system_wakeup` + latido de medio disparo) es lo que usa `srv.py` **antes** de imprimir
+    «escuchando» y lo que espera cada punto de `ae_serie_arranques.py`; `diag_restaura.py CARPETA --base BASE --wake no|tarde --frio` es la
+    sonda que mide la ventana (una conexión persistente, ~2 ms por muestra) y saca la línea de tiempo `{t, status, bk4_ok, cab, brillo}` más las
+    líneas del `cxd4115-wdt`. Las tres formas de fallar que quita, con sus medidas: `reports/humo-436-20261213.md` §2.
+    Una base **guardada dormida** restaura una pantalla negra para siempre (ni `system_wakeup` ni teclas la vuelven: brillo 0,3):
+    `prepara_snap` la verifica restaurándola y la rehace si falla. La orden `guardar` **no guarda una base muerta**: exige
+    `VM status: running` antes de migrar y que el `.mig` exista y pese (`restaura.mig_ok`), porque `info migrate` conserva el
+    `Status: completed` de la migración anterior y devolvía «completado» con el fichero borrado (medido: `build/emu434/humo-snap1/`
+    sin `estado.mig` y su `humo-snap1-verifica/vm/qemu.log` con `cat: … estado.mig: No such file`). Un `OSError` de la sonda
+    (servidor muerto, socket cortado) se cuenta en `fallos_sonda` y la espera sigue, y `_base_valida`/`un_punto` **paran siempre**
+    su sesión aunque el arranque falle: antes se caían con `ConnectionRefusedError` y dejaban la QEMU viva.
 17. `poda_sesiones.sh [DIAS] [--aplica]`: lista (dry-run) o borra solo `camara.nand`, `sd.img` y `*.mig` de sesiones viejas; no toca logs, JSON ni capturas.
     Las esperas de `reinicia.sh` y `ae_serie_arranques.py` son por condición (QEMU ausente, par estable, servidor escuchando), no `sleep` fijos.
+    **El nombre del proceso importa**: el binario se llama `qemu-system-arm` (`maq-ae`/`maq-pruebas`), así que esperar por
+    `pgrep -x qemu-a6000-audi` no esperaba a nada; ahora se miran los tres nombres (`NOMBRES_QEMU`, `reinicia.sh`) y la sesión siguiente no
+    arranca con la anterior todavía soltando su ~1,5 GB.
 
 19. `serie_435.py --arma --ventanas ETIQUETAS --arma-tras-pulso` — la palanca `207` **sin** la aceleración que mata el
     disparo (D-43ak; `--acelera` la pide). Ventanas nuevas del consumidor: `daemon_sdcom_0xf9e44`,

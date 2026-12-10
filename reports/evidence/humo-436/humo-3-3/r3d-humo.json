@@ -1,0 +1,321 @@
+{
+ "que": "humo de la 4.35 en QEMU, punto por punto",
+ "carpeta": "/home/nicolas/Documents/a6000/work/camara-integrado/build/emu435/humo436/r3d",
+ "nand": "/home/nicolas/Documents/a6000/work/camara-integrado/build/emu435/usb2/escalera.nand",
+ "ahora": "2026-12-10T05:49:47",
+ "puntos": {
+  "minss": {
+   "ok": true,
+   "veredicto": "6/6 puntos con el pl_74 de la referencia",
+   "detalle": {
+    "clara-off": {
+     "esperado": 5601,
+     "medido": 5601,
+     "ok": true,
+     "arranque": "snapshot",
+     "error": null,
+     "restauracion": {
+      "t_migracion": 0.0,
+      "t_backup": 0.0,
+      "t_pantalla": 0.0,
+      "t_corriendo": 0.0,
+      "status": "VM status: running",
+      "reinicios": 0,
+      "vigilante": [],
+      "brillo": 181.0,
+      "servidor": {
+       "segundos": 2.51,
+       "t_migracion": 0.62,
+       "t_backup": 0.62,
+       "t_pantalla": 0.88,
+       "t_corriendo": 0.62,
+       "vigilante": [],
+       "latidos": 2,
+       "reinicios": 0
+      }
+     }
+    },
+    "clara-125": {
+     "esperado": 5879,
+     "medido": 5879,
+     "ok": true,
+     "arranque": "snapshot",
+     "error": null,
+     "restauracion": {
+      "t_migracion": 0.0,
+      "t_backup": 0.0,
+      "t_pantalla": 0.0,
+      "t_corriendo": 0.0,
+      "status": "VM status: running",
+      "reinicios": 0,
+      "vigilante": [],
+      "brillo": 181.0,
+      "servidor": {
+       "segundos": 2.32,
+       "t_migracion": 0.72,
+       "t_backup": 0.45,
+       "t_pantalla": 0.72,
+       "t_corriendo": 0.72,
+       "vigilante": [],
+       "latidos": 2,
+       "reinicios": 0
+      }
+     }
+    },
+    "clara-1000": {
+     "esperado": 6647,
+     "medido": 6647,
+     "ok": true,
+     "arranque": "snapshot",
+     "error": null,
+     "restauracion": {
+      "t_migracion": 0.0,
+      "t_backup": 0.0,
+      "t_pantalla": 0.0,
+      "t_corriendo": 0.0,
+      "status": "VM status: running",
+      "reinicios": 0,
+      "vigilante": [],
+      "brillo": 181.0,
+      "servidor": {
+       "segundos": 2.28,
+       "t_migracion": 0.41,
+       "t_backup": 0.41,
+       "t_pantalla": 0.67,
+       "t_corriendo": 0.41,
+       "vigilante": [],
+       "latidos": 2,
+       "reinicios": 0
+      }
+     }
+    },
+    "tenue-off": {
+     "esperado": 4260,
+     "medido": 4260,
+     "ok": true,
+     "arranque": "snapshot",
+     "error": null,
+     "restauracion": {
+      "t_migracion": 0.0,
+      "t_backup": 0.0,
+      "t_pantalla": 0.0,
+      "t_corriendo": 0.0,
+      "status": "VM status: running",
+      "reinicios": 0,
+      "vigilante": [],
+      "brillo": 36.9,
+      "servidor": {
+       "segundos": 2.29,
+       "t_migracion": 0.42,
+       "t_backup": 0.42,
+       "t_pantalla": 0.68,
+       "t_corriendo": 0.42,
+       "vigilante": [],
+       "latidos": 2,
+       "reinicios": 0
+      }
+     }
+    },
+    "tenue-125": {
+     "esperado": 5879,
+     "medido": 5879,
+     "ok": true,
+     "arranque": "snapshot",
+     "error": null,
+     "restauracion": {
+      "t_migracion": 0.0,
+      "t_backup": 0.0,
+      "t_pantalla": 0.0,
+      "t_corriendo": 0.0,
+      "status": "VM status: running",
+      "reinicios": 0,
+      "vigilante": [],
+      "brillo": 37.4,
+      "servidor": {
+       "segundos": 2.34,
+       "t_migracion": 0.44,
+       "t_backup": 0.44,
+       "t_pantalla": 0.72,
+       "t_corriendo": 0.44,
+       "vigilante": [],
+       "latidos": 2,
+       "reinicios": 0
+      }
+     }
+    },
+    "tenue-1000": {
+     "esperado": 6647,
+     "medido": 6647,
+     "ok": true,
+     "arranque": "snapshot",
+     "error": null,
+     "restauracion": {
+      "t_migracion": 0.0,
+      "t_backup": 0.0,
+      "t_pantalla": 0.0,
+      "t_corriendo": 0.0,
+      "status": "VM status: running",
+      "reinicios": 0,
+      "vigilante": [],
+      "brillo": 37.4,
+      "servidor": {
+       "segundos": 2.35,
+       "t_migracion": 0.73,
+       "t_backup": 0.46,
+       "t_pantalla": 0.73,
+       "t_corriendo": 0.73,
+       "vigilante": [],
+       "latidos": 2,
+       "reinicios": 0
+      }
+     }
+    }
+   },
+   "malos": [],
+   "evidencia": [
+    "/home/nicolas/Documents/a6000/work/camara-integrado/build/emu435/humo436/r3d/minss-resultados.json",
+    "/home/nicolas/Documents/a6000/work/camara-integrado/build/emu435/humo436/r3d/minss.log"
+   ],
+   "titulo": "1. Min.SS (6 puntos, clara/tenue × Off/1-125/1-1000)",
+   "segundos": 263
+  },
+  "modo": {
+   "ok": true,
+   "veredicto": "343 capturas, 2 estados, 0 con P, 2 con A",
+   "detalle": {
+    "capturas": 343,
+    "estados": 2,
+    "estados_P": 0,
+    "estados_A": 2,
+    "log": "/home/nicolas/Documents/a6000/work/camara-integrado/build/emu435/humo436/r3d/modo/barrido-055414.log",
+    "restauracion": {
+     "segundos": 1.92,
+     "t_migracion": 0.01,
+     "t_backup": 0.01,
+     "t_pantalla": 0.01,
+     "reinicios": 0
+    }
+   },
+   "evidencia": [
+    "/home/nicolas/Documents/a6000/work/camara-integrado/build/emu435/humo436/r3d/modo/barrido-055414.log",
+    "/home/nicolas/Documents/a6000/work/camara-integrado/build/emu435/humo436/r3d/modo"
+   ],
+   "titulo": "2. Modo A→P (barrido del icono, dial A)",
+   "segundos": 125
+  },
+  "focus": {
+   "ok": true,
+   "veredicto": "2 pulsos = 2 S2REQ / 2 EXP_READY / 2 JPEG (un pulso, una toma); ajustes leídos 0x107020E=01 0x107020F=02; serie de 3 NO_VERIFICADA",
+   "detalle": {
+    "s2req": 2,
+    "exp_ready": 2,
+    "jpegs": 2,
+    "pulsos": 2,
+    "tramas_1d": 0,
+    "serie_de_3": "NO_VERIFICADO",
+    "orden_solo_lectura": "Orden de solo lectura que falta (D-43ai/D-43ao): (1) `sha256sum /usr/lib/libsdcom.so /usr/lib/libScalarDaemon.so` y copia de los dos por la shell del actualizador, para confirmar el despacho `0xF9E44`/`0xF9AE4` y la tabla de clases `0x163F04`; (2) una toma con Focus Bracket = 3 y paso Grueso leyendo la cola OSAL del objeto (`0x7A0020`) o el mensaje con `0x9502`.  Sin eso, modelar al consumidor de `0x3100:0x750a` es inventar: la serie de 3 sigue NO_VERIFICADA.",
+    "intentos": [
+     {
+      "intento": 1,
+      "rc": 0,
+      "n_jpegs": 2,
+      "vivo": 97.8,
+      "json": "/home/nicolas/Documents/a6000/work/camara-integrado/build/emu435/humo436/r3d/fb/serie.json"
+     }
+    ]
+   },
+   "evidencia": [
+    "/home/nicolas/Documents/a6000/work/camara-integrado/build/emu435/humo436/r3d/fb/serie.json"
+   ],
+   "titulo": "3. Focus Bracket (un pulso, una toma)",
+   "segundos": 119
+  },
+  "escalera": {
+   "ok": true,
+   "veredicto": "3/3 fríos directos a WBI1 sin escalera, sin re-sellar y con el interruptor apagando",
+   "detalle": {
+    "arranque1": {
+     "ld3": "sony-a6000: LD3: Load Image WBI1 MODE#11 (RMEM lost): 1006 sections, 0xa5c5000 bytes, resume vector 0x800523bc",
+     "directo_wbi1": true,
+     "escalera": false,
+     "re_sella": false,
+     "apaga": true,
+     "ok": true
+    },
+    "arranque2": {
+     "ld3": "sony-a6000: LD3: Load Image WBI1 MODE#11 (RMEM lost): 1006 sections, 0xa5c5000 bytes, resume vector 0x800523bc",
+     "directo_wbi1": true,
+     "escalera": false,
+     "re_sella": false,
+     "apaga": true,
+     "ok": true
+    },
+    "arranque3": {
+     "ld3": "sony-a6000: LD3: Load Image WBI1 MODE#11 (RMEM lost): 1006 sections, 0xa5c5000 bytes, resume vector 0x800523bc",
+     "directo_wbi1": true,
+     "escalera": false,
+     "re_sella": false,
+     "apaga": true,
+     "ok": true
+    }
+   },
+   "malos": [],
+   "evidencia": [
+    "/home/nicolas/Documents/a6000/work/camara-integrado/build/emu435/humo436/r3d/frias/frias.json"
+   ],
+   "titulo": "4. Escalera (3 fríos y el interruptor)",
+   "segundos": 112
+  },
+  "film": {
+   "ok": true,
+   "veredicto": "tabla i16[41][9] con 0 diferencias frente a film_userland.receta_gui(orden()); etiquetas del CFW en el uxc del paquete: todas",
+   "detalle": {
+    "diferencias": 0,
+    "sha256_so": "45412dd8c4fb9262180ac3379e14acbebede00abffc49d648be55a4a6a6ca395",
+    "filas": {
+     "Film": [
+      1,
+      0
+     ],
+     "Picture Profile": [
+      2,
+      1
+     ],
+     "CFW": [
+      1,
+      0
+     ],
+     "Focus Bracket": [
+      1,
+      0
+     ],
+     "Focus Br. paso": [
+      1,
+      0
+     ],
+     "Min.SS": [
+      1,
+      0
+     ]
+    },
+    "faltan": []
+   },
+   "evidencia": [
+    "/home/nicolas/Documents/a6000/work/camara-integrado/build/emu435/humo436/r3d/receta-paquete.json",
+    "/home/nicolas/Documents/a6000/work/camara-integrado/build/emu435/humo436/r3d/filas-menu.json"
+   ],
+   "titulo": "5. Film/PP por bytes (tabla + etiquetas)",
+   "segundos": 0
+  }
+ },
+ "orden": [
+  "minss",
+  "modo",
+  "focus",
+  "escalera",
+  "film"
+ ],
+ "segundos": 620,
+ "fallo_en": [],
+ "ok": true
+}

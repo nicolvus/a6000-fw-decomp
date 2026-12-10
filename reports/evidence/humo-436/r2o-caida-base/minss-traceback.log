@@ -1,0 +1,18 @@
+Traceback (most recent call last):
+  File "/home/nicolas/Documents/a6000/work/camara-integrado/scripts/emu_pruebas/ae_serie_arranques.py", line 411, in <module>
+    sys.exit(main())
+             ~~~~^^
+  File "/home/nicolas/Documents/a6000/work/camara-integrado/scripts/emu_pruebas/ae_serie_arranques.py", line 392, in main
+    base = prepara_snap(puntos[idx[0]], nombre)
+  File "/home/nicolas/Documents/a6000/work/camara-integrado/scripts/emu_pruebas/ae_serie_arranques.py", line 245, in prepara_snap
+    fila["verifica"] = _base_valida(snap, p)
+                       ~~~~~~~~~~~~^^^^^^^^^
+  File "/home/nicolas/Documents/a6000/work/camara-integrado/scripts/emu_pruebas/ae_serie_arranques.py", line 196, in _base_valida
+    sonda = restaura.SondaApi(nombre, RAIZ)
+  File "/home/nicolas/Documents/a6000/work/camara-integrado/scripts/emu_pruebas/restaura.py", line 123, in __init__
+    self.c = Cliente(self.carpeta / "api.sock")
+             ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/nicolas/Documents/a6000/work/camara-integrado/scripts/emu_pruebas/restaura.py", line 44, in __init__
+    self.con.connect(str(sock))
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^
+ConnectionRefusedError: [Errno 111] Connection refused

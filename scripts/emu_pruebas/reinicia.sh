@@ -8,7 +8,11 @@ SP=$(cd "$(dirname "$0")" && pwd)
 P=/home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/.venv/bin/python
 E=/home/nicolas/Documents/a6000/work/camara-integrado/build/emu434
 timeout 60 $P $SP/c.py '{"cmd":"parar"}' >/dev/null 2>&1
-n=0; while pgrep -x qemu-a6000-audi >/dev/null && [ $n -lt 60 ]; do sleep 0.3; n=$((n+1)); done   # hasta que no quede QEMU (antes: 4 s fijos)
+# Hasta que no quede QEMU (antes: 4 s fijos). Los nombres REALES son tres: `qemu-a6000-audi` no existe
+# en `maq-ae`/`maq-pruebas` (el binario se llama `qemu-system-arm`), así que con aquel nombre la espera
+# no esperaba nada y la sesión nueva arrancaba con la anterior soltando su ~1,5 GB (medido el 13-12-2026,
+# reports/humo-436-20261213.md §2.4).
+n=0; while { pgrep -x qemu-system-arm || pgrep -x qemu-a6000-audit || pgrep -x qemu-a6000-audi; } >/dev/null && [ $n -lt 200 ]; do sleep 0.3; n=$((n+1)); done
 # SNAP=auto: la base «lista» se crea sola la primera vez (arranque en frío + `listo` + guardar) y se reutiliza después. La clave
 # es NAND + binario de QEMU + MODE_DIAL/EXTRA/SENSOR; con otra NAND o motor sale otra base. Borrar: rm -rf $E/auto-*
 if [ "$SNAP" = auto ]; then
