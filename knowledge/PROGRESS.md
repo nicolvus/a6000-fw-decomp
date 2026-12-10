@@ -1,3 +1,31 @@
+## El autodisparador en QEMU: el ajuste no arma la cadena, el campo del objeto no se refresca (13-12-2026)
+
+Medida la corrida que el informe anterior dejó pedida, y **la hipótesis no se sostiene**. Con
+`qom-set /machine backup 107010E=00` leído de vuelta (`00` antes y después del pulso) un pulso de `S2` da
+`S2REQ` 1, `EXP_READY` 1 y **1 JPEG a los 2,0 s**; la puerta `0x67DBF0` hace **8 búsquedas** y la **rama del
+modo 2** `0x67DD3A` **5**, las dos a los **61 398 ms** en la misma página (`pa` `0x88EA1BF0`/`0x88EA1D3A`) y con
+una sola base de módulo (`0x05A07000`), y el **armado** `0x67DE2A` **0**; `0x66DE44` y `0x67E2F6` **0**;
+`tramas_1d` 0 (también con Focus Bracket ×3 y paso Grueso). Con los bytes de `0x67DD36`/`0x67DD38` eso solo es
+posible con `[+0x19c] == 2`: el ajuste no llega al objeto, y su único escritor es
+`pvt_ActionSetSelfTimerModefromBackup` `0x688684` (`0x68870A`), que no se ha medido corriendo (0 lecturas, pero
+en una copia que no era la viva → ese cero `NO_VERIFICADO`). El ajuste **en el chip** no sirve: `setting_escribe`
+dejó `/setting/Backup.bin` con `00` y `000003e8` (`igual: true`) y el invitado siguió leyendo `02` y `00000000`
+(D-43az). Divergencias nuevas D-43ax (la ventana `207` se arma sobre copias viejas de `libObj` en arranque en
+caliente), D-43ay (`warm-resume=off` no se puede pedir por `-global` y el frío no llega a la UI en 240 s) y
+D-43ba (el campo del modo no se refresca). Ocho corridas en `build/emu435/autodisp/`, una QEMU a la vez, apagada
+al acabar. Fila 15 de la matriz ⇒ **`DIFIERE`** (causa `emulador`); la 14 sigue `NO_VERIFICADO` y ahora consta
+que el CMP del ack tampoco se alcanza por esta ruta. [Informe](../reports/autodisparador-qemu-20261213.md) ·
+`scripts/g57/autodisparador.py` · `tests/g57/test_autodisparador.py` (23 pruebas) · PENDIENTES
+`EMU-FID-AUTODISPARADOR` y `EMU-BACKUP-ORIGEN`.
+
+Próximo paso exacto: (1) buscar quién escribe `[+0x19c]` además de `0x688684` (barrido de `F8C4/F8C` con
+`0x19c` en `libObj`, `scripts/rea_autodisparador/campos.py`) y, si no hay otro, averiguar por qué esa acción no
+corre: es una acción del despachador, así que la pregunta es qué mensaje la dispara; (2) con eso, repetir
+`scripts/g57/autodisparador.py build/emu435/autodisp/a8 --modo ram --rtc-vivo --reloj
+build/emu435/autodisp/serie-n/reloj.bin --ventanas puerta_0x67dbf0,directo_0x67dd3a,arma_0x67de2a` y exigir
+`bases._unica.una_sola = true`; (3) el intervalo del tick (`0x10708FF`, 4 B) sigue sin palanca: o se amplía el
+parche `181` a 4 B (recompilar el motor) o se pone desde el menú de la cámara.
+
 ## El autodisparador: del pedido de captura a `pvt_ActionSelfTimer`, y por qué no dispara en QEMU (13-12-2026)
 
 Cadena entera en `libObj`, **76/76 eslabones** verificados por bytes con `scripts/rea_autodisparador/cadena.py`

@@ -1,3 +1,16 @@
+> **El autodisparador no se arma en QEMU ni con el ajuste a `00`: el que manda es el campo `[+0x19c]` del objeto, no el Backup (13-12-2026, medido).**
+> `qom-set /machine backup 107010E=00` leído de vuelta (`00` antes y después del pulso) y un pulso de `S2`: `S2REQ` 1,
+> `EXP_READY` 1 y **1 JPEG a los 2,0 s**. Con tres ventanas de la palanca `207` en la **misma página** y una sola base de
+> módulo (`0x05A07000`): puerta `0x67DBF0` **8 búsquedas** y **rama del modo 2** `0x67DD3A` **5**, las dos a los 61 398 ms;
+> **armado `0x67DE2A` 0**; `0x66DE44` («TIMER START») y `0x67E2F6` (tick) **0**; `tramas_1d` **0** (también con Focus
+> Bracket ×3 y paso Grueso). Con los bytes de `0x67DD36`/`0x67DD38` eso solo cuadra con `[+0x19c] == 2`, y su único
+> escritor es `pvt_ActionSetSelfTimerModefromBackup` `0x688684` (`0x68870A`), que no se ha medido corriendo. El ajuste
+> **en el chip** no sirve: `setting_escribe` con `00`/`000003e8` releyó `igual: true` y el invitado siguió leyendo
+> `02`/`00000000`. Fila 15 de la matriz ⇒ **`DIFIERE`** (`emulador`); la 14 sigue `NO_VERIFICADO` y ahora consta que el
+> CMP del ack tampoco se alcanza por esta ruta. Informe [autodisparador-qemu-20261213](../reports/autodisparador-qemu-20261213.md) ·
+> PENDIENTES `EMU-FID-AUTODISPARADOR`/`EMU-BACKUP-ORIGEN` · DIVERGENCIAS D-43ax/ay/az/ba ·
+> `scripts/g57/autodisparador.py` · `tests/g57/test_autodisparador.py`.
+
 > **El eje ISO de la AE está cerrado en bytes: el `Sv` del par es `[0x43EA5B4C+0xEC]`/`[+0xDE]`, no `[+0x76]` (13-12-2026, medido).**
 > La decisión `0x437B061C` escribe `out[1] = 0` **siempre** (`0x437B07DC`/`0x437B07E4`); el par de verdad lo deja el llamador en
 > `+0x74` (Tv), `+0xEC` (`0x1000 − Sv`, ganancia; 0 = ISO 100) y `+0xDE` (`Sv`), así que el «`Sv = 0`» del 09-12 era un campo

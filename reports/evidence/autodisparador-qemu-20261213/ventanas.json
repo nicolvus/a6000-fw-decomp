@@ -1,0 +1,749 @@
+{
+ "serie-n": {
+  "nand": "/home/nicolas/Documents/a6000/work/camara-integrado/build/emu435/autodisp/nand-auto.nand",
+  "modo_ajuste": "nand",
+  "pantalla_s": 20.4,
+  "ajustes_antes_del_disparo": {
+   "0x107020C": "00",
+   "0x107020D": "00",
+   "0x107020E": "01",
+   "0x107020F": "02",
+   "0x1070210": "00",
+   "0x1070211": "00",
+   "0x107010E": "02",
+   "0x10708FF": "00000000",
+   "0x1070900": "00"
+  },
+  "ajuste_ram": null,
+  "ajuste_ram_temprano": null,
+  "jpegs": {},
+  "disparos": {
+   "s2req": 0,
+   "exp_ready": 0,
+   "orden": 0,
+   "orden_pide": 0,
+   "orden_en_vuelo": 0,
+   "orden_primera": 0
+  },
+  "tramas_1d": 0,
+  "ventanas": {
+   "puerta_0x67dbf0": {
+    "busquedas": 0,
+    "ejecutada": false,
+    "delta_unico": null,
+    "lecturas": 16,
+    "escrituras": 48,
+    "delta": null,
+    "pcs": []
+   },
+   "pedido_0x67da78": {
+    "busquedas": 0,
+    "ejecutada": false,
+    "delta_unico": null,
+    "lecturas": 16,
+    "escrituras": 48,
+    "delta": null,
+    "pcs": []
+   },
+   "arma_0x67de2a": {
+    "busquedas": 0,
+    "ejecutada": false,
+    "delta_unico": null,
+    "lecturas": 16,
+    "escrituras": 64,
+    "delta": null,
+    "pcs": []
+   },
+   "cmp_0x66de44": {
+    "busquedas": 0,
+    "ejecutada": false,
+    "delta_unico": null,
+    "lecturas": 32,
+    "escrituras": 48,
+    "delta": null,
+    "pcs": []
+   },
+   "disparo_0x67e2f0": {
+    "busquedas": 2031,
+    "ejecutada": true,
+    "delta_unico": true,
+    "lecturas": 3217,
+    "escrituras": 60,
+    "delta": 2137264128,
+    "pcs": [
+     {
+      "ms": 42701,
+      "pa": 2241684210,
+      "pc": 104420082,
+      "cpu": 3
+     },
+     {
+      "ms": 42701,
+      "pa": 2241684212,
+      "pc": 104420084,
+      "cpu": 3
+     },
+     {
+      "ms": 42701,
+      "pa": 2241684214,
+      "pc": 104420086,
+      "cpu": 3
+     },
+     {
+      "ms": 42701,
+      "pa": 2241684218,
+      "pc": 104420090,
+      "cpu": 3
+     },
+     {
+      "ms": 42702,
+      "pa": 2241684238,
+      "pc": 104420110,
+      "cpu": 3
+     },
+     {
+      "ms": 42702,
+      "pa": 2241684242,
+      "pc": 104420114,
+      "cpu": 3
+     },
+     {
+      "ms": 42702,
+      "pa": 2241684244,
+      "pc": 104420116,
+      "cpu": 3
+     },
+     {
+      "ms": 42705,
+      "pa": 2241684210,
+      "pc": 104420082,
+      "cpu": 3
+     }
+    ]
+   }
+  },
+  "bases": null,
+  "ulog_timer": null,
+  "apagado_limpio": true,
+  "nand_ajustes": {
+   "nand": "/home/nicolas/Documents/a6000/work/camara-integrado/build/emu435/autodisp/serie-n/camara.nand",
+   "cambios": {},
+   "sha256_nand": "f49366b6a0fdc4a18f8ead9a06867003ed3ab60d21a79b369893efe803ac668a"
+  }
+ },
+ "a1": {
+  "serie_json": null
+ },
+ "a2": {
+  "serie_json": null
+ },
+ "a3": {
+  "nand": "/home/nicolas/Documents/a6000/work/camara-integrado/build/emu435/autodisp/nand-ram.nand",
+  "modo_ajuste": "ram",
+  "pantalla_s": 19.4,
+  "ajustes_antes_del_disparo": {
+   "0x107020C": "00",
+   "0x107020D": "00",
+   "0x107020E": "01",
+   "0x107020F": "02",
+   "0x1070210": "00",
+   "0x1070211": "00",
+   "0x107010E": "00",
+   "0x10708FF": "00000000",
+   "0x1070900": "00"
+  },
+  "ajuste_ram": {
+   "ok": true,
+   "antes": "02",
+   "despues": "00",
+   "orden": "qom-set /machine backup 107010E=00",
+   "salida": "\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[Dqom-set /machine backup 107010E=00\u001b[K\r\n(qemu)"
+  },
+  "ajuste_ram_temprano": {
+   "ok": true,
+   "antes": "02",
+   "despues": "00",
+   "orden": "qom-set /machine backup 107010E=00",
+   "salida": "\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[Dqom-set /machine backup 107010E=00\u001b[K\r\n(qemu)"
+  },
+  "jpegs": {
+   "DCIM/10040101/DSC03046.JPG": 2.0
+  },
+  "disparos": {
+   "s2req": 1,
+   "exp_ready": 1,
+   "orden": 0,
+   "orden_pide": 0,
+   "orden_en_vuelo": 0,
+   "orden_primera": 0
+  },
+  "tramas_1d": 0,
+  "ventanas": {},
+  "bases": {
+   "_unica": {
+    "base": null,
+    "bases": [],
+    "una_sola": false
+   }
+  },
+  "ulog_timer": {},
+  "apagado_limpio": true,
+  "nand_ajustes": {
+   "nand": "/home/nicolas/Documents/a6000/work/camara-integrado/build/emu435/autodisp/a3/camara.nand",
+   "cambios": {},
+   "sha256_nand": "fbbf9c571a763a3339fa23cc0ec079b86c5f97dbac73be1b4cebc7349baa06ec"
+  }
+ },
+ "a4": {
+  "nand": "/home/nicolas/Documents/a6000/work/camara-integrado/build/emu435/autodisp/nand-ram.nand",
+  "modo_ajuste": "ram",
+  "pantalla_s": 16.3,
+  "ajustes_antes_del_disparo": {
+   "0x107020C": "00",
+   "0x107020D": "00",
+   "0x107020E": "00",
+   "0x107020F": "00",
+   "0x1070210": "00",
+   "0x1070211": "00",
+   "0x107010E": "00",
+   "0x10708FF": "00000000",
+   "0x1070900": "00"
+  },
+  "ajuste_ram": {
+   "ok": true,
+   "antes": "02",
+   "despues": "00",
+   "orden": "qom-set /machine backup 107010E=00",
+   "salida": "\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[Dqom-set /machine backup 107010E=00\u001b[K\r\n(qemu)"
+  },
+  "ajuste_ram_temprano": {
+   "ok": true,
+   "antes": "02",
+   "despues": "00",
+   "orden": "qom-set /machine backup 107010E=00",
+   "salida": "\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[Dqom-set /machine backup 107010E=00\u001b[K\r\n(qemu)"
+  },
+  "jpegs": {
+   "DCIM/10040101/DSC03046.JPG": 2.0
+  },
+  "disparos": {
+   "s2req": 1,
+   "exp_ready": 1,
+   "orden": 0,
+   "orden_pide": 0,
+   "orden_en_vuelo": 0,
+   "orden_primera": 0
+  },
+  "tramas_1d": 0,
+  "ventanas": {
+   "arma_0x67de2a": {
+    "busquedas": 0,
+    "ejecutada": false,
+    "delta_unico": null,
+    "lecturas": 0,
+    "escrituras": 0,
+    "delta": null,
+    "pcs": []
+   },
+   "cmp_0x66de44": {
+    "busquedas": 0,
+    "ejecutada": false,
+    "delta_unico": null,
+    "lecturas": 0,
+    "escrituras": 0,
+    "delta": null,
+    "pcs": []
+   },
+   "disparo_0x67e2f6": {
+    "busquedas": 0,
+    "ejecutada": false,
+    "delta_unico": null,
+    "lecturas": 0,
+    "escrituras": 0,
+    "delta": null,
+    "pcs": []
+   }
+  },
+  "bases": {
+   "arma_0x67de2a": {
+    "pa": 2261532202,
+    "base": 2254725120
+   },
+   "cmp_0x66de44": {
+    "pa": 2321137220,
+    "base": 2314395648
+   },
+   "disparo_0x67e2f6": {
+    "pa": 2261533430,
+    "base": 2254725120
+   },
+   "_unica": {
+    "base": null,
+    "bases": [
+     2254725120,
+     2314395648
+    ],
+    "una_sola": false
+   }
+  },
+  "ulog_timer": {},
+  "apagado_limpio": true,
+  "nand_ajustes": {
+   "nand": "/home/nicolas/Documents/a6000/work/camara-integrado/build/emu435/autodisp/a4/camara.nand",
+   "cambios": {},
+   "sha256_nand": "fbbf9c571a763a3339fa23cc0ec079b86c5f97dbac73be1b4cebc7349baa06ec"
+  }
+ },
+ "a5": {
+  "nand": "/home/nicolas/Documents/a6000/work/camara-integrado/build/emu435/autodisp/nand-ram.nand",
+  "modo_ajuste": "ram",
+  "pantalla_s": 19.5,
+  "ajustes_antes_del_disparo": {
+   "0x107020C": "00",
+   "0x107020D": "00",
+   "0x107020E": "00",
+   "0x107020F": "00",
+   "0x1070210": "00",
+   "0x1070211": "00",
+   "0x107010E": "00",
+   "0x10708FF": "00000000",
+   "0x1070900": "00"
+  },
+  "ajuste_ram": {
+   "ok": true,
+   "antes": "02",
+   "despues": "00",
+   "orden": "qom-set /machine backup 107010E=00",
+   "salida": "\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[Dqom-set /machine backup 107010E=00\u001b[K\r\n(qemu)"
+  },
+  "ajuste_ram_temprano": {
+   "ok": true,
+   "antes": "02",
+   "despues": "00",
+   "orden": "qom-set /machine backup 107010E=00",
+   "salida": "\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[Dqom-set /machine backup 107010E=00\u001b[K\r\n(qemu)"
+  },
+  "jpegs": {
+   "DCIM/10040101/DSC03046.JPG": 2.0
+  },
+  "disparos": {
+   "s2req": 1,
+   "exp_ready": 1,
+   "orden": 0,
+   "orden_pide": 0,
+   "orden_en_vuelo": 0,
+   "orden_primera": 0
+  },
+  "tramas_1d": 0,
+  "ventanas": {
+   "puerta_0x67dbf0": {
+    "busquedas": 8,
+    "ejecutada": true,
+    "delta_unico": true,
+    "lecturas": 9,
+    "escrituras": 0,
+    "delta": 2185441280,
+    "pcs": [
+     {
+      "ms": 24132,
+      "pa": 2286648304,
+      "pc": 101207024,
+      "cpu": 3
+     },
+     {
+      "ms": 24132,
+      "pa": 2286648306,
+      "pc": 101207026,
+      "cpu": 3
+     },
+     {
+      "ms": 24132,
+      "pa": 2286648308,
+      "pc": 101207028,
+      "cpu": 3
+     },
+     {
+      "ms": 24132,
+      "pa": 2286648310,
+      "pc": 101207030,
+      "cpu": 3
+     },
+     {
+      "ms": 24132,
+      "pa": 2286648312,
+      "pc": 101207032,
+      "cpu": 3
+     },
+     {
+      "ms": 24132,
+      "pa": 2286648314,
+      "pc": 101207034,
+      "cpu": 3
+     },
+     {
+      "ms": 24132,
+      "pa": 2286648316,
+      "pc": 101207036,
+      "cpu": 3
+     },
+     {
+      "ms": 24132,
+      "pa": 2286648318,
+      "pc": 101207038,
+      "cpu": 3
+     }
+    ]
+   },
+   "modo_0x688684": {
+    "busquedas": 0,
+    "ejecutada": false,
+    "delta_unico": null,
+    "lecturas": 0,
+    "escrituras": 0,
+    "delta": null,
+    "pcs": []
+   },
+   "arma_0x67de2a": {
+    "busquedas": 0,
+    "ejecutada": false,
+    "delta_unico": null,
+    "lecturas": 0,
+    "escrituras": 0,
+    "delta": null,
+    "pcs": []
+   },
+   "disparo_0x67e2f6": {
+    "busquedas": 0,
+    "ejecutada": false,
+    "delta_unico": null,
+    "lecturas": 0,
+    "escrituras": 0,
+    "delta": null,
+    "pcs": []
+   }
+  },
+  "bases": {
+   "puerta_0x67dbf0": {
+    "pa": 2286648304,
+    "base": 2279841792
+   },
+   "modo_0x688684": {
+    "pa": 2281645700,
+    "base": 2274795520
+   },
+   "arma_0x67de2a": {
+    "pa": 2286648874,
+    "base": 2279841792
+   },
+   "disparo_0x67e2f6": {
+    "pa": 2185364214,
+    "base": 2178555904
+   },
+   "_unica": {
+    "base": null,
+    "bases": [
+     2178555904,
+     2274795520,
+     2279841792
+    ],
+    "una_sola": false
+   }
+  },
+  "ulog_timer": {},
+  "apagado_limpio": true,
+  "nand_ajustes": {
+   "nand": "/home/nicolas/Documents/a6000/work/camara-integrado/build/emu435/autodisp/a5/camara.nand",
+   "cambios": {},
+   "sha256_nand": "fbbf9c571a763a3339fa23cc0ec079b86c5f97dbac73be1b4cebc7349baa06ec"
+  }
+ },
+ "a6": {
+  "nand": "/home/nicolas/Documents/a6000/work/camara-integrado/build/emu435/autodisp/nand-ram.nand",
+  "modo_ajuste": "ram",
+  "pantalla_s": 56.9,
+  "ajustes_antes_del_disparo": {
+   "0x107020C": "00",
+   "0x107020D": "00",
+   "0x107020E": "00",
+   "0x107020F": "00",
+   "0x1070210": "00",
+   "0x1070211": "00",
+   "0x107010E": "00",
+   "0x10708FF": "00c8b2d3",
+   "0x1070900": "00"
+  },
+  "ajuste_ram": {
+   "ok": true,
+   "antes": "02",
+   "despues": "00",
+   "orden": "qom-set /machine backup 107010E=00",
+   "salida": "\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[Dqom-set /machine backup 107010E=00\u001b[K\r\n(qemu)"
+  },
+  "ajuste_ram_temprano": {
+   "ok": true,
+   "antes": "02",
+   "despues": "00",
+   "orden": "qom-set /machine backup 107010E=00",
+   "salida": "\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[Dqom-set /machine backup 107010E=00\u001b[K\r\n(qemu)"
+  },
+  "jpegs": {},
+  "disparos": {
+   "s2req": 0,
+   "exp_ready": 0,
+   "orden": 0,
+   "orden_pide": 0,
+   "orden_en_vuelo": 0,
+   "orden_primera": 0
+  },
+  "tramas_1d": 0,
+  "ventanas": {
+   "puerta_0x67dbf0": {
+    "busquedas": 0,
+    "ejecutada": false,
+    "delta_unico": null,
+    "lecturas": 8,
+    "escrituras": 20,
+    "delta": null,
+    "pcs": []
+   },
+   "directo_0x67dd50": {
+    "busquedas": 0,
+    "ejecutada": false,
+    "delta_unico": null,
+    "lecturas": 8,
+    "escrituras": 20,
+    "delta": null,
+    "pcs": []
+   },
+   "arma_0x67de2a": {
+    "busquedas": 0,
+    "ejecutada": false,
+    "delta_unico": null,
+    "lecturas": 4,
+    "escrituras": 28,
+    "delta": null,
+    "pcs": []
+   },
+   "disparo_0x67e2f6": {
+    "busquedas": 0,
+    "ejecutada": false,
+    "delta_unico": null,
+    "lecturas": 12,
+    "escrituras": 84,
+    "delta": null,
+    "pcs": []
+   }
+  },
+  "bases": {
+   "puerta_0x67dbf0": {
+    "pa": 2301721584,
+    "base": 2294915072
+   },
+   "directo_0x67dd50": {
+    "pa": 2301721936,
+    "base": 2294915072
+   },
+   "arma_0x67de2a": {
+    "pa": 2301722154,
+    "base": 2294915072
+   },
+   "disparo_0x67e2f6": {
+    "pa": 2301723382,
+    "base": 2294915072
+   },
+   "_unica": {
+    "base": 2294915072,
+    "bases": [
+     2294915072
+    ],
+    "una_sola": true
+   }
+  },
+  "ulog_timer": {},
+  "apagado_limpio": true,
+  "nand_ajustes": {
+   "nand": "/home/nicolas/Documents/a6000/work/camara-integrado/build/emu435/autodisp/a6/camara.nand",
+   "cambios": {},
+   "sha256_nand": "fbbf9c571a763a3339fa23cc0ec079b86c5f97dbac73be1b4cebc7349baa06ec"
+  }
+ },
+ "a7": {
+  "nand": "/home/nicolas/Documents/a6000/work/camara-integrado/build/emu435/autodisp/nand-ram.nand",
+  "modo_ajuste": "ram",
+  "pantalla_s": 56.8,
+  "ajustes_antes_del_disparo": {
+   "0x107020C": "00",
+   "0x107020D": "00",
+   "0x107020E": "00",
+   "0x107020F": "00",
+   "0x1070210": "00",
+   "0x1070211": "00",
+   "0x107010E": "00",
+   "0x10708FF": "00c8b2d3",
+   "0x1070900": "00"
+  },
+  "ajuste_ram": {
+   "ok": true,
+   "antes": "02",
+   "despues": "00",
+   "orden": "qom-set /machine backup 107010E=00",
+   "salida": "\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[Dqom-set /machine backup 107010E=00\u001b[K\r\n(qemu)"
+  },
+  "ajuste_ram_temprano": {
+   "ok": true,
+   "antes": "02",
+   "despues": "00",
+   "orden": "qom-set /machine backup 107010E=00",
+   "salida": "\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[D\u001b[Dqom-set /machine backup 107010E=00\u001b[K\r\n(qemu)"
+  },
+  "jpegs": {
+   "DCIM/10040101/DSC03046.JPG": 2.0
+  },
+  "disparos": {
+   "s2req": 1,
+   "exp_ready": 1,
+   "orden": 0,
+   "orden_pide": 0,
+   "orden_en_vuelo": 0,
+   "orden_primera": 0
+  },
+  "tramas_1d": 0,
+  "ventanas": {
+   "puerta_0x67dbf0": {
+    "busquedas": 8,
+    "ejecutada": true,
+    "delta_unico": true,
+    "lecturas": 9,
+    "escrituras": 0,
+    "delta": 2195836928,
+    "pcs": [
+     {
+      "ms": 61398,
+      "pa": 2297043952,
+      "pc": 101207024,
+      "cpu": 3
+     },
+     {
+      "ms": 61398,
+      "pa": 2297043954,
+      "pc": 101207026,
+      "cpu": 3
+     },
+     {
+      "ms": 61398,
+      "pa": 2297043956,
+      "pc": 101207028,
+      "cpu": 3
+     },
+     {
+      "ms": 61398,
+      "pa": 2297043958,
+      "pc": 101207030,
+      "cpu": 3
+     },
+     {
+      "ms": 61398,
+      "pa": 2297043960,
+      "pc": 101207032,
+      "cpu": 3
+     },
+     {
+      "ms": 61398,
+      "pa": 2297043962,
+      "pc": 101207034,
+      "cpu": 3
+     },
+     {
+      "ms": 61398,
+      "pa": 2297043964,
+      "pc": 101207036,
+      "cpu": 3
+     },
+     {
+      "ms": 61398,
+      "pa": 2297043966,
+      "pc": 101207038,
+      "cpu": 3
+     }
+    ]
+   },
+   "directo_0x67dd3a": {
+    "busquedas": 5,
+    "ejecutada": true,
+    "delta_unico": true,
+    "lecturas": 5,
+    "escrituras": 0,
+    "delta": 2195836928,
+    "pcs": [
+     {
+      "ms": 61398,
+      "pa": 2297044282,
+      "pc": 101207354,
+      "cpu": 3
+     },
+     {
+      "ms": 61398,
+      "pa": 2297044284,
+      "pc": 101207356,
+      "cpu": 3
+     },
+     {
+      "ms": 61398,
+      "pa": 2297044286,
+      "pc": 101207358,
+      "cpu": 3
+     },
+     {
+      "ms": 61398,
+      "pa": 2297044288,
+      "pc": 101207360,
+      "cpu": 3
+     },
+     {
+      "ms": 61398,
+      "pa": 2297044290,
+      "pc": 101207362,
+      "cpu": 3
+     }
+    ]
+   },
+   "arma_0x67de2a": {
+    "busquedas": 0,
+    "ejecutada": false,
+    "delta_unico": null,
+    "lecturas": 0,
+    "escrituras": 0,
+    "delta": null,
+    "pcs": []
+   }
+  },
+  "bases": {
+   "puerta_0x67dbf0": {
+    "pa": 2297043952,
+    "base": 2290237440
+   },
+   "directo_0x67dd3a": {
+    "pa": 2297044282,
+    "base": 2290237440
+   },
+   "arma_0x67de2a": {
+    "pa": 2297044522,
+    "base": 2290237440
+   },
+   "_unica": {
+    "base": 2290237440,
+    "bases": [
+     2290237440
+    ],
+    "una_sola": true
+   }
+  },
+  "ulog_timer": {},
+  "apagado_limpio": true,
+  "nand_ajustes": {
+   "nand": "/home/nicolas/Documents/a6000/work/camara-integrado/build/emu435/autodisp/a7/camara.nand",
+   "cambios": {},
+   "sha256_nand": "fbbf9c571a763a3339fa23cc0ec079b86c5f97dbac73be1b4cebc7349baa06ec"
+  }
+ }
+}

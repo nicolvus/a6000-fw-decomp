@@ -1002,6 +1002,25 @@ escena; ISO fijo 25 600 = `Sv 0x801` (25 530). Con la cueva de la 4.34, `tenue 1
 (E2); con la 4.35 lo mantiene y subexpone 1,33 EV (2 puntos medidos). Informe:
 `reports/ae-eje-iso-20261213.md` · DIVERGENCIAS D-43aw · filas 10 y 11 de la matriz · `AE-EMU-ISO`.
 
+## El autodisparador en la máquina completa: el ajuste no basta (13-12-2026, medido)
+
+**La cadena está en bytes pero el emulador no la arma, y no es por el ajuste.** Con
+`qom-set /machine backup 107010E=00` (copia de RAM del Backup que el invitado lee, parche `181`) y la lectura de
+vuelta en `00` antes y después del pulso, un pulso de `S2` sigue dando `S2REQ` 1, `EXP_READY` 1 y **1 JPEG a los
+2,0 s**. Palanca `207` en el mismo arranque: la puerta `0x67DBF0` hace **8 búsquedas** y la **rama del modo 2**
+`0x67DD3A` **5**, las dos a los **61 398 ms**, en la misma página (`pa` `0x88EA1BF0`/`0x88EA1D3A`) y con una sola
+base de módulo (`0x05A07000`); el **armado** `0x67DE2A` **0**; `0x66DE44` («TIMER START») y `0x67E2F6` (los dos
+`bl 0x67b4b0` del tick) **0**; `tramas_1d` **0** también con Focus Bracket ×3 y paso Grueso. Con los bytes de
+`0x67DD36` (`cmp r3,#2`) y `0x67DD38` (`bne`) eso solo cuadra con **`[+0x19c] == 2`**: el `cmp` no lee el Backup,
+lee el campo del objeto, y su único escritor es `pvt_ActionSetSelfTimerModefromBackup` `0x688684`
+(`0x68870A str.w r3,[r4,#0x19c]`), que no se ha medido corriendo (0 lecturas, pero en una copia distinta de la
+viva → ese cero `NO_VERIFICADO`). **El ajuste en el chip no llega**: `setting_escribe` dejó `/setting/Backup.bin`
+con `107010E=00` y `10708FF=000003e8` y releyó `igual: true`, y el invitado siguió leyendo `02` y `00000000`
+(D-43az). Efectos laterales medidos: la ventana `207` se arma sobre **copias viejas** de `libObj` cuando el
+arranque es en caliente (D-43ax) y `warm-resume=off` no se puede pedir con `-global` ni llega a la UI en 240 s
+(D-43ay). Informe `reports/autodisparador-qemu-20261213.md` · fila 15 de la matriz ⇒ **`DIFIERE`** (`emulador`) ·
+PENDIENTES `EMU-FID-AUTODISPARADOR` y `EMU-BACKUP-ORIGEN`.
+
 ## Focus Bracket y `libObj` en la máquina completa (09-12-2026, sesión H)
 
 **La propiedad `0x109` (`PARAMID_STS_SPINAL`) no puede valer 1 en el disparo.** Los cinco sitios que la
