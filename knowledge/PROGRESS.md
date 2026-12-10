@@ -1898,3 +1898,21 @@ Próximo paso exacto: pedir a la cámara (solo lectura) `sha256sum /usr/lib/libs
 traza de la cola OSAL `0x7A0020` (o del mensaje con el campo `0x9502`) durante una toma con Focus Bracket = 3 y paso
 Grueso; con ese remitente, modelar el que contesta como palanca apagada por omisión y repetir
 `serie_435.py --arma --ventanas emisor_0x67b4b0,puerta_0x67dbf0,cueva_0x264ed8,tick_0x67e2e0 --arma-tras-pulso`.
+
+## E1 cerrado en QEMU para la 4.35 — el corte durante la instalación deja bucle (09-12-2026)
+
+Medido con `scripts/emu_pruebas/corte_escalera.py` (**nuevo**: varios cortes por instalación, `stop` → copia de la NAND →
+`cont`, con la pausa descontada del reloj): en la 4.35 (`1aafcfbf…`, instalación de 1361 s) un corte a **20 s** del `Done`
+deja `nflasha5` en `prof`/`0x800523a4` y uno a **45 s** en `prof`/`0x800523ac` (1372 secciones); los **6** fríos siguientes
+(3 + 3, con el interruptor entre medias) arrancan aparcados (`prof` + `RMEM#0`, `CPUs parked`), **no sellan**
+(`sellada: false`), **no apagan** (`apaga: false`) y no mueven el sector 0 — el mismo E1 de la 4.34, sin depender del
+peldaño. La receta `invl` (262 144 B, md5 `d8ab2402…`) sella en **111,3 s** (corte de 20 s) y **111,6 s** (45 s) y deja
+`WBI1`/`0x800523bc`. La cabecera `prof` ya está escrita a los 20 s, 0,5 s antes del primer `OFF_BY_BIS`. La ventana «sana»
+tras el `Done` queda **NO_VERIFICADA** (harían falta cortes a 0–15 s, otra instalación). `recupera_escalera_emu.py` avisa
+ahora si la carpeta de `--salida` no cabe en un socket `AF_UNIX` (fallaba **después** de escribir `invl`).
+`tests/knowledge`: 76 pasan y 3 rojos **previos** (idénticos con los tres `.md` restaurados de HEAD).
+[Informe](../reports/emu435-e1-corte-instalacion-20261209.md).
+
+Próximo paso exacto: leer el **sector 0 de `nflasha5`** de la cámara con `scripts/cam/reinicia_escalera.py <repo>
+<firmware.tar|.dat> --solo-leer` (solo lectura, sin SWD) y, si dice `prof`, cerrar `EMU-434-E1-ESCALERA` con
+`reinicia_escalera.py` sin `--solo-leer` + no tocar la cámara ≥5 min con la batería llena.
