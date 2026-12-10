@@ -79,3 +79,5 @@ Esperas: nunca `pgrep -f` con un patrón que aparezca en el propio comando; espe
     negra, `pl_74 = 0`) **no era de `vmstate`**: la cámara restaurada llega en `paused (suspended)`, el apagado automático por inactividad con
     el contador de antes de guardar; con `system_wakeup` y esperar el redibujado vuelve viva. La serie lo hace y descarta el punto si no
     vuelve. `corte_bateria.py` no se migra: parte de una instalación por USB y de arranques en frío tras el corte, que son el objeto de la prueba.
+15. `SNAP=auto sh reinicia.sh NOMBRE`: crea sola la base «lista» la primera vez (104 s) y la reutiliza (8 s). Clave: NAND + binario de QEMU +
+    `MODE_DIAL`/`EXTRA`/`SENSOR`. Borrar bases: `rm -rf build/emu434/auto-*`. Lánzalo con `sh scripts/agent/pesado.sh` para acotar la RAM.

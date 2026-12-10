@@ -8,6 +8,17 @@ SP=$(cd "$(dirname "$0")" && pwd)
 P=/home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/.venv/bin/python
 E=/home/nicolas/Documents/a6000/work/camara-integrado/build/emu434
 timeout 60 $P $SP/c.py '{"cmd":"parar"}' >/dev/null 2>&1; sleep 4
+# SNAP=auto: la base «lista» se crea sola la primera vez (arranque en frío + `listo` + guardar) y se reutiliza después. La clave
+# es NAND + binario de QEMU + MODE_DIAL/EXTRA/SENSOR; con otra NAND o motor sale otra base. Borrar: rm -rf $E/auto-*
+if [ "$SNAP" = auto ]; then
+  Q=${A6000_COMPLETO:-$HOME/.cache/a6000-emu/maq-pruebas}/a6000-qemu/qemu/build/qemu-a6000-audit
+  KEY=auto-$(printf '%s' "$(sha256sum $E/usb/escalera.nand | cut -c1-16)$(stat -L -c %Y $Q)$MODE_DIAL$EXTRA$SENSOR" | sha256sum | cut -c1-10)
+  if [ ! -f $E/$KEY/estado.mig ]; then
+    echo "base $KEY: no existe, se crea (arranque en frío una sola vez)"
+    SNAP= sh $0 $1-base && sh $SP/snapshot.sh $1-base $KEY >/dev/null
+  fi
+  SNAP=$KEY
+fi
 D=$E/$1; mkdir -p $D
 # SNAP=CARPETA (hecha con snapshot.sh): arranca desde ese estado guardado en ~1 s en vez de ~16 s + `listo`.
 if [ -n "$SNAP" ]; then
