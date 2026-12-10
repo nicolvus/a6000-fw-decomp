@@ -90,6 +90,9 @@ raw*.jsonl
 .codex/
 analysis/rea-independent/logs/*.log
 tools/camera-ptrace/sctrace
+# Transcripciones de sesiones REA (petición/respuesta del agente, regenerables): T-G
+analysis/rea-independent/out/tf-lote*.json
+analysis/rea-independent/out/tf-lote*.jsonl
 
 # Auditoría 26-10-2026 (R3/R4): binario de Sony y copias .zip antiguas, solo locales
 analysis/ghidra/s37-input/libmprctrl.so

@@ -3305,3 +3305,319 @@ comparar `og` contra `sin-og` con pantalla, klog y ulog. Sin REA en esta sesión
 en la primera descompilación (`procedure_info`/`procedure_pseudo_code` sin respuesta tras 20 min) y se cerró
 por PID; el desensamblado se hizo con capstone sobre los mismos bytes, que es la vía que la ficha permite
 cuando REA no siembra.
+
+### 17.37 D-06 segunda parte: los MMIO sin modelar, clasificados uno a uno (08-12-2026)
+
+**(a) El instrumento que faltaba.** El `195` dejó la prueba de sensibilidad `A6K_REGFILE_VENENO`: con
+la variable puesta, un registro **no modelado** que el invitado lee sin haberlo escrito devuelve
+`0xFFFFFFFF` en vez de 0. Servía para saber que el conjunto **no** es inocuo, no para saber cuál manda,
+y además colgaba de `vigila`: cada tanda obligaba a arrancar con la trampa de MMIO armada, y su tabla es
+una búsqueda **lineal sobre 4 096 parejas por acceso** — el arranque pasaba de **18 s a 151 s**, así que
+una tanda de bloques no cabía en una sesión. El parche **`202-veneno-por-bloque`** (sólo instrumento)
+hace dos cosas: admite **rangos** (`A6K_REGFILE_VENENO=0xf3021000-0xf3021354[, …][=VALOR]`, con
+`0xffffffff` por omisión) y lo **desacopla** de `estricto`. Sin la variable no cambia nada de lo que ve
+el invitado; con ella, una tanda de diez arranques cabe en diez minutos.
+
+**(b) Las tres ventanas.** La corrida es `runs/d06-traza-2` —copia del perfil «cámara en uso»
+(`completa.copia_perfil`), tarjeta de la cámara, `-M sony-a6000,…,estricto=trampa,trazas=…`, `-d unimp`
+y `A6K_DEBUG_CONSOLE=1`—, la misma que publicó §17.21; el inventario en crudo, con el lector de cada
+dirección, lo deja ahora `scripts/emu/mmio_inventario.py` en `analysis/emu-mmio-d06/inventario.json`.
+Las ventanas se cortan por el **desplazamiento** del fichero de traza en cada frontera, no por tiempo:
+en esa corrida la ventana `ui` acaba **en el mismo byte** que el arranque (no hubo ni una pareja
+`(pa,pc)` nueva en el menú), así que el desglose por ventana sale del `-d unimp` y los lectores del
+total.  El menú se ha vuelto a medir en esta sesión con la secuencia «M, bajar×2, derecha, bajar, M»
+sobre la pantalla de disparo (`runs/tc-53-control-corto-unimp`): el invitado sigue moviéndose por el
+mismo conjunto de registros.
+
+| ventana | accesos sin modelar | direcciones distintas | parejas (pa,pc) |
+|---|---|---|---|
+| arranque hasta la pantalla de disparo | **807 324** | 21 336 | 7 350 |
+| menú (abrir, moverse, cerrar) | **423 972** | 1 461 | — |
+| un disparo | **75 201** | 3 812 | — |
+
+**(c) El recuento por clase** (23 677 direcciones distintas en total).  La clase (a) son las que ya
+tienen dispositivo: **12** direcciones caen en `cxd90014-sif` (`qemu/hw/misc/cxd90014_sif.c`, `info mtree`)
+y **ninguna** de ellas se lee como 0; el resto de registros que un dispositivo atiende no aparece en el
+inventario, porque no hay accesos sin decodificar que anotar.  Las otras dos clases se deciden con el
+veneno, y ahí está el resultado incómodo: **no hay ninguna dirección que por sí sola cambie la conducta**.
+
+| clase | direcciones | prueba |
+|---|---|---|
+| (a) modelada | 12 (`cxd90014-sif`) + todo lo que un dispositivo atiende y por eso no sale en el inventario | `qemu/hw/misc/cxd90014_sif.c`; `info mtree` de la corrida |
+| (b) lee 0 y da igual | **358** que se leen como 0 sin escribirse nunca + **161** que se leen como 0 tras escribir 0 + **344** que se leen como 0 antes de la primera escritura | 10 tandas con el veneno por bloques; **todas** arrancan en 16,2-22,2 s y **hacen foto en 3,0-4,0 s**, con klog 110-117 y ulog 361-364 |
+| (c) lee 0 y cambia la conducta | **0** direcciones sueltas | las 10 tandas disparan; ninguna se queda esperando |
+| sólo escritura (no hay valor que decidir) | 22 716 | 0 lecturas en las tres ventanas |
+| eco (lee lo que escribió) | 161 de 0 y 442 con valor | el registro-basura devuelve lo último escrito: `0xF3003C28` 13 000 + 13 000 |
+
+El detalle por bloque, con la corrida de cada uno, está en `analysis/emu-mmio-d06/clase-c.json`. Los
+cinco bloques que reparten las 358 (214 + 40 + 40 + 28 + 36), el bloque de las 161 y los cuatro grupos
+de las 344 se envenenaron por separado, y **los diez** llegan a la pantalla y disparan:
+
+| corrida | veneno | pantalla | foto | klog | ulog |
+|---|---|---|---|---|---|
+| `runs/tc-20-control` (control) | — | 20,3 s | 3,5 s | 110 | 361 |
+| `runs/tc-21-A-f3021` | `0xF3021000-0xF3021354` (214) | 18,2 s | 3,5 s | 111 | 364 |
+| `runs/tc-22-B-f30157-2` | `0xF3015700-0xF301579C` (40) | 18,2 s | 3,5 s | 117 | 361 |
+| `runs/tc-23-C-f31157` | `0xF3115700-0xF311579C` (40) | 22,2 s | 3,5 s | 114 | 363 |
+| `runs/tc-24-D-f3003` | `0xF3003300`, `0xF3003538-58`, `0xF3003E04-48` (28) | 22,2 s | 4,0 s | 112 | 362 |
+| `runs/tc-25-E-resto` | los 36 sueltos | 20,4 s | 3,5 s | 113 | 362 |
+| `runs/tc-31-veneno-161` | las 161 «0 tras escribir» | 16,2 s | 3,0 s | 116 | 363 |
+| `runs/tc-40-g1-f280x` | 97 de `0xF2800/2/4/5/6xxx` | 16,2 s | 3,0 s | 111 | 364 |
+| `runs/tc-41-g2-f30f31` | 136 de `0xF30A/0xF3014/0xF3015/0xF31xx` | 16,2 s | 3,0 s | 110 | 363 |
+| `runs/tc-42-g3-f3c0fc0` | 48 de `0xF3C0x` y `0xFC0x` | 18,2 s | 3,5 s | 110 | 362 |
+| `runs/tc-43-g4-resto` | 63 sueltos | 16,2 s | 3,5 s | 110 | 363 |
+| **`runs/tc-30-veneno-todos`** | **las 733 a la vez** | **18,2 s** | **ninguna en 120 s** | 108 | 354 |
+
+**(d) La conjunción, que es lo que queda abierto.** Con **todo** envenenado la cámara arranca igual
+—18,2 s, klog 108, ulog 354, **cero oops y cero reinicios del vigilante**— y **no dispara**; es la
+tercera vez que se mide (`runs/d06-veneno`, `runs/d06-veneno2` y `runs/tc-30-veneno-todos`), y ahora con
+una corrida limpia por el criterio de (e).  Las direcciones que de verdad llegan a devolver
+`0xFFFFFFFF` son **733** (nunca escritas, o escritas a 0 en el momento de la lectura: 151 894 lecturas
+envenenadas, contadas reproduciendo el `-d unimp` de la corrida del inventario), y **están todas** dentro
+de las 10 tandas de la tabla: cada una se envenenó al menos una vez y **ninguna** de esas corridas perdió
+la foto.  O sea que el valor no es inocuo **en conjunto** y no se ha podido atribuir a una dirección ni a
+un bloque: es una conjunción.
+
+Lo que sí se ve es **por dónde** cambia el camino. Comparando `-d unimp` de un control y del veneno total
+(`runs/tc-53-control-corto-unimp` y `runs/tc-54-veneno-todos-corto-unimp`, arranque + menú; las dos con
+el oops conocido de `liro` porque el anfitrión estaba cargado, así que los recuentos se leen como
+«cuántas veces más», no como cifras absolutas), el veneno **lee 61 direcciones que el control no lee** y
+multiplica los sondeos de los bloques de `campig`/ISP:
+
+| dirección | lecturas control → veneno | qué es |
+|---|---|---|
+| `0xF3003C28` | 1 120 → **20 300** | `campig`, registro de estado más sondeado del arranque |
+| `0xF3003300` | 292 → **3 972** | bit 0 del `campig` (getter `0x43AD06E4`, §17.21) |
+| `0xF3015600/04` | 51 → **974** | las dos palabras del lazo de 3 s (`0x43B672AA/BA`) |
+| `0xF3448034` | 35 → **2 002** | bloque `0xF3448`, el mismo patrón de sondeo |
+| `0xF3122300/04/0C` | 112 → **2 384** | segunda unidad `campig` |
+| `0xF3015B88` | 0 → **200** (y 0 escrituras) | **sólo** se lee con el veneno: el invitado entra en una rama de error que con ceros no toma |
+
+El invitado, con `0xFFFFFFFF`, se queda esperando en los lazos de estado del `campig` y acaba tomando
+ramas de error que con 0 no toma.  Modelar eso exige el valor de la cámara: con un número inventado la
+conducta cambia, y el 0 es lo único que se ha medido como bueno.  La petición concreta —direcciones,
+anchura, momento y para qué las lee el invitado— está en **C-32** de `docs/emu/PENDIENTES-CAMARA.md`, y
+el bloque de 0x100 B que copia la tabla sigue siendo **C-27**.
+
+**(e) Lo que hay que saber para repetir esto: con otro QEMU al lado la medida no vale.** Este invitado
+falla la ruta del disparo **sin ninguna palanca** cuando el anfitrión va cargado: en las ocho corridas
+contaminadas de `runs/tc-contaminadas/` la pantalla de disparo tarda **28-41 s** (18-22 s en limpio),
+aparece el oops conocido de `liro` (`0x43A3AA5A`), salta el vigilante (1-3 veces) y **no hay foto** —
+con y sin veneno, o sea que ese «no dispara» no prueba nada.  Criterio que se usó aquí: la corrida vale
+si la pantalla llega en **≤ 25 s** y el vigilante **no** reinicia; por eso cada bloque tiene su corrida
+aceptada y las contaminadas se guardan aparte.  El veneno no depende de la carga; lo que depende es la
+ruta del disparo.
+
+**(f) Lo que no se modela y por qué.** Nada: no hay ni un dato medido de esos 733 registros en el repo
+(las regiones volcadas por service mode son `0xF1000000`, `0xF2000xxx`, `0xF0200xxx` y el ARM7; los
+bloques que el invitado lee como 0 están en `0xF0/F3/FA`, que el `/proc/iomem` de la cámara no declara).
+Se queda documentado y pedido (C-32), con el instrumento listo para el día que llegue el volcado: basta
+`A6K_REGFILE_VENENO=<rango>=<valor>` para probar el valor medido antes de escribirlo en el modelo.
+
+**Límites.** (0) El inventario por ventanas de esta sesión **no se pudo rehacer**: con otro agente
+corriendo tres o cuatro QEMU a la vez la máquina se queda sin memoria y el núcleo mata el QEMU
+(`runs/tc-52-inventario/vm/qemu.log`: `completa: QEMU terminó con código -9`, dos intentos, y con
+`estricto` el arranque no llega a la pantalla ni en 900 s).  Por eso el JSON sale de la corrida de
+§17.21, que se midió en las mismas condiciones y con el mismo instrumento. (1) No se ha hecho la bisección por parejas que cerraría la conjunción: con 733 direcciones
+son ~268 000 parejas, y el camino barato —envenenar bloques— ya está agotado (10 tandas, todas disparan).
+(2) La ventana del menú se midió con la secuencia «M, bajar×2, derecha, bajar, M» sobre la pantalla de
+disparo; otra navegación da otro inventario de esa ventana.  (3) La traza anota una pareja `(pa,pc)` por registro-basura y su tabla es de 4 096: la corrida del
+inventario la llenó (**8 192** parejas entre las dos instancias), así que **27** de las 358 se quedan
+sin lector anotado y el resto está topado; subir la tabla es un cambio de instrumento de una línea.
+(4) Los lectores son los que aparecen en la
+traza (`pc`), sin nombre de función salvo los que ya estaban nombrados en §17.21; nombrar los 214 getters
+del bloque `0xF3021000` exige una sesión REA más.
+
+### 17.38 T-G, el cierre: 13 de 16 arranques llegan a la pantalla, 8 reinician y 6 toman la trampa; la aceptación sigue sin rojos y la primera de las tres corridas de tiempos se cae (08-12-2026)
+
+**(a) La medida del cierre.** `completa.arranques_perfil(16, runs/cierre-20261208, hilos=2)` con la pila
+actual (termina en `202`) y la **SD de la cámara**, sobre copias de la maestra
+`runs/esc184/perfil-camara`: dos QEMU a la vez, la pantalla de disparo confirmada por captura no negra y
+no diálogo (≤ 60 s), hasta tres disparos de 20 s y los `watchdog expired` del `qemu.log`. No se tocó
+ninguna espera. Los 16 arranques, uno a uno (`runs/cierre-20261208/perfil.json`):
+
+| arranque | pantalla (s) | foto (s) | oops (`oops_pc`) | reinicios |
+|---|---|---|---|---|
+| `b0` | 50,1 | 4,4 | `0x439c539c` (NULL, 17) | 1 |
+| `b1` | 46,3 | 3,6 (3.er intento) | `0x43a3aa5a` | 2 |
+| `b2` | 26,2 | 4,0 | — | 0 |
+| `b3` | 28,8 | 4,0 | — | 0 |
+| `b4` | 30,6 | 3,6 | — | 0 |
+| `b5` | 38,2 | 4,0 | `0x43a3aa5a` | 1 |
+| `b6` | 26,2 | 4,0 | — | 0 |
+| `b7` | 38,5 | 4,0 | `0x43a3aa5a` | 1 |
+| `b8` | 26,2 | 3,2 (3.er intento) | — | 1 |
+| `b9` | — | 4,0 (2.º intento) | `0x43a3aa5a` ×3 | 3 |
+| `b10` | 24,6 | — | — | 0 |
+| `b11` | — | 4,4 (2.º intento) | `0x43a3aa5a` ×2 | 2 |
+| `b12` | 35,1 | 4,0 | — | 0 |
+| `b13` | 28,4 | — | — | 0 |
+| `b14` | — | — | `0x43a3aa5a` + `0x439c539c` | 2 |
+| `b15` | 28,2 | 4,0 | — | 0 |
+| **total** | **13 de 16** (mediana 28,8; 24,6-50,1) | **13 de 16** (mediana 4,0; 3,2-4,4) | **7 de 16**, **6 con la trampa** (9 avisos) | **8 de 16** (13 avisos) |
+
+Los tres arranques sin pantalla (`b9`, `b11`, `b14`) son los que acumulan reinicios (3, 2 y 2): el
+vigilante reinicia en mitad del arranque y la pantalla no llega a confirmarse en 60 s. **D-37 sigue
+abierta** con la misma causa medida (la carrera del invitado entre el lector de LIRO y el relleno de
+av-cam, §17.28/§17.29): los números de hoy —**8 de 16 con reinicio y 6 de 16 con la trampa
+`0x43a3aa5a`**— son los mismos de §17.18 (8 de 16) y no se han maquillado a 0.
+
+**(b) Un modo que no estaba contado: 2 de 16 pierden el disparo sin caerse.** `b10` y `b13` llegan a la
+pantalla de disparo (misma imagen que `b2`: brillo 10,0, ni negra ni diálogo) y en 60 s de pulsaciones
+—tres intentos— no aparece JPEG, pero **no hay oops, ni `watchdog expired`, ni `power off`**: el
+invitado no se cae. El `qemu.log` de `b10` se queda en 60 líneas (`zma0: job` del `#1` al `#29`) y el de
+`b13` en el `#101`; ninguno llega a la línea `cxd90014-sa0: JPEG 125 strips, 665627 bytes` que sí deja
+`b2`, así que el disparo no llegó al codificador. No se ha separado todavía si la pulsación no llega
+(arnés) o el invitado no la atiende: entra como **D-38** (`ABIERTA`, con esa firma) y como fila
+`EMU-FID-DISPARO-PERDIDO`, sin atribuirlo al modelo.
+
+**(c) La aceptación completa, de principio a fin.** La orden del encargo, sobre el perfil «cámara en
+uso» y el paquete entregado del 4.28, con la espera original (`--segundos 180`) y sin tocar cotas:
+
+```bash
+A6000_COMPLETO=~/.cache/a6000-emu/emu-fidelidad python scripts/emu/aceptar.py \
+  $A6000_COMPLETO/runs/esc184/escalera.nand \
+  $A6000_COMPLETO/runs/acept-cierre-20261208 \
+  --paquete /home/nicolas/Documents/a6000/work/camara-integrado/build/cfw428-listo2/package-4.28/firmware_packed.dat \
+  --segundos 180 --json
+```
+
+`runs/acept-cierre-20261208/aceptacion.json`: **15 PASS, 0 FAIL, 2 BLOQUEADOS**, `veredicto: NO LISTO`
+con `causa: ; bloqueados: ['arranque_frio', 'funcion_pp']` (los dos bloqueos conocidos, los mismos de
+§17.18; el veredicto del arnés no dice «LISTO» si queda un bloqueo, y no se ha tocado).
+
+| paso | veredicto | detalle medido |
+|---|---|---|
+| `pila` | PASS | `ORDEN: todo cumple` (la pila termina en `202`) |
+| `devinfo` | PASS | 6 pruebas |
+| `inject` | PASS | 5 pruebas |
+| `arranque_frio` | BLOQ | 3 `skipped`: es opt-in (`A6000_FRIO`/`A6000_NAND`) |
+| `verifica` | PASS | 36 comprobaciones, `todo_ok` (base 3.80 y funciones del `container.json` del paquete) |
+| `arranque` | PASS | **`ulog` 254** cadenas del userland (`0x83430000`); `init (1)` fuera del anillo (`klog` 0 líneas), que es el otro camino que acepta el paso |
+| `ui` | PASS | `pantalla.png` **18 971 B, brillo 10,0, no negra** (la misma firma que §17.18) |
+| `estado` | PASS | firma `adb06739050359fd`, Backup leído sin OCR (`0x107031C` = `00`) |
+| `foto` | PASS | `DCIM/10140102/DSC03046.JPG`, **708 710 B, `EOI=ffd9`**, 6000×4000 |
+| `primera_vez` | PASS | con el reloj perdido pide área/fecha/hora |
+| `cola` | PASS | la cola del JPEG hasta 819 200 B a ceros y la relectura no la cambia (C-19) |
+| `pantallas` | PASS | 2 despertares del monitor, brillo 9,3 en los dos |
+| `funcion_pp` | BLOQ | PP1 → Off (`09`) leído del Backup y segunda foto `DSC03047.JPG` con el **mismo** hash de píxeles (`58e5c175d6a72168`): el ISP emulado no aplica el ajuste (D-08) |
+| `fn` | PASS | rejilla de Fn con la celda 1 resaltada |
+| `menu` | PASS | se abre en la pestaña 3 y la flecha derecha la lleva a la 4 |
+| `funciones` | PASS | selectores en el Backup de la cámara en marcha (`pp 09`, `film_kodak 00`, `nr 02`); el gancho `0x438C6F68` se informa (`00000000`) y no decide |
+| `apagado` | PASS | `sub-micro power off (factor 7, warm)` tras la pulsación |
+
+En este arranque de la aceptación **no hubo ningún reinicio del vigilante** (`grep -c "watchdog expired"
+vm/qemu.log` = 0) —a diferencia de §17.18, donde hubo uno de 8 771 ms—, y las dos fotos de la SD se
+leyeron enteras (708 710 B cada una, `ffd9`).
+
+**(d) Las tres corridas de tiempos, seguidas y sin tocar cotas**
+(`A6K_TIEMPOS=1 pytest tests/emu/test_tiempos_camara.py`, un QEMU solo; los números en
+`runs/tiempos-cierre-20261208/tiempos-{1,2,3}.json`):
+
+| corrida | resultado | pantalla de disparo | del disparo al JPEG | brillo final |
+|---|---|---|---|---|
+| `tiempos-1` | **1 failed, 2 passed** en 181,66 s | **nunca** (`null` en 120 s) | **nunca** | 0,0 (negra) |
+| `tiempos-2` | **3 passed** en 24,43 s | **20,1 s** | **3,6 s** | 10,0 |
+| `tiempos-3` | **3 passed** en 21,80 s | **18,1 s** | **3,2 s** | 9,3 |
+
+La primera **se cae y se deja caer**: el invitado no pasó de **17 líneas** de `qemu.log` en 120 s (la
+última, `sub-micro: primera medida disponible`), `pantalla.png` salió negra y `final.png` también, y
+**no hay `watchdog expired`** —no es el reinicio de D-37—. Las otras dos, ya con el anfitrión en reposo,
+salen verdes y por debajo de las cotas (60 s y 4,0 s). La corrida 1 arrancó 1 minuto después de la
+aceptación, que acababa de crear y borrar una SD dispersa de ~30 GiB y una NAND de 539 MB (carga del
+anfitrión: 1 min 0,49 · 5 min 1,77 · 15 min 3,95 al terminar las tres); no se ha demostrado que la causa
+sea la carga, y por eso queda escrito como lo que se midió: **una de tres no arranca**, con la misma
+firma de «sin pantalla y sin vigilante» que 2 de los 16 arranques de (a).
+
+**(e) `pytest` y `ruff`, clasificados.** `env -u CI pytest tests/emu tests/knowledge -q`, tal como se pidió y
+**antes** de regenerar el triaje (paso (f)): **361 passed, 20 skipped, 2 failed** en 46,86 s. Después de regenerar el
+índice en (f) —que añade las 8 candidatas nuevas a `triage.json`— la misma orden da **362 passed, 20 skipped, 1 failed**
+en 44,83 s: el verde que cambia es el de la cita `EMU-428`, y el `sha256` de `docs/capture/` sigue rojo. Los dos rojos
+del primer pase son del mismo fichero y **preexistentes**
+(no se ha tocado código en T-G; sólo `.gitignore` y documentación):
+
+* `tests/knowledge/test_open_questions_triage.py::test_review_evidence_is_exact_and_has_not_changed`:
+  **15 evidencias** de `docs/capture/` y `analysis/` ya no cuadran con el `sha256` que congeló la
+  revisión manual (`41d853fe`, 04-12): `s164-camera-is.md`, `s156-tp-r.md`, `s166-adc-debug.md`,
+  `s116-sfrs.md`, `s130-new-modules.md`, `s605-jpeg.md`, `s607-cam_cmd.md`, `s616-lens_pdr.md`,
+  `s625-adr.md`, `s627-eo_sw.md` y `analysis/s116_sfrs/sfrs.md`. Es el rojo que el encargo ya daba por
+  preexistente; se deja y se dice.
+* `tests/knowledge/test_open_questions_triage.py::test_current_index_matches_full_citations_contexts_and_relation_types`:
+  la fila `EMU-428` de `docs/PENDIENTES.md:1159` genera una cita a `reports/emu-428-arnes-20261203.md`
+  que no está en el índice de triaje. La fila nació en `32bda7da` y el índice en `41d853fe`, así que
+  también es anterior a esta sesión; **se pone en verde en (f)** al correr `extend_triage.py`.
+
+`ruff check scripts/emu tests/emu`: **8 avisos, todos preexistentes** y ninguno de esta sesión (aquí no
+se ha tocado Python):
+
+| fichero:línea | regla | nació en |
+|---|---|---|
+| `scripts/emu/mide_foto.py:27` | `RUF100` (noqa de `E402` sin usar) | `b7dd10ae` (06-12) |
+| `scripts/emu/mide_foto.py:92` | `S110` (`try`/`except`/`pass`) | `b7dd10ae` (06-12) |
+| `scripts/emu/mmio_inventario.py:1` | `EXE001` (shebang sin `+x`) | `f83aad1f` (08-12, T-C) |
+| `scripts/emu/mmio_inventario.py:55` | `RUF059` (`wval` sin usar) | `f83aad1f` (08-12, T-C) |
+| `scripts/emu/mmio_inventario.py:100` | `PLC0206` (diccionario sin `.items()`) | `f83aad1f` (08-12, T-C) |
+| `scripts/emu/muestrea_pc.py:28` | `I001` (imports sin ordenar) | `9a018391` (06-12) |
+| `scripts/emu/muestrea_pc.py:28` | `RUF100` (noqa de `E402` sin usar) | `9a018391` (06-12) |
+| `tests/emu/test_nand_geometria.py:76` | `FURB167` (`re.S` → `re.DOTALL`) | `55f557cc` (06-12) |
+
+**(f) Los derivados del conocimiento.** En el orden de la skill `knowledge-maintenance`: `index_docs.py` (1467
+archivos, 13 447 secciones; 4 actualizados y 1 eliminado en el primer pase), `build_graph.py` (**1461 entidades y
+3720 relaciones**, 999 `CORRECTS/SUPERSEDES`), `export_corrections.py` (`docs/CORRECTIONS.md` 994 filas y
+`docs/OPEN-QUESTIONS.md` 839) y otra vez `index_docs.py` (2 archivos) y `build_graph.py` para confirmar que el total
+**no cambia** (1461/3720, el grafo excluye los dos documentos generados). Después,
+`analysis/s400_open_questions_triage/extend_triage.py` añade **8 candidatas** nuevas al índice de triaje
+(`triage.json` 1821 → 1829: 1252 `VIGENTE`, 408 `FALSO_POSITIVO`, 169 `CORRECCION_APLICADA`), que es lo que pone en
+verde la cita `EMU-428`.
+
+**(g) Limpieza y disco.** `btrfs filesystem du -s` de la caché: **21,40 GiB (7,80 exclusivos)** antes de
+empezar y **23,47 GiB (7,84 exclusivos)** al cerrar; lo que queda de las corridas es lo que se guarda
+(`perfil.json`, `klog.txt`, capturas y `qemu.log`): `runs/cierre-20261208` 820 KiB, `runs/tiempos-cierre-20261208`
+24 KiB y `runs/acept-cierre-20261208` 161 MiB exclusivos **antes** de borrar su `*.nand` y sus `sd.img`
+(61 GiB aparentes), que se borran al cerrar: con ellos borrados, `btrfs filesystem du -s` queda en
+**22,33 GiB (7,70 exclusivos)**, 0 `*.nand` y 0 `sd.img` en las tres carpetas de la sesión.
+`pgrep -ax qemu-system-arm` = **0**. Las maestras
+`runs/esc184/escalera.nand` y `runs/esc184/perfil-camara/` no se tocaron (sólo se copian).
+
+Lo que se deja **sin commitear a propósito**: las transcripciones de sesiones REA
+`analysis/rea-independent/out/tf-lote{1..6}.{json,jsonl}` (12 ficheros nuevos) pasan al `.gitignore`
+(`analysis/rea-independent/out/tf-lote*`) en vez de versionarse, y
+`analysis/rea-independent/out/exp2-session-log.jsonl` **ya estaba versionado** (38 ficheros de ese
+directorio lo están), así que su cambio de esta sesión se queda sin commitear: `.gitignore` no
+destrackea lo que ya está en el índice.
+
+**(h) Lo que sigue abierto y lo que solo puede dar la cámara.** (1) **D-37** con la cifra de hoy (8 de 16
+reinicios, 6 de 16 trampas) y su petición **C-30** (el oops de la cámara con su `Code:` y los tiempos del
+imager). (2) **D-38** (2 de 16 disparos perdidos sin reinicio, `b10` y `b13`): falta separar arnés de
+invitado. (3) `arranque_frio` sigue opt-in. (4) `funcion_pp` seguirá bloqueado hasta que el ISP emulado
+aplique el Picture Profile (D-08). (5) La primera corrida de tiempos de hoy es el recordatorio de que el
+cierre no es determinista: la misma pila da 13 de 16 pantallas y 2 de 3 tiempos verdes.
+
+**(i) Segunda tanda de T-G (misma sesión): las tres corridas con el anfitrión vigilado, los seis arranques de D-38 y el atasco que sí se repite.** Después de (a)-(h) la máquina no estaba sola —había otra sesión con su propio QEMU (`qemu-a6000-audit`, PID 901453, otro árbol) y el OOM killer mató un `qemu-system-arm` mío (`journalctl -k`, PID 902055, 13:50:30; swap al 99,6 %)—, así que se repitieron las dos medidas **vigilando el host antes de cada corrida** (`ps -eo comm | grep -c '^qemu'` = 0 y la memoria disponible anotada en `runs/tiempos-reposo-20261208/carga.txt`). Resultado, sin adornos: **el criterio «tres veces seguidas» no se cumple.**
+
+| tanda | corridas | verdes | sin pantalla y sin foto | pantalla y sin JPEG | muertas por OOM |
+|---|---|---|---|---|---|
+| la de (d), 16:30 | 3 | 2 | 1 (17 líneas, 0 reinicios) | — | — |
+| A, 16:48 (`runs/tiempos-reposo-20261208/NOTA.md`) | 3 | 1 | — | **1** (pantalla 18,1 s, sin foto) | 1 |
+| B, 16:59 | 3 | 0 | 2 (28 y 71 líneas, 1 y 5 reinicios) | — | 1 |
+
+En las **nueve** corridas de hoy: **3 verdes, 3 sin pantalla y sin foto, 1 con pantalla y sin JPEG, 2 muertas por OOM**. Las dos muertas por OOM **no son del invitado**: QEMU termina con `código -9` y el `journalctl -k` nombra el PID que el núcleo mató por falta de memoria; van a la cuenta del anfitrión, no a una divergencia. De las tres que no llegan a la pantalla, las tres tienen la **misma firma medida** en el `qemu.log`: `grep -c S2REQ` = **0** y `grep -c CAIF` = **0** — la conversación con el sub-micro no empieza nunca —, mientras que un arranque bueno del mismo perfil deja `S2REQ high` → `CAIF micro -> CPU` → `EXP_READY high` y llega a la pantalla en **18,1 s** (`runs/d38-1qemu-20261208/b1/vm/qemu.log`, `S2REQ` = 2). Hay dos variantes del corte: el registro se para tras `sub-micro: primera medida disponible` **sin ningún reinicio** (17 líneas) o tras `sub-micro off data … cold` con **1** `watchdog expired` a 8 638 ms (28 líneas), y una tercera en la que, después del reinicio, el cargador vuelve con `Load Image WBI1 MODE#11 (RMEM kept)` y el vigilante **reinicia cada ~40 s** (5 reinicios: 20,3 / 62,9 / 102,6 / 143,6 s). Los tres «sin pantalla» de (a) con `hilos=2` (`b9`, `b11`, `b14`, con 2-3 reinicios cada uno) son el mismo desenlace. Es **D-39**; el mecanismo no está separado (no se ha medido si el invitado está parado o sólo lento: el test de tiempos no instrumenta el PC) y por eso entra con la evidencia y sin causa.
+
+**(D-38, medido aparte y con un solo QEMU.)** Seis arranques del mismo perfil, **de uno en uno** (`runs/d38-1qemu-20261208/medida.json`, con la carga del anfitrión anotada en cada uno: 3,62-7,95 y 2,7-4,0 GB disponibles): **6 de 6 con foto** (3,2-4,0 s, todas al primer intento), **los seis con el mismo último `zma0` = 127** y 5 de 6 con la pantalla de disparo a **18,1 s** clava. **El modo «pantalla y sin JPEG» de `b10`/`b13` no se reproduce con un QEMU (0 de 6)**, y el sexto arranque enseña por qué hay que mirar más de una cosa: `b0` no confirmó pantalla en 60 s (capturas negras) **pero disparó en 4,0 s**, su `PC` de la CPU0 avanzó de `0x4005274c` a `0x40049e9c` (el reposo del núcleo, el mismo valor que dejó la cámara en el volcado de §17.34) y la imagen volvió con brillo 9,3: **una captura negra no prueba un invitado parado**, es el monitor apagado de D-24/D-29. Lo que no está demostrado es por qué con dos QEMU el invitado deja de atender el disparo: no se ha medido ni la entrega de la tecla ni su consumo, así que **D-38 pasa a `ACOTADA` con el factor medido (2 de 16 con `hilos=2` contra 0 de 6 con uno) y el mecanismo sigue sin medir**. Cotas y esperas, otra vez, sin tocar.
+
+**(j) La auditoría del coordinador, dos corridas más de tiempos (14:16-14:21).** Para no dar por bueno el
+«no se cumple» de (i) sin comprobarlo, se repitieron las corridas desde fuera del subagente, con el
+`A6000_COMPLETO` de esta caché y sin ningún `qemu-system-arm` vivo antes de cada una:
+
+| corrida | carga (1/5/15 min) al empezar | resultado | detalle |
+|---|---|---|---|
+| 1 | 1,13 / 2,28 / 3,72 | **1 failed, 2 passed** en 183,6 s | el invariante de (d) otra vez: `sin pantalla` en 120 s |
+| 2 | 11,79 / 7,20 / 5,38 | **3 passed** en 29,8 s | pantalla y foto dentro de cota |
+
+El anfitrión no estaba libre en ninguna de las dos: en el momento de la corrida 2 había **dos `python3`
+ajenos** (PID 927606 al 99,6 % de CPU y 924623 con 861 MB) y `Swap:` **16 375 de 16 383 MB usados**, o sea
+la swap llena y 725 MB libres. Es la misma presión de memoria que mató dos QEMU por OOM en (i). Conclusión
+honesta: **la serie de tres verdes seguidas no está demostrada**, y las dos causas candidatas están
+medidas pero no separadas — (1) el atasco del invitado con `S2REQ=0`/`CAIF=0` antes de hablar con el
+sub-micro (**D-39**, que es del invitado o del arnés) y (2) la falta de memoria del anfitrión, que mata
+QEMU y alarga el arranque. Hasta que el anfitrión esté solo, la serie no se puede dar por buena.

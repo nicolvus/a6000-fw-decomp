@@ -1,0 +1,138 @@
+# 202 — El veneno del inventario, por bloque y sin trampa (D-06, T-C)
+
+# El 195 dejó la prueba de sensibilidad `A6K_REGFILE_VENENO`: con la variable puesta, un registro
+# que el invitado lee sin haberlo escrito nunca devuelve `0xFFFFFFFF` en vez de 0.  Sirvió para
+# saber que el valor de esos registros NO es inocuo (con todos envenenados la cámara arranca igual
+# y no dispara en 90 s), pero no para saber CUÁL lo decide: no había forma de envenenar un bloque.
+#
+# Este parche no cambia nada de lo que ve el invitado sin la variable.  Con ella:
+#   * `A6K_REGFILE_VENENO=1` sigue envenenando todos (idéntico al 195);
+#   * `A6K_REGFILE_VENENO=INICIO-FIN[,INICIO-FIN…][=VALOR]` envenena sólo esos rangos de PA, en
+#     hexadecimal y con el mismo criterio que la traza, con `0xffffffff` por omisión;
+#   * deja de exigir `estricto`: antes el veneno colgaba de `vigila` y cada tanda obligaba a
+#     arrancar con la trampa de MMIO armada (búsqueda lineal sobre 4096 parejas por acceso, 151 s
+#     de arranque frente a 18 s).  Así una tanda de bloques cabe en el tiempo de un arranque.
+#
+# Medido en `runs/tc-*` (informe §17.37): con qué bloque se queda el invitado sin disparar y cuáles
+# dan igual con 0 que con otro valor.
+--- a/qemu/hw/misc/cxd90014_regfile.c
++++ b/qemu/hw/misc/cxd90014_regfile.c
+@@ -109,11 +109,99 @@
+ }
+ 
+ /*
+- * D-06, prueba de sensibilidad (`A6K_REGFILE_VENENO=1`, sólo con `estricto`): un registro que el
+- * invitado **lee sin haber escrito nunca** devuelve `0xffffffff` en vez de 0.  No es un modelo: es el
+- * experimento que dice si los 357 registros que hoy se leen como 0 cambian algo.  Si la cámara sigue
+- * arrancando, abriendo el menú y disparando con el mismo tiempo, el invitado no ramifica por ellos.
++ * Prueba de sensibilidad de D-06 (`A6K_REGFILE_VENENO`): un registro que el invitado **lee sin
++ * haber escrito nunca** devuelve `0xffffffff` en vez de 0.  No es un modelo: es el experimento que
++ * dice si los registros que hoy se leen como 0 cambian algo.  Si la cámara sigue arrancando, abriendo
++ * el menú y disparando con el mismo tiempo, el invitado no ramifica por ellos.
++ *
++ *   `A6K_REGFILE_VENENO=1`                     envenena todos (lo que hacía el 195).
++ *   `A6K_REGFILE_VENENO=INICIO-FIN[=VALOR]…`   sólo esos rangos de PA, hexadecimales y separados por
++ *                                              comas; el valor por omisión es `0xffffffff`.
++ *
++ * Los rangos son el instrumento con el que se parte el inventario por bloques: qué bloque decide la
++ * conducta del invitado y cuáles dan igual (T-C de D-06).  Tampoco necesita `estricto`: antes el
++ * veneno colgaba de `vigila` y obligaba a arrancar con la trampa de MMIO armada, que es lo que hace
++ * caro (lineal sobre 4096 parejas) cualquier tanda.  Sólo se envenena lo que **no** está modelado:
++ * un registro escrito por el invitado sigue devolviendo lo escrito.
+  */
++typedef struct RFVeneno {
++    hwaddr ini, fin;
++    uint32_t val;
++} RFVeneno;
++
++static GArray *rf_veneno_rangos;
++static bool rf_veneno_todos;
++static bool rf_veneno_leido;
++
++static void rf_veneno_carga(void)
++{
++    const char *spec = getenv("A6K_REGFILE_VENENO");
++    g_auto(GStrv) it = NULL;
++
++    rf_veneno_leido = true;
++    if (!spec || !*spec || g_str_equal(spec, "0")) {
++        return;
++    }
++    if (g_str_equal(spec, "1")) {
++        rf_veneno_todos = true;
++        return;
++    }
++    rf_veneno_rangos = g_array_new(FALSE, TRUE, sizeof(RFVeneno));
++    it = g_strsplit(spec, ",", -1);
++    for (int i = 0; it[i]; i++) {
++        RFVeneno r = { .val = 0xffffffffu };
++        char *guion = strchr(it[i], '-');
++        char *igual;
++        uint64_t v64;
++
++        if (!guion) {
++            continue;                       /* una entrada sin rango no envenena nada */
++        }
++        igual = strchr(guion + 1, '=');
++        if (igual) {
++            *igual = 0;
++            if (qemu_strtou64(igual + 1, NULL, 0, &v64) < 0) {
++                continue;
++            }
++            r.val = (uint32_t)v64;
++        }
++        *guion = 0;
++        if (qemu_strtou64(it[i], NULL, 0, &v64) < 0) {
++            continue;
++        }
++        r.ini = v64 & ~3ULL;
++        if (qemu_strtou64(guion + 1, NULL, 0, &v64) < 0) {
++            continue;
++        }
++        r.fin = v64 | 3ULL;
++        if (r.fin < r.ini) {
++            continue;
++        }
++        g_array_append_val(rf_veneno_rangos, r);
++    }
++}
++
++/* `true` = este registro está envenenado y vale `*val`. */
++static bool rf_veneno(hwaddr w, uint32_t *val)
++{
++    if (!rf_veneno_leido) {
++        rf_veneno_carga();
++    }
++    if (rf_veneno_todos) {
++        *val = 0xffffffffu;
++        return true;
++    }
++    for (guint i = 0; rf_veneno_rangos && i < rf_veneno_rangos->len; i++) {
++        const RFVeneno *r = &g_array_index(rf_veneno_rangos, RFVeneno, i);
++
++        if (w >= r->ini && w <= r->fin) {
++            *val = r->val;
++            return true;
++        }
++    }
++    return false;
++}
++
+ static uint64_t rf_read(void *opaque, hwaddr off, unsigned size)
+ {
+     CXDRegfileState *s = opaque;
+@@ -121,8 +209,12 @@
+     gpointer crudo = g_hash_table_lookup(s->regs, GUINT_TO_POINTER((guint)w));
+     uint32_t v = GPOINTER_TO_UINT(crudo);
+ 
+-    if (!crudo && s->vigila && getenv("A6K_REGFILE_VENENO")) {
+-        v = 0xffffffffu;
++    if (!crudo) {
++        uint32_t veneno;
++
++        if (rf_veneno(w, &veneno)) {
++            v = veneno;
++        }
+     }
+     /*
+      * clkgen: CXD90014 clock generator blocks (kernel clk table
