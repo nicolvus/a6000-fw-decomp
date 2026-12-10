@@ -677,7 +677,8 @@ def busca_celda(s: K.Sesion, diario: Diario, desde: int = 0x80000000,
     return {"copias": copias, "patron": patron}
 
 
-def opciones_extra(carpeta: Path, objetivo: str, *, vigila: bool, acelera: bool) -> tuple[str, ...]:
+def opciones_extra(carpeta: Path, objetivo: str, *, vigila: bool, acelera: bool,
+                   backup_carga: Path | None = None) -> tuple[str, ...]:
     """Las opciones de `-M` y de traza de la corrida, en un sitio que se puede probar sin QEMU.
 
     D-43ak: `-accel tcg,thread=multi,tb-size=64` se puso por el solape de E/S de las ventanas 207
@@ -686,8 +687,15 @@ def opciones_extra(carpeta: Path, objetivo: str, *, vigila: bool, acelera: bool)
     **se pide** (`--acelera`) y no se hereda: una corrida con ventanas armadas tiene que poder
     disparar, o no mide el disparo.  El coste de no pedirla es memoria del anfitrión, no fidelidad.
     """
-    extra = ("-M", (f"sony-a6000,rtc-persist={carpeta / 'reloj.bin'},"
-                     f"submicro-mem={carpeta / 'micro.bin'}{objetivo}"),
+    # `backup-carga` (parche 211) hace que el modelo copie el `/setting/Backup.bin` del chip a la PA
+    # de su cabecera en **cada** encendido, como Loader3 (tema-06 §4).  Sin él, la reanudación
+    # caliente salta `stage 1` y la DDR conserva la copia del encendido anterior (D-43az).  Se pasa
+    # solo si se da el fichero: la palanca está apagada por omisión.
+    maquina = (f"sony-a6000,rtc-persist={carpeta / 'reloj.bin'},"
+               f"submicro-mem={carpeta / 'micro.bin'}{objetivo}")
+    if backup_carga is not None:
+        maquina += f",backup-carga={Path(backup_carga).resolve()}"
+    extra = ("-M", maquina,
              "-trace", "enable=a6k_lens_frame", "-D", str(carpeta / "qemu-trace.log"))
     if vigila and acelera:
         extra = (*extra, "-accel", "tcg,thread=multi,tb-size=64")

@@ -293,6 +293,10 @@ def prepara_nand(origen: Path, destino: Path, *, ajusta: dict[int, int] | None,
     nuevos = cambia_backup(datos, ajusta)
     leido = K.setting_escribe(destino, nuevos, "Backup.bin", salida=destino,
                               carpeta=carpeta / "escribe")
+    # los mismos bytes que quedan en el chip, para `-M ...,backup-carga=` (parche 211): así el modelo
+    # deja esa copia en la DDR en cada encendido, también cuando la reanudación caliente salta
+    # `stage 1` (D-43az)
+    (carpeta / "backup-chip.bin").write_bytes(nuevos)
     diario(fase="nand_ajustes", antes=antes, pedido={f"0x{p:X}": f"{v:#x}" for p, v in ajusta.items()},
            leido={k: v for k, v in leido.items() if k != "nand"},
            sha256_nand=hashlib.sha256(destino.read_bytes()).hexdigest())
@@ -402,6 +406,9 @@ def main(argv: list[str] | None = None) -> int:
                     help="arranque en frío (`warm-resume=off`): la DDR no conserva copias viejas de "
                          "libObj, pero el arranque completo tarda >240 s en esta NAND (medido el "
                          "13-12-2026, `build/emu435/autodisp/a1`)")
+    ap.add_argument("--backup-carga", type=Path,
+                    help="Backup del chip que el modelo copia a la DDR en cada encendido (palanca 211); "
+                         "por omisión, el que deja `--ajusta-nand` en CARPETA/backup-chip.bin")
     ap.add_argument("--libobj", type=Path, default=RAIZ / "build/cfw435/stage/files/lib/libObj.so")
     ap.add_argument("--rtc-vivo", action="store_true",
                     help="reloj del sub-micro vivo: sin asistente de fecha (D-33), de una pieza a "
@@ -435,7 +442,11 @@ def main(argv: list[str] | None = None) -> int:
                bytes=(carpeta / "reloj.bin").stat().st_size)
 
     # 2. la máquina, con las ventanas de la cadena armadas en caliente
-    extra = list(S.opciones_extra(carpeta, ",lens=ekit", vigila=True, acelera=False))
+    carga = a.backup_carga or (carpeta / "backup-chip.bin" if (carpeta / "backup-chip.bin").exists()
+                               else None)
+    res["backup_carga"] = str(carga) if carga else None
+    extra = list(S.opciones_extra(carpeta, ",lens=ekit", vigila=True, acelera=False,
+                                  backup_carga=carga))
     if a.frio:
         # `-global sony-a6000.warm-resume=off` **no** vale: el modelo contesta «invalid class
         # name» y sigue con su valor. Se añade a la cadena de `-M`.
