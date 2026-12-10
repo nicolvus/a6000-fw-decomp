@@ -1,5 +1,21 @@
 # Progreso — sistema de conocimiento Sony A6000
 
+## HUMO-435 — el humo completo sobre la NAND sellada, punto por punto (12-12-2026)
+
+Los seis puntos del humo de la 4.35 corridos sobre la NAND sellada que ya existía
+(`build/emu435/usb2/escalera.nand`, `ae9e8bb9…`, sin reinstalar): Min.SS 6/6 con el `pl_74` de la
+referencia y la tenue explicada como suelo `max(L, Tv)`; A→P con 343 capturas/11 estados y ningún `P`;
+Focus Bracket con un pulso = una toma (y la serie de 3 NO_VERIFICADA por D-43ao, con la orden de solo
+lectura que falta); Film por bytes con 0 diferencias y la cadena al paquete ya descomprimido (TPZL);
+menú y filas del CFW capturadas salvo la etiqueta `Focus Bracket` y sus opciones; y tres fríos sobre la
+NAND final directos a `WBI1` con el interruptor apagando. `humo.py` da 5/6 exactos y un punto sin medida
+por una restauración de snapshot (repetido en frío: 5601). Quedan NO_VERIFICADO el ISO fijo 25 600 (falta
+el id de Backup del ISO), la compensación de ISO de la tenue, la serie de 3 y las tramas `0x1D`.
+[Informe](../reports/humo-435-final-20261212.md). Próximo paso exacto: en la cámara y **solo lectura**,
+`sha256sum` + copia a la SD de `/usr/lib/libsdcom.so` y `/usr/lib/libScalarDaemon.so` y una toma con Focus
+Bracket = 3 leyendo la cola `0x7A0020` o el mensaje con `0x9502`, que es lo que cierra D-43ao; y localizar
+el id de Backup del ISO para abrir el brazo «ISO fijo 25 600» de `EMU-434-FALLOS`.
+
 ## G118 — modo monocromo real (02-12-2026)
 
 El B&W del Picture Profile deja de ser un efecto: el tipo 8 pasa a un id propio (`0x1b`) y el `switch` de Color Mode le

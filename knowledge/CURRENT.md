@@ -1,5 +1,12 @@
 # Estado actual — léeme primero
 
+> **El humo de la 4.35 está corrido sobre la NAND sellada (12-12-2026, medido).** `build/emu435/usb2/escalera.nand`
+> (`ae9e8bb9…`), sin reinstalar: Min.SS 6/6 con el `pl_74` de la referencia (la tenue es el suelo `max(L, Tv)`; ISO fijo
+> 25 600 `NO_VERIFICADO`, no hay id de Backup del ISO), A→P con 343 capturas/11 estados y ningún `P`, un pulso de Focus
+> Bracket = una toma (serie de 3 `NO_VERIFICADA`, D-43ao), Film por bytes con 0 diferencias y tres fríos directos a `WBI1`
+> con el interruptor apagando. `humo.py`: 5/6 exactos + `clara-off` sin medida por el snapshot (repetido en frío: 5601).
+> [Informe](reports/humo-435-final-20261212.md) · PENDIENTES `EMU-434-FALLOS`.
+
 > **Focus Bracket: el pulso ejecuta portón, sitio y emisor; el consumidor `0x3100:0x750a` no está en los bytes (12-12-2026).**
 > Medido sin la aceleración de las ventanas (D-43ak cerrada: era `-accel tcg,thread=multi,tb-size=64`): un pulso ejecuta
 > `libObj` `0x67DBF0` (48 búsquedas), el sitio `0x67DD58` (10) y el emisor `0x67B4B0` (38); 2 pulsos = 2 JPEG

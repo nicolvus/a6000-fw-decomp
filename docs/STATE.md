@@ -1,3 +1,17 @@
+> **El humo de la 4.35, cerrado sobre la NAND sellada que ya existía (12-12-2026, medido).** Seis puntos sobre
+> `build/emu435/usb2/escalera.nand` (sha256 `ae9e8bb9…`), **sin reinstalar** (una instalación son ~23 min y ya estaba):
+> Min.SS **6/6** con el `pl_74` de la referencia (clara `0x15E1`→`0x16F7`→`0x19F7`; tenue `0x10A4`→`0x16F7`→`0x19F7`) y la
+> tenue explicada como el **suelo `max(L, Tv)`** que es —1/125 pide +6,32 EV de ISO (cabe en 25 600), 1/1000 +9,32 EV
+> (topa y subexpone ≈1,3 EV)—, con el brazo «ISO fijo 25 600» **NO_VERIFICADO** porque no hay id de Backup del ISO
+> (`AE-EMU-ISO`); el icono de modo en A **343 capturas, 11 estados y ningún `P`**; Focus Bracket **un pulso = una toma**
+> (2 pulsos = 2 `S2REQ`/2 JPEG, 0 tramas `0x1D`) y la serie de 3 **NO_VERIFICADA** por D-43ao; Film por bytes **0
+> diferencias** (`i16[41][9]` de `viewUnified2.so+0x7D7FA0` frente a `receta_gui(orden())`, y los 738 B están una vez en el
+> `nflasha15` del paquete ya descomprimido) con las etiquetas de las filas del CFW en su `string_english.uxc`; menú y filas
+> del CFW **en pantalla** salvo la etiqueta de `Focus Bracket` y sus opciones (el arnés se desfasa una fila con el repintado
+> de ~1 s); y **tres fríos sobre la NAND final directos a `WBI1` con el interruptor apagando** en los tres. `humo.py`: 5/6
+> exactos y `clara-off` **sin medida** por una restauración de snapshot que no llegó al userland (repetido en frío da 5601 =
+> referencia; la referencia no se toca). Informe [humo-435-final-20261212](../reports/humo-435-final-20261212.md).
+
 > **Focus Bracket: el pulso emite el pedido y nadie contesta (12-12-2026, medido).** Con la palanca `207` y **sin**
 > `-accel tcg,thread=multi,tb-size=64` (D-43ak, hoy cerrada: era la opción, no el invitado), un pulso de 1500 ms ejecuta
 > el portón `libObj` `0x67DBF0` (48 búsquedas de instrucción = 2 vueltas con 2 pulsos), el sitio inmediato `0x67DD58`
