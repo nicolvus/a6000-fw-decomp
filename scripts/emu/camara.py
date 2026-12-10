@@ -166,21 +166,24 @@ def pon_en_ram(sesion, pid: int, valor: bytes, *, base: int = BASE_BACKUP) -> di
     checksum `Data_CalChecksum` recalculado dentro del modelo. Antes se probó con el gdbstub: el byte
     entraba igual, pero el invitado se quedaba atascado al desenganchar (D-26).
 
-    Solo escribe propiedades de **1 B**; se valida contra el Backup antes de mandar nada, y el
-    resultado se comprueba leyendo la RAM (`pmemsave`), no se da por hecho.
+    Se admiten ajustes de **1, 2, 4 y 8 B** (el parche `211`, que generaliza la escritura de `181`:
+    el periodo del tick del autodisparador `0x010708FF` mide 4 B y `0x0028000F`, 8 B).  El tamaño
+    que se manda tiene que ser el que declara la tabla del Backup; se valida contra el Backup antes
+    de mandar nada, y el resultado se comprueba leyendo la RAM (`pmemsave`), no se da por hecho.
     """
     import struct as _struct
 
-    if len(valor) != 1:
-        return {"ok": False, "error": f"solo se escriben ajustes de 1 B ({len(valor)} B)"}
+    if len(valor) not in (1, 2, 4, 8):
+        return {"ok": False, "error": f"tamaños admitidos: 1, 2, 4 u 8 B (llegaron {len(valor)} B)"}
     b = lector_backup(sesion, base)
     entrada = b.entrada(pid)
     if entrada is None:
         return {"ok": False, "error": f"el Backup no tiene 0x{pid:X}"}
     _, ptr = _struct.unpack_from("<HI", b.d, entrada)
     tam = ptr >> 24
-    if tam != 1:
-        return {"ok": False, "error": f"0x{pid:X} mide {tam if tam not in (0, 0xFF) else '?'} B, no 1 B"}
+    if tam != len(valor):
+        return {"ok": False, "error": f"0x{pid:X} mide {tam if tam not in (0, 0xFF) else '?'} B, "
+                                      f"no {len(valor)} B"}
     antes = b.get(pid)
     orden = f"qom-set /machine backup {pid:X}={valor.hex()}"
     salida = sesion.hmp(orden)
