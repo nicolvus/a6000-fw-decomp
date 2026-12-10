@@ -63,7 +63,7 @@ def main() -> int:
         fila = {"n": i}
         try:
             # espera por condición (el cargador escribe la línea cuando ha elegido imagen), no por reloj fijo
-            _espera(lambda: "LD3:" in s.qemu_log(), tope=a.tope)
+            _espera(lambda s=s: "LD3:" in s.qemu_log(), tope=a.tope)
             time.sleep(20)                      # que el invitado pinte la pantalla de disparo
             log = s.qemu_log().splitlines()
             fila["segundos"] = round(time.time() - t0, 1)

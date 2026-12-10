@@ -54,8 +54,7 @@ def main() -> int:
     carpeta = a.carpeta.resolve()          # QEMU abre el monitor con esta ruta: absoluta o nada
     carpeta.mkdir(parents=True, exist_ok=True)
     res: dict = {"nand": str(a.nand), "carpetas": {}, "ajustes": {}}
-    with bloqueo():
-        with Camara(carpeta, sd=True, nand=a.nand, arranque=170, lente=None, sonda_lente=False) as c:
+    with bloqueo(), Camara(carpeta, sd=True, nand=a.nand, arranque=170, lente=None, sonda_lente=False) as c:
             res["listo"] = {"dialogos": c.listo(), "ocr": c.pantalla_final[:300], "ok": c.pantalla_ok,
                             "segundos": c.tiempos.get("arranque_s")}
             png, txt = c.abre_menu(espera=15)
