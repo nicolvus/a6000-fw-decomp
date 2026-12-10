@@ -1,0 +1,650 @@
+{
+  "decision": "handoff_attempted",
+  "loader_rc": 0,
+  "handoff_vector": 2147820476,
+  "handoff_entered": 2147820476,
+  "resume_instruction_bytes": "0410a0e3",
+  "unaligned_vector": false,
+  "sections_restored": 1164,
+  "restored_bytes": 172998656,
+  "restored_sha256": "756661f9479d4ad0e73a92e69f5f1467d4d3c2bd92373eb32a84af7c84de7eef",
+  "sector_reads": [
+    [
+      0,
+      1
+    ],
+    [
+      82531,
+      73
+    ]
+  ],
+  "software_ldec_error": null,
+  "resume_probe": {
+    "instructions_reached": 756480,
+    "next_pc": 1074048024,
+    "stop_reason": "unsupported_soc_register",
+    "soc_accesses": [
+      {
+        "operation": "write",
+        "address": 4160758016,
+        "size": 4,
+        "value": 0
+      },
+      {
+        "operation": "write",
+        "address": 4160758024,
+        "size": 4,
+        "value": 0
+      },
+      {
+        "operation": "write",
+        "address": 4160758028,
+        "size": 4,
+        "value": 0
+      },
+      {
+        "operation": "read",
+        "address": 4160758020,
+        "size": 4,
+        "value": 0
+      },
+      {
+        "operation": "write",
+        "address": 4160758020,
+        "size": 4,
+        "value": 37748736
+      },
+      {
+        "operation": "write",
+        "address": 4160759676,
+        "size": 4,
+        "value": 255
+      },
+      {
+        "operation": "read",
+        "address": 4160759676,
+        "size": 4,
+        "value": 255
+      },
+      {
+        "operation": "read",
+        "address": 4160759676,
+        "size": 4,
+        "value": 0
+      },
+      {
+        "operation": "write",
+        "address": 4160759600,
+        "size": 4,
+        "value": 0
+      },
+      {
+        "operation": "write",
+        "address": 4160758304,
+        "size": 4,
+        "value": 4294967295
+      },
+      {
+        "operation": "write",
+        "address": 4160749580,
+        "size": 4,
+        "value": 65535
+      },
+      {
+        "operation": "read",
+        "address": 4160749568,
+        "size": 4,
+        "value": 0
+      },
+      {
+        "operation": "write",
+        "address": 4160749568,
+        "size": 4,
+        "value": 1
+      },
+      {
+        "operation": "read",
+        "address": 4064293132,
+        "size": 4,
+        "value": 0
+      },
+      {
+        "operation": "write",
+        "address": 4160758016,
+        "size": 4,
+        "value": 1
+      },
+      {
+        "operation": "write",
+        "address": 4069609540,
+        "size": 4,
+        "value": 16
+      },
+      {
+        "operation": "write",
+        "address": 4064288768,
+        "size": 4,
+        "value": 0
+      },
+      {
+        "operation": "write",
+        "address": 4064288772,
+        "size": 4,
+        "value": 17
+      },
+      {
+        "operation": "write",
+        "address": 4064288768,
+        "size": 4,
+        "value": 2147483666
+      },
+      {
+        "operation": "write",
+        "address": 4064288776,
+        "size": 4,
+        "value": 500500
+      },
+      {
+        "operation": "write",
+        "address": 4160751156,
+        "size": 4,
+        "value": 305419896
+      },
+      {
+        "operation": "write",
+        "address": 4160751156,
+        "size": 4,
+        "value": 2271560481
+      },
+      {
+        "operation": "write",
+        "address": 4160751144,
+        "size": 4,
+        "value": 0
+      },
+      {
+        "operation": "write",
+        "address": 4160751152,
+        "size": 4,
+        "value": 1
+      },
+      {
+        "operation": "write",
+        "address": 4160751140,
+        "size": 4,
+        "value": 500000
+      },
+      {
+        "operation": "write",
+        "address": 4160751144,
+        "size": 4,
+        "value": 64265
+      },
+      {
+        "operation": "write",
+        "address": 4064288768,
+        "size": 4,
+        "value": 2147487762
+      },
+      {
+        "operation": "read",
+        "address": 4064293120,
+        "size": 4,
+        "value": 4144
+      },
+      {
+        "operation": "write",
+        "address": 4064293120,
+        "size": 4,
+        "value": 0
+      },
+      {
+        "operation": "write",
+        "address": 4064293124,
+        "size": 4,
+        "value": 17
+      },
+      {
+        "operation": "write",
+        "address": 4064293120,
+        "size": 4,
+        "value": 4145
+      },
+      {
+        "operation": "write",
+        "address": 4069523496,
+        "size": 4,
+        "value": 262144
+      },
+      {
+        "operation": "write",
+        "address": 4069523512,
+        "size": 4,
+        "value": 65536
+      },
+      {
+        "operation": "write",
+        "address": 4069523512,
+        "size": 4,
+        "value": 1048576
+      },
+      {
+        "operation": "read",
+        "address": 4068474880,
+        "size": 4,
+        "value": 1
+      },
+      {
+        "operation": "write",
+        "address": 4068474880,
+        "size": 4,
+        "value": 0
+      },
+      {
+        "operation": "write",
+        "address": 4160759600,
+        "size": 4,
+        "value": 0
+      },
+      {
+        "operation": "read",
+        "address": 4068474884,
+        "size": 4,
+        "value": 1
+      },
+      {
+        "operation": "write",
+        "address": 4068474884,
+        "size": 4,
+        "value": 0
+      },
+      {
+        "operation": "write",
+        "address": 4160759600,
+        "size": 4,
+        "value": 0
+      },
+      {
+        "operation": "write",
+        "address": 4160753920,
+        "size": 4,
+        "value": 65535
+      },
+      {
+        "operation": "write",
+        "address": 4160753924,
+        "size": 4,
+        "value": 0
+      },
+      {
+        "operation": "write",
+        "address": 4160753928,
+        "size": 4,
+        "value": 4096
+      },
+      {
+        "operation": "write",
+        "address": 4160753932,
+        "size": 4,
+        "value": 536870912
+      },
+      {
+        "operation": "write",
+        "address": 4160753936,
+        "size": 4,
+        "value": 4198236162
+      },
+      {
+        "operation": "write",
+        "address": 4160753940,
+        "size": 4,
+        "value": 3758097411
+      },
+      {
+        "operation": "write",
+        "address": 4160753944,
+        "size": 4,
+        "value": 255
+      },
+      {
+        "operation": "write",
+        "address": 4160753948,
+        "size": 4,
+        "value": 3221226240
+      },
+      {
+        "operation": "write",
+        "address": 4160753664,
+        "size": 4,
+        "value": 1
+      },
+      {
+        "operation": "write",
+        "address": 4160749828,
+        "size": 4,
+        "value": 240
+      },
+      {
+        "operation": "write",
+        "address": 4160749824,
+        "size": 4,
+        "value": 1
+      },
+      {
+        "operation": "read",
+        "address": 4064293132,
+        "size": 4,
+        "value": 0
+      },
+      {
+        "operation": "write",
+        "address": 4064292864,
+        "size": 4,
+        "value": 0
+      },
+      {
+        "operation": "write",
+        "address": 4064292868,
+        "size": 4,
+        "value": 17
+      },
+      {
+        "operation": "write",
+        "address": 4064292864,
+        "size": 4,
+        "value": 0
+      },
+      {
+        "operation": "write",
+        "address": 4064292868,
+        "size": 4,
+        "value": 17
+      },
+      {
+        "operation": "write",
+        "address": 4064292864,
+        "size": 4,
+        "value": 258
+      },
+      {
+        "operation": "write",
+        "address": 4064292872,
+        "size": 4,
+        "value": 10000
+      },
+      {
+        "operation": "write",
+        "address": 4064292864,
+        "size": 4,
+        "value": 4354
+      },
+      {
+        "operation": "read",
+        "address": 4064293132,
+        "size": 4,
+        "value": 1
+      },
+      {
+        "operation": "write",
+        "address": 4160759600,
+        "size": 4,
+        "value": 0
+      },
+      {
+        "operation": "write",
+        "address": 4160759600,
+        "size": 4,
+        "value": 0
+      },
+      {
+        "operation": "write",
+        "address": 4160759600,
+        "size": 4,
+        "value": 0
+      },
+      {
+        "operation": "read",
+        "address": 4064293132,
+        "size": 4,
+        "value": 2
+      },
+      {
+        "operation": "read",
+        "address": 4064293132,
+        "size": 4,
+        "value": 3
+      },
+      {
+        "operation": "read",
+        "address": 4064293132,
+        "size": 4,
+        "value": 4
+      },
+      {
+        "operation": "read",
+        "address": 4064293132,
+        "size": 4,
+        "value": 5
+      },
+      {
+        "operation": "read",
+        "address": 4064293132,
+        "size": 4,
+        "value": 6
+      },
+      {
+        "operation": "read",
+        "address": 4064293132,
+        "size": 4,
+        "value": 7
+      },
+      {
+        "operation": "read",
+        "address": 4064293132,
+        "size": 4,
+        "value": 8
+      },
+      {
+        "operation": "read",
+        "address": 4064293132,
+        "size": 4,
+        "value": 9
+      },
+      {
+        "operation": "read",
+        "address": 4064293132,
+        "size": 4,
+        "value": 10
+      },
+      {
+        "operation": "read",
+        "address": 4064293132,
+        "size": 4,
+        "value": 11
+      },
+      {
+        "operation": "read",
+        "address": 4064293132,
+        "size": 4,
+        "value": 12
+      },
+      {
+        "operation": "read",
+        "address": 4064293132,
+        "size": 4,
+        "value": 13
+      },
+      {
+        "operation": "read",
+        "address": 4064293132,
+        "size": 4,
+        "value": 14
+      },
+      {
+        "operation": "read",
+        "address": 4064293132,
+        "size": 4,
+        "value": 15
+      },
+      {
+        "operation": "read",
+        "address": 4064293132,
+        "size": 4,
+        "value": 16
+      },
+      {
+        "operation": "read",
+        "address": 4064293132,
+        "size": 4,
+        "value": 17
+      },
+      {
+        "operation": "read",
+        "address": 4064293132,
+        "size": 4,
+        "value": 18
+      },
+      {
+        "operation": "read",
+        "address": 4064293132,
+        "size": 4,
+        "value": 19
+      },
+      {
+        "operation": "read",
+        "address": 4064293132,
+        "size": 4,
+        "value": 20
+      },
+      {
+        "operation": "read",
+        "address": 4064293132,
+        "size": 4,
+        "value": 21
+      },
+      {
+        "operation": "read",
+        "address": 4064293132,
+        "size": 4,
+        "value": 22
+      },
+      {
+        "operation": "read",
+        "address": 4064293132,
+        "size": 4,
+        "value": 23
+      },
+      {
+        "operation": "read",
+        "address": 4064293132,
+        "size": 4,
+        "value": 24
+      },
+      {
+        "operation": "read",
+        "address": 4064293132,
+        "size": 4,
+        "value": 25
+      },
+      {
+        "operation": "read",
+        "address": 4064293132,
+        "size": 4,
+        "value": 26
+      },
+      {
+        "operation": "read",
+        "address": 4064293132,
+        "size": 4,
+        "value": 27
+      },
+      {
+        "operation": "read",
+        "address": 4064293132,
+        "size": 4,
+        "value": 28
+      },
+      {
+        "operation": "write",
+        "address": 4160759728,
+        "size": 4,
+        "value": 2151192544
+      },
+      {
+        "operation": "write",
+        "address": 4160759728,
+        "size": 4,
+        "value": 2151192576
+      },
+      {
+        "operation": "write",
+        "address": 4160759600,
+        "size": 4,
+        "value": 0
+      },
+      {
+        "operation": "write",
+        "address": 4160759728,
+        "size": 4,
+        "value": 2151127264
+      },
+      {
+        "operation": "write",
+        "address": 4160759600,
+        "size": 4,
+        "value": 0
+      }
+    ],
+    "soc_state": {
+      "gic_distributor_enabled": true,
+      "gic_cpu_interface": 1,
+      "gic_priority_mask": 240,
+      "gic_irq_enable": [
+        65535,
+        0,
+        4096,
+        536870912,
+        4198236162,
+        3758097411,
+        255,
+        3221226240
+      ],
+      "timer_control": [
+        4354,
+        4145
+      ],
+      "timer_compare": [
+        10000,
+        0
+      ],
+      "watchdog_control": 2147487762,
+      "reset_request_enabled": true,
+      "pcie_clock_disable_masks": {
+        "40": 262144,
+        "56": 1114112
+      },
+      "avb_clock_registers": {
+        "0": 0,
+        "4": 0
+      }
+    },
+    "unsupported_soc_access": {
+      "operation": "write",
+      "address": 4160757504,
+      "size": 4,
+      "value": 131073
+    },
+    "mmu_bridge": {
+      "identity_descriptor": 2147554386,
+      "from_pc": 2147820676,
+      "to_pc": 1074078880
+    },
+    "kernel_resume": {
+      "virtual_entry": 1074078880,
+      "expected_return": 1074078260,
+      "return_pc": 1074078260,
+      "return_r0": 0
+    },
+    "memory_fault": null
+  }
+}

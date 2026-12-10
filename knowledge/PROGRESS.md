@@ -494,6 +494,23 @@ visualizar». Se conservaron PID y hora de inicio entre las lecturas. En PLAY se
 contrastar, con el mismo MP4, el tiempo solicitado, el límite de la pista y la rama que
 produjo el retorno. [Transcripción](../reports/evidence/film-pb1-sector31-camara-20261126/2-graba-reproduce.txt).
 
+## Arnés G22 — cierre de la VM medido en QEMU (26-11-2026)
+
+El cierre dejaba de terminar tras `/salir` (2 ciclos medidos, 180 s agotados) por una fase sin tope
+(el drenado de AVQ avanzaba 20 M de instrucciones por mensaje: 0,602 s medidos con el av-cam real) y
+cuatro esperas sin plazo (`wait` de QEMU, `join` del consumidor, `puente_listo` y `cierra`). Ahora el
+cierre escribe una línea por fase con segundos y `qsize`, pone tope a todas las esperas (guardar 90 s,
+QEMU 30 s→SIGKILL, consumidor 8 s, puente 8 s), para el reloj antes de drenar y no avanza por mensaje;
+un tope agotado imprime `cierre: FALLO` y sale con rc 1. `lanzador.parar()` ya no lanza: escala a
+SIGKILL y devuelve qué pasó. Medido en QEMU con perfiles propios: **5 de 5 ciclos con rc=0 y cierre de
+8,0 s (7,4 s en `guardar`)**, estado de ~123 MB íntegro, sin QEMU del perfil ni `core`; ciclo extra por
+el lanzador con `parar()` sin excepción. Límites: `qsize=0` en los seis cierres (no se midió el drenado
+con backlog AVQ en QEMU) y el `-11`/245 de G22-ARR3 no se reprodujo ni se descartó. Además, el paquete
+privado ya transporta el código: `artefactos/codigo-harness.patch` (3c26da40..b5dbe1b8) con su fila en
+`SHA256SUMS`, base fijada en `MANIFIESTO.md`, instalación limpia verificada (74 pasan, 7 saltan) y
+publicado en `nicolvus/a6000-handoff-context`, rama `harness/arnes-completo`.
+
+
 ## FILM-PB-1 — causa raíz FBM y arreglo identificado (26-11-2026)
 
 ### FILM-PB-1 — revisión y corrección del diagnóstico físico (26-11-2026)
@@ -2866,3 +2883,97 @@ su arranque, y las cotas y esperas no se han tocado en ninguna de las nueve corr
 **con el instrumento** (PC de las cuatro CPU a 60 s y 70 s, y el contador de instrucciones del invitado si se puede) para
 decidir si D-39 es lentitud del anfitrión o un atasco del invitado; con eso D-39 pasa a ACOTADA o a causa medida. (3) No
 medir tiempos con la swap llena: el OOM mata el QEMU y el rojo es del anfitrión.
+
+**26-11-2026 — tanda Codex/Vibe aislada del coordinador activo.** Cinco worktrees: cierre del consumidor del puente y contratos offline de USB a PC, visor, CAM_INFO y MR/panorámica. La integración conserva abiertos los criterios de equivalencia en QEMU; no se usó cámara ni se publicó. Informes: [cierre](../docs/gui/g22-cierre-seguro.md), [USB](../docs/gui/g22-usb-pc-contrato.md), [visor](../docs/gui/g22-visor-contrato.md), [captura](../docs/gui/g22-captura-barrera-contrato.md), [dial](../docs/gui/g22-dial-mr-panoramica-contrato.md). IDs y criterios en PENDIENTES; las comprobaciones estáticas no demuestran captura ni equivalencia física.
+
+
+26-11-2026: integración HTTP/FIFO revisada para entrega en a6000-handoff-context, harness/arnes-completo. Tres fugas de arranque corregidas y orden/backpressure LIVE probado en C. Las medidas reales detectan bloqueo de cierre después de guardar; no se declara resuelto G22-ARR3. EVF queda pendiente de corrección ABI antes de medir.
+
+## 27-11-2026 — integración del arnés y comprobación de cierre (G22-ARR3)
+
+Integrada la entrega Vibe `48e65505` con el árbol del paquete privado
+`37cbda5f`, que ya incluía el cierre acotado de QEMU y del consumidor AVQ.
+La autoprueba de `POST /salir` exige HTTP 200, salida 0 sin escalada, puerto
+cerrado y un snapshot sustituido y no vacío. La regresión simula fallo HTTP,
+salida 245, snapshot anterior y snapshot vacío.
+
+**Próximo paso del arnés:** repetir el arranque, `POST /salir` y la restauración con
+av-cam activo y `PYTHONFAULTHANDLER=1`, y registrar el código de salida y si se
+reemplazó el snapshot en cada ciclo para evaluar el SIGSEGV intermitente.
+
+## 27-11-2026 — WBI del arnés, Loader3 hasta el vector del kernel
+
+El lector ejecuta las rutinas de Loader3 3.21 sobre `nflasha5` local, con el
+LDEC modelado por fwtool. Restauró el WBI Sony (1164 secciones) y alcanzó
+`0x800523bc`, cuyos bytes coinciden con el kernel original. Los 11 controles
+cubren aceptación, rechazo y salto. Sigue pendiente el ciclo integrado.
+
+**Próximo paso WBI:** conectar el escritor nativo de `cxd_create_warmbootimage`
+(`0x4004be04`) a una partición virtual y medir sus escrituras. Seguir desde
+`0x800523bc` conservando la RAM cargada. [Informe](../docs/gui/g22-wbi-loader3.md).
+
+## 27-11-2026 — escritor WBI y primera escritura de reanudación en PL310
+
+El despachador y escritor nativos del kernel 3.21 escriben en un `nflasha5`
+virtual: `invl`, páginas y tabla, `WBI0`. Loader3 restaura las ocho páginas de
+prueba. `pm_finish` aislado cambia el sector 0 a `WBI1` con el mismo contenido.
+Los cortes intermedios dejan `invl`. Tanto la imagen creada como la de fábrica
+alcanzan en Cortex-A9 la instrucción `0x8004fbfc`, que intenta deshabilitar
+PL310 por `0xf8002100`.
+
+**Próximo paso WBI:** modelar el controlador PL310 con el protocolo de
+`mach-cxd90014/pl310.S` y continuar la traza desde esa instrucción, comparando
+la imagen de fábrica con la producida por el escritor. Falta suspender una
+sesión Sony real en el arnés y recuperarla. [Informe](../docs/gui/g22-wbi-loader3.md).
+
+## 27-11-2026 — WBI, retorno nativo del marco de suspensión
+
+El banco ejecuta `cxd90014_cpu_suspend` hasta la llamada al escritor. El WBI
+nuevo restaura las 15 páginas de prueba, conserva el SHA-256 del estado y el
+kernel retorna al llamador con MMU activa y r0=0. PL310 y SCU tienen un modelo
+de registros para este tramo. El WBI de fábrica encuentra una excepción en
+la transición MMU con identidad XN. Con el puente experimental de las dos
+instrucciones precargadas vuelve a `0x40052234` y se detiene al leer
+`0xf240310c` (temporizador 1).
+
+**Próximo paso WBI:** modelar el contador de ese temporizador y continuar
+el WBI de fábrica por la reanudación del kernel. Queda integrar una sesión Sony
+real en el arnés, capturarla al suspender y verificar el espacio de usuario
+restaurado. [Informe](../docs/gui/g22-wbi-loader3.md).
+
+## 27-11-2026 — WBI de fábrica, syscore y solicitud de CPU1
+
+El modelo ejecuta la reanudación del kernel Sony más allá de temporizador 1,
+watchdogs, puertas PCIe/AVB, restauración del GIC y reinicio del tick. A las
+756 480 instrucciones se observa SGI 1 hacia CPU1 (`0xf8001f00`,
+`0x00020001`). El límite ahora es la ejecución secundaria.
+
+**Próximo paso WBI:** ejecutar el arranque de CPU1 al recibir SGI 1, con
+RAM compartida, GIC CPU I/F y el acuse nativo de `pen_release`. Verificar que
+el núcleo principal sale de `boot_secondary` y que continúa la reanudación.
+[Informe](../docs/gui/g22-wbi-loader3.md).
+
+## 27-11-2026 — WBI de fábrica, acuse de CPU1 y máscara online
+
+Dos Cortex-A9 comparten el mismo respaldo de RAM. CPU1 recibe la SGI de
+arranque, ejecuta el almacenamiento `pen_release=-1` y CPU0 retorna desde
+`boot_secondary` con r0=0. CPU1 ejecuta `set_cpu_online` y la máscara llega
+a 3. El banco detiene CPU1 ahí. CPU0 continúa hasta `IPI_RESCHEDULE`
+(`0x00020003` a `0xf8001f00`).
+
+**Próximo paso WBI:** continuar CPU1 al estado activo e implementar la
+entrega de la SGI 3 al manejador IRQ nativo. Seguir CPU0 hacia la reanudación
+del espacio de usuario y mantener la verificación de los casos de cámara.
+[Informe](../docs/gui/g22-wbi-loader3.md).
+
+## 27-11-2026 — WBI de fábrica, IRQ de replanificación y espera de CPU0
+
+Dos SGI 3 de CPU0 entran en el vector `0xffff0018` de CPU1, con ACK y
+EOI de ID 3 y vuelta nativa a los contextos interrumpidos en `0x40283a08`
+y `0x40283a10`. Entre ambas, CPU1 configura el canal 2 del temporizador
+compartido con comparación 10000. CPU0 llega a `wfi` en `0x40049e98`
+con el canal 0 programado. [Traza](../reports/evidence/g22-wbi-reschedule-20261127/stock-reschedule.json).
+
+**Próximo paso WBI:** desencadenar la IRQ del temporizador según el reloj
+modelado y seguir el kernel hacia la recuperación de una sesión Sony.
+Aún queda cotejar en cámara las variantes del ciclo completo.

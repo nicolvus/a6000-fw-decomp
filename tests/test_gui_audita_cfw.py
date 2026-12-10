@@ -166,6 +166,7 @@ def test_etapa_arranque_orquesta_overlay_y_comparacion(tmp_path: Path, monkeypat
                 "im_exit": False, "qemu_murio": False, "menu_abre": True, "error": "", "coste_s": 1.0,
                 "live_log": str(salida / "x.log")}
 
+    monkeypatch.setattr(A, "artefactos_arranque", list)
     monkeypatch.setattr(A, "sesion_arranque", falsa_sesion)
     monkeypatch.setattr(A, "base_sony", lambda *a, **k: {"pngs": {"menu": str(base_png)}, "metricas": {}})
     monkeypatch.setattr(A, "compara_png", lambda *a, **k: {"comparable": True, "fraccion_distinta": 0.1,

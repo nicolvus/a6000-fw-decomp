@@ -13,7 +13,7 @@
 436e83b4  0320       movne r0, #3
 436e83b6  0020       moveq r0, #0
 436e83b8  10bd       pop {r4, pc}
-436e83ba  00bf       nop 
+436e83ba  00bf       nop
 436e83bc  8c1f       subs r4, r1, #6
 436e83be  9000       lsls r0, r2, #2
 436e83c0  034b       ldr r3, [pc, #0xc]  ; lit[436e83d0]=0x901f66

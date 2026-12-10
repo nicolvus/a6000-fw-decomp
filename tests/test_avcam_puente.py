@@ -164,3 +164,38 @@ def test_la_vm_de_colas_sirve_para_responder_la_peticion_dataflow(request: pytes
         time.sleep(0.05)
     assert [x for x in salida if x.startswith(b"Q ")]
     assert len(montajes) == 1
+
+
+@pytest.mark.parametrize("tam", ["0", "0000"])
+def test_desde_invitado_entrega_mensaje_sin_cuerpo(tam, monkeypatch):
+    'Una orden AVQ de tamaño cero sigue siendo una orden y debe llegar a su cola.'
+    import threading
+    from types import SimpleNamespace
+
+    p = pytest.importorskip("puente")
+    escritos = []
+    entregados = []
+    vm = SimpleNamespace(
+        malloc=lambda _tam: 0x1000,
+        uc=SimpleNamespace(mem_write=lambda direccion, datos: escritos.append((direccion, datos))),
+        msz={},
+    )
+    pu = p.Puente.__new__(p.Puente)
+    pu.cerrojo, pu.vm, pu.n_in, pu.ae = threading.Lock(), vm, 0, None
+    pu._anota = lambda **_datos: None
+    pu._avanza = lambda: None
+    monkeypatch.setattr(p.L, "entrega", lambda recibido, qid, ptr: entregados.append((recibido, qid, ptr)))
+
+    pu.desde_invitado(f"30001 {tam} 000000000000000000000000 ")
+
+    assert entregados == [(vm, 0x30001, 0x100C)]
+    assert vm.msz == {0x100C: 0}
+    assert escritos[0] == (0x1000, bytes(12))
+    assert pu.n_in == 1
+
+
+def test_desde_invitado_rechaza_cuerpo_ausente_si_tamano_no_es_cero():
+    p = pytest.importorskip("puente")
+    pu = p.Puente.__new__(p.Puente)
+    with pytest.raises(ValueError):
+        pu.desde_invitado("30001 1 000000000000000000000000 ")

@@ -1,0 +1,140 @@
+{
+  "writer_entry": 1077395216,
+  "saved_stack_physical": 2155798432,
+  "writer_rc": 0,
+  "captured_sha256": "f72cad40e1c497381c3904a8df9b94af19ca9dd77dc2563a23dacfaed0914472",
+  "writes": [
+    {
+      "sector": 0,
+      "count": 512,
+      "magic": "invl"
+    },
+    {
+      "sector": 512,
+      "count": 512,
+      "magic": null
+    },
+    {
+      "sector": 0,
+      "count": 1,
+      "magic": "WBI0"
+    }
+  ],
+  "nflasha5_sha256": "38106366ada029d99e0433810d9d77a2f3d0e565400f7f81a67df426bfe833a4",
+  "loader": {
+    "decision": "handoff_attempted",
+    "loader_rc": 0,
+    "handoff_vector": 2147820468,
+    "handoff_entered": 2147820468,
+    "resume_instruction_bytes": "0310a0e3",
+    "unaligned_vector": false,
+    "sections_restored": 15,
+    "restored_bytes": 61440,
+    "restored_sha256": "f72cad40e1c497381c3904a8df9b94af19ca9dd77dc2563a23dacfaed0914472",
+    "sector_reads": [
+      [
+        0,
+        1
+      ],
+      [
+        647,
+        1
+      ]
+    ],
+    "software_ldec_error": null,
+    "resume_probe": {
+      "instructions_reached": 3500,
+      "next_pc": 1081933828,
+      "stop_reason": "instruction_limit",
+      "soc_accesses": [
+        {
+          "operation": "write",
+          "address": 4160758016,
+          "size": 4,
+          "value": 0
+        },
+        {
+          "operation": "write",
+          "address": 4160758024,
+          "size": 4,
+          "value": 0
+        },
+        {
+          "operation": "write",
+          "address": 4160758028,
+          "size": 4,
+          "value": 0
+        },
+        {
+          "operation": "read",
+          "address": 4160758020,
+          "size": 4,
+          "value": 0
+        },
+        {
+          "operation": "write",
+          "address": 4160758020,
+          "size": 4,
+          "value": 37748736
+        },
+        {
+          "operation": "write",
+          "address": 4160759676,
+          "size": 4,
+          "value": 255
+        },
+        {
+          "operation": "read",
+          "address": 4160759676,
+          "size": 4,
+          "value": 255
+        },
+        {
+          "operation": "read",
+          "address": 4160759676,
+          "size": 4,
+          "value": 0
+        },
+        {
+          "operation": "write",
+          "address": 4160759600,
+          "size": 4,
+          "value": 0
+        },
+        {
+          "operation": "write",
+          "address": 4160758304,
+          "size": 4,
+          "value": 4294967295
+        },
+        {
+          "operation": "write",
+          "address": 4160749580,
+          "size": 4,
+          "value": 65535
+        },
+        {
+          "operation": "read",
+          "address": 4160749568,
+          "size": 4,
+          "value": 0
+        },
+        {
+          "operation": "write",
+          "address": 4160749568,
+          "size": 4,
+          "value": 1
+        }
+      ],
+      "unsupported_soc_access": null,
+      "mmu_bridge": null,
+      "kernel_resume": {
+        "virtual_entry": 1074078880,
+        "expected_return": 1081933824,
+        "return_pc": 1081933824,
+        "return_r0": 0
+      },
+      "memory_fault": null
+    }
+  }
+}

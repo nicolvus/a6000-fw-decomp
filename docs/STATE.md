@@ -1334,3 +1334,18 @@ vigilante en **2 de 5** arranques de esta sesión (`EMU-FID-LIRO-OOPS`/D-37), y 
 pantalla y **5 de 5** con foto. Un `watchdog expired` en el `qemu.log` de una corrida no invalida el paso
 —se lee con su log— pero mientras `EMU-FID-LIRO-WBI` siga abierto cualquier paso puede caer en un reinicio
 y hay que repetir la corrida entera, no bajar esperas.
+## Arnés G22 — cierre de la VM medido (26-11-2026)
+
+Causa del cierre que no terminaba: el drenado de AVQ pagaba 20 M de instrucciones por mensaje
+(0,602 s medidos con el av-cam real; 233,7 s con 220 pendientes) y había cuatro esperas sin plazo.
+El cierre ahora instrumenta cada fase con segundos y `qsize`, pone tope a todas las esperas
+(`guardar` 90 s, QEMU 30 s→SIGKILL, consumidor 8 s, `puente_listo` 8 s, `cierra` 8 s), para el reloj
+antes de drenar y no avanza por mensaje; tope agotado ⇒ `cierre: FALLO` y rc 1. `lanzador.parar()`
+deja de lanzar `TimeoutExpired`: escala SIGTERM→SIGKILL y devuelve tiempos y código real.
+Medido en QEMU (perfiles c1..c5, puerto 8631, un QEMU ajeno vivo): **5/5 con rc=0, cierre 8,0 s
+(7,4 s en `guardar`)**, `estado.zst` de 122,8–123,0 MB íntegro, sin QEMU del perfil ni `core`;
+ciclo extra por el lanzador con `parar()` sin excepción. Límites: `qsize=0` en los seis cierres (el
+drenado con backlog AVQ no se midió en QEMU) y el `-11`/245 no se reprodujo ni se descartó.
+El paquete privado publica el código como `artefactos/codigo-harness.patch` (3c26da40..b5dbe1b8) con
+su fila en `SHA256SUMS`, base fijada en `MANIFIESTO.md` e instalación limpia verificada (74 pasan,
+7 saltan). [Detalle](../docs/gui/g22-cierre-seguro.md).

@@ -1,0 +1,403 @@
+G22-ESTADO-ICONOS — extractos de viewUnified2.so (3.21)
+fichero: /home/nicolas/hv/harness/stage/cam/usr/lib/viewUnified2.so
+md5: 1adc83954cfad8b17ff2e7199090f923  tamaño: 4953524 B
+.text: VA 0x0ec428 = desplazamiento 0x0ec428 (VA == offset en este módulo; .data.rel.ro y siguientes llevan -0x8000)
+
+== 1. ACT_IconBattery::WidgetUpdateSync: thunk exportado y cuerpo ==
+thunk (dynsym st_value 0x2758b9, Thumb):
+  0x002758b8  80b5       push     {r7, lr}
+  0x002758ba  00af       add      r7, sp, #0
+  0x002758bc  bde88040   pop.w    {r7, lr}
+  0x002758c0  fff736be   b.w      #0x275530
+  -> el `b.w` salta al cuerpo en +0x275530 (ver abajo)
+cuerpo +0x275530 (tres consultas de modelo y las puertas de cada clave):
+  0x00275530  2de9f041   push.w   {r4, r5, r6, r7, r8, lr}
+  0x00275534  8ab0       sub      sp, #0x28
+  0x00275536  02af       add      r7, sp, #8
+  0x00275538  0646       mov      r6, r0
+  0x0027553a  07f11400   add.w    r0, r7, #0x14
+  0x0027553e  70f672ef   blx      #0xe6424
+  0x00275542  07f10c00   add.w    r0, r7, #0xc
+  0x00275546  70f66eef   blx      #0xe6424
+  0x0027554a  381d       adds     r0, r7, #4
+  0x0027554c  0024       movs     r4, #0
+  0x0027554e  fc77       strb     r4, [r7, #0x1f]
+  0x00275550  70f668ef   blx      #0xe6424
+  0x00275554  a049       ldr      r1, [pc, #0x280]
+  0x00275556  3046       mov      r0, r6
+  0x00275558  0122       movs     r2, #1
+  0x0027555a  3b1d       adds     r3, r7, #4
+  0x0027555c  7944       add      r1, pc
+  0x0027555e  0094       str      r4, [sp]
+  0x00275560  3ff7d6fa   bl       #0x1b4b10
+  0x00275564  70b1       cbz      r0, #0x275584
+  0x00275566  381d       adds     r0, r7, #4
+  0x00275568  40f20111   movw     r1, #0x101
+  0x0027556c  78f68cfd   bl       #0xee088
+  0x00275570  0546       mov      r5, r0
+  0x00275572  0028       cmp      r0, #0
+  0x00275574  00f0f280   beq.w    #0x27575c
+  0x00275578  78f682fd   bl       #0xee080
+  0x0027557c  0138       subs     r0, #1
+  0x0027557e  0128       cmp      r0, #1
+  0x00275580  40f2eb80   bls.w    #0x27575a
+  0x00275584  9549       ldr      r1, [pc, #0x254]
+  0x00275586  0022       movs     r2, #0
+  0x00275588  3046       mov      r0, r6
+  0x0027558a  07f11403   add.w    r3, r7, #0x14
+  0x0027558e  7944       add      r1, pc
+  0x00275590  0092       str      r2, [sp]
+  0x00275592  3ff7bdfa   bl       #0x1b4b10
+  0x00275596  0028       cmp      r0, #0
+  0x00275598  00f0dd80   beq.w    #0x275756
+  0x0027559c  07f11400   add.w    r0, r7, #0x14
+  0x002755a0  4ff48071   mov.w    r1, #0x100
+  0x002755a4  78f670fd   bl       #0xee088
+  0x002755a8  0546       mov      r5, r0
+  0x002755aa  0028       cmp      r0, #0
+  0x002755ac  00f0d680   beq.w    #0x27575c
+  0x002755b0  78f666fd   bl       #0xee080
+  0x002755b4  0228       cmp      r0, #2
+  0x002755b6  40f0d080   bne.w    #0x27575a
+  0x002755ba  07f11400   add.w    r0, r7, #0x14
+  0x002755be  4ff48171   mov.w    r1, #0x102
+  0x002755c2  78f603fd   bl       #0xedfcc
+  0x002755c6  0546       mov      r5, r0
+  0x002755c8  0028       cmp      r0, #0
+  0x002755ca  00f0c780   beq.w    #0x27575c
+  0x002755ce  78f6f9fc   bl       #0xedfc4
+  0x002755d2  0028       cmp      r0, #0
+  0x002755d4  00f0bf80   beq.w    #0x275756
+  0x002755d8  07f11400   add.w    r0, r7, #0x14
+  0x002755dc  4ff48271   mov.w    r1, #0x104
+  0x002755e0  78f6f4fc   bl       #0xedfcc
+  0x002755e4  0546       mov      r5, r0
+  0x002755e6  0028       cmp      r0, #0
+  0x002755e8  00f0b880   beq.w    #0x27575c
+  0x002755ec  78f6eafc   bl       #0xedfc4
+  0x002755f0  0028       cmp      r0, #0
+  0x002755f2  00f0b080   beq.w    #0x275756
+  0x002755f6  07f11400   add.w    r0, r7, #0x14
+  0x002755fa  40f20511   movw     r1, #0x105
+  0x002755fe  78f643fd   bl       #0xee088
+  0x00275602  0546       mov      r5, r0
+  0x00275604  0028       cmp      r0, #0
+  0x00275606  00f0a980   beq.w    #0x27575c
+  0x0027560a  78f639fd   bl       #0xee080
+  0x0027560e  0446       mov      r4, r0
+  0x00275610  0028       cmp      r0, #0
+  0x00275612  00f09e80   beq.w    #0x275752
+  0x00275616  07f11400   add.w    r0, r7, #0x14
+  0x0027561a  40f20311   movw     r1, #0x103
+  0x0027561e  78f633fd   bl       #0xee088
+  0x00275622  0546       mov      r5, r0
+  0x00275624  0028       cmp      r0, #0
+  0x00275626  00f09980   beq.w    #0x27575c
+  0x0027562a  78f629fd   bl       #0xee080
+  0x0027562e  0028       cmp      r0, #0
+  0x00275630  00f09180   beq.w    #0x275756
+  0x00275634  d6f86039   ldr.w    r3, [r6, #0x960]
+  0x00275638  9842       cmp      r0, r3
+  0x0027563a  00f38e80   bgt.w    #0x27575a
+  0x0027563e  8342       cmp      r3, r0
+  0x00275640  1dd1       bne      #0x27567e
+  0x00275642  96f85d39   ldrb.w   r3, [r6, #0x95d]
+  0x00275646  53b9       cbnz     r3, #0x27565e
+  0x00275648  012c       cmp      r4, #1
+  0x0027564a  04d1       bne      #0x275656
+  0x0027564c  06f5b060   add.w    r0, r6, #0x580
+  0x00275650  5849       ldr      r1, [pc, #0x160]
+  0x00275652  0430       adds     r0, #4
+  0x00275654  10e0       b        #0x275678
+  0x00275656  022c       cmp      r4, #2
+  0x00275658  03d0       beq      #0x275662
+  0x0027565a  032c       cmp      r4, #3
+  0x0027565c  07e0       b        #0x27566e
+  0x0027565e  012c       cmp      r4, #1
+  0x00275660  04d1       bne      #0x27566c
+  0x00275662  06f5b060   add.w    r0, r6, #0x580
+  0x00275666  5449       ldr      r1, [pc, #0x150]
+  0x00275668  0430       adds     r0, #4
+  0x0027566a  05e0       b        #0x275678
+  0x0027566c  022c       cmp      r4, #2
+  0x0027566e  08d1       bne      #0x275682
+  0x00275670  06f5b060   add.w    r0, r6, #0x580
+  0x00275674  5149       ldr      r1, [pc, #0x144]
+  0x00275676  0430       adds     r0, #4
+  0x00275678  97f05aff   bl       #0x30d530
+  0x0027567c  01e0       b        #0x275682
+  0x0027567e  0025       movs     r5, #0
+  0x00275680  00e0       b        #0x275684
+  0x00275682  0125       movs     r5, #1
+  0x00275684  1020       movs     r0, #0x10
+  0x00275686  71f69aec   blx      #0xe6fbc
+  0x0027568a  2146       mov      r1, r4
+  0x0027568c  8046       mov      r8, r0
+  0x0027568e  07f10c04   add.w    r4, r7, #0xc
+  0x00275692  78f6d5fc   bl       #0xee040
+  0x00275696  2046       mov      r0, r4
+  0x00275698  40f20711   movw     r1, #0x107
+  0x0027569c  4246       mov      r2, r8
+  0x0027569e  71f604eb   blx      #0xe6ca8
+  0x002756a2  4f49       ldr      r1, [pc, #0x13c]
+  0x002756a4  3046       mov      r0, r6
+  0x002756a6  0122       movs     r2, #1
+  0x002756a8  07f11403   add.w    r3, r7, #0x14
+  0x002756ac  7944       add      r1, pc
+  0x002756ae  0094       str      r4, [sp]
+  0x002756b0  3ff72efa   bl       #0x1b4b10
+  0x002756b4  0028       cmp      r0, #0
+  0x002756b6  51d0       beq      #0x27575c
+  0x002756b8  07f11400   add.w    r0, r7, #0x14
+  0x002756bc  4ff48471   mov.w    r1, #0x108
+  0x002756c0  78f6e2fc   bl       #0xee088
+  0x002756c4  0028       cmp      r0, #0
+  0x002756c6  49d0       beq      #0x27575c
+  0x002756c8  78f6dafc   bl       #0xee080
+  0x002756cc  0128       cmp      r0, #1
+  0x002756ce  45d1       bne      #0x27575c
+  0x002756d0  07f11400   add.w    r0, r7, #0x14
+  0x002756d4  40f20b11   movw     r1, #0x10b
+  0x002756d8  78f6d6fc   bl       #0xee088
+  0x002756dc  0028       cmp      r0, #0
+  0x002756de  3dd0       beq      #0x27575c
+
+== 2. ACT_IconBattery::cast (el 'check' real) y Check_ACT_IconBattery / _Level_C ==
+cast +0x2c90c0 (44 B, tamaño de dynsym):
+  0x002c90c0  b0b5       push     {r4, r5, r7, lr}
+  0x002c90c2  0546       mov      r5, r0
+  0x002c90c4  074c       ldr      r4, [pc, #0x1c]
+  0x002c90c6  00af       add      r7, sp, #0
+  0x002c90c8  7c44       add      r4, pc
+  0x002c90ca  50b1       cbz      r0, #0x2c90e2
+  0x002c90cc  0368       ldr      r3, [r0]
+  0x002c90ce  d3f89031   ldr.w    r3, [r3, #0x190]
+  0x002c90d2  9847       blx      r3
+  0x002c90d4  044b       ldr      r3, [pc, #0x10]
+  0x002c90d6  e358       ldr      r3, [r4, r3]
+  0x002c90d8  8342       cmp      r3, r0
+  0x002c90da  0cbf       ite      eq
+  0x002c90dc  2846       moveq    r0, r5
+  0x002c90de  0020       movne    r0, #0
+  0x002c90e0  b0bd       pop      {r4, r5, r7, pc}
+  0x002c90e2  b0bd       pop      {r4, r5, r7, pc}
+  0x002c90e4  5021       movs     r1, #0x50
+  0x002c90e6  1d00       movs     r5, r3
+  0x002c90e8  2c26       movs     r6, #0x2c
+  0x002c90ea  0000       movs     r0, r0
+Check_ACT_IconBattery +0x2c91d4 (12 B) y su destino:
+  0x002c91d4  80b5       push     {r7, lr}
+  0x002c91d6  00af       add      r7, sp, #0
+  0x002c91d8  bde88040   pop.w    {r7, lr}
+  0x002c91dc  1df6b2b9   b.w      #0xe6544
+  stub destino 0xe6544 (entrada Thumb->ARM): slot .got 0x49b58c -> _ZN15ACT_IconBattery4castEPN2ux6wgtsys6WidgetE
+Check_ACT_IconBatteryLevel_C +0x26a938 (12 B):
+  0x0026a938  80b5       push     {r7, lr}
+  0x0026a93a  00af       add      r7, sp, #0
+  0x0026a93c  bde88040   pop.w    {r7, lr}
+  0x0026a940  7bf614bf   b.w      #0xe676c
+  stub destino 0xe676c: slot .got 0x49b62c -> _ZN22ACT_IconBatteryLevel_C4castEPN2ux6wgtsys6WidgetE
+
+== 3. Fábrica del icono (la llama el cargador de layouts) ==
+fábrica +0x1e7332: malloc(0x964) + ctor-factory
+  0x001e7332  98b5       push     {r3, r4, r7, lr}
+  0x001e7334  40f66410   movw     r0, #0x964
+  0x001e7338  00af       add      r7, sp, #0
+  0x001e733a  02f72ee8   blx      #0xe9398
+  0x001e733e  0446       mov      r4, r0
+  0x001e7340  08b1       cbz      r0, #0x1e7346
+  0x001e7342  e1f011ff   bl       #0x2c9168
+  0x001e7346  2046       mov      r0, r4
+  0x001e7348  98bd       pop      {r3, r4, r7, pc}
+ctor-factory +0x2c9168 -> constructor +0x275804:
+  0x002c9168  f8b5       push     {r3, r4, r5, r6, r7, lr}
+  0x002c916a  00af       add      r7, sp, #0
+  0x002c916c  174c       ldr      r4, [pc, #0x5c]
+  0x002c916e  0546       mov      r5, r0
+  0x002c9170  ebf698fb   bl       #0x1b48a4
+  0x002c9174  164b       ldr      r3, [pc, #0x58]
+  0x002c9176  7c44       add      r4, pc
+  0x002c9178  05f5d676   add.w    r6, r5, #0x1ac
+  0x002c917c  3046       mov      r0, r6
+  0x002c917e  e358       ldr      r3, [r4, r3]
+  0x002c9180  0833       adds     r3, #8
+  0x002c9182  2b60       str      r3, [r5]
+  0x002c9184  44f056fa   bl       #0x30d634
+  0x002c9188  05f5b064   add.w    r4, r5, #0x580
+  0x002c918c  0434       adds     r4, #4
+  0x002c918e  2046       mov      r0, r4
+  0x002c9190  44f050fa   bl       #0x30d634
+  0x002c9194  2846       mov      r0, r5
+  0x002c9196  1ef6eae8   blx      #0xe736c
+  0x002c919a  2846       mov      r0, r5
+  0x002c919c  4ff08541   mov.w    r1, #0x42800000
+  0x002c91a0  4ff08442   mov.w    r2, #0x42000000
+  0x002c91a4  fff7a2ff   bl       #0x2c90ec
+  0x002c91a8  2846       mov      r0, r5
+  0x002c91aa  acf72bfb   bl       #0x275804
+  0x002c91ae  2846       mov      r0, r5
+  0x002c91b0  f8bd       pop      {r3, r4, r5, r6, r7, pc}
+constructor +0x275804:
+  0x00275804  f0b5       push     {r4, r5, r6, r7, lr}
+  0x00275806  0446       mov      r4, r0
+  0x00275808  85b0       sub      sp, #0x14
+  0x0027580a  00f5d676   add.w    r6, r0, #0x1ac
+  0x0027580e  04f5b065   add.w    r5, r4, #0x580
+  0x00275812  0435       adds     r5, #4
+  0x00275814  00af       add      r7, sp, #0
+  0x00275816  3046       mov      r0, r6
+  0x00275818  2146       mov      r1, r4
+  0x0027581a  73f680eb   blx      #0xe8f1c
+  0x0027581e  2846       mov      r0, r5
+  0x00275820  2146       mov      r1, r4
+  0x00275822  73f67ceb   blx      #0xe8f1c
+  0x00275826  3046       mov      r0, r6
+  0x00275828  1e49       ldr      r1, [pc, #0x78]
+  0x0027582a  4ff08442   mov.w    r2, #0x42000000
+  0x0027582e  97f0c6fe   bl       #0x30d5be
+  0x00275832  4ff08442   mov.w    r2, #0x42000000
+  0x00275836  1c49       ldr      r1, [pc, #0x70]
+  0x00275838  2846       mov      r0, r5
+  0x0027583a  97f0c0fe   bl       #0x30d5be
+  0x0027583e  07f10800   add.w    r0, r7, #8
+  0x00275842  72f6d6ea   blx      #0xe7df0
+  0x00275846  3846       mov      r0, r7
+  0x00275848  72f6d2ea   blx      #0xe7df0
+  0x0027584c  174b       ldr      r3, [pc, #0x5c]
+  0x0027584e  3046       mov      r0, r6
+  0x00275850  07f10801   add.w    r1, r7, #8
+  0x00275854  bb60       str      r3, [r7, #8]
+  0x00275856  0023       movs     r3, #0
+  0x00275858  fb60       str      r3, [r7, #0xc]
+  0x0027585a  3b60       str      r3, [r7]
+  0x0027585c  7b60       str      r3, [r7, #4]
+  0x0027585e  73f604ef   blx      #0xe9668
+  0x00275862  2846       mov      r0, r5
+  0x00275864  3946       mov      r1, r7
+  0x00275866  73f600ef   blx      #0xe9668
+  0x0027586a  1149       ldr      r1, [pc, #0x44]
+  0x0027586c  0125       movs     r5, #1
+  0x0027586e  0323       movs     r3, #3
+  0x00275870  2046       mov      r0, r4
+  0x00275872  c4f86039   str.w    r3, [r4, #0x960]
+  0x00275876  2a46       mov      r2, r5
+  0x00275878  033b       subs     r3, #3
+  0x0027587a  84f85c59   strb.w   r5, [r4, #0x95c]
+  0x0027587e  7944       add      r1, pc
+  0x00275880  84f85d59   strb.w   r5, [r4, #0x95d]
+  0x00275884  75f668ea   blx      #0xead58
+  0x00275888  0a49       ldr      r1, [pc, #0x28]
+  0x0027588a  2046       mov      r0, r4
+  0x0027588c  2a46       mov      r2, r5
+  0x0027588e  7944       add      r1, pc
+  0x00275890  2b46       mov      r3, r5
+  0x00275892  75f662ea   blx      #0xead58
+  0x00275896  2046       mov      r0, r4
+  0x00275898  fff74afe   bl       #0x275530
+  0x0027589c  07f11407   add.w    r7, r7, #0x14
+  0x002758a0  bd46       mov      sp, r7
+  0x002758a2  f0bd       pop      {r4, r5, r6, r7, pc}
+
+== 4. Vtable del conversor (ACT_IconBatteryConverter : ux::wgtlay::WidgetConverter) ==
+  0x00453880  0x00000000  ?
+  0x00453884  0x004538a8  R_ARM_RELATIVE
+  0x00453888  0x001e734d  R_ARM_RELATIVE
+  0x0045388c  0x001e7371  R_ARM_RELATIVE
+  0x00453890  0x001d1c69  R_ARM_RELATIVE
+  0x00453894  0x001d1c39  R_ARM_RELATIVE
+  0x00453898  0x0021c3e5  R_ARM_RELATIVE
+  0x0045389c  0x001d1c31  R_ARM_RELATIVE
+  0x004538a0  0x0022593d  R_ARM_RELATIVE
+  0x004538a4  0x001e7333  R_ARM_RELATIVE
+  typeinfo 0x4538a8: nombre en 0x3a7c2d = b'24ACT_IconBatteryConverter', base = _ZTIN2ux6wgtlay15WidgetConverterE
+
+== 5. El icono pide el modelo por LayoutableWidgetBase::getModelInfo ==
+envoltorio +0x1b4b10 (compara nombres y salta al stub .plt):
+  0x001b4b10  2de9f047   push.w   {r4, r5, r6, r7, r8, sb, sl, lr}
+  0x001b4b14  00af       add      r7, sp, #0
+  0x001b4b16  0646       mov      r6, r0
+  0x001b4b18  0c46       mov      r4, r1
+  0x001b4b1a  1546       mov      r5, r2
+  0x001b4b1c  9846       mov      r8, r3
+  0x001b4b1e  d7f82090   ldr.w    sb, [r7, #0x20]
+  0x001b4b22  fff7c5ff   bl       #0x1b4ab0
+  0x001b4b26  98b1       cbz      r0, #0x1b4b50
+  0x001b4b28  0e49       ldr      r1, [pc, #0x38]
+  0x001b4b2a  2046       mov      r0, r4
+  0x001b4b2c  1022       movs     r2, #0x10
+  0x001b4b2e  7944       add      r1, pc
+  0x001b4b30  32f704e8   blx      #0xe6b3c
+  0x001b4b34  38b1       cbz      r0, #0x1b4b46
+  0x001b4b36  0c49       ldr      r1, [pc, #0x30]
+  0x001b4b38  2046       mov      r0, r4
+  0x001b4b3a  0622       movs     r2, #6
+  0x001b4b3c  7944       add      r1, pc
+  0x001b4b3e  31f7feef   blx      #0xe6b3c
+  0x001b4b42  18b1       cbz      r0, #0x1b4b4c
+  0x001b4b44  04e0       b        #0x1b4b50
+  0x001b4b46  094c       ldr      r4, [pc, #0x24]
+  0x001b4b48  7c44       add      r4, pc
+  0x001b4b4a  01e0       b        #0x1b4b50
+  0x001b4b4c  084c       ldr      r4, [pc, #0x20]
+  0x001b4b4e  7c44       add      r4, pc
+  0x001b4b50  c7f82090   str.w    sb, [r7, #0x20]
+  0x001b4b54  3046       mov      r0, r6
+  0x001b4b56  2146       mov      r1, r4
+  0x001b4b58  2a46       mov      r2, r5
+  0x001b4b5a  4346       mov      r3, r8
+  0x001b4b5c  bde8f047   pop.w    {r4, r5, r6, r7, r8, sb, sl, lr}
+  0x001b4b60  36f76cb9   b.w      #0xeae3c
+  el `b.w` final (0x1b4b60) va a 0xeae3c: slot .got 0x49cb10 -> _ZN20LayoutableWidgetBase12getModelInfoEPKciP9ParamListPKS2_
+
+== 6. Jack USB: getInputEventStatus(0x15040010) ==
+literales con 0x15040010 en .text: 0x17083c, 0x1708cc, 0x171a7c (y 9 más)
+par {clave 0x07000001, estado 0x15040010} en .data 0x4a2bd8/0x4a2bdc:
+  01 00 00 00 14 00 00 00
+función que lo lee, +0x170714 (empieza en el push) y el `bl` del ayudante en +0x170780:
+  0x00170714  f0b5       push     {r4, r5, r6, r7, lr}
+  0x00170716  83b0       sub      sp, #0xc
+  0x00170718  00af       add      r7, sp, #0
+  0x0017071a  07f10801   add.w    r1, r7, #8
+  0x0017071e  0446       mov      r4, r0
+  0x00170720  ff26       movs     r6, #0xff
+  0x00170722  4448       ldr      r0, [pc, #0x110]
+  0x00170724  01f8016d   strb     r6, [r1, #-0x1]!
+  0x00170728  78f708eb   blx      #0xe8d3c
+  0x0017072c  07f10801   add.w    r1, r7, #8
+  0x00170730  0023       movs     r3, #0
+  0x00170732  41f8083d   str      r3, [r1, #-0x8]!
+  0x00170736  3946       mov      r1, r7
+  0x00170738  0546       mov      r5, r0
+  0x0017073a  2046       mov      r0, r4
+  0x0017073c  fff7d0ff   bl       #0x1706e0
+  0x00170740  0028       cmp      r0, #0
+  0x00170742  34d0       beq      #0x1707ae
+  0x00170744  2046       mov      r0, r4
+  0x00170746  3c49       ldr      r1, [pc, #0xf0]
+  0x00170748  fff74aff   bl       #0x1705e0
+  0x0017074c  0128       cmp      r0, #1
+  0x0017074e  05d0       beq      #0x17075c
+  0x00170750  2046       mov      r0, r4
+  0x00170752  3949       ldr      r1, [pc, #0xe4]
+  0x00170754  fff744ff   bl       #0x1705e0
+  0x00170758  0228       cmp      r0, #2
+  0x0017075a  31d1       bne      #0x1707c0
+  0x0017075c  3a68       ldr      r2, [r7]
+  0x0017075e  172a       cmp      r2, #0x17
+  0x00170760  27d8       bhi      #0x1707b2
+ayudante +0x17052c (construye ParamList y consulta el estado del driver):
+  0x0017052c  2b4b       ldr      r3, [pc, #0xac]
+  0x0017052e  0120       movs     r0, #1
+  0x00170530  b0b5       push     {r4, r5, r7, lr}
+  0x00170532  84b0       sub      sp, #0x10
+  0x00170534  0022       movs     r2, #0
+  0x00170536  00af       add      r7, sp, #0
+  0x00170538  7b44       add      r3, pc
+  0x0017053a  0c46       mov      r4, r1
+  0x0017053c  0146       mov      r1, r0
+  0x0017053e  77f7aeec   blx      #0xe7e9c
+  0x00170542  07f10800   add.w    r0, r7, #8
+  0x00170546  75f76eef   blx      #0xe6424
+  0x0017054a  3846       mov      r0, r7
+  0x0017054c  75f76aef   blx      #0xe6424
+  0x00170550  1020       movs     r0, #0x10

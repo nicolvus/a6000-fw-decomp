@@ -153,6 +153,47 @@ def _opaco(png: Path) -> float:
     return sum(1 for v in a if v > 8) / len(a) if a else 0.0
 
 
+def _cierra_sesion(base: str, proc: subprocess.Popen, estado: Path, puerto: int) -> tuple[bool, str]:
+    try:
+        anterior = estado.stat()
+    except FileNotFoundError:
+        anterior = None
+
+    cod = None
+    try:
+        cod, _ = _post(f"{base}/salir")
+    except OSError:
+        pass  # sigue limpiando aunque el servidor ya se haya caído
+
+    rc = None
+    forzado = False
+    for espera, sig in ((180, signal.SIGTERM), (30, signal.SIGKILL), (30, None)):
+        try:
+            rc = proc.wait(timeout=espera)
+            break
+        except subprocess.TimeoutExpired:
+            forzado = True
+            if sig is not None:
+                try:
+                    os.killpg(proc.pid, sig)
+                except ProcessLookupError:
+                    pass
+
+    try:
+        actual = estado.stat()
+    except FileNotFoundError:
+        actual = None
+    # El guardado sustituye el fichero atómicamente. Un guardado previo puede seguir en disco.
+    nuevo = actual is not None and actual.st_size > 0 and (anterior is None or not os.path.samestat(anterior, actual))
+    with socket.socket() as conexion:
+        cerrado = conexion.connect_ex(("127.0.0.1", puerto)) != 0
+    guardado = f"estado nuevo de {actual.st_size} B" if actual is not None and nuevo else "sin estado nuevo"
+    return cod == 200 and rc == 0 and cerrado and nuevo and not forzado, (
+        f"HTTP {cod}, código {rc}, puerto {'cerrado' if cerrado else 'abierto'}, {guardado}"
+        + (", cierre forzado" if forzado else "")
+    )
+
+
 def _distintas(a: Path, b: Path) -> int:
     """Filas del fotograma que cambian entre dos PNG (RGB). Un cambio de vista cambia cientos de filas; una tecla que no hace nada, ninguna.
 
@@ -399,23 +440,12 @@ def main() -> int:
         else:
             print("(reproducción: sin PLAYVIEW=1 en SHIMEXTRA, no se pulsa)", flush=True)
     finally:
-        try:
-            _post(f"{base}/salir", timeout=60)
-        except OSError:  # el arranque pudo quedarse sin VM: el cierre no debe tapar el motivo
-            pass
-        for _ in range(120):  # el cierre guarda el estado (8 s) y termina QEMU
-            if proc.poll() is not None:
-                break
-            time.sleep(0.5)
-        if proc.poll() is None:
-            os.killpg(proc.pid, signal.SIGTERM)
-            proc.wait(30)
-        cierra_live()
         estado_zst = work / "live" / a.perfil_dir / "estado.zst"
-        p.paso("cierre", proc.returncode in (0, -11, -15, 245) and socket.socket().connect_ex(("127.0.0.1", a.puerto)) != 0,
-               f"código {proc.returncode}{' (SIGSEGV al cerrar tras guardar: G22-ARR3)' if proc.returncode in (-11, 245) else ''}, "
-               f"estado guardado {estado_zst.stat().st_size >> 20 if estado_zst.exists() else 0} MiB")
-        shutil.rmtree(tmp, ignore_errors=True)
+        try:
+            p.paso("cierre", *_cierra_sesion(base, proc, estado_zst, a.puerto))
+        finally:
+            cierra_live()
+            shutil.rmtree(tmp, ignore_errors=True)
     d = p.informe({"perfil": a.perfil_dir, "puerto": a.puerto, "work": str(work)})
     print(("PASS" if all(x["ok"] for x in p.pasos) else "FAIL") + f" — informe en {d}")
     return 0 if all(x["ok"] for x in p.pasos) else 1

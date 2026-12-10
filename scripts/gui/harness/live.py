@@ -15,6 +15,7 @@ av-cam, que el arnés no ejecuta.
 """
 import argparse
 import base64
+import faulthandler
 import hashlib
 import io
 import json
@@ -179,6 +180,12 @@ def escribe_atomico(destino: Path, datos: bytes) -> None:
 # arranque que sigue en curso, no está localizada): se guarda como muy pronto cuando lo hacía el arranque lento (≈ 190 s); quitarlo al localizarla.
 GUARDA_MIN = 190.0
 
+# Plazos del cierre (ninguna espera sin tope: agotado, se informa y el proceso sale con rc ≠ 0).
+# El peor caso —90 + 30 + 8 + 8 s— queda por debajo del `wait(180)` del lanzador; medido, el cierre normal son ≈10 s.
+ESPERA_GUARDADO = 90.0  # migración del cierre (`guardar()`); medido 8 s
+ESPERA_QEMU = 30.0  # que QEMU atienda SIGTERM; agotado, SIGKILL y se informa del código de salida real
+ESPERA_CIERRE = 8.0  # hilos del puente: el arranque de la LIRO VM son 3–6 s (docs/gui/g22-arranque-paralelo.md)
+
 
 def plazo_guardado(t0: float, t_primera: float) -> float:
     """Instante del autoguardado: 20 s después de la primera pantalla y no antes de GUARDA_MIN s desde que arrancó QEMU (t0)."""
@@ -212,6 +219,8 @@ class Vm:
             avcam_sha += avcam_fuente.sha(idt)
         self.puente = None
         self.puente_error: BaseException | None = None
+        # El cierre espera a este consumidor antes de cerrar Unicorn.
+        self.hilo_avq: threading.Thread | None = None
         self.puente_listo = threading.Event()  # la LIRO VM arranca en un hilo: al restaurar iba en el camino crítico (el lector esperaba al Puente)
         if not avcam:
             self.puente_listo.set()  # sin LIRO VM no hay nada que esperar al cerrar
@@ -263,10 +272,14 @@ class Vm:
         self.opacos = 0.0  # fracción de píxeles con alfa ≠ 0 del último fotograma (distingue OSD pintada de pantalla vacía)
         if avcam:
             # G22-ARR2: en un hilo, para que el lector conecte con QEMU mientras la LIRO VM arranca (≈3 s que al restaurar eran el 70 % del tiempo).
-            threading.Thread(target=self.arranca_puente, args=(mod_puente, ae), daemon=True).start()
+            self.hilo_avq = threading.Thread(target=self.arranca_puente, args=(mod_puente, ae), daemon=True)
+            self.hilo_avq.start()
             if not restaurar:  # en frío no cuesta nada (≈3 s frente a 111 s) y el arranque queda igual: los avisos de arranque salen antes de la «R»
                 self.puente_listo.wait()
                 if self.puente_error:
+                    self.hilo_avq.join()
+                    self.p.terminate()
+                    self.p.wait()
                     raise self.puente_error
         threading.Thread(target=self.lector, daemon=True).start()
         threading.Thread(target=self.gira_dial, daemon=True).start()
@@ -313,13 +326,17 @@ class Vm:
             self.tecla(DIAL_MODO[0], MODO_TRAS_ARRANQUE, DIAL_MODO[1])
 
     def avq_hilo(self, cola, puente) -> None:
-        """Mensajes del invitado a av-cam, en orden y fuera del hilo lector (se encolan hasta que la LIRO VM está lista: G22-ARR2)."""
-        while True:
-            clase, linea = cola.get()
-            if clase == "AVH":  # AVH w1 w2 w3 wf: campos de libObj del encabezado del anillo de av-cam
-                puente.cabecera_desde_invitado(linea)
-            else:  # AVQ qid tam cabecera cuerpo
-                puente.desde_invitado(linea)
+        """Mensajes del invitado a av-cam, en orden y fuera del hilo lector (se encolan hasta que la LIRO VM está lista: G22-ARR2).
+        Un `None` en la cola termina el hilo (el cierre lo para antes de cerrar el Puente: G22-ARR3)."""
+        while (msg := cola.get()) is not None:
+            clase, linea = msg
+            try:
+                if clase == "AVH":  # AVH w1 w2 w3 wf: campos de libObj del encabezado del anillo de av-cam
+                    puente.cabecera_desde_invitado(linea)
+                else:  # AVQ qid tam cabecera cuerpo
+                    puente.desde_invitado(linea)
+            except Exception as e:  # noqa: BLE001 - un mensaje ilegible (con `sz == 0` llega sin cuerpo: 3 campos) no puede matar el puente el resto de la sesión
+                print(f"puente: mensaje descartado ({linea!r}): {e!r}", flush=True)
 
     def reloj(self) -> None:
         """Pone la hora real en el invitado al conectar (también tras restaurar un estado de hace días) y la reajusta cada 30 s."""
@@ -464,10 +481,13 @@ class Vm:
         s.close()
         return out.decode(errors="replace")
 
-    def guardar(self) -> str:
+    def guardar(self, tope: float = ESPERA_GUARDADO) -> str:
+        """Guarda el estado en `self.estado` (migración a un .tmp atómico), como mucho `tope` s: las 600 vueltas de
+        0,3 s de antes eran ≈20 min de reloj y el cierre no puede pasar del plazo del lanzador."""
         with self.cerrojo:
             tmp = self.estado.with_suffix(".tmp")  # se escribe aparte y se renombra al terminar: un corte no deja un estado a medias
             tmp.unlink(missing_ok=True)
+            limite = time.monotonic() + tope
             self.monitor(f'migrate "exec:zstd -1 -T0 > {tmp}"')
             for _ in range(600):
                 info = self.monitor("info migrate")
@@ -479,6 +499,10 @@ class Vm:
                     tmp.unlink(missing_ok=True)
                     self.monitor("cont")
                     return "fallo al guardar: " + info[-300:]
+                if time.monotonic() > limite:
+                    tmp.unlink(missing_ok=True)
+                    self.monitor("cont")
+                    return f"tiempo agotado al guardar ({tope:.0f} s sin «completed»)"
                 time.sleep(0.5)
             tmp.unlink(missing_ok=True)
             return "tiempo agotado al guardar"
@@ -489,11 +513,11 @@ PAGINA = """<!doctype html><html lang="es"><head><meta charset="utf-8"><title>A6
 main{display:flex;gap:16px;padding:16px;flex-wrap:wrap;align-items:flex-start}canvas{width:640px;height:auto;max-width:100%;image-rendering:pixelated;background:#000;border:1px solid #333;outline:none}
 aside{width:280px}button{background:#222;color:var(--fg);border:1px solid #444;border-radius:4px;padding:6px 10px;margin:2px;cursor:pointer}
 button:active{background:var(--acc)}.pad{display:grid;grid-template-columns:repeat(3,64px);gap:4px;margin:8px 0}.pad button{margin:0}.fila{display:flex;gap:4px;align-items:center;flex-wrap:wrap;margin:4px 0}h3{margin:12px 0 4px;font-size:13px;color:var(--mut)}#modo{min-width:9em;text-align:center}
-.evf{display:flex;flex-direction:column;gap:4px;margin:8px 0}#evf{width:256px;height:192px;border:1px solid #333;background:#000}#ojo[aria-pressed=true]{background:var(--acc)}
+.evf{display:flex;flex-direction:column;gap:4px;margin:8px 0}.evfno{width:256px;height:192px;border:1px dashed #444;color:#777;font:12px system-ui;display:flex;align-items:center;justify-content:center;text-align:center}
 small,#st{color:var(--mut)}label{display:block;margin:10px 0 4px}</style></head><body><main>
 <canvas id="c" width="640" height="480" tabindex="0"></canvas><aside>
 <div id="st">conectando…</div>
-<div class="evf"><canvas id="evf" width="320" height="240"></canvas><button id="ojo" aria-pressed="false" title="sensor de ojo (V)">👁 Ojo en el visor</button></div>
+<div class="evf"><span class="evfno">visor: no emulado (G22 fila 14)<br>panel/visor lo decide el firmware</span><button id="ojo" aria-pressed="false" disabled title="visor: no emulado (G22 fila 14)">👁 Ojo en el visor</button></div>
 <h3>Arriba</h3>
 <div class="fila"><button data-k="semipulsacion" title="semipulsación (S1)">½ Disparo</button><button data-k="disparador">Disparador</button><button data-k="c1">C1</button></div>
 <div class="fila">Modo <button id="modo_izq">⟲</button><b id="modo">?</b><button id="modo_der">⟳</button></div>
@@ -518,12 +542,10 @@ fetch('/config').then(r=>r.json()).then(c=>{if(c.mapa)mapa=c.mapa;sensorInicio(c
 a.onclick=async e=>{e.preventDefault();st.textContent='guardando y cerrando…';await fetch('/salir',{method:'POST'});setTimeout(()=>location.href=c.lanzador,1500)}}}).catch(()=>{});
 addEventListener('keydown',e=>{const k=mapa[e.code];if(!k||e.target.tagName=='INPUT'&&e.target.type!='checkbox')return;e.preventDefault();if(!e.repeat)tecla(k,1)});
 addEventListener('keyup',e=>{const k=mapa[e.code];if(k){e.preventDefault();tecla(k,0)}});
-/* sensor de ojo: el efecto del hardware (monitor apagado, imagen en el visor) lo hace la ventana; el firmware no recibe la señal (§5.18z¹³) */
-const ev=document.getElementById('evf'),ex=ev.getContext('2d'),ojoB=document.getElementById('ojo');let ojo=false;const pinta0=pinta;
-pinta=function(){pinta0();ex.fillStyle='#000';ex.fillRect(0,0,320,240);if(!ojo)return;ex.drawImage(c,0,0,320,240);x.fillStyle='#000';x.fillRect(0,0,640,480);
-x.fillStyle='#555';x.font='18px system-ui';x.textAlign='center';x.fillText('Monitor apagado: ojo en el visor',320,240);x.textAlign='start'};
-const ponOjo=v=>{ojo=v;ojoB.setAttribute('aria-pressed',v);pinta()};ojoB.onclick=()=>ponOjo(!ojo);
-addEventListener('keydown',e=>{if(e.code=='KeyV'&&!e.repeat&&e.target.tagName!='INPUT'){e.preventDefault();ponOjo(!ojo)}});
+/* sensor de ojo: NO emulado (G22 fila 14 sigue NO). El firmware no recibe la señal y este anfitrión no puede conmutar panel/visor;
+   antes se oscurecía el lienzo para «simularlo», que no prueba nada y tapaba el fotograma real (§8.3 de docs/gui/g22-visor-contrato.md). */
+const ojoB=document.getElementById('ojo');ojoB.disabled=true;
+ojoB.title='visor: no emulado (G22 fila 14); el firmware no conmuta panel/visor';
 const MODOS=__MODOS__;let modo=__MODO0__;const pm=d=>{modo=(modo+d+MODOS.length)%MODOS.length;document.getElementById('modo').textContent=MODOS[modo];
 return fetch('/modo',{method:'POST',body:JSON.stringify({p:modo})})};document.getElementById('modo').textContent=MODOS[modo];
 document.getElementById('modo_izq').onclick=()=>pm(-1);document.getElementById('modo_der').onclick=()=>pm(1);
@@ -716,7 +738,20 @@ def avcam_disponible() -> bool:
     return all((HERE.parent.parent.parent / r).exists() for r in ("analysis/rea-independent/input/av-cam.bin", "analysis/camera-extract/usr/kmod/liro.ko"))
 
 
-def main() -> None:
+def para_proceso(p: subprocess.Popen, tope: float) -> tuple[int | None, bool]:
+    """SIGTERM y espera `tope` s; si no muere, SIGKILL y otra espera corta. Devuelve (código de salida, si hubo que matarlo)."""
+    p.terminate()
+    try:
+        return p.wait(tope), False
+    except subprocess.TimeoutExpired:
+        p.kill()
+    try:
+        return p.wait(30), True
+    except subprocess.TimeoutExpired:
+        return None, True  # ni con SIGKILL: se informa con rc None, no se da por parado
+
+
+def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("work", type=Path)
     ap.add_argument("--pkg", default="", help="overlay de pkg_usr.py (CFW)")
@@ -741,23 +776,78 @@ def main() -> None:
     from emu_config import carga_config
     red = carga_config(Path(a.config))["red"] if a.config else None
     vm = Vm(a.work.resolve(), str(Path(a.pkg).resolve()) if a.pkg else "", a.perfil_dir, red, a.avcam, not a.sin_sd, not a.sin_ae, str(Path(a.avcam_de).resolve()) if a.avcam_de else "")
-    srv = servidor(vm, a.puerto)
-    print(f"http://127.0.0.1:{a.puerto}  ({'restaurando estado' if vm.restaurado else 'arranque en frío, ≈ 2 min hasta el menú'})", flush=True)
-    for sig in (signal.SIGINT, signal.SIGTERM):  # salir = guardar el estado y cerrar QEMU
-        signal.signal(sig, lambda *_: threading.Thread(target=srv.shutdown, daemon=True).start())
+    fallos: list[str] = []  # lo que impidió un cierre limpio: se informa y el proceso sale con rc ≠ 0, nunca en silencio
+
+    def fase(nombre: str, desde: float, nota: str = "") -> None:
+        """Una línea por fase del cierre con sus segundos (y el `qsize` del drenado): es el dato que faltaba en los ciclos que se fueron a 180 s."""
+        print(f"cierre: {nombre} en {time.monotonic() - desde:.1f} s{nota}", flush=True)
+
     try:
-        srv.serve_forever()
+        with servidor(vm, a.puerto) as srv:
+            print(f"http://127.0.0.1:{a.puerto}  ({'restaurando estado' if vm.restaurado else 'arranque en frío, ≈ 2 min hasta el menú'})", flush=True)
+            for sig in (signal.SIGINT, signal.SIGTERM):  # salir = guardar el estado y cerrar QEMU
+                signal.signal(sig, lambda *_: threading.Thread(target=srv.shutdown, daemon=True).start())
+            srv.serve_forever()
     finally:
-        if vm.captura.grabando:  # un clip en curso se cierra y se guarda en la SD antes de parar
-            print(vm.captura.video_para(), flush=True)
-        if vm.p.poll() is None:
-            if vm.seq:  # solo hay estado válido si ya se pintó una pantalla
-                print(vm.guardar(), flush=True)
-            vm.p.terminate()
-            vm.p.wait()
-        if vm.puente_listo.wait(60) and vm.puente:  # el Puente arranca en un hilo (G22-ARR2): se espera si aún no está
-            vm.puente.cierra()
+        # Incluso si falla el guardado, limpia los procesos propios y conserva la excepción.
+        t_cierre = time.monotonic()  # entrada al cierre: «cierre total» mide el cierre, no la sesión (267,9 s en el ciclo c1 con 7,4 s de fases)
+        for sig in (signal.SIGINT, signal.SIGTERM):  # el cierre ya no secuestra las señales: si se atasca, el proceso debe poder morir
+            signal.signal(sig, signal.SIG_DFL)
+        try:  # si el cierre pasa de 60 s: pilas de todos los hilos al registro, cada 60 s (sin fileno, p. ej. pytest capturando, no hay volcado)
+            faulthandler.dump_traceback_later(60, repeat=True)
+        except (OSError, ValueError):
+            pass
+        try:
+            try:
+                desde = time.monotonic()
+                if vm.captura.grabando:  # un clip en curso se cierra y se guarda en la SD antes de parar
+                    print(vm.captura.video_para(), flush=True)
+                    fase("clip cerrado", desde)
+            finally:
+                try:
+                    desde = time.monotonic()
+                    if vm.p.poll() is None:
+                        try:
+                            if vm.seq:  # solo hay estado válido si ya se pintó una pantalla
+                                guardado = vm.guardar()  # tope propio: `guardar()` no espera más de ESPERA_GUARDADO s
+                                print(guardado, flush=True)
+                                if not guardado.startswith("estado guardado"):
+                                    fallos.append(guardado)
+                        finally:
+                            desde_qemu, rc, matado = time.monotonic(), *para_proceso(vm.p, ESPERA_QEMU)
+                            fase("QEMU parado", desde_qemu, f" (rc {rc}{', hizo falta SIGKILL' if matado else ''})")
+                            if rc != 0:
+                                fallos.append(f"QEMU salió con rc {rc} (SIGKILL: {matado})")
+                    else:
+                        fase("QEMU ya terminado", desde, f" (rc {vm.p.returncode})")
+                    fase("guardar", desde)
+                finally:
+                    desde = time.monotonic()
+                    pend = vm.avq_cola.qsize() if vm.avq_cola else 0
+                    if vm.puente_listo.wait(ESPERA_CIERRE):  # el Puente arranca en un hilo (G22-ARR2): se espera si aún no está
+                        parar_reloj = getattr(vm.puente, "para_reloj", None) if vm.puente else None
+                        if parar_reloj is not None and parar_reloj() is False:  # sin el reloj, el drenado no avanza la LIRO VM
+                            fallos.append(f"el reloj de la LIRO VM no se paró en {ESPERA_CIERRE:.0f} s")
+                    else:
+                        fallos.append(f"el puente no arrancó en {ESPERA_CIERRE:.0f} s")
+                    if vm.avq_cola and vm.hilo_avq:  # Unicorn no se cierra mientras este hilo entrega una orden.
+                        vm.avq_cola.put(None)
+                        vm.hilo_avq.join(ESPERA_CIERRE)
+                        if vm.hilo_avq.is_alive():
+                            fallos.append(f"el consumidor AVQ no paró en {ESPERA_CIERRE:.0f} s")
+                    quedan = vm.avq_cola.qsize() if vm.avq_cola else 0
+                    fase("cola AVQ drenada", desde, f" ({pend} pendientes al empezar, {pend - quedan} entregados)")
+                    desde_puente = time.monotonic()
+                    if vm.puente and vm.puente.cierra() is False:
+                        fallos.append("el reloj de la LIRO VM seguía dentro de Unicorn al cerrar el puente")
+                    fase("puente cerrado", desde_puente)
+                    fase("cierre total", t_cierre)
+                    for fallo in fallos:
+                        print(f"cierre: FALLO {fallo}", flush=True)
+        finally:
+            faulthandler.cancel_dump_traceback_later()
+    return 1 if fallos else 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
