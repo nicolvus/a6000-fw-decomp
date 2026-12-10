@@ -17,7 +17,7 @@ def test_lector_tolerante_acepta_la_basura_de_adb(tmp_path):
     datos = "\n".join(f"{r / 1:.3f} {g / 1:.3f} {b / 1:.3f}" for b in (0, 1) for g in (0, 1) for r in (0, 1))
     f = tmp_path / "x.cube"
     f.write_text(f"exit:0\nTITLE \"x\"\nLUT_3D_SIZE 2\nDOMAIN_MIN 0 0 0\nDOMAIN_MAX 1 1 1\n{datos}\n3+0 records in\n3+0 records out\n")
-    tab, lo, hi = OF.lee_cube(f)
+    tab, _lo, _hi = OF.lee_cube(f)
     assert tab.shape == (2, 2, 2, 3) and np.allclose(tab[1, 0, 0], [1, 0, 0]) and np.allclose(tab[0, 0, 1], [0, 0, 1])
 
 
@@ -39,7 +39,7 @@ def test_catalogo_son_29_peliculas_con_prefijo_of_e_ids_unicos():
 @sin_clon
 def test_las_29_luts_se_leen_con_el_lector_tolerante():
     for c in OF.catalogo():
-        tab, lo, hi = OF.lee_cube(CLON / "host/films/luts" / c["lut"])
+        tab, _lo, _hi = OF.lee_cube(CLON / "host/films/luts" / c["lut"])
         assert tab.shape == (64, 64, 64, 3), c["lut"]
 
 
