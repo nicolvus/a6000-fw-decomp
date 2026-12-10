@@ -31,7 +31,7 @@ MAQ = RAIZ / "scripts/emu/maquina"
 MEDIDAS = RAIZ / "analysis/emu-mmio-d06"
 INVENTARIO = MEDIDAS / "inventario.json"
 CLASES = MEDIDAS / "clase-c.json"
-PARCHE = MAQ / "202-veneno-por-bloque.patch"
+PARCHE = MAQ / "212-opd-orden-y-regfile-veneno-por-rangos.patch"   # el veneno por bloque (antes 202 en cfw/emu-fidelidad)
 
 # lo que la ficha dice del inventario; si esto cambia, hay que volver a medir y actualizar los dos
 DIRECCIONES = 23677

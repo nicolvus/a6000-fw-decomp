@@ -391,7 +391,7 @@ trazas → 6 (cobertura documental, no demostración funcional). S40–S69: ruta
 
 ### 6. Otros subsistemas (AF, estabilización, vídeo, audio, lentes, energía, visor, accesorios, módulos de trazas)
 
-210 informes.
+211 informes.
 
 - **—** [E21 — Lecturas sin cámara de los volcados del 20-10-2026](capture/e21-lecturas-backups-2026-10-26.md)
 - **—** [E24-01 — Arranque, modo actualizador y dependencia de Darwin (27-10-2026)](capture/e24-01-arranque-recuperacion.md)
@@ -505,6 +505,7 @@ trazas → 6 (cobertura documental, no demostración funcional). S40–S69: ruta
 - **—** [Eye AF dentro del CFW (parche de `av-cam`, sin APK)](capture/eye-af-cfw.md)
 - **—** [eye-af-nativo — ¿tiene la A6000 Eye AF nativo y por qué solo actúa al pulsar? (26-11-2026)](capture/eye-af-nativo-a6000.md)
 - **—** [eye-af — Eye AF en tiempo real en la A6000 (26-11-2026)](capture/eye-af-tiempo-real.md)
+- **—** [Focus bracketing con la API remota (03-12-2026)](capture/focus-bracket-pc.md)
 - **—** [Registro de pruebas en cámara (solo software, USB)](capture/registro-pruebas-camara.md)
 - **S102** [S102 — Menú principal (botón MENU): cadena de carga y apertura](capture/s102-menu-principal.md)
 - **S111** [S111 — Módulo `[TRK]`: 215 trazas, 288 sitios y 47 funciones](capture/s111-trk.md) · pruebas: [test_s111_trk.py](../tests/test_s111_trk.py) · evidencia: [s111_trk](../analysis/s111_trk)
