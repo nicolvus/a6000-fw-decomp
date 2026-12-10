@@ -2072,3 +2072,37 @@ QEMU apagado al terminar. Commits locales `camara-integrado` 8e0268ee · `audito
 **Próximo paso exacto:** pedir a la cámara (solo lectura) 1 B en la VA `0x44000418` y 3 B en `0x43EA6AD4+0x31/+0x0C` con ISO AUTO
 y con ISO fijo 25 600 (`reports/pedido-datos-camara-20261212.md` §6); si coinciden con lo que escribe la palanca 210, quitar la
 palanca y dejar el eje como camino del invitado, y cerrar `AE-EMU-ISO`.
+
+## Sesión M (14-12-2026) — el Backup del invitado: la copia sí es el fichero, el corte es el campo `[+0x19c]`
+
+**Hecho.** (a) La pregunta «¿qué lee el invitado: `/setting/Backup.bin` por FAT o una copia que publica el
+sub-micro?» queda contestada en bytes: la copia de RAM de `0x82EC0000` la deja **Loader3** (en el modelo,
+`stage 1` del invitado, `a6kcopy -backup`) y es **byte a byte el fichero** a los 2,39-2,51 s del arranque en
+frío (0 diferencias en 852 647 B, `ck == suma` `0x0575562e`), sin que la WBI la pise (fuera de sus 1 033
+secciones, en la lista `keep` del descriptor `A6KW`). (b) El hueco de **D-43az** era otro: la **reanudación
+caliente** salta `stage 1` y nadie refresca la copia. (c) **D-43bb** nuevo: `qom-set /machine backup` solo
+escribía 1 B y el tick `0x010708FF` mide 4. (d) Parche **`211`** del motor: escritura de 1/2/4/8 B con el
+tamaño comprobado contra la tabla, `qom-get /machine backup` que informa `ck`/`suma`/`ok|stale`, y
+`-M ...,backup-carga=RUTA` que hace la copia de Loader3 en cada encendido (frío y caliente); las dos palancas
+apagadas por omisión. (e) El límite de la fila 15 **no** es la lectura ni la palanca: en `r1` (seis ventanas,
+pantalla a los 57,6 s, `107010E=00`) la puerta hace 8 búsquedas, `0x67DD3A` 5, `0x67DE2A` 0, `0x66DE44` 0 y el
+tick 0; 1 JPEG a los 2,0 s y `tramas_1d` 0. Las dos funciones que escriben `[+0x19c]` (`0x688684` desde
+`0x68b608`, `0x6899dc` desde `0x68a114`) no están en el `tbh` de `0x69C608`.
+
+**Probado.** Siete arranques de la máquina completa (`build/emu435/autodisp/probe/{p1,p2,p3,p4,p6,p7,q4}`) y la
+corrida del arnés `build/emu435/autodisp/r1`, una QEMU a la vez con `pesado.sh -m 4G`; `probe/q4`: la escritura
+de 1 B sobre el ajuste de 4 B **falla** («el tamaño no es el de la tabla») y la de 4 B se escribe y se lee de
+vuelta; con `backup-carga` la copia está a los 0,8 s y sin ella a los 2,4 s. `pytest tests/g57 tests/emu` →
+**282 pasan, 3 saltados** con `tests/emu` sola verde (146) y **3 fallos preexistentes** al juntar las dos
+carpetas (`test_camara.py::test_listo_*`, contaminación de `sys.modules['camara']`; medido también sin mis
+cambios en g57: entonces 4 fallos); `ruff check` limpio. `tests/knowledge` con los 3 fallos ya anotados en
+`KNOWLEDGE-S164-HASH`.
+
+**Bloqueado.** La fila 15 sigue **`DIFIERE`** con causa **`ejecución`**: falta la traza de la cámara de
+`0x688684`/`[+0x19c]` al pulsar. Y `EMU-PILA-211`: la pila no se puede reconstruir desde `28455f9` (204 llega
+ya aplicado, 208 trae `+++ hw/arm/…` sin `b/`).
+
+**Próximo paso exacto:** pedir a la cámara (solo lectura, con `0x107010E` conocido) el valor de `[+0x19c]` del
+objeto de `libObj` y si `0x688684` se ejecuta al pulsar (`reports/pedido-datos-camara-20261212.md` §7); con eso,
+o se reproduce la condición en QEMU y se mide la serie de 10 s / 2 s / 3 s, o se cierra la fila como `EXPLICADO`.
+
