@@ -1,0 +1,106 @@
+{
+ "que": "etiquetas de las filas del CFW en el userland instalable frente al /usr de Sony 3.21",
+ "uxc": {
+  "paquete": "build/cfw435/stage/files/share/app/string_english.uxc",
+  "sony": "firmware/extracted/fw321/firmware.tar_unpacked/0700_part_image/dev/nflasha15_unpacked_unpacked/share/app/string_english.uxc",
+  "sha256_paquete": "dc642ce2cec4a01e",
+  "sha256_sony": "297505316b879ab4"
+ },
+ "etiquetas": {
+  "Film": {
+   "texto": "Film Simulation",
+   "en_paquete": 1,
+   "en_sony": 0
+  },
+  "Picture Profile": {
+   "texto": "Picture Profile",
+   "en_paquete": 3,
+   "en_sony": 1
+  },
+  "CFW": {
+   "texto": "CFW",
+   "en_paquete": 1,
+   "en_sony": 0
+  },
+  "Focus Bracket": {
+   "texto": "Focus Bracket",
+   "en_paquete": 1,
+   "en_sony": 0
+  },
+  "Focus Br. paso": {
+   "texto": "Focus Br. paso",
+   "en_paquete": 1,
+   "en_sony": 0
+  },
+  "Min.SS": {
+   "texto": "Vel. mín. A",
+   "en_paquete": 1,
+   "en_sony": 0
+  }
+ },
+ "ids_backup": {
+  "Focus Bracket": "0x107020c",
+  "Focus Br. paso": "0x107020d",
+  "Min.SS": "0x1070205",
+  "opciones_MinSS": [
+   [
+    "Off",
+    0
+   ],
+   [
+    "1/30",
+    5352
+   ],
+   [
+    "1/60",
+    5608
+   ],
+   [
+    "1/125",
+    5879
+   ],
+   [
+    "1/250",
+    6135
+   ],
+   [
+    "1/500",
+    6391
+   ],
+   [
+    "1/1000",
+    6647
+   ]
+  ],
+  "opciones_FocusBracket": [
+   [
+    "Off",
+    0
+   ],
+   [
+    "3",
+    3
+   ],
+   [
+    "5",
+    5
+   ],
+   [
+    "10",
+    10
+   ],
+   [
+    "15",
+    15
+   ],
+   [
+    "20",
+    20
+   ],
+   [
+    "30",
+    30
+   ]
+  ]
+ }
+}
