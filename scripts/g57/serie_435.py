@@ -159,16 +159,22 @@ def hasta_disparo(s: K.Sesion, carpeta: Path, diario: Diario, *, aviso: bool = T
     # volver a la vista en vivo es el apagado limpio y el encendido en caliente — el mismo que usa
     # la cámara y que ya midió D-33 (`runs/d33-final`).
     if aviso:
-        # Medido en `build/emu435/serie6` (pulsando la palanca desde fuera, con la pantalla negra y
-        # el userland vivo): la palanca `o` devuelve la imagen (máximo de gris 221). Se dan dos
-        # oportunidades y se mide la pantalla entre medias; no se espera a un `power off` que en
-        # este estado no llega (`Sesion.apaga()` se quedaba esperándolo).
+        # D-43x: la pantalla de disparo tiene **media 7,4 y máx 221** (3,99 % de píxeles > 40), así que
+        # `completa.negra()` —que mira la media— la llama negra, y pulsar la palanca `o` sobre ella
+        # **apaga el monitor** (media 0,0, máx 0).  Se mira con `viva()` y solo se toca la palanca si
+        # de verdad no hay imagen (máx < 100 o menos del 1 % de píxeles iluminados).  Medido el
+        # 13-12-2026: con `K.negra()` el asistente de la 4.35 acababa en `palanca` ×5 y el monitor
+        # quedaba apagado (`build/emu435/ack753f-a/serie.jsonl`), y de ahí no vuelve.
         for i in (1, 2, 3, 4, 5):
+            png = s.captura(carpeta / f"palanca-{i}.png")
+            if viva(png):
+                diario(fase="palanca", intento=i, negra=False, pulsada=False, ocr=ocr(png)[:100])
+                break
             s.tecla("o", 900)
             time.sleep(15)
             png = s.captura(carpeta / f"palanca-{i}.png")
-            diario(fase="palanca", intento=i, negra=K.negra(png), ocr=ocr(png)[:100])
-            if not K.negra(png):
+            diario(fase="palanca", intento=i, negra=not viva(png), pulsada=True, ocr=ocr(png)[:100])
+            if viva(png):
                 break
     t0, previo, iguales, libres, negras, png = time.monotonic(), None, 0, 0, 0, carpeta / "vivo.png"
     while time.monotonic() - t0 < tope_s:
@@ -242,6 +248,35 @@ CONSUMIDOR = 0x989A54          # `GetCategoryId()==0x3100 && GetMessageId()==0x7
 DESPACHO_CADENA = 0x989DCC     # llama a `0x989A54` y sigue la cadena de receptores del objeto
 ENVIA = 0x132374               # empaqueta (`0x131BCC`) y manda (`0x13228C` → `0xde480`)
 REARME = 0x131F28              # `bl 0x131F28`: el rearme del tick que parchea la cueva de la serie
+
+# --- ¿quién dispara el bloque del `0x753f`? (bytes leídos el 13-12-2026) --------------------------
+#
+# La cadena, instrucción a instrucción, en `build/cfw435/stage/files/lib/libObj.so`:
+#
+#   `0x69A204` volca el estado (`(FocusState, FocusType, FocusWindow)`, `(CapSS, CapF, CapISO)`,
+#   `PantiltInfo`) y **antes** busca el primer id ausente de la `ParamList` recorriendo
+#   `0x1200F001..0x1200F03E` (`ldr r5,[pc]` en `0x69A22E` → `0x1200F001`; el tope, `0x1200F03F`,
+#   en `0x69A448`): `bl 0x42abdc` (get del id) y, al primero que **no** está, sale del bucle
+#   (`0x69A25C`) y loguea el id (`0x69A24C` → `0x67a24e`).
+#   Al final, `0x69A3A4` `mov r0,r5` + `0x69A3A6` `ldr r1,[r7,#0x14]` + `0x69A3A8` `bl 0x691a10`.
+#
+#   `0x691A10` resta `0x1200F001` (`ldr r3,[pc]` en `0x691A10` → `0xEDFF0FFF`, `adds r3,r0,r3`,
+#   `cmp r3,#0x3d`) y salta por `tbh` (`0x691A26`, tabla en `0x691A2A`): el **caso 22** es el id
+#   `0x1200F017` y aterriza en `0x6922A8`; los casos 1/3/4/5 emiten `0x7501`/`0x7509`/`0x7507`/`0x750b`.
+#
+#   `0x6922A8` `movw r0,#0x753f` + `ldr r1,[pc]` (pool `0x6925F8` = `0x3100753F`) + `b 0x691ACC`;
+#   `0x691ACC` `mov r2,r4` + `bl 0x6908CC`; y `0x6908CC` construye el mensaje con
+#   `ObjMsg(0x3100,0x753F)` + `Param<int,7>(0xF000)` + `AddParam(0x9502)` y lo envía (`0x690868`).
+#
+# O sea: **el ack del `0x753f` no lo pide un mensaje entrante, lo emite el volcado de estado cuando
+# el primer id ausente es exactamente `0x1200F017`**.  Estas seis ventanas separan «el volcado corre»
+# de «el despachador recibe `0x1200F017`».
+ESTADO = 0x69A204              # el volcado de estado: `push.w` + el `ldr r5,#0x1200F001`
+LLAMADA = 0x69A3A8             # `bl 0x691a10` con r0 = primer id ausente, r1 = su valor
+NOTIFICA = 0x691A10            # el despachador por id ausente (`tbh` en 0x691A26)
+ACK753F = 0x6922A8             # caso 22 = `0x1200F017`: `movw r0,#0x753f` + `b 0x691acc`
+COLA_ACK = 0x691ACC            # cola común de los ack: `mov r2,r4` + `bl 0x6908cc`
+ACK_CONSTRUCTOR = 0x6908CC     # `ObjMsg(0x3100,id)` + `Param<int,7>(0xf000)` + `AddParam(0x9502)`
 #: El `/usr/lib/libScalarDaemon.so` que el invitado carga (el del `.dat`, idéntico al de la 4.34/4.35
 #: en estos sitios; el CFW no lo reescribe: el paquete 4.35 solo trae `libObj`, `viewUnified*`,
 #: `libmprctrl` y `CautionConfig`).  Sirve para seguir el mensaje `0x3100:0x750a` **dentro del
@@ -306,6 +341,19 @@ def ventanas_arma(libobj: Path) -> list[dict]:
          "va": ENVIA, "tam": TAM_VENTANA},
         {"etiqueta": "rearme_0x131f28", "fichero": str(libobj), "off": REARME,
          "va": REARME, "tam": TAM_VENTANA},
+        # El eslabón que falta: el volcado de estado que emite el ack del `0x753f` por id ausente.
+        {"etiqueta": "estado_0x69a204", "fichero": str(libobj), "off": ESTADO,
+         "va": ESTADO, "tam": TAM_VENTANA},
+        {"etiqueta": "llamada_0x69a3a8", "fichero": str(libobj), "off": LLAMADA,
+         "va": LLAMADA, "tam": TAM_VENTANA},
+        {"etiqueta": "notifica_0x691a10", "fichero": str(libobj), "off": NOTIFICA,
+         "va": NOTIFICA, "tam": TAM_VENTANA},
+        {"etiqueta": "ack753f_0x6922a8", "fichero": str(libobj), "off": ACK753F,
+         "va": ACK753F, "tam": TAM_VENTANA},
+        {"etiqueta": "cola_ack_0x691acc", "fichero": str(libobj), "off": COLA_ACK,
+         "va": COLA_ACK, "tam": TAM_VENTANA},
+        {"etiqueta": "ack_ctor_0x6908cc", "fichero": str(libobj), "off": ACK_CONSTRUCTOR,
+         "va": ACK_CONSTRUCTOR, "tam": TAM_VENTANA},
         # El consumidor del mensaje, dentro del invitado (`libScalarDaemon.so`): la entrada que
         # saca el id del `SDComMsg` (`0xF9E44`), el escalón id→clase (`0xF9AE4`) y el procesador
         # de la clase `0x3100` (`0x13A498`, la fábrica de Audio: ver `reports/` de esta sesión).
@@ -457,11 +505,22 @@ def analiza_watch(texto: str, ventanas: list[dict]) -> dict:
       valor=0xb510 pc=0x4372a94c` es el `push {r4, lr}` de `av-cam`.  No se compara el PC con la VA
       *supuesta* de la ventana (la base del módulo no se deduce, D-43w): el desplazamiento de página
       sí es invariante.
+
+    **D-43au (13-12-2026): el desplazamiento de página solo no basta.**  El invitado reutiliza
+    páginas físicas dentro de una misma corrida —medido en `build/emu435/ack753f-e`: los 0x40 B de la
+    ventana de `0x6922A8` (PA `0x8CABF2A8`) los reescriben `pc=0x3F01497C` a los 112 s y
+    `pc=0x3F005100` a los 142 s con código que no es el del caso 22— así que cualquier PC cuyo
+    desplazamiento de página coincida entra como «búsqueda» sin serlo (en esa corrida las 18 de
+    `0x691A10` llevan `delta = 0x86AB4000`, que no puede ser el de `libObj`: la base saldría
+    negativa).  Por eso se guarda **`deltas`** y `ejecutada` exige `delta_unico` (un solo
+    desplazamiento en todas las búsquedas de esa ventana), que es la condición que sí cumplía la del
+    consumidor de `build/emu435/fb753d` (385 búsquedas, todas con el mismo `delta`).
     """
     por_etiqueta = {v["etiqueta"]: {"fichero": v["fichero"], "off": v["off"],
                                     "va": v.get("va", v["off"]),
                                     "ventanas": [], "lecturas": 0, "escrituras": 0,
                                     "busquedas": 0, "pcs": [], "delta": None,
+                                    "deltas": [], "delta_unico": None,
                                     "ejecutada": False}
                     for v in ventanas}
     for linea in texto.splitlines():
@@ -489,15 +548,20 @@ def analiza_watch(texto: str, ventanas: list[dict]) -> dict:
                     d["lecturas"] += 1
                 else:
                     d["escrituras"] += 1
-                if (int(a.group("cpu")) >= 0 and int(a.group("tam")) <= 4
-                        and (pa - pc) % 0x1000 == 0):
+                if (a.group("quien") == "cpu" and int(a.group("cpu")) >= 0
+                        and int(a.group("tam")) <= 4 and (pa - pc) % 0x1000 == 0):
                     d["busquedas"] += 1
                     d["delta"] = pa - pc
+                    if pa - pc not in d["deltas"]:
+                        d["deltas"].append(pa - pc)
                     if len(d["pcs"]) < 8:
                         d["pcs"].append({"ms": int(a.group("ms")), "pa": pa, "pc": pc,
                                          "cpu": int(a.group("cpu"))})
                 break
     for d in por_etiqueta.values():
+        # D-43au: con más de un desplazamiento la ventana mezcla copias (o una página que cambió de
+        # dueño), y entonces ni el cero ni el recuento dicen qué se ejecutó.
+        d["delta_unico"] = len(d["deltas"]) == 1 if d["deltas"] else None
         d["ejecutada"] = d["busquedas"] > 0
     return por_etiqueta
 
@@ -830,6 +894,13 @@ def main(argv: list[str] | None = None) -> int:
         res["tramas_1d"] = [t for t in res["tramas_lente"] if t.get("id") == 0x1D]
         res["klog"] = s.klog()[-6:]
         res["ulog"] = s.ulog()[-6:]
+        # El volcado de estado loguea el **primer id ausente** de la `ParamList` (`0x69A24C` →
+        # `0x67a24e` con el id en `r2`).  Se guarda el área entera, no las seis últimas líneas: si la
+        # línea sale, el id del corte está aquí y no hay que deducirlo de una ventana.
+        ulog_completo = s.ulog()
+        (carpeta / "ulog.txt").write_text("\n".join(ulog_completo), errors="replace")
+        res["ulog_lineas"] = len(ulog_completo)
+        res["ulog_param"] = [ln for ln in ulog_completo if "aram" in ln or "1200" in ln.lower()][:20]
         if a.param109:
             res["param109_despues"] = busca_109(s, desde, hasta)
             diario(fase="param109_despues", n=len(res["param109_despues"]),

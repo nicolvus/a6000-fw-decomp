@@ -10,6 +10,20 @@
 > `0x3100753F` y **0** objetos de ack. Informe [rea-respondedor-753f-20261212](../reports/rea-respondedor-753f-20261212.md) ·
 > PENDIENTES `REA-1212-P1-9502` · DIVERGENCIAS D-43as/at.
 
+> **El disparador del ack de `(0x3100,0x753f)` está en los bytes: el volcado de estado despacha el PRIMER id ausente de la `ParamList` (13-12-2026, medido en bytes).**
+> `libObj 0x69A204` recorre los ids `0x1200F001..0x1200F03E` (`0x69A22E` → `0x1200F001`; tope `0x69A448` = `0x1200F03F`) y al
+> final despacha **el primero que no está** (`0x69A3A4` `mov r0,r5` · `0x69A3A6` `ldr r1,[r7,#0x14]` · `0x69A3A8` `bl 0x691a10`).
+> `0x691A10` indexa con `id − 0x1200F001` (pool `0x691CCC` = `0xEDFF0FFF`, `cmp #0x3d`, `tbh` en `0x691A26`, 62 entradas en
+> `0x691A2A`): su **caso 22 = `0x1200F017`** es el que emite `(0x3100,0x753f)` (`0x6922A8` → `0x691ACC` → `0x6908CC` → `0x690868`).
+> Quién llama al volcado: `0x69C3B0`@`0x69C4A6` en el caso `r0 == 0xC` de su `switch` y el thunk virtual `0x69C81A`
+> (`b.w 0x69a204`), hermano del `0x69C86A` (`b.w 0x69a7f0`) del filtro del CMP. **Corrige** el marco del 12-12 (no es la
+> respuesta a un mensaje entrante) y fija la guarda que allí quedó abierta. En QEMU **no se pudo cerrar la ejecución**: 6
+> corridas, ninguna con pulso válido (`ack753f-e`: 4 ventanas residentes, pulso de 1500 ms, `S2REQ` 0, 0 JPEG,
+> `cxd4115-wdt` vencido a los 102 s) y **D-43au**: la PA de la ventana `207` cambia de dueño dentro de la corrida (los 0x40 B
+> de `0x6922A8` reescritos dos veces), así que ni el cero ni el sí valen. Sigue **NO_VERIFICADO** el pulso real, y la serie de
+> 3 sin tocar. Informe [ack-753f-disparador-20261213](../reports/ack-753f-disparador-20261213.md) · PENDIENTES
+> `FOCUS-BRACKET-CMP-753F` · DIVERGENCIAS D-43au/av · `scripts/rea_753f/ack_753f.py`.
+
 > **La restauración de snapshot es por condición y el humo de la 4.35 sale 3/3 en verde (13-12-2026, medido).**
 > El `clara-off` que el 12-12 quedó «sin medida» por el snapshot no era ruido: **seis** causas medidas. (M1) una base
 > guardada con la cámara **dormida** restaura negro para siempre (`listo` se rendía por su tope, `dialogos_incompletos`,

@@ -1,3 +1,30 @@
+## El disparador del ack del `0x753f`: el volcado de estado y su «primer id ausente» (13-12-2026)
+
+Cerrada por bytes la última pregunta del 12-12: el bloque `0x6922A8` no contesta a un mensaje entrante. `libObj
+0x69A204` (volcado de estado: `(FocusState, FocusType, FocusWindow)`, `(CapSS, CapF, CapISO)`, `PantiltInfo`) recorre
+los ids `0x1200F001..0x1200F03E` de la `ParamList`, se queda con el **primero que no está** y lo despacha en `0x691A10`,
+que indexa con `id − 0x1200F001` (`tbh` de 62 casos, tabla en `0x691A2A`): el caso **22 = `0x1200F017`** es el que emite
+`(0x3100,0x753f)` + `0x9502 = 0xF000`. Quién llama al volcado: `0x69C3B0`@`0x69C4A6` (caso `r0 == 0xC` de su `switch`) y
+el thunk virtual `0x69C81A`, hermano del `0x69C86A` del filtro del CMP. `scripts/rea_753f/ack_753f.py` (nuevo) lo
+comprueba entero (`ok: true`, `reports/evidence/ack753f-20261213/cadena.json`).
+
+En QEMU se añadieron las 6 ventanas del eslabón y se corrieron **seis** configuraciones: **ninguna llegó a un pulso
+válido**. Tres causas medidas, no supuestas: (a) la NAND sellada 4.35 deja al invitado en el **menú de cuadrícula** tras
+el asistente (D-43av); (b) `completa.negra()` llamaba negra a la pantalla de disparo y el lazo de la palanca apagaba el
+monitor (D-43x, corregido a `viva()`); (c) con las ventanas armadas vence el `cxd4115-wdt` y el invitado reinicia.
+Además **D-43au**: la PA de la ventana `207` cambia de dueño dentro de la corrida (los 0x40 B de `0x6922A8` reescritos a
+los 112 s y 142 s) y las «búsquedas» con un `delta` imposible para `libObj` son falsos positivos ⇒ `analiza_watch` exige
+`delta_unico` y ni el cero ni el sí valen sin él. 3 JPEG y `0x1D` siguen **NO_VERIFICADOS**.
+[Informe](../reports/ack-753f-disparador-20261213.md).
+
+Próximo paso exacto: en la cámara y **solo lectura**, con Focus Bracket = 3 (`0x107020E = 01`) y paso Grueso
+(`0x107020F = 02`), una pulsación de S2 y en la misma ventana (1) los ids `0x1200F001..0x1200F03E` de la `ParamList` con
+cuál es el **primero que falta** y (2) contador de impactos (no punto de ruptura) en `libObj` `0x69A204`, `0x691A10` y
+`0x6922A8`; sin escribir RAM/MMIO/NVRAM. En QEMU, antes de repetir: (a) no armar ventanas `207` sin exigir `delta_unico` y
+comprobar que los 0x40 B siguen siendo los del fichero al leer el registro (D-43au); (b) salir del menú de cuadrícula con
+`m`/`ret` tras el asistente y exigir `FINE`/`AUTO`/`100%` en el OCR antes de pulsar (D-43av); (c) mirar `0x10708FF` (el
+periodo del tick se leyó `00000000`, el 10-12 era `0x00c8b2d3`) porque sin periodo no hay serie aunque haya ack.
+
 ## El CMP del rearme de Focus Bracket y el que contesta `0x9502` (10-12-2026)
 
 Con la tanda de bytes del 12-12 (§1: `0x66DE94` espera `(0x3100,0x753f)`; `0x989a54` consume `0x750a`; `0x9502` lo escribe `MWF::ObjMsg`), medido en QEMU con la palanca `207` y firmas de la **imagen instalada** (`firma_avcam.ventana_codifica()`, `0x385F6C`): (1) **el consumidor del `0x750a` corre** —385 búsquedas, PA `0x89156a54`/PC `0x06390a54`— pero **sólo en el arranque**: el mensaje del pulso se va por `0x132374`→`0x131BCC`→`0x13228C`→`setBlogData` (`0xde480`), no vuelve a `0x989DCC`; (2) **el emisor de `(0x3100,0x753f)` no se ejecuta nunca** (0 búsquedas en `0x66DF90`) ni el manejador (`0x66DE74`, con el CMP `0x66DE94` dentro) ni su llamador (`0x69A7F0`, al que sólo llega el thunk virtual `0x69C86A`); (3) **el que contesta `0x9502=0xF000` no está en la imagen**: `0x753f` son 3 sitios en `libObj` y ninguno construye la respuesta. La serie de 3 depende de `0x66DF4E` (dentro de la rama de éxito), así que un HLE inventaría el respondedor: se para y se deja la orden de solo lectura (sha256+copia de `/usr/lib/{libObj,libsdcom,libScalarDaemon}.so` y una pulsación con Focus Bracket=3 trazando el mensaje que recibe `0x66DE74` y quién publica `0x753f`). De paso, tres artefactos medidos y arreglados en el arnés: la ventana sobre código caliente mata el pulso (`0x132374`, 961 `bl` → `S2REQ` 0, D-43ap), la NAND por omisión no traía el CFW (`usb` 982 secciones frente a 1033 de `usb5`, D-43aq) y el tope de lecturas de la ventana se lo comía el `pmemsave` del arnés (D-43ar). [Informe](../reports/focus-bracket-cmp-753f-20261210.md).

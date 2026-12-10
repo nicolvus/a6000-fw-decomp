@@ -1,3 +1,17 @@
+> **El disparador del ack de `(0x3100,0x753f)` está en los bytes: el volcado de estado despacha el PRIMER id ausente de la `ParamList` (13-12-2026, medido en bytes).**
+> `libObj 0x69A204` recorre los ids `0x1200F001..0x1200F03E` (`0x69A22E` → `0x1200F001`; tope `0x69A448` = `0x1200F03F`) y al
+> final despacha **el primero que no está** (`0x69A3A4` `mov r0,r5` · `0x69A3A6` `ldr r1,[r7,#0x14]` · `0x69A3A8` `bl 0x691a10`).
+> `0x691A10` indexa con `id − 0x1200F001` (pool `0x691CCC` = `0xEDFF0FFF`, `cmp #0x3d`, `tbh` en `0x691A26`, 62 entradas en
+> `0x691A2A`): su **caso 22 = `0x1200F017`** es el que emite `(0x3100,0x753f)` (`0x6922A8` → `0x691ACC` → `0x6908CC` → `0x690868`).
+> Quién llama al volcado: `0x69C3B0`@`0x69C4A6` en el caso `r0 == 0xC` de su `switch` y el thunk virtual `0x69C81A`
+> (`b.w 0x69a204`), hermano del `0x69C86A` (`b.w 0x69a7f0`) del filtro del CMP. **Corrige** el marco del 12-12 (no es la
+> respuesta a un mensaje entrante) y fija la guarda que allí quedó abierta. En QEMU **no se pudo cerrar la ejecución**: 6
+> corridas, ninguna con pulso válido (`ack753f-e`: 4 ventanas residentes, pulso de 1500 ms, `S2REQ` 0, 0 JPEG,
+> `cxd4115-wdt` vencido a los 102 s) y **D-43au**: la PA de la ventana `207` cambia de dueño dentro de la corrida (los 0x40 B
+> de `0x6922A8` reescritos dos veces), así que ni el cero ni el sí valen. Sigue **NO_VERIFICADO** el pulso real, y la serie de
+> 3 sin tocar. Informe [ack-753f-disparador-20261213](../reports/ack-753f-disparador-20261213.md) · PENDIENTES
+> `FOCUS-BRACKET-CMP-753F` · DIVERGENCIAS D-43au/av · `scripts/rea_753f/ack_753f.py`.
+
 > **Focus Bracket en QEMU: el consumidor del `0x750a` existe y corre; el que contesta el CMP no está en la imagen (10-12-2026, medido).** Con la palanca `207` sobre la NAND del CFW (`build/emu435/usb5/escalera.nand`, 1033 secciones) y un pulso que sí hace su toma (`build/emu435/fb753d`: `S2REQ` 1, `EXP_READY` 1, `DSC03049.JPG`), `libObj 0x989A54` —consumidor de `(0x3100,0x750a)`, `0x989A6C` `b4 f5 44 5f` + `0x989A74` `47 f2 0a 53`— da **385 búsquedas de instrucción** pero **todas en el arranque** (`ms=40830`): el mensaje del pulso sale por `bl 0x132374` → `0x131BCC` → `0x13228C` → `b.w 0xde480` (`setBlogData`) y no vuelve. El CMP `0x66DE94` (`cmp.w r2,#0xf000`) **no llega a evaluarse** (0 búsquedas en `0x66DE74`, `0x66DF10`, `0x66DF90` y `0x69A7F0`): al único emisor de `(0x3100,0x753f)` (`0x66DF90`) sólo se entra por el método virtual `0x69C86A` → `0x69A7F0`, que un pulso no invoca, y `0x753f` sólo existe 3 veces en el `/usr` (todas en `libObj`) sin que ninguna construya la respuesta. La serie de 3 sigue `NO_VERIFICADA` con ese dato de cámara como único cierre. D-43ao corregida · D-43ap/aq/ar nuevas · [Informe](reports/focus-bracket-cmp-753f-20261210.md) · PENDIENTES `FOCUS-BRACKET-CMP-753F`.
 
 > **El humo de la 4.35 se corre en un comando y sale 3/3 en verde; el snapshot, por condición (13-12-2026, medido).**

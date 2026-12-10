@@ -180,8 +180,47 @@ def test_las_ventanas_son_las_de_la_pregunta_y_sus_desplazamientos():
     assert vs["despacho_0x989dcc"]["off"] == 0x989DCC
     assert vs["envia_0x132374"]["off"] == 0x132374
     assert vs["rearme_0x131f28"]["off"] == 0x131F28
-    assert len(vs) == 21
+    # El eslabón que falta (13-12-2026): el volcado de estado, su llamada al despachador, el
+    # despachador, el caso 22 (`0x1200F017`), la cola común de los ack y el constructor.
+    assert vs["estado_0x69a204"]["off"] == 0x69A204           # `ldr r5,#0x1200F001`
+    assert vs["llamada_0x69a3a8"]["off"] == 0x69A3A8          # `bl 0x691a10` con r0 = id ausente
+    assert vs["notifica_0x691a10"]["off"] == 0x691A10         # `tbh` en 0x691A26
+    assert vs["ack753f_0x6922a8"]["off"] == 0x6922A8          # `movw r0,#0x753f`
+    assert vs["cola_ack_0x691acc"]["off"] == 0x691ACC         # `mov r2,r4` + `bl 0x6908cc`
+    assert vs["ack_ctor_0x6908cc"]["off"] == 0x6908CC         # `ObjMsg(0x3100,id)+0x9502`
+    assert len(vs) == 27
     assert all(v["tam"] == 0x40 for v in vs.values())
+
+
+def test_las_ventanas_del_ack_753f_son_las_de_los_bytes_del_13_12():
+    """Los seis sitios caen en los bytes que los identifican en la imagen instalada (no en la de fábrica).
+
+    Si el desplazamiento se moviera, la ventana miraría otra instrucción y su cero no probaría nada.
+    """
+    import struct
+    from pathlib import Path as _P
+    libobj = _P("build/cfw435/stage/files/lib/libObj.so")
+    if not libobj.exists():                      # sin la imagen no hay bytes que contrastar
+        pytest.skip("falta build/cfw435/stage/files/lib/libObj.so")
+    b = libobj.read_bytes()
+    vs = {v["etiqueta"]: v for v in serie.ventanas_arma(libobj)}
+    firmas = {
+        "estado_0x69a204": bytes.fromhex("2de9f041"),        # `push.w {r4,r5,r6,r7,r8,lr}`
+        "llamada_0x69a3a8": bytes.fromhex("f7f732fb"),       # `bl 0x691a10`
+        "notifica_0x691a10": bytes.fromhex("ae4b"),          # `ldr r3,[pc,#0x2b8]` (0xEDFF0FFF)
+        "ack753f_0x6922a8": bytes.fromhex("47f23f50"),       # `movw r0,#0x753f`
+        "cola_ack_0x691acc": bytes.fromhex("2246" "fef7fdfe"),   # `mov r2,r4` + `bl 0x6908cc`
+        "ack_ctor_0x6908cc": bytes.fromhex("2de9f041"),      # `push.w` del constructor
+    }
+    for etiqueta, esperado in firmas.items():
+        off = vs[etiqueta]["off"]
+        assert b[off:off + len(esperado)] == esperado, etiqueta
+    # el id ausente con el que arranca el recorrido y el tope +1
+    assert struct.unpack_from("<I", b, 0x69A444)[0] == 0x1200F001
+    assert struct.unpack_from("<I", b, 0x69A448)[0] == 0x1200F03F
+    # el despachador resta exactamente 0x1200F001 (índice = id − 0x1200F001, `cmp #0x3d`)
+    assert struct.unpack_from("<I", b, 0x691CCC)[0] == 0xEDFF0FFF
+    assert (0x1200F001 + 0xEDFF0FFF) & 0xFFFFFFFF == 0   # índice 0 = el primer id del recorrido
 
 
 def test_analiza_watch_atribuye_por_la_pa_armada_y_cuenta_las_busquedas():
@@ -561,3 +600,57 @@ def test_las_ventanas_del_cmp_son_las_de_los_bytes_del_12_12():
     )  # `bl 0x989a54` (la cadena)
     assert b[0x131F28:0x131F2C] == bytes.fromhex("2de9f041")  # el rearme del tick
     assert b[0x132374:0x132376] == bytes.fromhex("b0b5")  # el que empaqueta y manda
+
+
+# --- D-43au: una «búsqueda» con dos desplazamientos no dice qué se ejecutó ------------------------
+def test_una_busqueda_con_dos_desplazamientos_no_es_concluyente():
+    """D-43au: la PA de una página de módulo cambia de dueño dentro de la corrida (medido 13-12-2026).
+
+    La ventana se arma buscando la firma en la DDR; si después el invitado reescribe esos bytes con
+    otro código, cualquier PC con el mismo desplazamiento de página entra como «búsqueda» sin serlo
+    (`pc=0x60A0A38` con `pa=0x8CABEA38` dio `delta=0x86AB4000`, imposible para `libObj`).  Con más de
+    un desplazamiento la ventana no es concluyente ni para el sí ni para el no.
+    """
+    texto = (
+        "== armado en caliente firma=/l/libObj.so+0x691a10 pa=0x8cabea10 tam=0x40 lecturas=4000 ==\n"
+        "112 ms lectura   pa=0x8cabea18 tam=2 valor=0x0045 cpu=2 pc=0x3f000a18\n"
+        "142 ms lectura   pa=0x8cabea38 tam=2 valor=0x0045 cpu=3 pc=0x60a00a38\n"
+    )
+    r = serie.analiza_watch(texto, serie.ventanas_arma(Path("/l/libObj.so")))["notifica_0x691a10"]
+    assert r["busquedas"] == 2 and r["delta_unico"] is False and len(r["deltas"]) == 2
+
+
+def test_una_busqueda_con_un_solo_desplazamiento_si_es_concluyente():
+    texto = (
+        "== armado en caliente firma=/l/libObj.so+0x691a10 pa=0x8cabea10 tam=0x40 lecturas=4000 ==\n"
+        "112 ms lectura   pa=0x8cabea18 tam=2 valor=0x0045 cpu=2 pc=0x3f000a18\n"
+        "143 ms lectura   pa=0x8cabea1a tam=2 valor=0x0045 cpu=2 pc=0x3f000a1a\n"
+    )
+    r = serie.analiza_watch(texto, serie.ventanas_arma(Path("/l/libObj.so")))["notifica_0x691a10"]
+    assert r["busquedas"] == 2 and r["delta_unico"] is True and r["ejecutada"] is True
+
+
+def test_una_lectura_del_arnes_no_cuenta_como_busqueda():
+    """`pmemsave` sale con `dispositivo=-1`: leer la DDR desde el arnés no es ejecutar la función."""
+    texto = (
+        "== armado en caliente firma=/l/libObj.so+0x691a10 pa=0x8cabea10 tam=0x40 lecturas=4000 ==\n"
+        "102 ms lectura   pa=0x8cabea10 tam=4 valor=0xe92d4bae dispositivo=-1 pc=0x000000a10\n"
+    )
+    r = serie.analiza_watch(texto, serie.ventanas_arma(Path("/l/libObj.so")))["notifica_0x691a10"]
+    assert r["lecturas"] == 1 and r["busquedas"] == 0 and r["ejecutada"] is False
+
+
+def test_la_cadena_del_ack_753f_esta_en_los_bytes_de_la_imagen_instalada():
+    """`scripts/rea_753f/ack_753f.py`: el volcado de estado, el despachador, el caso 22 y el emisor."""
+    from scripts.rea_753f import ack_753f as A
+    if not A.LIBOBJ.exists():
+        pytest.skip("falta build/cfw435/stage/files/lib/libObj.so")
+    r = A.cadena()
+    assert r["ok"] is True
+    assert r["id_min"] == "0x1200f001" and r["id_tope_mas_uno"] == "0x1200f03f"
+    assert r["indice_de_id_min"] == 0                       # índice = id − 0x1200F001
+    assert r["indice_caso_753f"] == 22 and r["id_del_caso_753f"] == "0x1200f017"
+    assert r["caso"] == "47f23f50d2490de4"                  # movw r0,#0x753f; ldr r1,[pc]; b 0x691acc
+    assert r["cola"] == "2246fef7fdfe"                      # mov r2,r4; bl 0x6908cc
+    assert r["pool_753f"] == "0x3100753f"
+    assert r["emisor_por_id"]["0x1200f017"] == "0x753f"
