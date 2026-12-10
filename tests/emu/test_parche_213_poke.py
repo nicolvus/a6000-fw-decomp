@@ -27,3 +27,22 @@ def test_el_gamma_que_deja_el_invitado_es_una_curva_de_96_puntos_monotona() -> N
     assert len(GAMMA_MEDIDO) == 96
     assert all(b >= a for a, b in zip(GAMMA_MEDIDO, GAMMA_MEDIDO[1:]))
     assert GAMMA_MEDIDO[0] == 10 and GAMMA_MEDIDO[-1] == 1023 and max(GAMMA_MEDIDO) <= 1023
+
+
+def test_la_tabla_del_firmware_se_convierte_en_curva_y_se_parece_a_sr2_std() -> None:
+    import sys
+
+    import numpy as np
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts/gui/isp"))
+    import modelo
+    import tabla_hw
+
+    c = tabla_hw.curva_2048(GAMMA_MEDIDO)
+    assert c.shape == (2048,) and abs(c[-1] - 1) < 1e-9 and np.all(np.diff(c) >= 0)
+    ref = np.asarray(modelo.Tablas().curvas["sr2_std"], float)
+    ref = ref / ref.max()
+    # con la ganancia medida (1,2) la curva del firmware y la de sr2_std difieren 0,012 en RMSE (0,027 sin ganancia)
+    pred = np.interp(np.clip(np.arange(2048) / 2047 / 1.2, 0, 1) * 2047, np.arange(2048), c)
+    assert np.sqrt(np.mean((pred - ref) ** 2)) < 0.02
+    t = tabla_hw.con_tabla(modelo.Tablas(), GAMMA_MEDIDO)
+    assert np.allclose(t.curvas["sr2_std"], c)
