@@ -7,7 +7,8 @@
 SP=$(cd "$(dirname "$0")" && pwd)
 P=/home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/.venv/bin/python
 E=/home/nicolas/Documents/a6000/work/camara-integrado/build/emu434
-timeout 60 $P $SP/c.py '{"cmd":"parar"}' >/dev/null 2>&1; sleep 4
+timeout 60 $P $SP/c.py '{"cmd":"parar"}' >/dev/null 2>&1
+n=0; while pgrep -x qemu-a6000-audi >/dev/null && [ $n -lt 60 ]; do sleep 0.3; n=$((n+1)); done   # hasta que no quede QEMU (antes: 4 s fijos)
 # SNAP=auto: la base «lista» se crea sola la primera vez (arranque en frío + `listo` + guardar) y se reutiliza después. La clave
 # es NAND + binario de QEMU + MODE_DIAL/EXTRA/SENSOR; con otra NAND o motor sale otra base. Borrar: rm -rf $E/auto-*
 if [ "$SNAP" = auto ]; then
@@ -31,6 +32,6 @@ fi
 sed -i "s|build/emu434/[A-Za-z0-9_.-]*|build/emu434/$1|g" $SP/c.py $SP/k.py $SP/foto.py $SP/exif.py
 cd /home/nicolas/Documents/a6000/work/auditoria-427-codex
 A6000_COMPLETO=${A6000_COMPLETO:-$HOME/.cache/a6000-emu/maq-pruebas} A6000_ANALISIS=/home/nicolas/Documents/a6000/sony-a6000-electronic-shutter/analysis setsid nohup nice -n 5 $P $SP/srv.py $D/camara.nand $D/sd.img $D $D/api.sock > $D/srv.log 2>&1 &
-until grep -q 'escuchando\|Traceback' $D/srv.log; do sleep 3; done
+until grep -q 'escuchando\|Traceback' $D/srv.log; do sleep 0.3; done
 if [ -n "$SNAP" ]; then timeout 60 $P $SP/c.py '{"cmd":"hmp","orden":"system_wakeup"}' >/dev/null; timeout 60 $P $SP/c.py '{"cmd":"estado"}' | cut -c1-120
 else timeout 600 $P $SP/c.py '{"cmd":"listo","tope":240}' | cut -c1-60; fi

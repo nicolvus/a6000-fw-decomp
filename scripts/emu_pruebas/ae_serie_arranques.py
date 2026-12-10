@@ -68,6 +68,36 @@ def ocr(png: Path) -> str:
     return " ".join(r.stdout.split())
 
 
+def _sin_qemu(tope: float = 20) -> None:
+    """Espera (por condición, no 3 s fijos) a que no quede ninguna QEMU: la regla es una a la vez."""
+    fin = time.time() + tope
+    while time.time() < fin and subprocess.run(["pgrep", "-x", "qemu-a6000-audi"], capture_output=True, check=False).returncode == 0:
+        time.sleep(0.3)
+
+
+def _par_estable(nombre: str, tope: float = 15) -> None:
+    """Tras la toma, espera a que el par publicado (`pl_74`) sea distinto de 0 y no cambie en dos lecturas a 1 s."""
+    fin = time.time() + tope
+    ant = None
+    while time.time() < fin:
+        v = u16(nombre, PL_OBJ + 0x74)
+        if v and v == ant:
+            return
+        ant = v
+        time.sleep(1)
+
+
+def _despierta(nombre: str, k: int, tope: int = 20) -> bool:
+    """`system_wakeup` en cada vuelta hasta que la pantalla redibuje (brillo > 20); False si no vuelve en ~2·tope s."""
+    for _ in range(tope):
+        ae_api.api(nombre, {"cmd": "hmp", "orden": "system_wakeup"})
+        time.sleep(2)
+        cap = ae_api.api(nombre, {"cmd": "captura", "nombre": f"{k:02d}-despierta"})
+        if cap.get("ok") and _brillo(Path(cap["png"])) > 20:
+            return True
+    return False
+
+
 def _brillo(png: Path) -> float:
     from PIL import Image, ImageStat
     return ImageStat.Stat(Image.open(png).convert("L")).mean[0]
@@ -90,7 +120,7 @@ def _arranca(nombre: str, p: dict, snap: str | None = None) -> bool:
     while time.time() < fin:
         if srv_log.is_file() and "escuchando" in srv_log.read_text(errors="replace"):
             return True
-        time.sleep(1)
+        time.sleep(0.3)
     return False
 
 
@@ -101,13 +131,15 @@ def prepara_snap(p: dict, snap: str) -> bool:
     r = ae_api.api(nombre, {"cmd": "listo", "tope": 240}, tope=280)
     destino = EMU / snap
     destino.mkdir(parents=True, exist_ok=True)
+    if r.get("ok"):
+        _despierta(nombre, 0)   # que la base se guarde con la cámara despierta, no suspendida
     g = ae_api.api(nombre, {"cmd": "guardar", "mig": str(destino / "estado.mig")}) if r.get("ok") else {}
     ok = bool(g.get("ok") and g.get("completado"))
     if ok:
         for f in ("camara.nand", "sd.img"):
             subprocess.run(["cp", "--reflink=auto", str(EMU / nombre / f), str(destino / f)], check=True)
     ae_api.api(nombre, {"cmd": "parar"})
-    time.sleep(3)
+    _sin_qemu()
     return ok
 
 
@@ -119,24 +151,17 @@ def un_punto(p: dict, k: int, snap: str | None = None) -> dict:
         # Medido el 09-12-2026: el estado restaurado llega con la cámara en `paused (suspended)` (apagado automático
         # por inactividad, con el contador de antes de guardar): sin `system_wakeup` la pantalla sale negra y no hay
         # medida. Se despierta y se espera a que redibuje; si no vuelve, el punto se descarta con error.
-        ae_api.api(nombre, {"cmd": "hmp", "orden": "system_wakeup"})
-        vivo = False
-        for _ in range(15):
-            time.sleep(2)
-            cap = ae_api.api(nombre, {"cmd": "captura", "nombre": f"{k:02d}-restaurada"})
-            if cap.get("ok") and _brillo(Path(cap["png"])) > 20:
-                vivo = True
-                break
+        vivo = _despierta(nombre, k)
         if not vivo:
             ae_api.api(nombre, {"cmd": "parar"})
-            time.sleep(3)
+            _sin_qemu()
             return {"punto": nombre, "error": "snapshot restaurado sin pantalla tras system_wakeup"}
     else:
         _arranca(nombre, p)
         r = ae_api.api(nombre, {"cmd": "listo", "tope": 240}, tope=280)
     if not r.get("ok"):
         ae_api.api(nombre, {"cmd": "parar"})
-        time.sleep(3)
+        _sin_qemu()
         return {"punto": nombre, "error": f"listo: {str(r)[:200]}"}
     if "minss" in p:
         ae_api.api(nombre, {"cmd": "ajuste", "id": ID_MINSS, "valor": str(p["minss"])})
@@ -151,7 +176,8 @@ def un_punto(p: dict, k: int, snap: str | None = None) -> dict:
     ae_api.api(nombre, {"cmd": "tecla", "k": "s", "ms": 400})
     time.sleep(0.8)
     ae_api.api(nombre, {"cmd": "tecla", "k": "spc", "ms": 1500})
-    time.sleep(15)
+    time.sleep(3)
+    _par_estable(nombre)
     obj = u32(nombre, AE_PTR)
     par = {"pl_74": u16(nombre, PL_OBJ + 0x74), "pl_76": u16(nombre, PL_OBJ + 0x76),
            "pl_22": u16(nombre, PL_OBJ + 0x22), "pl_24": u16(nombre, PL_OBJ + 0x24)}
@@ -159,7 +185,7 @@ def un_punto(p: dict, k: int, snap: str | None = None) -> dict:
         par.update({"ae_38": u16(nombre, obj + 0x38), "ae_3a": u16(nombre, obj + 0x3A),
                     "ae_154": u16(nombre, obj + 0x154), "ae_164": u16(nombre, obj + 0x164)})
     ae_api.api(nombre, {"cmd": "parar"})
-    time.sleep(3)
+    _sin_qemu()
     fila = {"punto": nombre, "escena": p["escena"], "levers": p.get("levers", "on"),
             "minss_escrito": p.get("minss"), "minss_leido": leido,
             "teclas": p.get("teclas", []), "ocr": texto, **par}

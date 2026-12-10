@@ -45,3 +45,10 @@ Conclusión: el arranque es barato (14 s); lo caro es la espera de estabilidad. 
 2. Un **humo en un solo script** que, desde la base, recorra la tabla de §3 del informe final de la 4.35 (Min.SS clara/tenue, modo sin salto, Focus Bracket, escalera) y escriba un JSON único; hoy son corridas sueltas.
 3. **Marcadores** `qemu`/`lento` en pytest y `pesado.sh` como forma estándar de lanzarlas.
 4. **Esperas por condición** en lugar de `sleep` (§3).
+
+## 5. Segunda ronda (aplicado)
+
+- **Esperas por condición** en `reinicia.sh` (QEMU ausente en vez de 4 s; servidor escuchando cada 0,3 s en vez de 3 s) y `ae_serie_arranques.py` (QEMU ausente en vez de 3 s por parada; par publicado estable en vez de 15 s fijos; despertar con `system_wakeup` hasta que la pantalla redibuje). Quedan los `sleep` de asentamiento de la interfaz (0,7/1,5/0,8 s): son tiempos de la cámara, no de la herramienta.
+- **`humo.py`** con referencia `humo-referencia.json`: 6/6 en 248 s. Un primer intento falló en la escena `clara` (la base se guardó con la cámara ya suspendida y no volvía en 30 s); ahora la base se guarda despierta y cada vuelta reenvía `system_wakeup`.
+- **`poda_sesiones.sh`**: dry-run por omisión; solo ficheros regenerables.
+- **Marcadores `qemu`/`lento` en pytest: no hacen falta.** Ningún test de la suite rápida lanza una QEMU (los 331 pasan en 14 s); añadirlos sería código sin uso.

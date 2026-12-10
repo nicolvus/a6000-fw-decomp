@@ -81,3 +81,8 @@ Esperas: nunca `pgrep -f` con un patrón que aparezca en el propio comando; espe
     vuelve. `corte_bateria.py` no se migra: parte de una instalación por USB y de arranques en frío tras el corte, que son el objeto de la prueba.
 15. `SNAP=auto sh reinicia.sh NOMBRE`: crea sola la base «lista» la primera vez (104 s) y la reutiliza (8 s). Clave: NAND + binario de QEMU +
     `MODE_DIAL`/`EXTRA`/`SENSOR`. Borrar bases: `rm -rf build/emu434/auto-*`. Lánzalo con `sh scripts/agent/pesado.sh` para acotar la RAM.
+16. `humo.py`: el humo de Min.SS de la 4.35 (clara/tenue × Off/1-125/1-1000) en un comando, con veredicto y `exit 1` si algún `pl_74` no
+    coincide con `humo-referencia.json`. Medido el 09-12-2026: **6/6 en 248 s** (2 bases en frío + 6 restauraciones) frente a ~11 min con seis
+    arranques en frío. Lánzalo con `sh scripts/agent/pesado.sh -m 4G python3 scripts/emu_pruebas/humo.py`.
+17. `poda_sesiones.sh [DIAS] [--aplica]`: lista (dry-run) o borra solo `camara.nand`, `sd.img` y `*.mig` de sesiones viejas; no toca logs, JSON ni capturas.
+    Las esperas de `reinicia.sh` y `ae_serie_arranques.py` son por condición (QEMU ausente, par estable, servidor escuchando), no `sleep` fijos.
