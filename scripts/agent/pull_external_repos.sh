@@ -23,6 +23,8 @@ NCWU2017/sony-a6000-film-studio
 bonyback1/sony-pmca-ricoh-mod
 masterflai/pmca-re-reloaded
 hyxieshi/a6100-pp
+Kagander/a6000-Mods
+vasilylun/SonyA6000-MinSS-mod
 CliffVale/sony-a6000-firmware-research
 "
 

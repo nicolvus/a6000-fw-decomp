@@ -391,7 +391,7 @@ trazas → 6 (cobertura documental, no demostración funcional). S40–S69: ruta
 
 ### 6. Otros subsistemas (AF, estabilización, vídeo, audio, lentes, energía, visor, accesorios, módulos de trazas)
 
-211 informes.
+212 informes.
 
 - **—** [E21 — Lecturas sin cámara de los volcados del 20-10-2026](capture/e21-lecturas-backups-2026-10-26.md)
 - **—** [E24-01 — Arranque, modo actualizador y dependencia de Darwin (27-10-2026)](capture/e24-01-arranque-recuperacion.md)
@@ -501,6 +501,7 @@ trazas → 6 (cobertura documental, no demostración funcional). S40–S69: ruta
 - **—** [E26-R92 — Bajar la versión numérica al instalar un CFW: guardas, `dat4` y `--reflash`](capture/e26-r92-bajar-version-cfw.md)
 - **—** [E26-R93 — Auditoría de `andrewjfiore/omicron-emulator`: menú, toggle Silent Shutter y libcfw (29-11-2026)](capture/e26-r93-omicron-emulator-andrew.md)
 - **—** [E26-R94 — Repos con estrella de `nicolvus`: qué se puede extraer para la A6000 (07-12-2026)](capture/e26-r94-repos-estrella-delta.md)
+- **—** [E26-R95 — Auditoría de los repos con estrella de `nicolvus` (10-12-2026)](capture/e26-r95-repos-estrella-auditoria-20261210.md)
 - **—** [E26-RECOVERY — incidente 3.25 (investigación abierta)](capture/e26-recovery.md)
 - **—** [Eye AF dentro del CFW (parche de `av-cam`, sin APK)](capture/eye-af-cfw.md)
 - **—** [eye-af-nativo — ¿tiene la A6000 Eye AF nativo y por qué solo actúa al pulsar? (26-11-2026)](capture/eye-af-nativo-a6000.md)
