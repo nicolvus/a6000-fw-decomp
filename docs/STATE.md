@@ -1100,3 +1100,22 @@ hay bus cuerpo→objetivo ni trama `0x1D` posible; con ella la traza `a6k_lens_f
 Arnés listo para la medida pendiente: `scripts/g57/serie_435.py` (asistente → pantalla de disparo → ajustes
 leídos de vuelta → `spc` de 1500 ms con latido → JPEG por contenido → celda de la cueva por firma y por patrón).
 Informe: `reports/cfw-432-emulador-20261208.md` § Focus Bracket.
+
+## Auditoría final de la matriz de fidelidad (15-12-2026; reloj de la máquina, 10-12-2026)
+
+**La matriz de 20 filas no se sostiene como prueba: 0 `DIFIERE` (medido), pero 5 filas fallan por la evidencia que
+citan.** Auditoría independiente repitiendo las medidas: ack `(0x3100,0x753F)` `ok` (`id 0x1200F017`, caso 22), ISO por
+índice (`0x43BC496C` = `00 64 00 00` = 25 600), tope de Tv (`0x4354468A/0x4354468E` y el `bhi` de `0x4354469A`), §5 en
+bytes del `upm.ko` (`0x92015A` / `0x920168` / `0x920150`) y la cadena del autodisparador **76/76**. Lo que **no** se
+sostiene: fila 1 (las dos rutas citadas no existen y el `bt.txt` de la cámara **sí** trae `add_off_factor: 0x1d`),
+fila 6 (`docs/capture-pipeline.md` no contiene el handshake `S2REQ→…→READ_START`), filas 13 y 14 (los artefactos
+`build/emu435/serie435q` y `build/emu435/ack753f-e` dan `n_jpegs 0`/`s2req 0`, contra lo que dicen las filas) y fila 19
+(`NO_VERIFICADO` sin orden de solo lectura en `pedido-datos`). El CFW 4.35 (`1aafcfbf…`, `.dat` = `.tar`, instalación
+`usb: true`/`sellado: true` en `build/emu435/{usb2,ruta109c}/instala.json`) verifica **40/40 sin falsas y
+`reconstruye.distintos: []`** solo con `--funciones film,exfine,fb,minss,nr,pp --reconstruye --dat` (lo que usa
+`build/cfw435/build435.py`); con la invocación corta da `avcam.bytes_en_paquete: false` porque el paquete lleva Min.SS
+(`0x437B0754` = `07 f0 b4 df`). Los tres arreglos (Min.SS sin guardián del eje ISO, puerta `0x67DC7E`, base de la cueva)
+tienen regresión y **la prueba se pone roja al revertirlos**, medido en una copia del árbol (`/tmp/a6000-revert`). Humo:
+5 bloques en verde **dos veces**, `ok: true` y `fallo_en: []`. Informe
+[auditoría-final-fidelidad-20261215](../reports/auditoria-final-fidelidad-20261215.md) · PENDIENTES `AUD-FID-MATRIZ` y
+`CFW-435-VERIFICA-FLAGS`.

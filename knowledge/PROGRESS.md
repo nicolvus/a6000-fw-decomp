@@ -2106,3 +2106,34 @@ ya aplicado, 208 trae `+++ hw/arm/…` sin `b/`).
 objeto de `libObj` y si `0x688684` se ejecuta al pulsar (`reports/pedido-datos-camara-20261212.md` §7); con eso,
 o se reproduce la condición en QEMU y se mide la serie de 10 s / 2 s / 3 s, o se cierra la fila como `EXPLICADO`.
 
+## Auditoría final del objetivo maestro (15-12-2026; reloj de la máquina, 10-12-2026)
+
+**Hecho.** Auditoría independiente de la matriz de fidelidad de 20 filas, los datos pedidos a la cámara, el paquete
+CFW 4.35, el humo y el árbol, sin fiarse de ningún informe: se abrieron las rutas citadas y se repitieron las
+medidas decisivas. Informe en `reports/auditoria-final-fidelidad-20261215.md` (tabla por requisito y por fila).
+
+**Probado.** `0 DIFIERE` en 20 filas (12 `IDÉNTICO`, 6 `EXPLICADO`, 2 `NO_VERIFICADO`) **pero 5 filas no se
+sostienen**: la 1 cita dos rutas inexistentes (`tests/emu/test_arranque_frio.py`, el volcado `20261130-420-instalacion`,
+que solo está en el repo canónico) y omite que su `bt.txt` **sí** trae `add_off_factor: 0x1d`; la 6 atribuye a
+`docs/capture-pipeline.md` un handshake que ese documento no contiene; la 13 y la 14 citan `serie435q` y `ack753f-e`,
+que dan `n_jpegs 0`/`s2req 0`; la 19 es `NO_VERIFICADO` **sin** orden de lectura en `pedido-datos`. Reejecutado:
+`ack_753f.py` `ok` (caso 22, `0x1200F017`), ISO `0x43BC496C` = `00 64 00 00` (25 600), tope de Tv en bytes
+(`0x4354468A/8E`, `bhi` en `0x4354469A`), §5 en bytes del `upm.ko` (`0x92015A`/`0x920168`/`0x920150`), cadena del
+autodisparador **76/76** con el JSON regenerado idéntico (`git status` limpio). CFW: `1aafcfbf…`, `.dat` = `.tar`,
+`verifica_cfw428.py` con `--funciones film,exfine,fb,minss,nr,pp --reconstruye --dat` → **40/40 sin falsas,
+`reconstruye.distintos: []`** y el JSON **idéntico** al versionado (0 claves distintas); con la invocación corta da
+`avcam.bytes_en_paquete: false` porque el paquete lleva Min.SS (`0x437B0754`). Instalación sellada en
+`build/emu435/{usb2,ruta109c}/instala.json`. Los tres arreglos (Min.SS sin guardián, puerta `0x67DC7E`, base de la
+cueva) con **la prueba en rojo al revertirlos**, medido en la copia `/tmp/a6000-revert` (2, 2 y 1 fallos). Humo de 5
+bloques: dos corridas, `ok: true`, `fallo_en: []`, 805 s la primera; `humo-referencia.json` intacto.
+
+**Bloqueado / abierto.** `AUD-FID-MATRIZ` (corregir las cinco filas y añadir las dos órdenes de lectura que faltan) y
+`CFW-435-VERIFICA-FLAGS` (documentar la invocación completa del verificador) en `docs/PENDIENTES.md`. El objetivo
+maestro **no** está en `PENDIENTES` ni en `STATE` más que por estas dos filas y la sección nueva.
+
+**Próximo paso exacto:** reescribir las filas 1, 6, 13, 14 y 19 de `reports/fidelidad-emulador-cfw-20261212.md` con
+las rutas que esta auditoría verificó (fila 1 → `reports/evidence/desqueeze-auto-20261204/frio-klog.txt:355`; fila 6 →
+el bloque `focus` del humo; filas 13 y 14 → `build/emu435/autodisp/a3/serie.json` o el humo), añadir a
+`reports/pedido-datos-camara-20261212.md` la lectura de los 62 ids de la `ParamList` con los contadores de
+`0x69A204`/`0x691A10`/`0x6922A8` y la orden de solo lectura de la carga USB, y dejar la matriz sin `NO_VERIFICADO`
+sin orden.
