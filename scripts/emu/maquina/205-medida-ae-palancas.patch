@@ -1,205 +1,3 @@
---- a/qemu/hw/misc/cxd90014_opd.c
-+++ b/qemu/hw/misc/cxd90014_opd.c
-@@ -33,6 +33,7 @@
- #include "qemu/osdep.h"
- #include "qemu/cutils.h"
- #include "qapi/error.h"
-+#include "qapi/visitor.h"
- #include "hw/sysbus.h"
- #include "hw/irq.h"
- #include "hw/qdev-properties.h"
-@@ -89,6 +90,28 @@
-      */
-     struct CxdAeVentana *ae_ventana[3];
-     uint32_t medida_ae_tv_max;
-+    /*
-+     * 205: el presupuesto que se sirve a mano (0 = apagado).  Existe para poder
-+     * BARRER la entrada de la decisión sin reiniciar la sesión: el escenario
-+     * (luma → valor medido) fija el valor de arranque, y este permite separar
-+     * «la AE no responde a la luz» de «la AE responde y satura» con dos valores
-+     * a 1 EV de distancia en la misma corrida (ver el informe).
-+     */
-+    uint32_t medida_ae_fijo;
-+    uint32_t ae_fijo_visto;     /* último valor servido por la palanca, para trazar */
-+    /*
-+     * 205 — el TECHO de Tv de la AE (`[objeto_de_la_AE+0x3a]`), medido el
-+     * 09-12-2026 en 0x1015 (≈1/1,06 s): con él puesto, la decisión 0x437B061C
-+     * no puede dar una Tv más rápida que eso y el par se queda clavado ahí
-+     * aunque el presupuesto de luz pida 1/158 s (medido: `out0` pasa de
-+     * 0x0A00 con presupuesto 0x0A00 a 0x1015 con 0x1775, y ya no se mueve).
-+     * El objeto de la AE está en `*(0x43EAE26C)` (puntero del .bss) y el campo
-+     * en +0x3A.  NO_VERIFICADO contra la cámara: qué valor tiene ahí con un
-+     * objetivo puesto no está leído.  0 = no tocar nada.
-+     */
-+    uint32_t medida_ae_techo;
-+    uint32_t medida_ae_obj_va;
-+    bool ae_techo_trazado;
-     uint16_t ae_valor;
-     bool ae_valor_listo;
-     uint64_t ae_escrituras_ignoradas;
-@@ -384,6 +407,34 @@
-     }
-     s->ae_valor = (uint16_t)opd_medida_ae_valor(s);
-     s->ae_valor_listo = s->ae_valor != 0;
-+    /*
-+     * 205 — el techo de Tv.  Se sirve por poke en cada pase del OPD (no como
-+     * ventana) porque el invitado SÍ lo escribe al arrancar y una ventana de
-+     * solo lectura le taparía esa escritura; con el poke, el valor del modelo
-+     * gana en la siguiente pasada y lo que se lee es siempre el suyo, con la
-+     * traza `ae-techo` para que no pase inadvertido.
-+     */
-+    if (s->medida_ae_techo) {
-+        uint32_t pa_obj = s->medida_ae_obj_va + s->medida_ae_off;
-+        uint32_t obj = 0;
-+        uint8_t campo[2];
-+
-+        if (pa_obj >= 0x80000000u && pa_obj < 0xC0000000u &&
-+            address_space_read(&address_space_memory, pa_obj, MEMTXATTRS_UNSPECIFIED,
-+                               &obj, sizeof(obj)) == MEMTX_OK && obj) {
-+            uint32_t pa = obj + 0x3a + s->medida_ae_off;
-+
-+            stw_le_p(campo, (uint16_t)s->medida_ae_techo);
-+            if (pa >= 0x80000000u && pa < 0xC0000000u) {
-+                address_space_write(&address_space_memory, pa, MEMTXATTRS_UNSPECIFIED,
-+                                    campo, sizeof(campo));
-+                if (!s->ae_techo_trazado) {
-+                    s->ae_techo_trazado = true;
-+                    trace_cxd_opd_medida(9, "ae-techo", obj, s->medida_ae_techo, pa);
-+                }
-+            }
-+        }
-+    }
-     if (s->ae_valor_listo) {
-         trace_cxd_opd_medida(5, "medida-ae", s->medida_ae_va, s->ae_valor,
-                              s->medida_ae_k);
-@@ -408,6 +459,20 @@
-     if (w->campo == 0x1C && s->medida_ae_tv_max) {
-         return s->medida_ae_tv_max;
-     }
-+    /*
-+     * 205 — presupuesto servido a mano.  Manda sobre el valor derivado de la
-+     * escena y sobre el del invitado: es la entrada de la decisión, y el barrido
-+     * necesita cambiarla sin reiniciar (`qom-set /machine ae-fijo 0x1400`).
-+     * Con la palanca apagada (0) no se toca nada.
-+     */
-+    if (s->medida_ae_fijo && (w->campo == 0x154 || w->campo == 0x164)) {
-+        if (s->medida_ae_fijo != s->ae_fijo_visto) {
-+            s->ae_fijo_visto = s->medida_ae_fijo;
-+            trace_cxd_opd_medida(8, "ae-fijo", s->medida_ae_va, s->medida_ae_fijo,
-+                                 w->campo);
-+        }
-+        return s->medida_ae_fijo;
-+    }
-     if (!s->ae_valor_listo) {
-         opd_medida_ae_actualiza(s);
-     }
-@@ -723,6 +788,21 @@
-      * 0 = no tocar el campo y comportarse como el invitado.
-      */
-     DEFINE_PROP_UINT32("medida-ae-tv-max", CxdOpdState, medida_ae_tv_max, 0x1C00),
-+    /*
-+     * 205 — el techo de Tv de la AE (ver la cabecera).  Apagado por defecto: sin
-+     * `-global cxd90014-opd.medida-ae-techo=` el invitado se queda con el suyo
-+     * (0x1015 medido el 09-12) y esta palanca no cambia nada.
-+     */
-+    DEFINE_PROP_UINT32("medida-ae-techo", CxdOpdState, medida_ae_techo, 0),
-+    DEFINE_PROP_UINT32("medida-ae-obj-va", CxdOpdState, medida_ae_obj_va, 0x43EAE26C),
-+    /*
-+     * 205 — el presupuesto servido a mano (`medida_ae_fijo`) NO va aquí: QEMU
-+     * rechaza escribir una propiedad de dispositivo después de `realize`
-+     * («Attempt to set property … on anonymous device … after it was realized»,
-+     * medido el 09-12 con `qom-set /machine ae-fijo 0x1400`: el valor se quedaba
-+     * a 0 y el barrido no cambiaba nada).  Va como propiedad QOM normal de la
-+     * clase, en `opd_class_init`, que sí se puede mover en marcha.
-+     */
- };
- 
- /*
-@@ -747,6 +827,68 @@
-     },
- };
- 
-+/*
-+ * 205 — las dos palancas de MEDIDA, como propiedades QOM de la clase (no como
-+ * `DEFINE_PROP_*`): las de dispositivo están bloqueadas tras `realize` y estas
-+ * tienen que moverse con la máquina en marcha.
-+ */
-+static void opd_get_ae_fijo(Object *obj, Visitor *v, const char *name,
-+                            void *opaque, Error **errp)
-+{
-+    CxdOpdState *s = CXD_OPD(obj);
-+    uint32_t valor = s->medida_ae_fijo;
-+
-+    visit_type_uint32(v, name, &valor, errp);
-+}
-+
-+static void opd_set_ae_fijo(Object *obj, Visitor *v, const char *name,
-+                            void *opaque, Error **errp)
-+{
-+    CxdOpdState *s = CXD_OPD(obj);
-+    uint32_t valor = s->medida_ae_fijo;
-+
-+    if (!visit_type_uint32(v, name, &valor, errp)) {
-+        return;
-+    }
-+    if (valor > 0xFFFF) {
-+        error_setg(errp, "medida-ae-fijo: %u no cabe en los 16 bits del campo", valor);
-+        return;
-+    }
-+    s->medida_ae_fijo = valor;
-+    s->ae_fijo_visto = 0;               /* que el próximo punto se trace */
-+}
-+
-+static void opd_get_escena(Object *obj, Visitor *v, const char *name,
-+                           void *opaque, Error **errp)
-+{
-+    CxdOpdState *s = CXD_OPD(obj);
-+    char *ruta = g_strdup(s->medida ? s->medida : "");
-+
-+    visit_type_str(v, name, &ruta, errp);
-+    g_free(ruta);
-+}
-+
-+static void opd_set_escena(Object *obj, Visitor *v, const char *name,
-+                           void *opaque, Error **errp)
-+{
-+    CxdOpdState *s = CXD_OPD(obj);
-+    char *ruta = NULL;
-+
-+    if (!visit_type_str(v, name, &ruta, errp)) {
-+        return;
-+    }
-+    g_free(s->medida);
-+    s->medida = ruta;
-+    /*
-+     * Se olvida la luma cargada: el siguiente pase del OPD vuelve a leer el
-+     * fichero (la comparación de `opd_write_results` es contra esta ruta), así
-+     * que cambiar de escena no necesita ni reiniciar ni tocar la ventana.
-+     */
-+    g_free(s->medida_cargada);
-+    s->medida_cargada = NULL;
-+    s->ae_valor_listo = false;
-+}
-+
- static void opd_class_init(ObjectClass *klass, const void *data)
- {
-     DeviceClass *dc = DEVICE_CLASS(klass);
-@@ -755,6 +897,15 @@
- 
-     device_class_set_legacy_reset(dc, opd_reset);
-     device_class_set_props(dc, opd_props);
-+    object_class_property_add(klass, "medida-ae-fijo", "uint32",
-+                              opd_get_ae_fijo, opd_set_ae_fijo, NULL, NULL);
-+    object_class_property_set_description(klass, "medida-ae-fijo",
-+        "205: presupuesto de luz servido a mano en [AE+0x154]/[AE+0x164] (0 = "
-+        "apagado, el valor sale de la escena); palanca de MEDIDA del barrido");
-+    object_class_property_add(klass, "escena", "str",
-+                              opd_get_escena, opd_set_escena, NULL, NULL);
-+    object_class_property_set_description(klass, "escena",
-+        "205: escena que mide la AE (se recarga en el siguiente pase del OPD)");
- }
- 
- static const TypeInfo opd_info = {
 --- a/qemu/hw/arm/sony_a6000.c
 +++ b/qemu/hw/arm/sony_a6000.c
 @@ -291,6 +291,9 @@
@@ -313,3 +111,205 @@
      object_class_property_add_str(oc, "mode-dial", a6k_get_mode_dial,
                                    a6k_set_mode_dial);
      object_class_property_set_description(oc, "mode-dial",
+--- a/qemu/hw/misc/cxd90014_opd.c
++++ b/qemu/hw/misc/cxd90014_opd.c
+@@ -33,6 +33,7 @@
+ #include "qemu/osdep.h"
+ #include "qemu/cutils.h"
+ #include "qapi/error.h"
++#include "qapi/visitor.h"
+ #include "hw/sysbus.h"
+ #include "hw/irq.h"
+ #include "hw/qdev-properties.h"
+@@ -89,6 +90,28 @@
+ 
+     struct CxdAeVentana *ae_ventana[3];
+     uint32_t medida_ae_tv_max;
++    /*
++     * 205: el presupuesto que se sirve a mano (0 = apagado).  Existe para poder
++     * BARRER la entrada de la decisión sin reiniciar la sesión: el escenario
++     * (luma → valor medido) fija el valor de arranque, y este permite separar
++     * «la AE no responde a la luz» de «la AE responde y satura» con dos valores
++     * a 1 EV de distancia en la misma corrida (ver el informe).
++     */
++    uint32_t medida_ae_fijo;
++    uint32_t ae_fijo_visto;     /* último valor servido por la palanca, para trazar */
++    /*
++     * 205 — el TECHO de Tv de la AE (`[objeto_de_la_AE+0x3a]`), medido el
++     * 09-12-2026 en 0x1015 (≈1/1,06 s): con él puesto, la decisión 0x437B061C
++     * no puede dar una Tv más rápida que eso y el par se queda clavado ahí
++     * aunque el presupuesto de luz pida 1/158 s (medido: `out0` pasa de
++     * 0x0A00 con presupuesto 0x0A00 a 0x1015 con 0x1775, y ya no se mueve).
++     * El objeto de la AE está en `*(0x43EAE26C)` (puntero del .bss) y el campo
++     * en +0x3A.  NO_VERIFICADO contra la cámara: qué valor tiene ahí con un
++     * objetivo puesto no está leído.  0 = no tocar nada.
++     */
++    uint32_t medida_ae_techo;
++    uint32_t medida_ae_obj_va;
++    bool ae_techo_trazado;
+     uint16_t ae_valor;
+     bool ae_valor_listo;
+     uint64_t ae_escrituras_ignoradas;
+@@ -380,6 +403,34 @@
+     }
+     s->ae_valor = (uint16_t)opd_medida_ae_valor(s);
+     s->ae_valor_listo = s->ae_valor != 0;
++    /*
++     * 205 — el techo de Tv.  Se sirve por poke en cada pase del OPD (no como
++     * ventana) porque el invitado SÍ lo escribe al arrancar y una ventana de
++     * solo lectura le taparía esa escritura; con el poke, el valor del modelo
++     * gana en la siguiente pasada y lo que se lee es siempre el suyo, con la
++     * traza `ae-techo` para que no pase inadvertido.
++     */
++    if (s->medida_ae_techo) {
++        uint32_t pa_obj = s->medida_ae_obj_va + s->medida_ae_off;
++        uint32_t obj = 0;
++        uint8_t campo[2];
++
++        if (pa_obj >= 0x80000000u && pa_obj < 0xC0000000u &&
++            address_space_read(&address_space_memory, pa_obj, MEMTXATTRS_UNSPECIFIED,
++                               &obj, sizeof(obj)) == MEMTX_OK && obj) {
++            uint32_t pa = obj + 0x3a + s->medida_ae_off;
++
++            stw_le_p(campo, (uint16_t)s->medida_ae_techo);
++            if (pa >= 0x80000000u && pa < 0xC0000000u) {
++                address_space_write(&address_space_memory, pa, MEMTXATTRS_UNSPECIFIED,
++                                    campo, sizeof(campo));
++                if (!s->ae_techo_trazado) {
++                    s->ae_techo_trazado = true;
++                    trace_cxd_opd_medida(9, "ae-techo", obj, s->medida_ae_techo, pa);
++                }
++            }
++        }
++    }
+     if (s->ae_valor_listo) {
+         trace_cxd_opd_medida(5, "medida-ae", s->medida_ae_va, s->ae_valor,
+                              s->medida_ae_k);
+@@ -404,6 +455,20 @@
+     if (w->campo == 0x1C && s->medida_ae_tv_max) {
+         return s->medida_ae_tv_max;
+     }
++    /*
++     * 205 — presupuesto servido a mano.  Manda sobre el valor derivado de la
++     * escena y sobre el del invitado: es la entrada de la decisión, y el barrido
++     * necesita cambiarla sin reiniciar (`qom-set /machine ae-fijo 0x1400`).
++     * Con la palanca apagada (0) no se toca nada.
++     */
++    if (s->medida_ae_fijo && (w->campo == 0x154 || w->campo == 0x164)) {
++        if (s->medida_ae_fijo != s->ae_fijo_visto) {
++            s->ae_fijo_visto = s->medida_ae_fijo;
++            trace_cxd_opd_medida(8, "ae-fijo", s->medida_ae_va, s->medida_ae_fijo,
++                                 w->campo);
++        }
++        return s->medida_ae_fijo;
++    }
+     if (!s->ae_valor_listo) {
+         opd_medida_ae_actualiza(s);
+     }
+@@ -718,6 +783,21 @@
+      * 0 = no tocar el campo y comportarse como el invitado.
+      */
+     DEFINE_PROP_UINT32("medida-ae-tv-max", CxdOpdState, medida_ae_tv_max, 0x1C00),
++    /*
++     * 205 — el techo de Tv de la AE (ver la cabecera).  Apagado por defecto: sin
++     * `-global cxd90014-opd.medida-ae-techo=` el invitado se queda con el suyo
++     * (0x1015 medido el 09-12) y esta palanca no cambia nada.
++     */
++    DEFINE_PROP_UINT32("medida-ae-techo", CxdOpdState, medida_ae_techo, 0),
++    DEFINE_PROP_UINT32("medida-ae-obj-va", CxdOpdState, medida_ae_obj_va, 0x43EAE26C),
++    /*
++     * 205 — el presupuesto servido a mano (`medida_ae_fijo`) NO va aquí: QEMU
++     * rechaza escribir una propiedad de dispositivo después de `realize`
++     * («Attempt to set property … on anonymous device … after it was realized»,
++     * medido el 09-12 con `qom-set /machine ae-fijo 0x1400`: el valor se quedaba
++     * a 0 y el barrido no cambiaba nada).  Va como propiedad QOM normal de la
++     * clase, en `opd_class_init`, que sí se puede mover en marcha.
++     */
+ };
+ 
+ /*
+@@ -742,6 +822,68 @@
+     },
+ };
+ 
++/*
++ * 205 — las dos palancas de MEDIDA, como propiedades QOM de la clase (no como
++ * `DEFINE_PROP_*`): las de dispositivo están bloqueadas tras `realize` y estas
++ * tienen que moverse con la máquina en marcha.
++ */
++static void opd_get_ae_fijo(Object *obj, Visitor *v, const char *name,
++                            void *opaque, Error **errp)
++{
++    CxdOpdState *s = CXD_OPD(obj);
++    uint32_t valor = s->medida_ae_fijo;
++
++    visit_type_uint32(v, name, &valor, errp);
++}
++
++static void opd_set_ae_fijo(Object *obj, Visitor *v, const char *name,
++                            void *opaque, Error **errp)
++{
++    CxdOpdState *s = CXD_OPD(obj);
++    uint32_t valor = s->medida_ae_fijo;
++
++    if (!visit_type_uint32(v, name, &valor, errp)) {
++        return;
++    }
++    if (valor > 0xFFFF) {
++        error_setg(errp, "medida-ae-fijo: %u no cabe en los 16 bits del campo", valor);
++        return;
++    }
++    s->medida_ae_fijo = valor;
++    s->ae_fijo_visto = 0;               /* que el próximo punto se trace */
++}
++
++static void opd_get_escena(Object *obj, Visitor *v, const char *name,
++                           void *opaque, Error **errp)
++{
++    CxdOpdState *s = CXD_OPD(obj);
++    char *ruta = g_strdup(s->medida ? s->medida : "");
++
++    visit_type_str(v, name, &ruta, errp);
++    g_free(ruta);
++}
++
++static void opd_set_escena(Object *obj, Visitor *v, const char *name,
++                           void *opaque, Error **errp)
++{
++    CxdOpdState *s = CXD_OPD(obj);
++    char *ruta = NULL;
++
++    if (!visit_type_str(v, name, &ruta, errp)) {
++        return;
++    }
++    g_free(s->medida);
++    s->medida = ruta;
++    /*
++     * Se olvida la luma cargada: el siguiente pase del OPD vuelve a leer el
++     * fichero (la comparación de `opd_write_results` es contra esta ruta), así
++     * que cambiar de escena no necesita ni reiniciar ni tocar la ventana.
++     */
++    g_free(s->medida_cargada);
++    s->medida_cargada = NULL;
++    s->ae_valor_listo = false;
++}
++
+ static void opd_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+@@ -750,6 +892,15 @@
+ 
+     device_class_set_legacy_reset(dc, opd_reset);
+     device_class_set_props(dc, opd_props);
++    object_class_property_add(klass, "medida-ae-fijo", "uint32",
++                              opd_get_ae_fijo, opd_set_ae_fijo, NULL, NULL);
++    object_class_property_set_description(klass, "medida-ae-fijo",
++        "205: presupuesto de luz servido a mano en [AE+0x154]/[AE+0x164] (0 = "
++        "apagado, el valor sale de la escena); palanca de MEDIDA del barrido");
++    object_class_property_add(klass, "escena", "str",
++                              opd_get_escena, opd_set_escena, NULL, NULL);
++    object_class_property_set_description(klass, "escena",
++        "205: escena que mide la AE (se recarga en el siguiente pase del OPD)");
+ }
+ 
+ static const TypeInfo opd_info = {

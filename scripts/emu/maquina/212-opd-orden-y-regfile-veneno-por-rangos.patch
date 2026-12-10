@@ -1,0 +1,228 @@
+--- a/qemu/hw/misc/cxd90014_opd.c
++++ b/qemu/hw/misc/cxd90014_opd.c
+@@ -79,15 +79,15 @@
+     char *medida_cargada;       /* ruta cuya luma está en medida_luma */
+     uint8_t *medida_luma;
+     int medida_w, medida_h;
+-    /* 203: la salida de la medida, donde la AE la lee */
++    /* 203/204: la salida de la medida, donde la AE la lee */
+     bool medida_ae;
+     uint32_t medida_ae_va;
+     uint32_t medida_ae_off;
+     uint32_t medida_ae_k;
+-};
+-
+-#define R(o) (s->r[(o) / 4])
+-
++    /*
++     * 204: la salida se sirve como VENTANA de solo lectura sobre los dos campos
++     * del presupuesto de la AE, no como poke (ver la cabecera del bloque).
++     */
+     struct CxdAeVentana *ae_ventana[5];
+     uint32_t medida_ae_tv_max;
+     /*
+@@ -142,6 +142,10 @@
+     uint16_t ae_valor;
+     bool ae_valor_listo;
+     uint64_t ae_escrituras_ignoradas;
++};
++
++#define R(o) (s->r[(o) / 4])
++
+ static void opd_update(CxdOpdState *s)
+ {
+     for (int k = 0; k < OPD_NUNIT; k++) {
+@@ -686,35 +690,6 @@
+         trace_cxd_opd_medida(7, "ae-ventana-descarta", (uint32_t)addr,
+                              (uint32_t)valor, size);
+     }
+-    /*
+-     * 206 — las cotas de la línea de programa, como ventana sobre el objeto que
+-     * el getter 0x4383fb6c devuelve (VA fija de la imagen; la entrada de la GOT
+-     * 0x4401eee4 que la guarda es 0x44022648 → 0x43ea5b4c, comprobado en marcha
+-     * el 09-12-2026).  Se encienden con `medida-ae-pl=on` y las dos cotas dadas.
+-     */
+-    if (s->medida_ae && s->medida_ae_pl && s->medida_ae_suelo && s->medida_ae_techo &&
+-        s->medida_ae_pl_obj) {
+-        static const uint32_t campo_pl[2] = { 0x22, 0x24 };
+-
+-        for (int i = 0; i < 2; i++) {
+-            uint32_t pa = s->medida_ae_pl_obj + campo_pl[i] + s->medida_ae_off;
+-
+-            if (pa < 0x80000000u || pa >= 0xC0000000u) {
+-                error_setg(errp, "cxd90014-opd: medida-ae-pl: PA %#x fuera de la DDR", pa);
+-                return;
+-            }
+-            struct CxdAeVentana *w = g_new0(struct CxdAeVentana, 1);
+-
+-            w->s = s;
+-            w->campo = campo_pl[i];
+-            s->ae_ventana[3 + i] = w;
+-            memory_region_init_io(&w->mr, OBJECT(dev), &opd_ae_ventana_ops, w,
+-                                  "cxd90014-opd.ae-pl", 2);
+-            memory_region_add_subregion_overlap(get_system_memory(), pa, &w->mr, 1);
+-        }
+-        trace_cxd_opd_medida(10, "ae-pl-ventana", s->medida_ae_pl_obj, s->medida_ae_suelo,
+-                             s->medida_ae_techo);
+-    }
+ }
+ 
+ static const MemoryRegionOps opd_ae_ventana_ops = {
+@@ -975,6 +950,36 @@
+                                   "cxd90014-opd.ae-presupuesto", 2);
+             memory_region_add_subregion_overlap(get_system_memory(), pa, &w->mr, 1);
+         }
++    }
++    /*
++     * 206 — las cotas de la línea de programa, como ventana sobre el objeto que
++     * el getter 0x4383fb6c devuelve (VA fija de la imagen; la entrada de la GOT
++     * 0x4401eee4 que la guarda es 0x44022648 → 0x43ea5b4c, comprobado en marcha
++     * el 09-12-2026).  Se encienden con `medida-ae-pl=on` y las dos cotas dadas.
++     */
++    if (s->medida_ae && s->medida_ae_pl && s->medida_ae_suelo && s->medida_ae_techo &&
++        s->medida_ae_pl_obj) {
++        static const uint32_t campo_pl[2] = { 0x22, 0x24 };
++
++        for (int i = 0; i < 2; i++) {
++            uint32_t pa = s->medida_ae_pl_obj + campo_pl[i] + s->medida_ae_off;
++
++            if (pa < 0x80000000u || pa >= 0xC0000000u) {
++                error_setg(errp, "cxd90014-opd: medida-ae-pl: PA %#x fuera de la DDR", pa);
++                return;
++            }
++            struct CxdAeVentana *w = g_new0(struct CxdAeVentana, 1);
++
++            w->s = s;
++            w->campo = campo_pl[i];
++            s->ae_ventana[3 + i] = w;
++            memory_region_init_io(&w->mr, OBJECT(dev), &opd_ae_ventana_ops, w,
++                                  "cxd90014-opd.ae-pl", 2);
++            memory_region_add_subregion_overlap(get_system_memory(), pa, &w->mr, 1);
++        }
++        trace_cxd_opd_medida(10, "ae-pl-ventana", s->medida_ae_pl_obj, s->medida_ae_suelo,
++                             s->medida_ae_techo);
++    }
+ }
+ 
+ static const Property opd_props[] = {
+--- a/qemu/hw/misc/cxd90014_regfile.c
++++ b/qemu/hw/misc/cxd90014_regfile.c
+@@ -109,11 +109,99 @@
+ }
+ 
+ /*
+- * D-06, prueba de sensibilidad (`A6K_REGFILE_VENENO=1`, sólo con `estricto`): un registro que el
+- * invitado **lee sin haber escrito nunca** devuelve `0xffffffff` en vez de 0.  No es un modelo: es el
+- * experimento que dice si los 357 registros que hoy se leen como 0 cambian algo.  Si la cámara sigue
+- * arrancando, abriendo el menú y disparando con el mismo tiempo, el invitado no ramifica por ellos.
++ * Prueba de sensibilidad de D-06 (`A6K_REGFILE_VENENO`): un registro que el invitado **lee sin
++ * haber escrito nunca** devuelve `0xffffffff` en vez de 0.  No es un modelo: es el experimento que
++ * dice si los registros que hoy se leen como 0 cambian algo.  Si la cámara sigue arrancando, abriendo
++ * el menú y disparando con el mismo tiempo, el invitado no ramifica por ellos.
++ *
++ *   `A6K_REGFILE_VENENO=1`                     envenena todos (lo que hacía el 195).
++ *   `A6K_REGFILE_VENENO=INICIO-FIN[=VALOR]…`   sólo esos rangos de PA, hexadecimales y separados por
++ *                                              comas; el valor por omisión es `0xffffffff`.
++ *
++ * Los rangos son el instrumento con el que se parte el inventario por bloques: qué bloque decide la
++ * conducta del invitado y cuáles dan igual (T-C de D-06).  Tampoco necesita `estricto`: antes el
++ * veneno colgaba de `vigila` y obligaba a arrancar con la trampa de MMIO armada, que es lo que hace
++ * caro (lineal sobre 4096 parejas) cualquier tanda.  Sólo se envenena lo que **no** está modelado:
++ * un registro escrito por el invitado sigue devolviendo lo escrito.
+  */
++typedef struct RFVeneno {
++    hwaddr ini, fin;
++    uint32_t val;
++} RFVeneno;
++
++static GArray *rf_veneno_rangos;
++static bool rf_veneno_todos;
++static bool rf_veneno_leido;
++
++static void rf_veneno_carga(void)
++{
++    const char *spec = getenv("A6K_REGFILE_VENENO");
++    g_auto(GStrv) it = NULL;
++
++    rf_veneno_leido = true;
++    if (!spec || !*spec || g_str_equal(spec, "0")) {
++        return;
++    }
++    if (g_str_equal(spec, "1")) {
++        rf_veneno_todos = true;
++        return;
++    }
++    rf_veneno_rangos = g_array_new(FALSE, TRUE, sizeof(RFVeneno));
++    it = g_strsplit(spec, ",", -1);
++    for (int i = 0; it[i]; i++) {
++        RFVeneno r = { .val = 0xffffffffu };
++        char *guion = strchr(it[i], '-');
++        char *igual;
++        uint64_t v64;
++
++        if (!guion) {
++            continue;                       /* una entrada sin rango no envenena nada */
++        }
++        igual = strchr(guion + 1, '=');
++        if (igual) {
++            *igual = 0;
++            if (qemu_strtou64(igual + 1, NULL, 0, &v64) < 0) {
++                continue;
++            }
++            r.val = (uint32_t)v64;
++        }
++        *guion = 0;
++        if (qemu_strtou64(it[i], NULL, 0, &v64) < 0) {
++            continue;
++        }
++        r.ini = v64 & ~3ULL;
++        if (qemu_strtou64(guion + 1, NULL, 0, &v64) < 0) {
++            continue;
++        }
++        r.fin = v64 | 3ULL;
++        if (r.fin < r.ini) {
++            continue;
++        }
++        g_array_append_val(rf_veneno_rangos, r);
++    }
++}
++
++/* `true` = este registro está envenenado y vale `*val`. */
++static bool rf_veneno(hwaddr w, uint32_t *val)
++{
++    if (!rf_veneno_leido) {
++        rf_veneno_carga();
++    }
++    if (rf_veneno_todos) {
++        *val = 0xffffffffu;
++        return true;
++    }
++    for (guint i = 0; rf_veneno_rangos && i < rf_veneno_rangos->len; i++) {
++        const RFVeneno *r = &g_array_index(rf_veneno_rangos, RFVeneno, i);
++
++        if (w >= r->ini && w <= r->fin) {
++            *val = r->val;
++            return true;
++        }
++    }
++    return false;
++}
++
+ static uint64_t rf_read(void *opaque, hwaddr off, unsigned size)
+ {
+     CXDRegfileState *s = opaque;
+@@ -121,8 +209,12 @@
+     gpointer crudo = g_hash_table_lookup(s->regs, GUINT_TO_POINTER((guint)w));
+     uint32_t v = GPOINTER_TO_UINT(crudo);
+ 
+-    if (!crudo && s->vigila && getenv("A6K_REGFILE_VENENO")) {
+-        v = 0xffffffffu;
++    if (!crudo) {
++        uint32_t veneno;
++
++        if (rf_veneno(w, &veneno)) {
++            v = veneno;
++        }
+     }
+     /*
+      * clkgen: CXD90014 clock generator blocks (kernel clk table

@@ -14,18 +14,18 @@
      SysBusDevice parent_obj;
      MemoryRegion mr;
 @@ -81,6 +87,11 @@
-      * 204: la salida se sirve como VENTANA de solo lectura sobre los dos campos
-      * del presupuesto de la AE, no como poke (ver la cabecera del bloque).
-      */
+ 
+ #define R(o) (s->r[(o) / 4])
+ 
 +    struct CxdAeVentana *ae_ventana[3];
 +    uint32_t medida_ae_tv_max;
 +    uint16_t ae_valor;
 +    bool ae_valor_listo;
 +    uint64_t ae_escrituras_ignoradas;
- };
- 
- #define R(o) (s->r[(o) / 4])
-@@ -330,27 +341,111 @@
+ static void opd_update(CxdOpdState *s)
+ {
+     for (int k = 0; k < OPD_NUNIT; k++) {
+@@ -326,35 +337,111 @@
      return (uint32_t)v;
  }
  
@@ -70,19 +70,26 @@
 -    stw_le_p(campo, (uint16_t)valor);
 -    trace_cxd_opd_medida(5, "medida-ae", s->medida_ae_va, valor, s->medida_ae_k);
 -    for (int i = 0; i < 2; i++) {
+-        /*
+-         * El objeto de la AE se direcciona por VA.  Se comprobo con `gva2gpa` en la
+-         * sesion del 09-12 que el mapeo del invitado es lineal en esta ventana:
+-         * VA 0x43F79F94 -> PA 0x83F79F94, VA 0x43F7A0E8 -> PA 0x83F7A0E8 (off
+-         * 0x40000000).  Se escribe por PA y no traduciendo con la MMU de un CPU
+-         * concreto: cada nucleo lleva su TTBR y la traduccion de CPU0 no es la del
+-         * nucleo que corre la AE (medido: 230 pases sin traduccion en una sesion).
+-         */
 -        uint32_t pa = s->medida_ae_va + off[i] + s->medida_ae_off;
--
++    /* la escena se carga como en el 202: la palanca `medida` manda */
++    if (s->medida && *s->medida && strstart(s->medida, "file:", &ruta) && *ruta &&
++        !(s->medida_cargada && !strcmp(s->medida_cargada, ruta))) {
++        Error *local = NULL;
+ 
 -        if (pa < 0x80000000u || pa >= 0xC0000000u) {
 -            trace_cxd_opd_medida(4, "pa-fuera", pa, valor, 0);
 -            continue;
 -        }
 -        address_space_write(&address_space_memory, pa,
 -                            MEMTXATTRS_UNSPECIFIED, campo, sizeof(campo));
-+    /* la escena se carga como en el 202: la palanca `medida` manda */
-+    if (s->medida && *s->medida && strstart(s->medida, "file:", &ruta) && *ruta &&
-+        !(s->medida_cargada && !strcmp(s->medida_cargada, ruta))) {
-+        Error *local = NULL;
-+
 +        opd_medida_carga(s, ruta, &local);
 +        error_free(local);
 +    }
@@ -114,10 +121,10 @@
 +    }
 +    if (!s->ae_valor_listo) {
 +        opd_medida_ae_actualiza(s);
-+    }
+     }
 +    if (size == 1) {
 +        return (s->ae_valor >> ((addr & 1) ? 8 : 0)) & 0xFF;
-     }
++    }
 +    return s->ae_valor;
 +}
 +
@@ -153,7 +160,7 @@
  }
  
  static void opd_write_results(CxdOpdState *s)
-@@ -418,7 +513,7 @@
+@@ -422,7 +509,7 @@
      trace_cxd_opd_medida(s->medida && *s->medida ? 1 : 0,
                           s->medida_cargada ? s->medida_cargada : "-",
                           s->medida_escala, count, sum);
@@ -162,7 +169,7 @@
      trace_cxd_opd_done(0x100 | OPD_GRID_ROWS);
  }
  
-@@ -576,6 +671,26 @@
+@@ -580,6 +667,26 @@
              s->medida_cuenta = 0x400;
          }
      }
@@ -186,10 +193,10 @@
 +                                  "cxd90014-opd.ae-presupuesto", 2);
 +            memory_region_add_subregion_overlap(get_system_memory(), pa, &w->mr, 1);
 +        }
-     }
  }
  
-@@ -599,6 +714,15 @@
+ static const Property opd_props[] = {
+@@ -602,6 +709,15 @@
      DEFINE_PROP_UINT32("medida-ae-va", CxdOpdState, medida_ae_va, 0x43F79F94),
      DEFINE_PROP_UINT32("medida-ae-off", CxdOpdState, medida_ae_off, 0x40000000),
      DEFINE_PROP_UINT32("medida-ae-k", CxdOpdState, medida_ae_k, 300),

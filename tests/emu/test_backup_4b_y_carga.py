@@ -32,10 +32,11 @@ def _orden() -> list[str]:
             if x.strip() and not x.startswith("#")]
 
 
-def test_el_parche_211_va_el_ultimo_y_solo_toca_la_maquina() -> None:
+def test_el_parche_211_va_antes_del_212_y_solo_toca_la_maquina() -> None:
     assert PARCHE.is_file(), PARCHE
     orden = _orden()
-    assert orden.index("211-backup-4b-y-carga.patch") == len(orden) - 1
+    # el 212 (opd y regfile, 10-12-2026) recoge lo que el motor llevaba sin parche: no toca la máquina
+    assert orden[-2:] == ["211-backup-4b-y-carga.patch", "212-opd-orden-y-regfile-veneno-por-rangos.patch"]
     assert orden.index("181-backup-escritura.patch") < orden.index(PARCHE.name)
     tocados = [l for l in PARCHE.read_text().splitlines() if l.startswith("+++ ")]
     assert tocados == ["+++ b/qemu/hw/arm/sony_a6000.c"], tocados

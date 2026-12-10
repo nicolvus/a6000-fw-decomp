@@ -1,17 +1,3 @@
-# 210 — El eje ISO por índice: el `Sv` de la decisión de la AE, desde la tabla `0x43BC48E0`
-#
-# Qué añade al modelo (palanca `cxd90014-opd.iso-codigo`, APAGADA por omisión con 0xFFFFFFFF):
-#   1. escribe el código ISO (0…0x2C) en el global `0x44000418` que lee `0x4382FD48`;
-#   2. pone la rama «ISO fijo» de `0x437B061C`: `[0x43EA6AD4+0x31] = 1`, `[+0x0c] = Sv(código)` con
-#      `Sv = ((0x3B − código) << 8) / 3`, la aritmética de `0x43B074E4` (`rsb.w r0,r0,#0x3b` +
-#      `lsls r0,r0,#8` + `bl 0x4355FD68`, división entera por 3);
-#   3. suma `0x1000 − Sv` al presupuesto de luz que la AE lee (`[AE+0x154]`/`[+0x164]`), porque la
-#      rama del firmware fija el `Sv` y **no** mueve el `Tv` (INFERENCIA declarada en el comentario).
-#
-# Y corrige la lectura del par: `[0x43EA5B4C+0xEC]` es `0x1000 − Sv` (ganancia; 0 = ISO 100) y
-# `[+0xDE]` es el `Sv`; `[+0x76]` lo escribe la decisión **siempre 0** (`0x437B07E4`), así que el
-# «Sv = 0» de las medidas del 09-12 era ese campo, no el ISO.  Bytes y offsets: informe
-# `reports/ae-eje-iso-20261213.md` y `scripts/rea_tanda20261212/iso_sv_eje.py`.
 --- a/qemu/hw/misc/cxd90014_opd.c
 +++ b/qemu/hw/misc/cxd90014_opd.c
 @@ -129,6 +129,16 @@
@@ -31,7 +17,7 @@
      uint16_t ae_valor;
      bool ae_valor_listo;
      uint64_t ae_escrituras_ignoradas;
-@@ -376,6 +386,100 @@
+@@ -372,6 +382,100 @@
                                 campo, sizeof(campo)) == MEMTX_OK;
  }
  
@@ -132,7 +118,7 @@
  /* Tv medido = 0x1000 + 256*log2(k * Llineal), acotado a [1/4 s, 4 s] */
  static uint32_t opd_medida_ae_valor(CxdOpdState *s)
  {
-@@ -505,6 +609,7 @@
+@@ -501,6 +605,7 @@
  {
      struct CxdAeVentana *w = opaque;
      CxdOpdState *s = w->s;
@@ -140,7 +126,7 @@
  
      /*
       * +0x1C es OTRA cosa: el límite rápido de Tv que la decisión usa como tope
-@@ -551,10 +656,23 @@
+@@ -547,10 +652,23 @@
      if (!s->ae_valor_listo) {
          opd_medida_ae_actualiza(s);
      }
@@ -166,7 +152,7 @@
  }
  
  static void opd_ae_ventana_write(void *opaque, hwaddr addr, uint64_t valor,
-@@ -654,6 +772,7 @@
+@@ -679,6 +797,7 @@
                           s->medida_cargada ? s->medida_cargada : "-",
                           s->medida_escala, count, sum);
      opd_medida_ae_actualiza(s);
@@ -174,7 +160,7 @@
      trace_cxd_opd_done(0x100 | OPD_GRID_ROWS);
  }
  
-@@ -908,6 +1027,12 @@
+@@ -903,6 +1022,12 @@
      DEFINE_PROP_BOOL("medida-ae-pl", CxdOpdState, medida_ae_pl, false),
      DEFINE_PROP_UINT32("medida-ae-pl-obj", CxdOpdState, medida_ae_pl_obj, 0x43EA5B4C),
      /*

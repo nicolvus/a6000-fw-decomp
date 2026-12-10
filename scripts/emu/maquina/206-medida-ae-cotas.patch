@@ -1,9 +1,9 @@
 --- a/qemu/hw/misc/cxd90014_opd.c
 +++ b/qemu/hw/misc/cxd90014_opd.c
 @@ -88,7 +88,7 @@
-      * 204: la salida se sirve como VENTANA de solo lectura sobre los dos campos
-      * del presupuesto de la AE, no como poke (ver la cabecera del bloque).
-      */
+ 
+ #define R(o) (s->r[(o) / 4])
+ 
 -    struct CxdAeVentana *ae_ventana[3];
 +    struct CxdAeVentana *ae_ventana[5];
      uint32_t medida_ae_tv_max;
@@ -33,7 +33,7 @@
      uint16_t ae_valor;
      bool ae_valor_listo;
      uint64_t ae_escrituras_ignoradas;
-@@ -329,6 +346,36 @@
+@@ -325,6 +342,36 @@
      return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4);
  }
  
@@ -70,7 +70,7 @@
  /* Tv medido = 0x1000 + 256*log2(k * Llineal), acotado a [1/4 s, 4 s] */
  static uint32_t opd_medida_ae_valor(CxdOpdState *s)
  {
-@@ -415,26 +462,39 @@
+@@ -411,26 +458,39 @@
       * traza `ae-techo` para que no pase inadvertido.
       */
      if (s->medida_ae_techo) {
@@ -128,7 +128,7 @@
      if (s->ae_valor_listo) {
          trace_cxd_opd_medida(5, "medida-ae", s->medida_ae_va, s->ae_valor,
                               s->medida_ae_k);
-@@ -460,6 +520,21 @@
+@@ -456,6 +516,21 @@
          return s->medida_ae_tv_max;
      }
      /*
@@ -150,9 +150,9 @@
       * 205 — presupuesto servido a mano.  Manda sobre el valor derivado de la
       * escena y sobre el del invitado: es la entrada de la decisión, y el barrido
       * necesita cambiarla sin reiniciar (`qom-set /machine ae-fijo 0x1400`).
-@@ -757,6 +832,35 @@
-             memory_region_add_subregion_overlap(get_system_memory(), pa, &w->mr, 1);
-         }
+@@ -493,6 +568,35 @@
+         trace_cxd_opd_medida(7, "ae-ventana-descarta", (uint32_t)addr,
+                              (uint32_t)valor, size);
      }
 +    /*
 +     * 206 — las cotas de la línea de programa, como ventana sobre el objeto que
@@ -185,8 +185,8 @@
 +    }
  }
  
- static const Property opd_props[] = {
-@@ -796,6 +900,14 @@
+ static const MemoryRegionOps opd_ae_ventana_ops = {
+@@ -791,6 +895,14 @@
      DEFINE_PROP_UINT32("medida-ae-techo", CxdOpdState, medida_ae_techo, 0),
      DEFINE_PROP_UINT32("medida-ae-obj-va", CxdOpdState, medida_ae_obj_va, 0x43EAE26C),
      /*

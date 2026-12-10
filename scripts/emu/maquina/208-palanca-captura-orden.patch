@@ -1,5 +1,5 @@
---- /tmp/sony_a6000.c.bak	2026-12-09 16:41:39.167929970 -0300
-+++ hw/arm/sony_a6000.c	2026-12-09 16:48:17.354714743 -0300
+--- a/qemu/hw/arm/sony_a6000.c
++++ b/qemu/hw/arm/sony_a6000.c
 @@ -272,6 +272,7 @@
      QEMUTimer *caif_fall_t;
      bool caif_slot_b_due;               /* CPU sent slot A, B outstanding */

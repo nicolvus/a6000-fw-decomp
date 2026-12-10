@@ -1,23 +1,3 @@
-# 209 — La palanca 208 pide la captura **después** de la primera toma, no antes (FOCUS-BRACKET-EMU)
-#
-# La pregunta que responde: con la palanca 208 armada sobre el emisor del pedido de captura del
-# objeto (`libObj` `0x67B4B0`, único productor de `0x3100:0x750a`), ¿por qué el pulso deja de
-# disparar?  Medido el 09-12-2026: con las ventanas armadas la corrida no sube `S2REQ`
-# (`build/emu435/serie435r`, `serie435t`; D-43ak), y las tres corridas con la palanca pidiendo una
-# captura en **cada** entrada del emisor terminaron en 0 tomas.
-#
-# En la cámara, pulsar S2 hace que `av-cam` arranque **esa** captura (p10.3) y que `libObj` mande
-# `0x3100:0x750a`; la capa que consume ese mensaje (el daemon escalar, D-43aj) es la que lo
-# convierte en esa misma toma y la que contesta el CMP que rearma el tick del autodisparador.  Sin
-# esa capa, pedir una captura en la **primera** entrada adelanta una toma a la del pulso —la deja
-# sin enlace libre o la sustituye— y la captura base se pierde.
-#
-# Cambio: la palanca solo encadena desde que hay una toma CAIF **terminada** en este arranque
-# (`caif_tomas`, contada al caer `READ_START` con la trama abierta, `a6k_caif_read_start`).  La
-# primera entrada deja en el registro `… primera entrada (entrada N), la toma la pide el pulso; no
-# se encadena todavia`, y desde la segunda se comporta como 208 (`CAP_REQ` si el enlace está libre).
-# Apagada por omisión: sin la propiedad no cambia nada.
-#
 --- a/qemu/hw/arm/sony_a6000.c
 +++ b/qemu/hw/arm/sony_a6000.c
 @@ -273,6 +273,8 @@

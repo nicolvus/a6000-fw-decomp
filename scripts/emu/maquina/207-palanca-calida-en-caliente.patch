@@ -1,25 +1,3 @@
-# 207 — Armar la palanca de vigilancia EN CALIENTE, por firma del binario (FOCUS-BRACKET-EMU)
-#
-# La pregunta que responde: ¿con un pulso se ejecuta `pvt_ActionExeCaptureStart` de `libObj`
-# (VA `0x67DBF0`) y llega a la cueva de la serie?  El watchpoint físico de `199` sirve para verlo
-# —anota todo acceso de la DDR, con CPU y PC, también las búsquedas de instrucción, sin parar la
-# CPU—, pero se arma al inicializar la máquina y **la PA de las páginas del módulo cambia en cada
-# arranque**: el prólogo de `0x67DBF0` salió en PA `0x8AC26BF0` en una corrida y en `0x8A345BF0` en
-# la siguiente (`work/camara-integrado/build/emu435/s2-base{1,2}/base.json`), así que una ventana
-# fija mira otra página y su «cero lecturas» no prueba nada (D-43aa).
-#
-# Esta propiedad recibe una firma del propio fichero —`FICHERO:DESPLAZAMIENTO:TAMAÑO[:LECTURAS]`—,
-# **busca esos bytes en la DDR del modelo** y solapa la ventana de `199` sobre cada copia residente,
-# en el mismo arranque en que se pulsa:
-#
-#   (qemu) qom-set /machine watch-calida /ruta/libObj.so:0x67dbf0:0x40:96
-#
-# No escribe nada en el invitado (la ventana reenvía los accesos a la RAM byte a byte) y no se arma
-# sola: sin la propiedad no hay ni solape ni registro.  El registro va a
-# `$A6K_WATCH_CALIDA_FICHERO-caliente.txt` y cada ventana deja su línea
-# `== armado en caliente firma=<fichero>+0x<desplazamiento> pa=0x<PA> tam=… lecturas=… ==`,
-# para poder atribuir cada acceso a su ventana sin deducir bases (D-43w).
-#
 --- a/qemu/hw/arm/sony_a6000.c
 +++ b/qemu/hw/arm/sony_a6000.c
 @@ -6587,6 +6587,143 @@

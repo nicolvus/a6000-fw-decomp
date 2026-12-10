@@ -1,25 +1,3 @@
-# 211 — El Backup del invitado: ajustes de 1/2/4/8 B y la copia de Loader3 en cada encendido (D-43az)
-#
-# Dos huecos medidos el 13-12-2026 sobre la fila 15 de la matriz de fidelidad
-# (reports/autodisparador-qemu-20261213.md y el informe de esta sesión):
-#
-# 1. `qom-set /machine backup PID=VALOR` (181) exigía `ptr >> 24 == 1`: no podía escribir el periodo
-#    del tick `0x010708FF`, que mide **4 B** (reports/rea-autodisparador-20261213.md §c).  Ahora el
-#    tamaño sale de los dígitos hexa del valor (2, 4, 8 o 16) y se comprueba contra la tabla; la
-#    escritura sigue siendo la misma (bytes + `Data_CalChecksum`), sin tocar el camino de 1 B que usa
-#    el modo de arranque `0x0051000F`.
-# 2. La copia de RAM del Backup la deja Loader3 en **cada** encendido, también en la reanudación
-#    caliente (reports/emu-wbi-100/tema-06-backup.md §4: `0x82EC0000` no es región `wbimem=`, la WBI
-#    no la trae y se recarga del NAND siempre).  En el modelo, el arranque en frío la copia con el
-#    invitado (`stage 1`, `a6kcopy -backup`) pero el arranque HOT salta `stage 1` y la DDR conserva
-#    la copia del encendido anterior: el invitado lee ajustes que ya no están en el chip.  Con
-#    `-M ...,backup-carga=RUTA` el modelo hace esa copia como Loader3 (palabra 0 de la cabecera = PA,
-#    sin recalcular el checksum).
-#
-# Las dos palancas están apagadas por omisión: sin `backup-carga=` no se lee ningún fichero, y una
-# escritura de 1 B se comporta como en 181.  Cómo se detecta lo que arreglan: D-43az (la copia en el
-# encendido en caliente) y D-43bb (los ajustes de 4 B) en docs/emu/DIVERGENCIAS.md; pruebas en
-# tests/emu/test_backup_4b_y_carga.py.
 --- a/qemu/hw/arm/sony_a6000.c
 +++ b/qemu/hw/arm/sony_a6000.c
 @@ -247,6 +247,7 @@
