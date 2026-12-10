@@ -1,0 +1,107 @@
+=== cobertura ===
+ficheros barridos: 4882 únicos: 2767 bytes: 733307558 saltados: 171
+saltados por motivo: {'contenedor comprimido': 171}
+binarios únicos por grupo: {'usr-435': 628, 'usr-321': 672, 'usr-434': 628, 'ref-a6300': 1394, 'ref-a7s': 681, 'root-321': 131, 'appli-321': 25, 'updater': 39, 'cam-435': 8, 'part-321': 24, 'cam-434': 8, 'android-321': 331, 'cfw-435': 35, 'cfw-435pp': 32}
+
+=== 0x753f ===
+apariciones totales por forma: {'movw': 20, 'movt': 0, 'inm': 0, 'lit16': 11980, 'lit32': 23}
+sitios movw/movt (todos): 19
+   nflasha15_unpacked_unpacked/lib/libObj.so                                                  VA=0x0066df90 47f23f53
+   nflasha15_unpacked_unpacked/lib/libObj.so                                                  VA=0x006922a8 47f23f50
+   nflasha15_unpacked_unpacked/lib/libObj.so                                                  VA=0x0069a800 47f23f53
+   build/rea753f/v434/nflasha15_unpacked/lib/libObj.so                                        VA=0x0066df90 47f23f53
+   build/rea753f/v434/nflasha15_unpacked/lib/libObj.so                                        VA=0x006922a8 47f23f50
+   build/rea753f/v434/nflasha15_unpacked/lib/libObj.so                                        VA=0x0069a800 47f23f53
+   build/rea753f/v435/nflasha15_unpacked/lib/libObj.so                                        VA=0x0066df90 47f23f53
+   build/rea753f/v435/nflasha15_unpacked/lib/libObj.so                                        VA=0x006922a8 47f23f50
+   build/rea753f/v435/nflasha15_unpacked/lib/libObj.so                                        VA=0x0069a800 47f23f53
+   build/cfw435/stage/pp/lib/libObj.so                                                        VA=0x0066df90 47f23f53
+   build/cfw435/stage/pp/lib/libObj.so                                                        VA=0x006922a8 47f23f50
+   build/cfw435/stage/pp/lib/libObj.so                                                        VA=0x0069a800 47f23f53
+   nflasha15_unpacked_unpacked/lib/libObj.so                                                  VA=0x005c4e24 47f23f53
+   nflasha15_unpacked_unpacked/lib/libObj.so                                                  VA=0x005cfa6c 47f23f50
+   nflasha15_unpacked_unpacked/lib/libObj.so                                                  VA=0x005e7a00 47f23f53
+   nflasha15_unpacked_unpacked/lib/libObj.so                                                  VA=0x00661728 47f23f53
+   nflasha15_unpacked_unpacked/lib/libObj.so                                                  VA=0x0067378c 47f23f53
+   nflasha15_unpacked_unpacked/lib/libObj.so                                                  VA=0x00678dbc 47f23f50
+   nflasha15_unpacked_unpacked/lib/libmpr.so                                                  VA=0x0016ea24 47f23f53
+apariciones en datos (listadas): 311
+  por binario: {'orb-server': 3, 'libBizFw2.so': 3, 'libInfraCacheMgr.so': 3, 'libInfraFsys.so': 3, 'libInfraRemote.so': 3, 'libInfraScalarMpr.so': 3, 'libNetService.so': 4, 'libObj.so': 53, 'libcrypto.so.0.9.8': 2, 'libext2fs.so.2.4': 4, 'libmintx.so': 6, 'libmpr.so': 9, 'libmprctrl.so': 4, 'libsencore.so': 2, 'libz.so.1.2.3': 1, 'viewUnified2.so': 5, 'viewUnified5.so': 9, 'av-cam.bin': 43, 'ld-2.11.2.so': 2, 'libc-2.11.2.so': 2, 'libm-2.11.2.so': 66, 'libGLESv1_CM_dmp.so': 10, 'libGLESv2_dmp.so': 16, 'libDMPSUGIRM.so': 3, 'libacc.so': 1, 'libandroid_runtime.so': 1, 'libavindex.so': 1, 'libjpeg.so': 2, 'libm.so': 4, 'libskia.so': 1, 'libstagefright.so': 3, 'libvorbisidec.so': 4, 'dexdump': 2, 'CautionConfig.so': 3, 'libInfraHdmi.so': 3, 'viewUnified4.so': 1, 'libInfraBGMMeta.so': 1, 'libInfraHighlight.so': 1, 'libInfraMakeScenario.so': 2, 'libInfraStreamingServer.so': 1, 'libScalarDaemon.so': 1, 'racoon': 1, 'libEGL_dmp.so': 1, 'libDMPGlslc.so': 4, 'libbcc.so': 2, 'libbcinfo.so': 1, 'libchromium_net.so': 1, 'libgui.so': 1, 'libicuuc.so': 1, 'libspeexresampler.so': 1, 'libsqlite.so': 1, 'libstagefright_soft_h264enc.so': 2, 'libwebcore.so': 3, 'libwilhelm.so': 1}
+
+=== 0x3100 ===
+apariciones totales por forma: {'movw': 4, 'movt': 7, 'inm': 9741, 'lit16': 138460, 'lit32': 8385}
+binarios con alguna aparición: 1848  con movw/movt: 9 ['MYingHeiC-GB18030-SJ_wIcon.ltt', 'image_cmn_169.uxc', 'MYingHeiC-GB18030-SJ.ttf', 'libicui18n.so', 'image_cmn_169.uxc', 'MYingHeiC-GB18030-SJ_wIcon.ltt', 'image_Rich_Help_Guide_43.uxc', 'image_cmn_169.uxc', 'libicui18n.so']
+
+=== 0xf000 (construcción) y ack ===
+   movw/movt #0xf000 en libBizFw.so: movw=0 movt=1
+   movw/movt #0xf000 en libObj.so: movw=1 movt=0
+   movw/movt #0xf000 en libmpr.so: movw=2 movt=0
+   movw/movt #0xf000 en libmprctrl.so: movw=1 movt=1
+   movw/movt #0xf000 en viewUnified2.so: movw=0 movt=1
+   movw/movt #0xf000 en HeiseiKakuGothW5-SJ_wIcon.ltt: movw=2 movt=2
+   movw/movt #0xf000 en MYingHeiC-GB18030-SJ_wIcon.ltt: movw=1 movt=2
+   movw/movt #0xf000 en MYingHeiC-KSX1001-SJ_wIcon.ltt: movw=1 movt=1
+   movw/movt #0xf000 en av-cam.bin: movw=1 movt=0
+   movw/movt #0xf000 en HeiseiKakuGothW5-SJ.ttf: movw=2 movt=2
+   movw/movt #0xf000 en MYingHeiC-Big5HKSCS-SJ.ttf: movw=0 movt=1
+   movw/movt #0xf000 en MYingHeiC-GB18030-SJ.ttf: movw=1 movt=2
+   movw/movt #0xf000 en MYingHeiC-KSX1001-SJ.ttf: movw=1 movt=1
+   movw/movt #0xf000 en framework.odex: movw=2 movt=2
+   movw/movt #0xf000 en libicui18n.so: movw=1 movt=0
+   movw/movt #0xf000 en libstagefright.so: movw=1 movt=0
+   movw/movt #0xf000 en libObj.so: movw=1 movt=0
+   movw/movt #0xf000 en libmprctrl.so: movw=1 movt=1
+   movw/movt #0xf000 en viewUnified2.so: movw=0 movt=1
+   movw/movt #0xf000 en av-cam.bin: movw=1 movt=0
+   movw/movt #0xf000 en libObj.so: movw=1 movt=0
+   movw/movt #0xf000 en av-cam.bin: movw=1 movt=0
+   movw/movt #0xf000 en libObj.so: movw=1 movt=0
+   movw/movt #0xf000 en viewUnified2.so: movw=0 movt=1
+   movw/movt #0xf000 en libObj.so: movw=1 movt=0
+   movw/movt #0xf000 en libUsbControl.so: movw=0 movt=1
+   movw/movt #0xf000 en libmpr.so: movw=1 movt=0
+   movw/movt #0xf000 en libmprctrl.so: movw=1 movt=1
+   movw/movt #0xf000 en HeiseiKakuGothW5-SJ_wIcon.ltt: movw=2 movt=2
+   movw/movt #0xf000 en MYingHeiC-GB18030-SJ_wIcon.ltt: movw=1 movt=2
+   movw/movt #0xf000 en MYingHeiC-KSX1001-SJ_wIcon.ltt: movw=1 movt=1
+   movw/movt #0xf000 en orb-server: movw=1 movt=0
+   movw/movt #0xf000 en libObj.so: movw=1 movt=0
+   movw/movt #0xf000 en libmpr.so: movw=1 movt=0
+   movw/movt #0xf000 en HeiseiKakuGothW5-SJ_wIcon.ltt: movw=2 movt=2
+   movw/movt #0xf000 en MYingHeiC-KSX1001-SJ_wIcon.ltt: movw=1 movt=1
+   movw/movt #0xf000 en framework.odex: movw=1 movt=0
+   movw/movt #0xf000 en libaah_rtp.so: movw=2 movt=0
+   movw/movt #0xf000 en libandroidfw.so: movw=1 movt=0
+   movw/movt #0xf000 en libicui18n.so: movw=1 movt=0
+   movw/movt #0xf000 en librtp_jni.so: movw=1 movt=1
+   movw/movt #0xf000 en libstagefright_soft_amrdec.so: movw=1 movt=0
+   movw/movt #0xf000 en av-cam.bin: movw=2 movt=0
+   movw/movt #0xf000 en bonobo.bin: movw=0 movt=1
+binarios con AddParam(0x9502, 0xf000) [firma por PLT]: 9
+   libBizFw2.so             sitios=   1 claves={'otra': 1}
+   libObj.so                sitios= 345 claves={'0x9500': 2, '0x9502': 313, 'otra': 30}
+   libObj.so                sitios= 345 claves={'0x9500': 2, '0x9502': 313, 'otra': 30}
+   libObj.so                sitios= 345 claves={'0x9500': 2, '0x9502': 313, 'otra': 30}
+   libObj.so                sitios= 345 claves={'0x9500': 2, '0x9502': 313, 'otra': 30}
+   libBizFw2.so             sitios=   1 claves={'otra': 1}
+   libObj.so                sitios= 354 claves={'0x9500': 2, '0x9502': 319, 'otra': 33}
+   libBizFw2.so             sitios=   1 claves={'otra': 1}
+   libObj.so                sitios= 378 claves={'0x9500': 2, '0x9502': 342, 'otra': 34}
+
+=== pares (0x3100,0x753f) a <=8 B ===
+   libObj.so                    9 pares (primeros off: [(6891002, 6891000), (6900014, 6900020), (6900018, 6900020)])
+   image_DSLR_Only_169.uxc      1 pares (primeros off: [(1177413, 1177405)])
+   image_Rich_Help_Guide_169.uxc 2 pares (primeros off: [(961322, 961318), (1038347, 1038349)])
+   dexdump                      1 pares (primeros off: [(11811, 11816)])
+   libObj.so                    9 pares (primeros off: [(6891002, 6891000), (6900014, 6900020), (6900018, 6900020)])
+   libObj.so                    9 pares (primeros off: [(6891002, 6891000), (6900014, 6900020), (6900018, 6900020)])
+   libObj.so                    9 pares (primeros off: [(6891002, 6891000), (6900014, 6900020), (6900018, 6900020)])
+   libObj.so                    5 pares (primeros off: [(6024590, 6024596), (6024594, 6024596), (6024598, 6024596)])
+   image_DSC_Only_43.uxc        2 pares (primeros off: [(201255, 201259), (314018, 314022)])
+   image_DSLR_Only_43.uxc       1 pares (primeros off: [(1176917, 1176909)])
+   image_Rich_Help_Guide_43.uxc 1 pares (primeros off: [(4379716, 4379713)])
+   image_cmn_43.uxc             1 pares (primeros off: [(18987925, 18987929)])
+   libObj.so                    9 pares (primeros off: [(6665398, 6665404), (6665402, 6665404), (6665406, 6665404)])
+   image_DSLR_Only_169.uxc      1 pares (primeros off: [(1097229, 1097221)])
+   image_Rich_Help_Guide_169.uxc 2 pares (primeros off: [(1059602, 1059598), (1136627, 1136629)])
+   image_cmn_169.uxc            1 pares (primeros off: [(21611426, 21611428)])

@@ -1,0 +1,20 @@
+=== nflasha5 (crudo) ===
+{"ruta": "firmware/extracted/fw321/firmware.tar_unpacked/0700_part_image/dev/nflasha5", "bytes": 42293120, "magia": "WBI1", "hits": 133}
+literales 3f75 en crudo: 101
+=== secciones descomprimidas ===
+n=1164 bytes=172998656 con_hits=153
+aciertos por constante: {'0x3100': 249, '0x753f': 2, '0x9502': 87, '0xf000': 329}
+secciones con aciertos: ['0x80028000.dat', '0x807d8000.dat', '0x809c0000.dat', '0x80c14000.dat', '0x80dd4000.dat', '0x813d0000.dat', '0x81d08000.dat', '0x81d3e000.dat', '0x81e28000.dat', '0x81e80000.dat', '0x81ed4000.dat', '0x82044000.dat']
+=== paginas de RAM ===
+total=42236 vacias=17804 identicas_a_modulo=1272 modulos=58
+libObj: {"sitio_753f": {"va": "0x66df90", "pa": "0x8d9e8f90", "bytes": "47 f2 3f 53 1f f0 82 fa d4 f8 9c 31 20 46 40 f2"}, "manejador_753f": {"va": "0x66de44", "pa": "0x8d9e8e44", "bytes": "f0 b5 0d 46 91 b0 65 49 00 26 04 46 02 af 79 44"}, "pool_3100753F": {"va": "0x6925f8", "pa": "0x8da0d5f8", "bytes": "ef 08 00 00 d4 b4 3c 3f 90 00 00 00 74 00 01 00"}, "tabla_84_ids": {"va": "0x6948dc", "pa": "0x8da0f8dc", "bytes": "5f 63 6f 6e 6e 65 63 74 5f 72 65 71 00 6d 73 64"}, "registro_0x44A284": {"va": "0x69a7f0", "pa": "0x8da157f0", "bytes": "24 58 a1 4d 00 58 a1 4d 90 b6 08 40 f4 b4 08 40"}}
+patrones: {"u16 0x9502 + u16 0xf000": ["0x854d216e", "0x8b5a6fa0", "0x8b5a6fea"], "u32 0x9502 + u32 0xf000": [], "u32 0x3100753f": []}
+=== parejas y palabras ===
+3f75 con 0031 a <=16 B: 3 -> ['0x8d91e88b', '0x8e1c7ed7', '0x8e3ce723']
+palabras 0x3100753F: 0
+=== respondedor generico ===
+{"funciones_ack": 236, "ctors_3100_genericos": 22}
+  candidato {"funcion": 5063016, "acks_0xf000": 1, "ctors_total": 1, "ctors_genericos_3100": 1, "ejemplo": {"va": 5063044, "cat": ["inm", 12544], "id": ["reg", null]}}
+  candidato {"funcion": 6883532, "acks_0xf000": 1, "ctors_total": 1, "ctors_genericos_3100": 1, "ejemplo": {"va": 6883560, "cat": ["inm", 12544], "id": ["reg", null]}}
+  candidato {"funcion": 10013316, "acks_0xf000": 1, "ctors_total": 13, "ctors_genericos_3100": 1, "ejemplo": {"va": 10013494, "cat": ["inm", 12544], "id": ["reg", null]}}
+  candidato {"funcion": 10050648, "acks_0xf000": 2, "ctors_total": 11, "ctors_genericos_3100": 2, "ejemplo": {"va": 10051818, "cat": ["inm", 12544], "id": ["reg", null]}}

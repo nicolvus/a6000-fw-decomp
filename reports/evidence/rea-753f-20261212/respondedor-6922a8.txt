@@ -1,0 +1,80 @@
+== 3.21: firmware/extracted/fw321/firmware.tar_unpacked/0700_part_image/dev/nflasha15_unpacked_unpacked/lib/libObj.so
+   bloque de ack en fichero off 0x6922a8: 47 f2 3f 50 d2 49 0d e4 08 20
+== 4.34: build/rea753f/v434/nflasha15_unpacked/lib/libObj.so
+   bloque de ack en fichero off 0x6922a8: 47 f2 3f 50 d2 49 0d e4 08 20
+== 4.35: build/rea753f/v435/nflasha15_unpacked/lib/libObj.so
+   bloque de ack en fichero off 0x6922a8: 47 f2 3f 50 d2 49 0d e4 08 20
+== pp: build/cfw435/stage/pp/lib/libObj.so
+   bloque de ack en fichero off 0x6922a8: 47 f2 3f 50 d2 49 0d e4 08 20
+
+-- bloque que emite el ack de 0x753F: 0x6922a4..0x6922b4
+ 6922a4  4bf628e1     blx #0xdd4f8
+ 6922a8  47f23f50     movw r0, #0x753f
+ 6922ac  d249         ldr r1, [pc, #0x348]
+ 6922ae  0de4         b #0x691acc
+ 6922b0  0820         movs r0, #8
+
+-- cola común de ack: 0x691ac6..0x691ad4
+ 691ac6  8349         ldr r1, [pc, #0x20c]
+ 691ac8  47f20950     movw r0, #0x7509
+ 691acc  2246         mov r2, r4
+ 691ace  fef7fdfe     bl #0x6908cc
+
+-- constructor de ack 0x6908CC (clon de 0x4D4168): 0x6908cc..0x690958
+ 6908cc  2de9f041     push.w {r4, r5, r6, r7, r8, lr}
+ 6908d0  86b0         sub sp, #0x18
+ 6908d2  8046         mov r8, r0
+ 6908d4  00af         add r7, sp, #0
+ 6908d6  0820         movs r0, #8
+ 6908d8  0e46         mov r6, r1
+ 6908da  1546         mov r5, r2
+ 6908dc  4bf610e4     blx #0xdc100
+ 6908e0  4ff44451     mov.w r1, #0x3100
+ 6908e4  4246         mov r2, r8
+ 6908e6  0446         mov r4, r0
+ 6908e8  4df62ae6     blx #0xde540
+ 6908ec  2449         ldr r1, [pc, #0x90]
+ 6908ee  07f11000     add.w r0, r7, #0x10
+ 6908f2  50f6e0e6     blx #0xe16b4
+ 6908f6  2046         mov r0, r4
+ 6908f8  0021         movs r1, #0
+ 6908fa  07f11002     add.w r2, r7, #0x10
+ 6908fe  4df6ece5     blx #0xde4d8
+ 690902  07f11000     add.w r0, r7, #0x10
+ 690906  4bf648e4     blx #0xdc198
+ 69090a  7db9         cbnz r5, #0x69092c
+ 69090c  4ff47041     mov.w r1, #0xf000
+ 690910  07f10800     add.w r0, r7, #8
+ 690914  4ef67ae3     blx #0xdf00c
+ 690918  2046         mov r0, r4
+ 69091a  49f20251     movw r1, #0x9502
+ 69091e  07f10802     add.w r2, r7, #8
+ 690922  4ff642e4     blx #0xe01a8
+ 690926  07f10800     add.w r0, r7, #8
+ 69092a  0be0         b #0x690944
+ 69092c  4ff20101     movw r1, #0xf001
+ 690930  3846         mov r0, r7
+ 690932  4ef66ce3     blx #0xdf00c
+ 690936  2046         mov r0, r4
+ 690938  49f20251     movw r1, #0x9502
+ 69093c  3a46         mov r2, r7
+ 69093e  4ff634e4     blx #0xe01a8
+ 690942  3846         mov r0, r7
+ 690944  4cf630e7     blx #0xdd7a8
+ 690948  2046         mov r0, r4
+ 69094a  3146         mov r1, r6
+ 69094c  fff78cff     bl #0x690868
+ 690950  07f11807     add.w r7, r7, #0x18
+ 690954  bd46         mov sp, r7
+
+-- único llamador de 0x691A10 (0x69A204): 0x69a3a0..0x69a3b0
+ 69a3a0  dff7a0ff     bl #0x67a2e4
+ 69a3a4  2846         mov r0, r5
+ 69a3a6  7969         ldr r1, [r7, #0x14]
+ 69a3a8  f7f732fb     bl #0x691a10
+ 69a3ac  0546         mov r5, r0
+ 69a3ae  60b1         cbz r0, #0x69a3ca
+
+llamadores de 0x691a10: 1 ['0x69a204@0x69a3a8']
+
+llamadores de 0x6908cc: 1 ['0x691a10@0x691ace']

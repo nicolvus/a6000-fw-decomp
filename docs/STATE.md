@@ -1,3 +1,15 @@
+> **El ack de `(0x3100, 0x753F)` sí está en el firmware: `libObj` `0x6922A8` → `0x691ACC` → `0x6908CC` (12-12-2026, medido).**
+> Corrige el «no está en ningún binario» anterior. En `libObj` hay **dos** constructores de ack gemelos (`0x4D4168` y `0x6908CC`,
+> 184 B de misma secuencia, 60 B distintos en `bl`/`blx` y literales), y el **único** llamador del segundo le pasa `r0 = 0x753F`
+> (`0x6922A8 47 f2 3f 50` + `ldr r1,[pc,#0x348] → 0x6925F8 = 0x3100753F` + `b 0x691ACC`). Construye
+> `ObjMsg(0x3100,id)` + `Param<int,7>(0xf000)` + `AddParam(0x9502,…)` y envía por `0x690868`: el par exacto del CMP `0x66DE94`.
+> Idéntico en las cuatro copias del A6000. Lo que sigue **abierto** es el disparador: único llamador del despachador
+> `0x691A10` es `0x69A204` (estado/telemetría), con `r1 = 0` ⇒ rama `0xF000`; la guarda que selecciona el bloque no está fijada.
+> Cobertura nueva: `nflasha5` (WBI1, instantánea de RAM) y sus 1 164 secciones (173 MB) no estaban en ningún grupo —
+> dan **1** sola materialización de `0x753F` (= `libObj` `0x66DF90`, 16 páginas idénticas, K `0x8D37B000`), **0** palabras
+> `0x3100753F` y **0** objetos de ack. Informe [rea-respondedor-753f-20261212](../reports/rea-respondedor-753f-20261212.md) ·
+> PENDIENTES `REA-1212-P1-9502` · DIVERGENCIAS D-43as/at.
+
 > **La restauración de snapshot es por condición y el humo de la 4.35 sale 3/3 en verde (13-12-2026, medido).**
 > El `clara-off` que el 12-12 quedó «sin medida» por el snapshot no era ruido: **seis** causas medidas. (M1) una base
 > guardada con la cámara **dormida** restaura negro para siempre (`listo` se rendía por su tope, `dialogos_incompletos`,
