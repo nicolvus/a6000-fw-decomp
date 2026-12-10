@@ -16,7 +16,7 @@ from capstone import CS_GRP_CALL, CS_GRP_JUMP
 from capstone.arm import ARM_OP_IMM
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from comun import Bin  # noqa: E402
+from comun import Bin
 
 
 def llamadas(b: Bin):
@@ -66,9 +66,8 @@ def main():
     print("funciones:", len(b.funciones()), "| destinos de llamada:", len(llam),
           "| tbh/tbb:", len({a for a, _k, _t in tab}))
     for objetivo in (0x67E234, 0x69A82C, 0x67B4B0, 0x131F28, 0x67DA50, 0x67B610):
-        print("%#010x llamadas=%s tablas=%s" % (
-            objetivo, [hex(x) for x in llam.get(objetivo, [])],
-            [(hex(a), k) for a, k, t in tab if t == objetivo]))
+        print(f"{objetivo:#010x} llamadas={[hex(x) for x in llam.get(objetivo, [])]} "
+              f"tablas={[(hex(a), k) for a, k, t in tab if t == objetivo]}")
 
 
 if __name__ == "__main__":

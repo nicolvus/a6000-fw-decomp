@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from comun import Bin  # noqa: E402
+from comun import Bin
 
 CAMPOS = {0x19C: "modo", 0x1A0: "intervalo", 0x1A4: "repeticion", 0x1A8: "with_drive",
           0x1AC: "accion", 0x1B4: "estado", 0x1B8: "transcurrido", 0x1BC: "total",

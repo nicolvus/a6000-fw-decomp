@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import struct
+from io import BytesIO
 from pathlib import Path
 
 from capstone import CS_ARCH_ARM, CS_MODE_ARM, CS_MODE_THUMB, Cs
-from capstone.arm import ARM_OP_IMM, ARM_OP_MEM, ARM_OP_REG
+from capstone.arm import ARM_OP_MEM, ARM_OP_REG
 from elftools.elf.elffile import ELFFile
 
 RAIZ = Path(__file__).resolve().parents[2]
@@ -17,7 +18,7 @@ class Bin:
     def __init__(self, path=LIBOBJ):
         self.path = Path(path)
         self.data = self.path.read_bytes()
-        self.elf = ELFFile(open(self.path, "rb"))
+        self.elf = ELFFile(BytesIO(self.data))
         self.segs = [(s.header.p_offset, s.header.p_vaddr, s.header.p_filesz)
                      for s in self.elf.iter_segments() if s.header.p_type == "PT_LOAD"]
         self.secs = {s.name: (s.header.sh_addr, s.header.sh_offset, s.header.sh_size)
@@ -117,7 +118,6 @@ class Bin:
             return None
         v = self.u32(t)
         for k in range(1, ventana + 1):
-            sig = i.address + sum(x.size for x in self.thumb(i.address, 0)) if False else None
             nxt = self.thumb(i.address, 4 * (k + 1))
             if len(nxt) <= k:
                 break

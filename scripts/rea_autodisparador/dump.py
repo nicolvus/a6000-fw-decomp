@@ -10,8 +10,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from comun import Bin  # noqa: E402
-from plt import tabla_plt  # noqa: E402
+from comun import Bin
+from plt import tabla_plt
 
 
 def dump(b: Bin, plt: dict[int, str], va: int, comentario: str = ""):
