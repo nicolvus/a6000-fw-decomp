@@ -45,6 +45,20 @@ FILAS = (
 )
 CARPETA = "Film Simulation"
 
+# OF — fila paralela con las películas de OpenFilm6K (`of6k_a6000.py`, GPL-3.0; datos fuera de este repo): se añade solo con `A6000_FILM_OF=<catalogo.json>`
+# (el `catalogo.json` que deja el convertidor) y va **después** de las filas propias, que no se tocan. Etiqueta de fila «OpenFilm», looks «OF …», ids `of_*`.
+def _fila_of() -> tuple:
+    import json
+    import os
+    ruta = os.environ.get("A6000_FILM_OF")
+    if not ruta:
+        return ()
+    cat = json.loads(Path(ruta).read_text())
+    return (("OpenFilm", tuple((c["id"], c["nombre"]) for c in cat)),)
+
+
+FILAS = FILAS + _fila_of()
+
 # G123 — fila de grano: no es un look, es un ajuste de la textura (FILM-3) que se guarda en su propio id del Backup para que `lutjpg -t` lo lea.
 # El valor es la intensidad 0…100 que espera `textura_aplica` (0 = Off; amplitud máxima ±26 LSB en medios tonos, `GRANO_MAX` de textura.c).
 # F3 (03-12-2026, noche): la tabla original (0/3/7/12) quedaba por debajo del ruido de la recompresión JPEG —«Fuerte» medía +2,6 % de alta frecuencia y
