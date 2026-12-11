@@ -1,0 +1,55 @@
+{
+ "estado": {
+  "pantalla": "/home/nicolas/Documents/a6000/work/camara-integrado/build/emu-of/ofx/pantalla.png",
+  "firma": "554c82206e46b962",
+  "fila": [],
+  "pestana": null,
+  "backup": {
+   "0x1070107": "02",
+   "0x107020C": "00",
+   "0x107020D": "00",
+   "0x107020E": "00",
+   "0x107020F": "00",
+   "0x1070210": "00",
+   "0x1070211": "00",
+   "0x1070216": "00",
+   "0x107021A": "00",
+   "0x107031C": "00"
+  },
+  "capturas": null,
+  "klog": "[    0.895243] WBI partition[5]: id=2, start_secor=0, num_sectors=121344"
+ },
+ "n_looks": 70,
+ "resultados": {
+  "1": {
+   "look": "kodak_ektachrome_100",
+   "cabecera": "46494c4d01014600",
+   "blob_igual_al_esperado": true,
+   "ack": "01"
+  },
+  "20": {
+   "look": "fujifilm_xtra_400",
+   "cabecera": "46494c4d01144600",
+   "blob_igual_al_esperado": true,
+   "ack": "14"
+  },
+  "41": {
+   "look": "bn_acros",
+   "cabecera": "46494c4d01294600",
+   "blob_igual_al_esperado": true,
+   "ack": "29"
+  },
+  "42": {
+   "look": "of_cc_200",
+   "cabecera": "46494c4d012a4600",
+   "blob_igual_al_esperado": true,
+   "ack": "2a"
+  },
+  "70": {
+   "look": "of_vv_200",
+   "cabecera": "46494c4d01464600",
+   "blob_igual_al_esperado": true,
+   "ack": "46"
+  }
+ }
+}
