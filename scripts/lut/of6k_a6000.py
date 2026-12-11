@@ -47,7 +47,7 @@ def _props(texto: str) -> dict[str, str]:
 def catalogo(clon: Path = CLON) -> list[dict]:
     """Una entrada por película con cadena propia (los 5 envoltorios `daynight=split` remiten a `.day`/`.night`, que sí entran)."""
     pip = clon / "host/films/pipelines"
-    out = []
+    out, vistos = [], set()
     for f in sorted(pip.glob("*.properties")):
         p = _props(f.read_text(errors="replace"))
         nombre = f.name[:-len(".properties")]
@@ -59,6 +59,9 @@ def catalogo(clon: Path = CLON) -> list[dict]:
         grade = [k for k in p if k.startswith("grade@") and p[k] not in ("0", "0.0", "1.0") and not k.endswith("enable")]
         if not lut or not (clon / "host/films/luts" / lut).is_file():
             continue
+        if lut in vistos:          # dos películas pueden apuntar a la misma LUT (ET-64 y PX-I D): se queda la primera, el resultado sería idéntico
+            continue
+        vistos.add(lut)
         ident = "of_" + re.sub(r"[^a-z0-9]+", "_", nombre.lower()).strip("_")
         out.append({"id": ident, "pelicula": nombre, "nombre": PREFIJO + nombre.replace(".day", " D").replace(".night", " N"), "lut": lut,
                     "nodos_ignorados": ign, "grade_no_neutro": len(grade)})
@@ -95,7 +98,11 @@ def objetivo(look: dict, clon: Path = CLON):
 
 
 def ajusta(look: dict, foto: np.ndarray, clon: Path = CLON) -> dict:
-    f = objetivo(look, clon)
+    return ajusta_f(objetivo(look, clon), foto)
+
+
+def ajusta_f(f, foto: np.ndarray) -> dict:
+    """Ajusta T + LUT 5×9×9 a un objetivo `f(x)` cualquiera (el de una LUT de OpenFilm o uno ya modificado)."""
     x = np.random.default_rng(7).random((20000, 3))
     yt, yf = f(x), f(foto)
     mejor = None
