@@ -15,6 +15,22 @@ Corre, en este orden, y escribe un JSON con el veredicto de cada punto y su ruta
    `viewUnified2.so+0x7D7FA0` contra `film_userland.receta_gui(orden())`, 0 diferencias) y
    `scripts/lut/etiquetas_menu.py` (las etiquetas de las filas del CFW en el `string_english.uxc` del
    paquete).
+6. **Film en la emulada** (`film_emu`) — **arranca el paquete** con `scripts/emu_pruebas/film_rapido.py`
+   (paquete → cámara emulada con `arranca_paquete.py`, sin USB ni escalera: 26,7 s medidos,
+   `reports/arranque-paquete-20261211.md`), elige **un look propio y uno OF por la lista única**
+   (`film_userland.ajuste_todas()`, id `0x1070219`), compara el blob `0x150005` del Backup con
+   `film_userland.blob_esperado` y lee con `lee_isp_film.py` los 8 bancos del ISP (`0xF3017000…`) y la
+   curva T para compararlos con el modelo (`cube_a6000.empaqueta_hw`).  Es la cadena entera:
+   lista única → blob → ISP.
+
+**`humo-referencia.json` no se toca** y sigue siendo la referencia de los puntos 1-5 (`pl_74` exacto de
+cada punto clara/tenue).  El punto 6 se documenta aparte porque **no tiene referencia numérica de una
+corrida**: su referencia es el *modelo* (`film_userland.blob_esperado` + `cube_a6000.empaqueta_hw`), que
+no depende de una medida, y el tope de tiempo (300 s) del propio `film_rapido.py`.  Lo que se guarda de
+cada corrida del punto 6 — tiempos y hashes — está en `CARPETA/film-rapido/film-rapido.json` (medido el
+11-12-2026: `build/emu436/film-rapido/r1/film-rapido.json`).  Los looks y la NAND del punto 6 se eligen con
+`A6000_HUMO_FILM_PAQUETE`, `A6000_HUMO_FILM_NAND`, `A6000_HUMO_FILM_LOOKS` y `A6000_HUMO_FILM_CATALOGO`
+(por omisión el paquete con OF, su chip `invl` y el catálogo de `analysis/lut/of6k/`).
 
 Salida: `humo.json` en la carpeta de la corrida, con `ok`, `fallo_en` y, por punto, `veredicto`,
 `detalle` y `evidencia` (rutas).  Código 0 solo si todos los puntos están en verde; 1 y el punto exacto
@@ -22,12 +38,17 @@ si alguno no.  Lánzalo acotado:
 
     sh scripts/agent/pesado.sh -m 4G python3 scripts/emu_pruebas/humo.py
 
+Todo el humo (y los guiones que lanza) va bajo `flock /tmp/emu.lock`: lo toma `main` para el tramo entero, así que
+**no lo envuelvas en otro `flock -c`** —dos `flock` sobre el mismo fichero se esperan 3600 s—; si ya lo tiene quien
+llama, `--sin-cerrojo`.  El bloque 6 le pasa `--sin-cerrojo` a `film_rapido.py` por lo mismo.
+
 Lo que la restauración de snapshot espera **por condición** (`restaura.espera`) y por qué está en
 `reports/humo-436-20261213.md` §2: el fallo intermitente de `clara-off` no era ruido.
 """
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import subprocess
@@ -39,6 +60,7 @@ RAIZ = Path(__file__).resolve().parents[2]
 AQUI = Path(__file__).resolve().parent
 sys.path.insert(0, str(AQUI))
 import ae_serie_arranques as A
+import arranca_paquete as AP
 import restaura
 
 REF = json.loads((AQUI / "humo-referencia.json").read_text())
@@ -50,6 +72,14 @@ SO = RAIZ / "build/cfw435/stage/files/lib/viewUnified2.so"
 UXC_PAQUETE = RAIZ / "build/cfw435/stage/files/share/app/string_english.uxc"
 UXC_SONY = (RAIZ / "firmware/extracted/fw321/firmware.tar_unpacked/0700_part_image/dev/"
             "nflasha15_unpacked_unpacked/share/app/string_english.uxc")
+# Punto 6: el paquete con OF (y su chip ya en `invl`, que es lo que ese paquete necesita: sin `nflasha5` en el
+# paquete, un chip con `WBI1` se atasca en `stage 1`, medido en `arranca_paquete.exige_wbi_coherente`), el npz y el
+# catálogo con el que se numeró la lista única.  Se cambian por variable de entorno para probar otro paquete.
+PAQUETE_FILM = Path(os.environ.get("A6000_HUMO_FILM_PAQUETE")
+                    or RAIZ / "build/cfw-of/film-of/pkg-4.35")
+NAND_FILM = Path(os.environ.get("A6000_HUMO_FILM_NAND") or RAIZ / "build/emu435/isp-film/ctl/camara.nand")
+LOOKS_FILM = Path(os.environ.get("A6000_HUMO_FILM_LOOKS") or RAIZ / "analysis/lut/of6k/looks-todos.npz")
+CATALOGO_FILM = Path(os.environ.get("A6000_HUMO_FILM_CATALOGO") or RAIZ / "analysis/lut/of6k/catalogo.json")
 
 # El plan del barrido del modo: un disparo para despertar la pantalla y latidos de medio disparo, que es
 # lo que la mantiene viva (el ahorro de energía del modelo duerme la cámara a los ~40 s y no vuelve).
@@ -160,7 +190,53 @@ def veredicto_film(receta: dict, etiquetas: dict) -> dict:
             "evidencia": [receta.get("_json", ""), etiquetas.get("_json", "")]}
 
 
-# --------------------------------------------------------------------------- los cinco bloques
+def veredicto_film_emu(res: dict) -> dict:
+    """El paquete arrancado **y** los dos looks (propio y OF) con el blob y el ISP del modelo.
+
+    Se exige la identidad del CFW que comprueba `arranca_paquete` (`/usr` de la NAND igual al del paquete y la
+    fila Film en el Backup), no solo que la cámara esté viva: si no, se mediría Film sobre otro `/usr`.
+    """
+    arranque = res.get("arranque") or {}
+    looks = res.get("looks") or []
+    cfw = arranque.get("cfw") or {}
+    por_papel = {r.get("papel"): r for r in looks}
+    propio, of = por_papel.get("propio"), por_papel.get("of")
+    identidad = bool(arranque.get("viva")) and cfw.get("usr_igual") is True and arranque.get("fila_film") is True
+    verdes = [r.get("papel") for r in (propio, of) if r is not None and (r.get("veredicto_look") or {}).get("ok")]
+    ok = bool(res.get("ok")) and identidad and propio is not None and of is not None and len(verdes) == 2
+    detalle = {"paquete_ok": res.get("ok"), "motivo": res.get("motivo"), "identidad_cfw": identidad,
+               "cfw": cfw, "fila_film": arranque.get("fila_film"),
+               "blob_arranque": arranque.get("blob_arranque"),
+               "arranque_s": (res.get("tiempos") or {}).get("arranque_s"),
+               "medidas_s": (res.get("tiempos") or {}).get("medidas_s"),
+               "total_s": (res.get("tiempos") or {}).get("total_s"), "tope_s": res.get("tope_s"),
+               "looks": {r.get("papel"): {"look": r.get("look"), "nombre": r.get("nombre"),
+                                          "ok": (r.get("veredicto_look") or {}).get("ok"),
+                                          "blob_igual": (r.get("blob") or {}).get("igual"),
+                                          "solo_el_byte_6": (r.get("blob") or {}).get("solo_el_n_looks"),
+                                          "n_difs": (r.get("blob") or {}).get("n_difs"),
+                                          "blob_sha256": (r.get("blob") or {}).get("sha256"),
+                                          "isp_modelo_igual": (r.get("isp") or {}).get("modelo_igual"),
+                                          "isp_bytes_no_cero": (r.get("isp") or {}).get("bytes_no_cero"),
+                                          "segundos": r.get("segundos")}
+                          for r in looks}}
+    partes = []
+    for papel in ("propio", "of"):
+        r = detalle["looks"].get(papel) or {}
+        partes.append(f"{papel} {r.get('look')} ({r.get('nombre')}): blob "
+                      f"{'igual' if r.get('blob_igual') else 'solo byte 6' if r.get('solo_el_byte_6') else 'NO'}"
+                      f" al modelo, ISP {'igual' if r.get('isp_modelo_igual') else 'NO'}")
+    return {"ok": ok,
+            "veredicto": (f"paquete con el CFW {'arrancado' if identidad else 'SIN identidad'}"
+                          f" ({detalle['arranque_s']} s); " + "; ".join(partes)
+                          + f"; {detalle['total_s']} s en total"),
+            "detalle": detalle,
+            "malos": [] if ok else ([] if identidad else ["identidad_cfw"]) + [
+                papel for papel, r in (("propio", propio), ("of", of))
+                if r is None or not (r.get("veredicto_look") or {}).get("ok")]}
+
+
+# --------------------------------------------------------------------------- los bloques
 def _limpia_sin_qemu() -> bool:
     """Ninguna QEMU viva antes de medir; si queda alguna de una sesión `humo*`, se termina por PID."""
     if A._sin_qemu():
@@ -299,16 +375,51 @@ def bloque_film(carpeta: Path) -> dict:
     return veredicto_film(_json_con_ruta(receta_json), _json_con_ruta(etiquetas_json))
 
 
+def bloque_film_emu(carpeta: Path, env: dict) -> dict:
+    """6. Film en la emulada: arranca el paquete y mide el blob `0x150005` y el ISP de un look propio y uno OF.
+
+    Todo el trabajo lo hace `film_rapido.py` (arranque con `arranca_paquete.py` + `lee_isp_film.py` con los dos
+    looks); aquí solo se elige con qué paquete/NAND/catálogo, se lee su JSON y se aplica `veredicto_film_emu`.  Va
+    con `--sin-cerrojo` porque el cerrojo de `/tmp/emu.lock` ya lo tiene este humo (ver `main`).
+    """
+    if not _limpia_sin_qemu():
+        return {"ok": False, "veredicto": "hay una QEMU viva que no se va: no se mide con dos",
+                "detalle": {"paquete": str(PAQUETE_FILM)}, "evidencia": []}
+    for ruta, que in ((PAQUETE_FILM, "paquete"), (NAND_FILM, "NAND"), (LOOKS_FILM, "npz"), (CATALOGO_FILM, "catálogo")):
+        if not ruta.exists():
+            return {"ok": False, "veredicto": f"falta el {que}: {ruta}",
+                    "detalle": {"paquete": str(PAQUETE_FILM), "nand": str(NAND_FILM)}, "evidencia": []}
+    j = carpeta / "film-rapido" / "film-rapido.json"
+    orden = [PY, str(AQUI / "film_rapido.py"), str(PAQUETE_FILM), str(carpeta / "sesion-film"),
+             "--nand-base", str(NAND_FILM), "--looks", str(LOOKS_FILM), "--catalogo", str(CATALOGO_FILM),
+             "--json", str(j), "--sin-cerrojo"]
+    r = subprocess.run(orden, env=env, capture_output=True, text=True, timeout=900, check=False)
+    (carpeta / "film-rapido.log").write_text(r.stdout + r.stderr)
+    if not j.is_file():            # ni JSON: lo que diga el log, sin inventar veredicto
+        res = {"ok": False, "motivo": (r.stdout[-600:] or r.stderr[-600:] or f"rc={r.returncode}"),
+               "looks": [], "tiempos": {}}
+        v = veredicto_film_emu(res)
+        v["evidencia"] = [str(carpeta / "film-rapido.log")]
+        return v
+    res = _json_con_ruta(j)
+    v = veredicto_film_emu(res)
+    v["evidencia"] = [str(j), str(carpeta / "film-rapido.log")]
+    return v
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--salida", type=Path, help="carpeta de la corrida (por omisión build/emu435/humo436/<fecha>)")
-    ap.add_argument("--solo", help="bloques a correr, separados por comas (minss,modo,focus,escalera,film)")
+    ap.add_argument("--solo", help="bloques a correr, separados por comas "
+                                   "(minss,modo,focus,escalera,film,film_emu)")
     ap.add_argument("--base", default="humo-snap0", help="base de snapshot de la escena clara para el barrido del modo")
     ap.add_argument("--pulsos", type=int, default=2)
+    ap.add_argument("--sin-cerrojo", action="store_true",
+                    help="no toma /tmp/emu.lock (quien llama ya lo tiene: `flock -c '… humo.py …'`)")
     a = ap.parse_args()
     carpeta = (a.salida or RAIZ / "build/emu435/humo436" / time.strftime("%Y%m%d-%H%M%S")).resolve()
     carpeta.mkdir(parents=True, exist_ok=True)
-    solo = {s.strip() for s in (a.solo or "minss,modo,focus,escalera,film").split(",") if s.strip()}
+    solo = {s.strip() for s in (a.solo or "minss,modo,focus,escalera,film,film_emu").split(",") if s.strip()}
     env = {**os.environ, "NAND": os.environ.get("NAND", str(NAND)),
            "A6000_COMPLETO": os.environ.get("A6000_COMPLETO", str(Path.home() / ".cache/a6000-emu/maq-ae"))}
     base = a.base
@@ -316,10 +427,23 @@ def main() -> int:
              ("modo", "2. Modo A→P (barrido del icono, dial A)", lambda: bloque_modo(carpeta, env, base)),
              ("focus", "3. Focus Bracket (un pulso, una toma)", lambda: bloque_focus(carpeta, a.pulsos, a.pulsos)),
              ("escalera", "4. Escalera (3 fríos y el interruptor)", lambda: bloque_escalera(carpeta)),
-             ("film", "5. Film/PP por bytes (tabla + etiquetas)", lambda: bloque_film(carpeta))]
+             ("film", "5. Film/PP por bytes (tabla + etiquetas)", lambda: bloque_film(carpeta)),
+             ("film_emu", "6. Film en la emulada (paquete → blob 0x150005 → ISP)", lambda: bloque_film_emu(carpeta, env))]
     salida = {"que": "humo de la 4.35 en QEMU, punto por punto", "carpeta": str(carpeta),
               "nand": str(NAND), "ahora": time.strftime("%FT%T"), "puntos": {}, "orden": [n for n, _, _ in orden]}
     t0 = time.time()
+    # Una sola sesión QEMU viva: todo el humo (y los guiones que lanza) va bajo `flock /tmp/emu.lock`, el mismo
+    # fichero que toma `arranca_paquete.py`.  Se toma aquí, una vez, y no se anida: por eso el bloque 6 le pasa
+    # `--sin-cerrojo` a `film_rapido.py` y por eso NO hay que envolver el humo en otro `flock -c`.
+    with (contextlib.nullcontext() if a.sin_cerrojo else AP.bloqueo()):
+        _corre_bloques(carpeta, orden, solo, salida, t0)
+    (carpeta / "humo.json").write_text(json.dumps(salida, indent=1, ensure_ascii=False))
+    print(json.dumps({"ok": salida["ok"], "fallo_en": salida["fallo_en"], "json": str(carpeta / "humo.json"),
+                      "segundos": salida["segundos"]}, indent=1, ensure_ascii=False), flush=True)
+    return 0 if salida["ok"] else 1
+
+
+def _corre_bloques(carpeta: Path, orden: list, solo: set, salida: dict, t0: float) -> None:
     for clave, titulo, fn in orden:
         if clave not in solo:
             continue
@@ -338,10 +462,6 @@ def main() -> int:
     salida["segundos"] = round(time.time() - t0)
     salida["fallo_en"] = [k for k, v in salida["puntos"].items() if not v.get("ok")]
     salida["ok"] = not salida["fallo_en"] and set(solo) <= set(salida["puntos"])
-    (carpeta / "humo.json").write_text(json.dumps(salida, indent=1, ensure_ascii=False))
-    print(json.dumps({"ok": salida["ok"], "fallo_en": salida["fallo_en"], "json": str(carpeta / "humo.json"),
-                      "segundos": salida["segundos"]}, indent=1, ensure_ascii=False), flush=True)
-    return 0 if salida["ok"] else 1
 
 
 if __name__ == "__main__":

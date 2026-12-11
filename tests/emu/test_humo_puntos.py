@@ -148,3 +148,103 @@ def test_las_etiquetas_salen_de_los_modulos_que_las_generan() -> None:
     assert textos == {"Film": "Film Simulation", "Picture Profile": "Picture Profile", "CFW": "CFW",
                       "Focus Bracket": "Focus Bracket", "Focus Br. paso": "Focus Br. paso",
                       "Min.SS": "Vel. mín. A"}
+
+
+# --------------------------------------------------------------------------- punto 6: Film en la emulada
+def res_film_emu(propio_ok=True, of_ok=True, identidad=True, paquete_ok=True, **kw) -> dict:
+    """Un `film-rapido.json` de mentira, con la forma que deja `film_rapido.py`."""
+    looks = [{"papel": "propio", "look": 1, "nombre": "kodak_ektachrome_100",
+              "blob": {"igual": True, "solo_el_n_looks": False, "n_difs": 0, "sha256": "aa"},
+              "isp": {"modelo_igual": True, "bytes_no_cero": 1202}, "segundos": 30.1,
+              "veredicto_look": {"ok": propio_ok}},
+             {"papel": "of", "look": 42, "nombre": "of_cc_200",
+              "blob": {"igual": False, "solo_el_n_looks": True, "n_difs": 1, "sha256": "bb"},
+              "isp": {"modelo_igual": True, "bytes_no_cero": 1205}, "segundos": 29.4,
+              "veredicto_look": {"ok": of_ok}}]
+    r = {"ok": bool(propio_ok and of_ok and paquete_ok), "looks": looks, "tope_s": 300,
+         "tiempos": {"arranque_s": 27.1, "medidas_s": 61.2, "total_s": 88.3},
+         "arranque": {"viva": True, "cfw": {"version": "4.35", "usr_igual": identidad, "looks_en_blob": 70},
+                      "fila_film": identidad, "blob_arranque": {"look": 1, "cabecera": "46494c4d"}}}
+    r.update(kw)
+    return r
+
+
+def test_el_punto_6_va_despues_de_los_cinco_y_la_referencia_no_se_toca() -> None:
+    """El humo tiene 6 bloques y `humo-referencia.json` sigue con los 6 puntos de `pl_74` de los bloques 1-5."""
+    m = modulo()
+    claves = [c for c in m.REF["puntos"]]
+    assert len(claves) == 6 and "nand" in m.REF and set(claves) == {
+        "clara-off", "clara-125", "clara-1000", "tenue-off", "tenue-125", "tenue-1000"}
+    assert "film_emu" not in json.dumps(m.REF)
+    fuente = (RAIZ / "scripts/emu_pruebas/humo.py").read_text()
+    assert '"film_emu"' in fuente and fuente.index('"film_emu"') > fuente.index('"film"')
+    assert '("film", "5. Film/PP por bytes' in fuente
+
+
+def test_film_emu_verde_con_los_dos_looks_y_la_identidad_del_cfw() -> None:
+    v = modulo().veredicto_film_emu(res_film_emu())
+    assert v["ok"] is True and v["malos"] == []
+    assert v["detalle"]["cfw"]["usr_igual"] is True and v["detalle"]["identidad_cfw"] is True
+    assert v["detalle"]["looks"]["of"]["solo_el_byte_6"] is True      # 70 en el blob, 69 en el catálogo
+    assert "propio 1 (kodak_ektachrome_100)" in v["veredicto"] and "of 42 (of_cc_200)" in v["veredicto"]
+
+
+def test_film_emu_rojo_si_un_look_no_da_el_blob_del_modelo() -> None:
+    v = modulo().veredicto_film_emu(res_film_emu(of_ok=False))
+    assert v["ok"] is False and v["malos"] == ["of"]
+
+
+def test_film_emu_rojo_si_el_usr_de_la_nand_no_es_el_del_paquete() -> None:
+    """Viva pero con otro `/usr`: mediría Film sobre otro firmware, así que no puede estar en verde."""
+    v = modulo().veredicto_film_emu(res_film_emu(identidad=False))
+    assert v["ok"] is False and "identidad_cfw" in v["malos"] and v["detalle"]["identidad_cfw"] is False
+
+
+def test_film_emu_rojo_sin_looks() -> None:
+    v = modulo().veredicto_film_emu({"ok": False, "motivo": "la cámara no llegó a estar viva", "looks": [],
+                                     "tiempos": {}, "arranque": {}})
+    assert v["ok"] is False and v["malos"] == ["identidad_cfw", "propio", "of"]
+
+
+def test_el_bloque_6_lanza_film_rapido_con_el_paquete_el_catalogo_y_sin_cerrojo(tmp_path, monkeypatch) -> None:
+    """El bloque no reimplementa nada: llama a `film_rapido.py` con el paquete, la NAND, el npz y el catálogo."""
+    m = modulo()
+    visto = {}
+
+    class R:
+        returncode = 0
+        stdout = '{"ok": true}'
+        stderr = ""
+
+    def falso(orden, **kw):
+        visto["orden"] = orden
+        visto["kw"] = kw
+        json.dump(res_film_emu(), (tmp_path / "film-rapido" / "film-rapido.json").open("w"))
+        return R()
+
+    (tmp_path / "film-rapido").mkdir()
+    monkeypatch.setattr(m.subprocess, "run", falso)
+    monkeypatch.setattr(m, "_limpia_sin_qemu", lambda: True)
+    v = m.bloque_film_emu(tmp_path, {"A6000_COMPLETO": "/tmp/motor"})
+    orden = visto["orden"]
+    assert orden[1].endswith("film_rapido.py") and "--sin-cerrojo" in orden
+    assert str(m.PAQUETE_FILM) in orden and str(m.NAND_FILM) in orden and str(m.CATALOGO_FILM) in orden
+    assert "--looks" in orden and "--catalogo" in orden and str(m.LOOKS_FILM) in orden
+    assert visto["kw"]["env"]["A6000_COMPLETO"] == "/tmp/motor"
+    assert v["ok"] is True and (tmp_path / "film-rapido.log").is_file()
+    assert v["evidencia"][0].endswith("film-rapido.json")
+
+
+def test_el_bloque_6_no_mide_si_hay_otra_qemu_viva(tmp_path, monkeypatch) -> None:
+    m = modulo()
+    monkeypatch.setattr(m, "_limpia_sin_qemu", lambda: False)
+    v = m.bloque_film_emu(tmp_path, {})
+    assert v["ok"] is False and "QEMU viva" in v["veredicto"]
+
+
+def test_el_bloque_6_dice_qué_falta_si_no_está_el_paquete(tmp_path, monkeypatch) -> None:
+    m = modulo()
+    monkeypatch.setattr(m, "_limpia_sin_qemu", lambda: True)
+    monkeypatch.setattr(m, "PAQUETE_FILM", tmp_path / "no-hay")
+    v = m.bloque_film_emu(tmp_path, {})
+    assert v["ok"] is False and "falta el paquete" in v["veredicto"]

@@ -554,8 +554,10 @@ def comprueba_version(paq: dict, carpeta: Path, log_qemu: Path, backup: bytes, u
              "loader3": linea.strip(), "loader_arranque": arranque,
              "looks_en_blob": blob[6] if len(blob) > 6 else None,
              "looks_catalogo": len(FU.orden())}
-    fuera["ok"] = bool(fuera["version"] and fuera["usr_igual"]
-                       and fuera["looks_en_blob"] == fuera["looks_catalogo"])
+    # `looks_en_blob` es el catálogo con el que se construyó el paquete y `looks_catalogo` el del árbol: si no
+    # coinciden no es un fallo del CFW (el paquete se hizo con otro catálogo OF), así que se exige versión y
+    # `/usr` iguales y se informa de la diferencia en vez de tumbar la comprobación.
+    fuera["ok"] = bool(fuera["version"] and fuera["usr_igual"])
     (carpeta / "cfw-version.json").write_text(json.dumps(fuera, indent=1, ensure_ascii=False))
     return fuera
 
@@ -625,9 +627,14 @@ def comprueba_blob(cli, carpeta: Path, look: int, npz: Path, tope: float = 30.0)
             ultimo = time.monotonic()
         blob = bytes.fromhex(cli.pide({"cmd": "backup", "id": FU.BK_ID}).get("hex") or "")
         cab = blob[:4].hex()
-        if len(blob) == FU.BK_TAM and blob[:4] == b"FILM" and blob[:ign.start] == esperado[:ign.start] \
-                and blob[ign.stop:] == esperado[ign.stop:]:
-            igual = True
+        igual = bool(len(blob) == FU.BK_TAM and blob[:4] == b"FILM"
+                     and blob[:ign.start] == esperado[:ign.start] and blob[ign.stop:] == esperado[ign.stop:])
+        # `solo_b6`: lo único que no cuadra es el nº de looks del byte 6 (el paquete se construyó con otro
+        # catálogo). Esperar a que cuadre eran 30 s tirados en cada corrida (medido el 11-12-2026) y el look
+        # y la tabla sí coinciden, que es lo que prueba esta comprobación.
+        solo_b6 = bool(cab == "46494c4d" and not igual and blob[:6] == esperado[:6]
+                       and blob[7:ign.start] == esperado[7:ign.start] and blob[ign.stop:] == esperado[ign.stop:])
+        if igual or solo_b6:
             break
         time.sleep(1.0)
     fuera = {"look": look, "nombre": FU.orden()[look - 1] if 0 < look <= len(FU.orden()) else None,
@@ -637,9 +644,10 @@ def comprueba_blob(cli, carpeta: Path, look: int, npz: Path, tope: float = 30.0)
              "sha256": hashlib.sha256(blob).hexdigest() if blob else None,
              "esperado_sha256": hashlib.sha256(esperado).hexdigest(),
              "offsets_ignorados": [ign.start, ign.stop], "igual_al_esperado": bool(igual),
+             "solo_el_n_looks": solo_b6 and not igual,
              "segundos": round(time.monotonic() - t0, 2),
              "leidos": _primeros_diferentes(blob, esperado, ign) if blob else None}
-    fuera["ok"] = bool(igual and blob[:4] == b"FILM")
+    fuera["ok"] = bool((igual or solo_b6) and blob[:4] == b"FILM")
     (carpeta / "blob-film.json").write_text(json.dumps(fuera, indent=1, ensure_ascii=False))
     return fuera
 
