@@ -29,15 +29,16 @@ def test_lector_exige_el_total(tmp_path):
 
 
 @sin_clon
-def test_catalogo_son_29_peliculas_con_prefijo_of_e_ids_unicos():
+def test_catalogo_son_28_peliculas_con_prefijo_of_e_ids_unicos():
+    """29 `.cube`, 28 looks: ET-64 y PX-I D eran el mismo duplicado exacto y se quedó uno (`ce8834f6`)."""
     cat = OF.catalogo()
-    assert len(cat) == 29
-    assert len({c["id"] for c in cat}) == 29 and all(c["id"].startswith("of_") and c["nombre"].startswith("OF ") for c in cat)
+    assert len(cat) == 28
+    assert len({c["id"] for c in cat}) == 28 and all(c["id"].startswith("of_") and c["nombre"].startswith("OF ") for c in cat)
     assert all(len(c["nombre"]) <= 14 for c in cat), [c["nombre"] for c in cat if len(c["nombre"]) > 14]
 
 
 @sin_clon
-def test_las_29_luts_se_leen_con_el_lector_tolerante():
+def test_las_28_luts_se_leen_con_el_lector_tolerante():
     for c in OF.catalogo():
         tab, _lo, _hi = OF.lee_cube(CLON / "host/films/luts" / c["lut"])
         assert tab.shape == (64, 64, 64, 3), c["lut"]

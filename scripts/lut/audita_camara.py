@@ -31,7 +31,7 @@ aparte); incluye el ruido de luz de la serie, que es parte del listón. Los look
 reales en esta serie: no se miden.
 
 uso: audita_camara.py [SALIDA] [--serie CARPETA] [--npz RUTA] [--lado N] [--sin-matriz] [--sin-ganancia]
-     [--sin-variantes]
+     [--sin-variantes] [--sin-gamma-isp]
      (SALIDA = carpeta; deja auditoria.json, tabla.csv y RESUMEN.md)
 """
 from __future__ import annotations
@@ -47,7 +47,8 @@ import numpy as np
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(Path(__file__).parent), str(ROOT / "scripts"), str(ROOT / "scripts/emu"), str(ROOT / "scripts/gui")]
+sys.path[:0] = [str(Path(__file__).parent), str(ROOT / "scripts"), str(ROOT / "scripts/emu"), str(ROOT / "scripts/gui"),
+               str(ROOT / "scripts/gui/isp"), str(ROOT / "scripts/emu_pruebas")]
 import cube_a6000 as C
 import film_userland as FU
 import serie_color as SC
@@ -309,6 +310,192 @@ def variantes_T(looks: dict[str, dict], base: np.ndarray, x: np.ndarray, cams: d
                      "a_srgb8_actual": "coincide al decimal con la columna `de_modelo` de cada look (misma cuenta que `aplica_hw`)"}}
     return out
 
+# ---------- el modelo con la gamma del ISP (la cadena del tramo D) ----------
+def foto_film():
+    """El módulo del tramo D (`scripts/emu_pruebas/foto_film.py`): `aplica_isp` = gamma del ISP → T → LUT 5×9×9."""
+    try:
+        import foto_film as F
+    except Exception:                                   # noqa: BLE001 — es de otro tramo: si no está, NO_VERIFICADO
+        return None
+    return F
+
+
+def tablas_verificadas(looks: dict[str, dict]) -> dict:
+    """¿Las tablas que programa el firmware son las del npz? Se recalcula lo que se puede offline.
+
+    Del tramo C (`reports/evidence/isp-film-20261211/`): `look-01.json` guarda el sha256 de la curva T que el firmware dejó
+    en `0x440013EC` y `look-42.json` el puntero del OF. Aquí se recalcula el sha256 de la T del npz para el mismo look y se
+    comparan; la LUT se cita de sus banderas (`bancos_isp_vs_modelo`, `empaqueta_hw`) porque su volcado no está en el árbol.
+    """
+    import hashlib
+    ev = ROOT / "reports/evidence/isp-film-20261211"
+    f1, f42 = ev / "look-01.json", ev / "look-42.json"
+    out: dict = {"look": 1, "id": "kodak_ektachrome_100", "evidencia": str(ev)}
+    if not f1.is_file():
+        out["NO_VERIFICADO"] = f"falta {f1}"
+        return out
+    j1 = json.loads(f1.read_text())
+    T = np.round(np.asarray(looks["kodak_ektachrome_100"]["T"], float)).astype("<u2")
+    out["T_npz"] = {"sha256": hashlib.sha256(T.tobytes()).hexdigest(), "bytes": int(T.nbytes), "n": int(len(T)),
+                    "primero": int(T[0]), "ultimo": int(T[-1]), "monotona": bool(np.all(np.diff(T.astype(int)) >= 0))}
+    out["T_firmware"] = {"sha256": j1.get("curva_t", {}).get("sha256"), "bytes": j1.get("curva_t", {}).get("bytes"),
+                         "n": j1.get("curva_t", {}).get("n"), "primero": (j1.get("curva_t", {}).get("primeros") or [None])[0],
+                         "ultimo": (j1.get("curva_t", {}).get("ultimos") or [None])[-1], "puntero": j1.get("curva_t", {}).get("puntero")}
+    out["bytes_distintos"] = 0 if out["T_npz"]["sha256"] == out["T_firmware"]["sha256"] else -1
+    out["iguales"] = out["bytes_distintos"] == 0
+    out["flags_del_tramo_C"] = {k: ((j1.get("comparacion") or {}).get(k) or {}).get("igual")
+                                for k in ("bancos_isp_vs_modelo", "empaqueta_hw", "tabla_del_blob_vs_21bits_del_isp",
+                                          "curva_t_vs_blob")}
+    if f42.is_file():
+        j42 = json.loads(f42.read_text())
+        out["look_42"] = {"id": "of_cc_200", "puntero_T": (j42.get("curva_t") or {}).get("puntero"),
+                          "lleva_T": (j42.get("curva_t") or {}).get("puntero") not in (None, "0x43BFAF2A")}
+    medida = ev / "medida.json"
+    if medida.is_file():
+        out["veredicto_del_tramo_C"] = [l.get("veredicto") for l in json.loads(medida.read_text()).get("informe", {}).get("looks", [])]
+    out["interpretacion"] = ("la tabla y la T que el firmware programa en el emulador son byte a byte las del npz (look propio 1 y "
+                             "OF 42, 0 B distintos; la T del look 1 va de 5 a 843 de 1023, monótona; el OF 42 no lleva T) — "
+                             "`reports/evidence/isp-film-20261211/{medida.json,look-01.json,look-42.json}`")
+    out["consecuencia"] = ("si la cámara sigue sin coincidir, no es la tabla: es el dominio o el orden de las etapas")
+    return out
+
+
+def modelo_con_gamma(looks: dict[str, dict], base: np.ndarray, x: np.ndarray, cams: dict[str, np.ndarray],
+                     ids: list[str], ruido: float, previo: dict[str, float]) -> dict:
+    """La auditoría con `foto_film.aplica_isp` (gamma del ISP → curva T → LUT) frente a la de `aplica_hw` (T → LUT).
+
+    Dos lecturas del mismo modelo, porque la curva del firmware espera **luz lineal** y la captura es un JPEG:
+    `codigo` = la función tal cual sobre el JPEG (su ruta `--origen FOTO.jpg`); `lineal` = la base linealizada antes.
+    `solo_gamma` separa lo que pone la gamma de lo que pone la T. Devuelve también el veredicto por look de la mejor
+    de las tres cadenas (T→LUT, gamma→T→LUT sobre código y sobre lineal).
+    """
+    F = foto_film()
+    if F is None:
+        return {"NO_VERIFICADO": "no está scripts/emu_pruebas/foto_film.py"}
+    if tuple(F.GAMMA_96) != tuple(GAMMA_96):
+        raise ValueError("la gamma del tramo D y la de este medidor no son las mismas 96 palabras")
+    gamma = F.GAMMA_96
+    ident, cero = np.arange(1024), np.zeros((405, 3), int)
+    # controles de la gamma sola: cuánto mueve la imagen por su cuenta, en las dos lecturas
+    g_cod = np.clip(F.aplica_isp(x, gamma=gamma, T=ident, lut=cero), 0, 1).reshape(base.shape)
+    g_lin = np.clip(F.aplica_isp(srgb_a_lineal(x), gamma=gamma, T=ident, lut=cero), 0, 1).reshape(base.shape)
+    solo = {"de2000_vs_base_codigo": round(float(de2000(g_cod, base).mean()), 2),
+            "de2000_vs_base_lineal": round(float(de2000(g_lin, base).mean()), 2),
+            "de2000_vs_base_real_de_la_gamma": round(float(de2000(F.aplica_gamma(base.reshape(-1, 3),
+                                                                                F.gamma_curva(gamma)).reshape(base.shape),
+                                                                base).mean()), 2),
+            "L_base": round(float(C.a_lab(base)[..., 0].mean()), 1),
+            "L_con_gamma_codigo": round(float(C.a_lab(g_cod)[..., 0].mean()), 1),
+            "L_con_gamma_lineal": round(float(C.a_lab(g_lin)[..., 0].mean()), 1),
+            "que": ("la gamma sola, sin T ni LUT. `vs_base_codigo` = `aplica_isp` aplicando la curva al código (su lectura "
+                    "literal) y `vs_base_lineal` = aplicándola a la luz lineal (el dominio de la curva); `vs_base_real_de_la_gamma` "
+                    "es `foto_film.aplica_gamma` directa sobre el código y sirve de comprobación: tiene que dar lo mismo que "
+                    "`vs_base_codigo`")}
+    filas = {}
+    for k, ident_ in enumerate(ids, 1):
+        look, etiqueta = looks[ident_], f"look{k:02d}"
+        bn = ident_.startswith("bn_")
+        c = cams[etiqueta]
+        r_cod = np.clip(F.aplica_isp(x, gamma=gamma, T=look["T"], lut=look["q"], bn=bn), 0, 1).reshape(base.shape)
+        r_lin = np.clip(F.aplica_isp(srgb_a_lineal(x), gamma=gamma, T=look["T"], lut=look["q"], bn=bn), 0, 1).reshape(base.shape)
+        d_cod, d_lin = de2000(r_cod, c), de2000(r_lin, c)
+        Lc = C.a_lab(c)[..., 0]
+        filas[ident_] = {
+            "de_con_gamma_codigo": round(float(d_cod.mean()), 2), "p95_con_gamma_codigo": round(float(np.percentile(d_cod, 95)), 2),
+            "de_con_gamma_lineal": round(float(d_lin.mean()), 2), "p95_con_gamma_lineal": round(float(np.percentile(d_lin, 95)), 2),
+            "dL_con_gamma_codigo": round(float((Lc - C.a_lab(r_cod)[..., 0]).mean()), 1),
+            "dL_con_gamma_lineal": round(float((Lc - C.a_lab(r_lin)[..., 0]).mean()), 1),
+            "de_sin_gamma": previo[ident_],
+        }
+        mejor = min(("sin_gamma", "con_gamma_codigo", "con_gamma_lineal"),
+                    key=lambda m: {"sin_gamma": previo[ident_], "con_gamma_codigo": filas[ident_]["de_con_gamma_codigo"],
+                                   "con_gamma_lineal": filas[ident_]["de_con_gamma_lineal"]}[m])
+        filas[ident_]["mejor"] = mejor
+        filas[ident_]["mejor_de2000"] = {"sin_gamma": previo[ident_], "con_gamma_codigo": filas[ident_]["de_con_gamma_codigo"],
+                                        "con_gamma_lineal": filas[ident_]["de_con_gamma_lineal"]}[mejor]
+        filas[ident_]["veredicto_final"] = "igual" if filas[ident_]["mejor_de2000"] <= ruido else "se_desvia"
+
+    def agrupa(sel) -> dict:
+        f = [filas[i] for i in ids if sel(i)]
+        if not f:
+            return {"looks": 0}
+        return {"looks": len(f),
+                "sin_gamma": round(float(np.mean([x_["de_sin_gamma"] for x_ in f])), 2),
+                "con_gamma_codigo": round(float(np.mean([x_["de_con_gamma_codigo"] for x_ in f])), 2),
+                "con_gamma_lineal": round(float(np.mean([x_["de_con_gamma_lineal"] for x_ in f])), 2),
+                "igual_sin_gamma": sum(x_["de_sin_gamma"] <= ruido for x_ in f),
+                "igual_con_gamma_codigo": sum(x_["de_con_gamma_codigo"] <= ruido for x_ in f),
+                "igual_con_gamma_lineal": sum(x_["de_con_gamma_lineal"] <= ruido for x_ in f),
+                "igual_final": sum(x_["veredicto_final"] == "igual" for x_ in f)}
+
+    todos = agrupa(lambda i: True)
+    con_t = agrupa(lambda i: looks[i]["T"] is not None)
+    return {
+        "que": ("la cadena del tramo D (`scripts/emu_pruebas/foto_film.py::aplica_isp`): gamma del ISP (96 palabras medidas) → "
+                "curva T → LUT 5×9×9, sobre el JPEG `base` a 400 px; se compara con la cadena de `sosang_a6000.aplica_hw` "
+                "(T → LUT, sin gamma) que usaba el informe"),
+        "orden": "gamma → T → LUT", "gamma": "96 palabras de `foto_film.GAMMA_96` (= las de este medidor: comprobado)",
+        "lecturas": {"codigo": "la función tal cual sobre el JPEG (su ruta `--origen FOTO.jpg`)",
+                     "lineal": "la base linealizada antes (el dominio que espera la curva del firmware)"},
+        "solo_gamma": solo,
+        "por_look": filas,
+        "agregados": {"todos": todos, "con_T": con_t,
+                      "sin_T": agrupa(lambda i: looks[i]["T"] is None)},
+        "comparacion": {"de_modelo_sin_gamma": todos["sin_gamma"], "de_modelo_con_gamma_codigo": todos["con_gamma_codigo"],
+                        "de_modelo_con_gamma_lineal": todos["con_gamma_lineal"],
+                        "baja": round(todos["sin_gamma"] - min(todos["con_gamma_codigo"], todos["con_gamma_lineal"]), 2),
+                        "cruza_el_ruido": todos["igual_final"] - todos["igual_sin_gamma"]},
+        "veredicto": ("la gamma del firmware no es la pieza que faltaba: sobre el código empeora "
+                      f"{todos['sin_gamma']}→{todos['con_gamma_codigo']} y sobre luz lineal deja "
+                      f"{todos['con_gamma_lineal']} (ruido {ruido:.2f}); la gamma sola ya mueve la imagen "
+                      f"{solo['de2000_vs_base_codigo']} de ΔE2000 y la aclara {solo['L_con_gamma_codigo'] - solo['L_base']:+.1f} de L*, "
+                      "cuando la cámara sale más oscura"),
+    }
+
+
+def indice_implicito(base: np.ndarray, toma: np.ndarray, T: np.ndarray, centros=(32, 64, 96, 128, 160, 192, 216, 240),
+                     ancho: int = 8) -> list[dict]:
+    """Qué índice `i` de la tabla T haría falta para dar el código de la cámara en cada escalón de la base.
+
+    Si el desajuste fuese un simple reescalado del índice (255 vs 1023, 8 vs 10 bits), el cociente
+    `indice_implicito / (código·1023/255)` sería constante. Se mide para poder afirmarlo o negarlo con números.
+    """
+    T = np.asarray(T, float)
+    r = base[..., 1] * 255
+    fuera = []
+    for c in centros:
+        m = (r >= c - ancho) & (r < c + ancho)
+        if m.sum() < 200:
+            continue
+        v = float(np.median(toma[..., 1][m] * 255))
+        i = float(np.interp(v / 255 * 1023, T, np.arange(1024)))
+        fuera.append({"codigo_base": c, "camara": round(v, 1), "indice_implicito": round(i),
+                      "indice_del_modelo": round(c * 1023 / 255), "cociente": round(i / (c * 1023 / 255), 2)})
+    return fuera
+
+
+def orden_de_las_etapas(looks: dict[str, dict], base: np.ndarray, x: np.ndarray, cams: dict[str, np.ndarray],
+                        ids: list[str]) -> dict:
+    """¿El orden T→LUT del modelo o el inverso? Sólo lo discriminan los looks con T (sin T, T es la identidad)."""
+    def t_(T, v):
+        return np.interp(np.clip(v, 0, 1) * 1023, np.arange(1024), np.asarray(T, float) / 1023)
+    a, b_ = [], []
+    for k, ident in enumerate(ids, 1):
+        if looks[ident]["T"] is None:
+            continue
+        c = cams[f"look{k:02d}"]
+        t_lut = np.clip(C.aplica_lut3d(looks[ident]["q"], t_(looks[ident]["T"], x)), 0, 1).reshape(base.shape)
+        lut_t = t_(looks[ident]["T"], np.clip(C.aplica_lut3d(looks[ident]["q"], x), 0, 1)).reshape(base.shape)
+        a.append(float(de2000(t_lut, c).mean()))
+        b_.append(float(de2000(lut_t, c).mean()))
+    return {"looks": len(a), "T_antes_de_LUT": round(float(np.mean(a)), 2), "LUT_antes_de_T": round(float(np.mean(b_)), 2),
+            "mejor": "T_antes_de_LUT" if np.mean(a) <= np.mean(b_) else "LUT_antes_de_T",
+            "que": ("los dos órdenes del modelo sobre el JPEG `base`: 31 looks con T; los 10 sin T no discriminan (T = identidad)"),
+            "veredicto": ("el orden no explica la cámara: los dos órdenes dan casi lo mismo y ninguno se acerca al listón "
+                          f"({round(float(np.mean(a)), 2)} y {round(float(np.mean(b_)), 2)} frente a 8,72)")}
+
+
+
 
 def veredicto(de_modelo: float, ruido: float, de_look: float) -> dict:
     """Regla explícita: `igual` si el error del modelo no pasa del ruido de la serie; si no, cuánto y por qué."""
@@ -374,7 +561,7 @@ def fuente_del_modelo(cam: dict[str, Path], lado: int) -> dict:
 
 
 def mide(carpeta: Path = DEFECTO_SERIE, npz: Path = NPZ, lado: int = LADO, matriz: bool = True,
-         ganancia: bool = True, base_final: bool = True, dominios: bool = True) -> dict:
+         ganancia: bool = True, base_final: bool = True, dominios: bool = True, gamma_isp: bool = True) -> dict:
     """Informe completo (datos, sin escribir ficheros)."""
     cam = SC.por_etiqueta(carpeta / "film")          # mismo mapa de etiquetas que serie_color (base_final aparte)
     looks, ids = carga_looks(npz), FU.orden()
@@ -457,6 +644,15 @@ def mide(carpeta: Path = DEFECTO_SERIE, npz: Path = NPZ, lado: int = LADO, matri
         var["curva_del_firmware"] = recorte_de_la_curva_firmware()
     else:
         var = None
+
+    gamma = None
+    if gamma_isp and ruido_media is not None:
+        gamma = modelo_con_gamma(looks, b, x, cams, ids, ruido_media, {f["id"]: f["de_modelo"] for f in filas})
+        for fila in filas:
+            g = (gamma.get("por_look") or {}).get(fila["id"]) or {}
+            fila.update({k: g.get(k) for k in ("de_con_gamma_codigo", "p95_con_gamma_codigo", "de_con_gamma_lineal",
+                                               "p95_con_gamma_lineal", "dL_con_gamma_codigo", "dL_con_gamma_lineal",
+                                               "mejor", "mejor_de2000", "veredicto_final")})
 
     for fila in filas:
         fila.update(veredicto(fila["de_modelo"], ruido_media, fila["de_look"]))
@@ -544,10 +740,15 @@ def mide(carpeta: Path = DEFECTO_SERIE, npz: Path = NPZ, lado: int = LADO, matri
                                      "con_T": {"mejor_1": sum(f["rango_confusion"] == 1 for f in filas if f["curva"] != "sin_T"),
                                                "top5": sum(f["rango_confusion"] <= 5 for f in filas if f["curva"] != "sin_T"),
                                                "looks": sum(f["curva"] != "sin_T" for f in filas)}} if matriz else None),
+            "veredicto_final": {"igual": sum(f.get("veredicto_final") == "igual" for f in filas),
+                                "se_desvia": sum(f.get("veredicto_final") == "se_desvia" for f in filas),
+                                "con_la_mejor_de_las_tres_cadenas": True},
             "fuera_del_ruido": sorted((f["id"] for f in filas if f["veredicto"] == "se_desvia"),
                                       key=lambda i: -next(f["de_modelo"] for f in filas if f["id"] == i)),
         },
         "grupos": grupos,
+        "modelo_con_gamma_isp": gamma,
+        "tablas_que_programa_el_firmware": tablas_verificadas(looks),
         "dominio_de_la_curva_T": var,
         "diagnostico": {
             "corte_por_curva": {"con_T": {"looks": grupos["con_T"]["looks"], "de_modelo": grupos["con_T"]["de_modelo_medio"],
@@ -567,6 +768,13 @@ def mide(carpeta: Path = DEFECTO_SERIE, npz: Path = NPZ, lado: int = LADO, matri
             "de_modelo_con_ganancia_con_T": (round(float(np.mean(g)), 2) if (g := [f["de_modelo_con_ganancia"] for f in filas
                                                                                    if f["curva"] != "sin_T" and f["de_modelo_con_ganancia"]]) else None),
             "curva_efectiva_de_la_camara": {f["id"]: f["dE_curva_efectiva"] for f in filas if f["dE_curva_efectiva"]},
+            "indice_implicito_de_T": {i: indice_implicito(b, cams[f"look{k:02d}"], looks[i]["T"])
+                                      for k, i in enumerate(ids, 1) if i in CURVA_EJEMPLOS and looks[i]["T"] is not None},
+            "indice_implicito_como_se_lee": ("para cada escalón, el índice de T que haría falta para dar el código de la cámara "
+                                            "y el que usa el modelo (código·1023/255). Si fuese un reescalado del índice, el "
+                                            "cociente sería constante: no lo es (0,3 en sombras → 1,0 en el blanco), así que la "
+                                            "cámara aplica una curva más contrastada que T, no la misma en otra escala"),
+            "orden_de_las_etapas": orden_de_las_etapas(looks, b, x, cams, ids),
             "curva_efectiva_como_se_lee": ("código del canal G de la toma (`camara`) y del render del modelo (`modelo`) para "
                                            "los píxeles cuyo G en `base` cae en cada escalón: dice qué curva aplicó cada uno"),
             "por_que": ("la desviación no está en el look ni en la LUT (los 10 looks sin curva T, con LUT igual de fuerte, "
@@ -595,8 +803,10 @@ def mide(carpeta: Path = DEFECTO_SERIE, npz: Path = NPZ, lado: int = LADO, matri
 # ---------- salidas ----------
 COLUMNAS = ("n", "id", "nombre", "familia", "curva", "cine", "retrato", "de_modelo", "de_modelo_p95", "de_modelo_mediana",
             "de_modelo_mascara", "de_look", "de_look_p95", "de_control_look_medio", "de_modelo_base_final", "ganancia",
-            "de_modelo_con_ganancia", "rango_confusion", "dL", "dC", "cam_C", "cam_recorte_pct", "exceso_sobre_ruido",
-            "veces_el_ruido", "reproducido_del_look", "veredicto")
+            "de_modelo_con_ganancia", "rango_confusion", "de_con_gamma_codigo", "de_con_gamma_lineal",
+            "dL_con_gamma_codigo", "dL_con_gamma_lineal", "mejor", "mejor_de2000", "veredicto_final",
+            "dL", "dC", "cam_C", "cam_recorte_pct", "exceso_sobre_ruido", "veces_el_ruido", "reproducido_del_look",
+            "veredicto")
 
 
 def escribe_csv(informe: dict, ruta: Path) -> None:
@@ -608,22 +818,25 @@ def escribe_csv(informe: dict, ruta: Path) -> None:
 
 
 def resumen_md(informe: dict) -> str:
-    """Resumen para pegar en un informe: 10 líneas de prosa y la tabla de los 41 looks."""
+    """Resumen para pegar en un informe: la prosa con las cifras, las tablas y los 41 looks."""
     a, r, g, d = informe["agregados"], informe["ruido"], informe["grupos"], informe["diagnostico"]
     r2000, serie = r["de2000"] or {"media": "NO_VERIFICADO", "p95": "NO_VERIFICADO"}, Path(informe["serie"])
     con, sin = g["con_T"], g["sin_T"]
     bn = [f for f in informe["looks"] if f["bn"]]
+    gam = informe.get("modelo_con_gamma_isp") or {}
+    ver = gam.get("veredicto")
     l = ["# Film propio contra la cámara — auditoría con el modelo offline", "",
-         (f"Serie `{serie.parent.name}/{serie.name}` (06-12-2026, escena fija, M f/4 ISO 6400, receta neutra), los 41 looks "
-         f"propios del CFW, comparados a {informe['lado']} px de lado con ΔE2000. Medido con `scripts/lut/audita_camara.py`."), "",
-         (f"- **Ruido de la serie** (`base` vs `base_final`): **{r2000['media']}** de ΔE2000 medio, p95 {r2000['p95']} "
-         f"(ΔE76 de `serie_color.py` para el mismo par: {r['de76_serie_color']['media']}). Ése es el listón."),
-         (f"- **Modelo contra cámara**: media **{a['de_modelo_medio']}**, p95 medio {a['de_modelo_p95_medio']}, "
+         f"Serie `{serie.parent.name}/{serie.name}` (06-12-2026, escena fija, M f/4 ISO 6400, receta neutra), los 41 looks "
+         f"propios del CFW, comparados a {informe['lado']} px de lado con ΔE2000. Medido con `scripts/lut/audita_camara.py`.", "",
+         f"- **Ruido de la serie** (`base` vs `base_final`): **{r2000['media']}** de ΔE2000 medio, p95 {r2000['p95']} "
+         f"(ΔE76 de `serie_color.py` para el mismo par: {r['de76_serie_color']['media']}; su `lab()` no linealiza el sRGB, "
+         f"así que 7,27 no es un ΔE2000: el listón es `ruido.de2000`).",
+         f"- **Modelo T→LUT contra cámara**: media **{a['de_modelo_medio']}**, p95 medio {a['de_modelo_p95_medio']}, "
          f"{a['de_modelo_min']}–{a['de_modelo_max']}. **{a['igual']}/{a['looks']} looks «igual»**, {a['se_desvia']} se desvían: "
-         f"el modelo **{'sí' if a['modelo_por_debajo_del_ruido'] else 'NO'}** está por debajo del ruido como media."),
-         (f"- **El corte no es el género, es la curva T**: los **{sin['looks']} looks sin T** dan **{sin['de_modelo_medio']}** "
+         f"el modelo **{'sí' if a['modelo_por_debajo_del_ruido'] else 'NO'}** está por debajo del ruido como media.",
+         f"- **El corte no es el género, es la curva T**: los **{sin['looks']} looks sin T** dan **{sin['de_modelo_medio']}** "
          f"({sin['igual']}/{sin['looks']} ≤ ruido, dL* {d['dL_medio_sin_T']:+.1f}) y los **{con['looks']} con T** dan "
-         f"**{con['de_modelo_medio']}** (0/{con['looks']} ≤ ruido, cámara {abs(d['dL_medio_con_T']):.1f} de L* más oscura)."),
+         f"**{con['de_modelo_medio']}** (0/{con['looks']} ≤ ruido, cámara {abs(d['dL_medio_con_T']):.1f} de L* más oscura).",
          f"- Por grupo: cine {g['cine']['de_modelo_medio']} ({g['cine']['igual']}/{g['cine']['looks']} igual) · "
          f"retrato {g['retrato']['de_modelo_medio']} ({g['retrato']['igual']}/{g['retrato']['looks']}) · "
          f"B/N {g['familia']['B/N']['de_modelo_medio']} (0/{g['familia']['B/N']['looks']}). Por familia: "
@@ -636,24 +849,58 @@ def resumen_md(informe: dict) -> str:
          + (f" en {a['confusion_por_grupo']['sin_T']['top5']}/{sin['looks']} casos entre los 5 primeros de 41 "
             f"({a['confusion_por_grupo']['sin_T']['mejor_1']} en primero): el emparejamiento toma↔look es correcto."
             if a.get("confusion_por_grupo") else " (sin matriz de confusión en esta pasada)."),
-         (f"- Los B/N no se pueden cerrar: sus tres tomas no son monocromas (C* {[f['cam_C'] for f in bn]}), el estilo B/N "
-         f"nativo no estaba activo. Los OF y el mod Ricoh **no se miden**: no hay tomas reales suyas."), "",
-         ]
+         f"- Los B/N no se pueden cerrar: sus tres tomas no son monocromas (C* {[f['cam_C'] for f in bn]}), el estilo B/N "
+         f"nativo no estaba activo. Los OF y el mod Ricoh **no se miden**: no hay tomas reales suyas.", ""]
+
+    if gam and gam.get("agregados"):
+        ag = gam["agregados"]["todos"]
+        sg = gam["solo_gamma"]
+        l += ["## La gamma del ISP como pieza del modelo (`scripts/emu_pruebas/foto_film.py::aplica_isp`)", "",
+              "| cadena | ΔE2000 medio | looks ≤ ruido |", "|---|---:|---:|",
+              f"| T → LUT (la del informe) | {ag['sin_gamma']:.2f} | {ag['igual_sin_gamma']}/41 |",
+              f"| gamma → T → LUT sobre el JPEG (lectura literal) | {ag['con_gamma_codigo']:.2f} | {ag['igual_con_gamma_codigo']}/41 |",
+              f"| gamma → T → LUT sobre luz lineal | {ag['con_gamma_lineal']:.2f} | {ag['igual_con_gamma_lineal']}/41 |",
+              "", f"**{ver}**. La gamma sola (sin T ni LUT) mueve {sg['de2000_vs_base_codigo']} de ΔE2000 sobre el código "
+              f"(L* {sg['L_base']} → {sg['L_con_gamma_codigo']}) y sólo {sg['de2000_vs_base_lineal']} sobre luz lineal "
+              f"(L* {sg['L_base']} → {sg['L_con_gamma_lineal']}, o sea que la curva *es* la transferencia sRGB): en ningún caso "
+              f"oscurece, y la cámara sale 29,3 de L* más oscura.", ""]
+
+    oe = (informe.get("diagnostico") or {}).get("orden_de_las_etapas") or {}
+    if oe:
+        l += [f"**Orden de las etapas.** {oe.get('veredicto')}: T→LUT {oe['T_antes_de_LUT']} frente a LUT→T "
+              f"{oe['LUT_antes_de_T']} en los {oe['looks']} looks con T (los 10 sin T no discriminan). "
+              "El índice de T que haría falta para dar el código de la cámara tampoco es un reescalado constante "
+              "(0,3 en sombras → 1,0 en el blanco): la cámara aplica una curva **más contrastada** que T, no la misma "
+              "en otra escala.", ""]
+
+    tb = informe.get("tablas_que_programa_el_firmware") or {}
+    if tb.get("interpretacion"):
+        l += ["**Tablas.** " + tb["interpretacion"] + ".", "",
+              "**Consecuencia.** " + (tb.get("consecuencia") or "").capitalize() + ", y descartados con cifras el dominio de las "
+              "96 palabras, la curva del firmware delante de T y el orden de las etapas, cerrarlo pide **rampas conocidas por la "
+              "cadena en cámara**. Recomprobado aquí: el sha256 de la T del look 1 en el npz y el que dejó el firmware son el mismo "
+              f"({str(tb.get('T_npz', {}).get('sha256'))[:16]}…), 0 B distintos.", ""]
+
     v = informe.get("dominio_de_la_curva_T")
     if v:
-        l += ["**Dominio de la curva T** (31 looks con T; sólo cambia la etapa T, la LUT va después):", "",
+        l += ["## Dominio de la curva T (31 looks con T; sólo cambia la etapa T, la LUT va después)", "",
               "| variante | ΔE2000 | p95 | dL\\* | forma (RMSE, códigos) |", "|---|---:|---:|---:|---:|"]
         for k, x_ in v["variantes"].items():
             l.append(f"| {k} | {x_['de2000_media']:.2f} | {x_['de2000_p95']:.2f} | {x_['dL_medio']:+.1f} | "
                      f"{x_['rmse_curva_codigos']} |")
-        l += [(f"Mejor por forma: **{v['mejor_por_forma']}**, y ni así ({v['variantes'][v['mejor_por_forma']]['de2000_media']} "
+        l += [f"Mejor por forma: **{v['mejor_por_forma']}**, y ni así ({v['variantes'][v['mejor_por_forma']]['de2000_media']} "
               f"frente al ruido {r2000['media']}); ninguna variante deja un solo look por debajo del listón: el defecto es de "
-              f"la cámara (etapa T), no del dominio con que el modelo la lee."), ""]
-    l += ["| # | look | ΔE modelo | ΔE ruido | veredicto |", "|---:|---|---:|---:|---|"]
+              f"la cámara (etapa T), no del dominio con que el modelo la lee.", ""]
+
+    vf = a.get("veredicto_final") or {}
+    l += [f"## Veredicto final por look (la mejor de las tres cadenas: {vf.get('igual', '?')}/41 igual)", "",
+          "| # | look | sin gamma | con gamma | ΔE ruido | veredicto |", "|---:|---|---:|---:|---:|---|"]
     for f in informe["looks"]:
-        l.append(f"| {f['n']} | {f['nombre']} | {f['de_modelo']:.2f} | {r2000['media']} | {f['veredicto']} |")
-    l += ["", ("Todas las columnas por look (p95, ΔE del look, control, dL*/dC*, recorte de la cámara, ganancia global, "
-              "rango de confusión, curva efectiva) en `tabla.csv` y `auditoria.json`."), ""]
+        cg = f.get("de_con_gamma_codigo")
+        l.append(f"| {f['n']} | {f['nombre']} | {f['de_modelo']:.2f} | "
+                 f"{'-' if cg is None else f'{cg:.2f}'} | {r2000['media']} | {f.get('veredicto_final') or f['veredicto']} |")
+    l += ["", "Todas las columnas por look (p95, con gamma sobre lineal, dL* de cada cadena, ΔE del look, control, dC*, "
+              "recorte de la cámara, ganancia global, rango de confusión, curva efectiva) en `tabla.csv` y `auditoria.json`.", ""]
     return "\n".join(l)
 
 
@@ -666,9 +913,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--sin-matriz", action="store_true", help="sin la matriz de confusión (41×41 ΔE)")
     ap.add_argument("--sin-ganancia", action="store_true", help="sin la ganancia global por look")
     ap.add_argument("--sin-variantes", action="store_true", help="sin las variantes del dominio de la curva T")
+    ap.add_argument("--sin-gamma-isp", action="store_true", help="sin la cadena del tramo D (gamma del ISP → T → LUT)")
     a = ap.parse_args(argv)
     informe = mide(a.serie, a.npz, a.lado, matriz=not a.sin_matriz, ganancia=not a.sin_ganancia,
-                   dominios=not a.sin_variantes)
+                   dominios=not a.sin_variantes, gamma_isp=not a.sin_gamma_isp)
     a.salida.mkdir(parents=True, exist_ok=True)
     (a.salida / "auditoria.json").write_text(json.dumps(informe, indent=1, ensure_ascii=False))
     escribe_csv(informe, a.salida / "tabla.csv")

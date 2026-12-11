@@ -223,3 +223,66 @@ def test_las_siete_variantes_sobre_los_11_primeros_looks():
     rmse = {k: v["rmse_curva_codigos"] for k, v in var["variantes"].items()}
     assert rmse[var["mejor_por_forma"]] == min(rmse.values())
     assert rmse["a_srgb8_actual"] > rmse[var["mejor_por_forma"]]
+
+
+# ---------- la cadena del tramo D (gamma del ISP → T → LUT) ----------
+def test_la_gamma_del_tramo_d_es_la_misma_que_la_del_medidor():
+    """Las 96 palabras de `foto_film.GAMMA_96` y las de aquí son las mismas (si no, la comparación no vale)."""
+    F = A.foto_film()
+    if F is None:
+        pytest.skip("falta scripts/emu_pruebas/foto_film.py (tramo D)")
+    assert tuple(F.GAMMA_96) == tuple(A.GAMMA_96)
+
+
+def test_aplica_isp_sin_look_devuelve_la_entrada_y_con_look_no():
+    """El contrato del tramo D que uso: sin T ni LUT devuelve la entrada intacta; con la gamma sola, la mueve."""
+    F = A.foto_film()
+    if F is None:
+        pytest.skip("falta scripts/emu_pruebas/foto_film.py (tramo D)")
+    rng = np.random.default_rng(13)
+    x = rng.random((400, 3))
+    assert np.abs(F.aplica_isp(x) - x).max() < 1e-12                                  # Off = tal cual
+    g = F.aplica_isp(x, gamma=A.GAMMA_96, T=np.arange(1024), lut=np.zeros((405, 3), int))
+    assert float(np.abs(g - x).max()) > 0.1                                           # la gamma sola sí mueve
+    assert np.abs(g - F.aplica_gamma(x, F.gamma_curva(A.GAMMA_96))).max() < 1e-12      # y es `aplica_gamma`
+
+
+@sin_serie
+def test_la_gamma_no_es_la_pieza_que_falta():
+    """Con la gamma del ISP delante, el modelo empeora en las dos lecturas y ningún look cruza el ruido.
+
+    El JPEG `base` ya sale de la cámara con la gamma del firmware aplicada: volver a aplicarla la pone dos veces y
+    aclara la imagen (+29 de L*), al revés que la cámara (−29). Se mide con 11 looks para que la prueba sea corta.
+    """
+    F = A.foto_film()
+    if F is None:
+        pytest.skip("falta scripts/emu_pruebas/foto_film.py (tramo D)")
+    looks, ids = A.carga_looks(), FU.orden()
+    cam = SC.por_etiqueta(SERIE / "film")
+    b = A.rgb(cam["base"])
+    cams = {f"look{k:02d}": A.rgb(cam[f"look{k:02d}"]) for k in range(1, 12)}
+    previo = {}
+    for k in range(1, 12):
+        i = ids[k - 1]
+        previo[i] = round(float(A.de2000(A.render({"T": looks[i]["T"], "q": looks[i]["q"]}, b.reshape(-1, 3), i)
+                                           .reshape(b.shape), cams[f"look{k:02d}"]).mean()), 2)
+    r = A.modelo_con_gamma(looks, b, b.reshape(-1, 3), cams, ids[:11], 8.72, previo)
+    ag = r["agregados"]["todos"]
+    assert ag["con_gamma_codigo"] > ag["sin_gamma"] and ag["con_gamma_lineal"] > ag["sin_gamma"], ag
+    assert ag["igual_con_gamma_codigo"] == 0 and ag["igual_con_gamma_lineal"] == 0
+    assert r["solo_gamma"]["de2000_vs_base_codigo"] == pytest.approx(r["solo_gamma"]["de2000_vs_base_real_de_la_gamma"])
+    assert r["solo_gamma"]["L_con_gamma_codigo"] > r["solo_gamma"]["L_base"] + 10      # la gamma aclara, no oscurece
+    assert r["por_look"]["kodak_ektachrome_100"]["mejor"] == "sin_gamma"
+
+
+@sin_serie
+def test_las_tablas_del_firmware_son_las_del_npz():
+    """La T del look 1 que programó el firmware y la del npz, mismo sha256 (tramo C, `reports/evidence/isp-film-20261211`)."""
+    tb = A.tablas_verificadas(A.carga_looks())
+    if tb.get("NO_VERIFICADO"):
+        pytest.skip(tb["NO_VERIFICADO"])
+    assert tb["iguales"] and tb["bytes_distintos"] == 0
+    assert tb["T_npz"]["sha256"] == tb["T_firmware"]["sha256"]
+    assert (tb["T_firmware"]["primero"], tb["T_firmware"]["ultimo"]) == (5, 843)
+    assert all(tb["flags_del_tramo_C"].values())
+    assert tb["look_42"]["lleva_T"] is False                                          # el OF 42 no lleva T
