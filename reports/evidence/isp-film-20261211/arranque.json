@@ -1,0 +1,213 @@
+{
+ "que": "arranque rápido de un paquete en el emulador, sin USB",
+ "carpeta": "/home/nicolas/Documents/a6000/work/camara-integrado/build/emu435/isp-film/of2",
+ "nand_base": "build/emu435/isp-film/ctl/camara.nand",
+ "look": 1,
+ "ahora": "2026-12-11T01:49:19",
+ "ok": false,
+ "pasos": {
+  "logica": {
+   "logica": "/home/nicolas/Documents/a6000/work/camara-integrado/build/emu435/logicas/logica-9baafc29582bd02e.nand",
+   "bytes": 495976448,
+   "cache": true,
+   "sha256_chip": "9baafc29582bd02e228559f3d7b2ba8e9b5fb64ee37e01ecb3c2031495447870",
+   "segundos": 0.0
+  },
+  "particiones_que_cambian": {
+   "nflasha15": true,
+   "nflasha16": false,
+   "nflasha3": true,
+   "nflasha7": false
+  },
+  "eleccion": "el paquete cambia más de una partición: instala() completo",
+  "inyeccion": {
+   "modo": "instala() completo",
+   "miembros": [
+    "nflasha15 0x51c5a00 B @ 0x8b40000",
+    "nflasha16 0x38477ef B @ 0xef40000",
+    "nflasha3 0xaf5200 B @ 0x1340000",
+    "nflasha7 0x32ba4f B @ 0x7c40000",
+    "/setting/facedmy.bin 51200 B",
+    "/setting/first_ssboot 4 B",
+    "/setting/init_bk.bak 1346048 B",
+    "/setting/kemco.txt 2516 B"
+   ]
+  },
+  "provision": {
+   "segundos": 15.07,
+   "salida": "/home/nicolas/Documents/a6000/work/camara-integrado/build/emu435/isp-film/of2/camara.nand",
+   "bytes": 539000832
+  },
+  "escuchando_s": 0.2,
+  "espera": {
+   "ok": true,
+   "t_backup": 1.01,
+   "t_blob": 9.66,
+   "segundos": 9.66,
+   "status": "fo status\u001b[K\r\nVM status: running\r\n(qemu)",
+   "latidos": 3,
+   "muestras": 20,
+   "motivo": null,
+   "bk4": "424b3400",
+   "blob_cabecera": "46494c4d"
+  }
+ },
+ "tiempos": {
+  "paquete_s": 0.1,
+  "logica_base_s": 0.0,
+  "copia_inyeccion_s": 0.44,
+  "copia_reflink_s": 0.0,
+  "provision_s": 15.07,
+  "arranque_s": 9.97,
+  "comprobaciones_s": 30.16,
+  "total_s": 69.87,
+  "parada_s": 0.0
+ },
+ "paquete": {
+  "dir": "build/cfw-of/film-of/pkg-4.35",
+  "version": "4.35",
+  "version_fuente": "build/cfw-of/film-of/pkg-4.35/config-435.yaml",
+  "sha256_dat": "c2a3657cac8f6d61f72403f949fa8a5d6ecd4fa0585bdbb89b32579f1f156904",
+  "tar": "build/cfw-of/film-of/pkg-4.35/firmware.tar",
+  "nflasha15_suelto": null
+ },
+ "cfw": {
+  "version": "4.35",
+  "version_fuente": "build/cfw-of/film-of/pkg-4.35/config-435.yaml",
+  "sha256_dat": "c2a3657cac8f6d61f72403f949fa8a5d6ecd4fa0585bdbb89b32579f1f156904",
+  "usr_sha256_paquete": "d548760a41feb62cf90b3ddedf93c574dd92a88fde55ab0dadc1b5a9a0ac72fc",
+  "usr_sha256_nand": "d548760a41feb62cf90b3ddedf93c574dd92a88fde55ab0dadc1b5a9a0ac72fc",
+  "usr_igual": true,
+  "usr_bytes": 85744128,
+  "usr_particion": {
+   "inicio": "0x8b40000",
+   "tam": "0x6400000"
+  },
+  "loader3": "",
+  "loader_arranque": [
+   "stage 2 — kernel 3478912 B, initrd 4079616 B from NAND",
+   "stage 2 — command line from /setting/kemco.txt (2507 chars)",
+   "stage 2 — wbi_memclr = 0, other wbimem regions cleared by the board"
+  ],
+  "looks_en_blob": 70,
+  "looks_catalogo": 69,
+  "ok": false
+ },
+ "fila_film": {
+  "carpeta": "Film Simulation",
+  "filas": [
+   {
+    "id": "0x1070210",
+    "fila": "Kodak",
+    "opciones": 16,
+    "presente": true,
+    "valor": "00",
+    "attr": 0
+   },
+   {
+    "id": "0x1070211",
+    "fila": "Fujifilm",
+    "opciones": 15,
+    "presente": true,
+    "valor": "00",
+    "attr": 0
+   },
+   {
+    "id": "0x107020C",
+    "fila": "Fujifilm Sim",
+    "opciones": 10,
+    "presente": true,
+    "valor": "00",
+    "attr": 0
+   },
+   {
+    "id": "0x107020D",
+    "fila": "B/N",
+    "opciones": 4,
+    "presente": true,
+    "valor": "00",
+    "attr": 0
+   },
+   {
+    "id": "0x107021A",
+    "fila": "Grano",
+    "opciones": 4,
+    "presente": true,
+    "valor": "00",
+    "attr": 0
+   },
+   {
+    "id": "0x1070219",
+    "fila": "Film Simulation",
+    "opciones": 70,
+    "presente": true,
+    "valor": "00",
+    "attr": 0
+   }
+  ],
+  "ack": {
+   "id": "0x1070218",
+   "presente": true,
+   "valor": "00"
+  },
+  "n_looks": 69,
+  "ok": true
+ },
+ "blob": {
+  "look": 1,
+  "nombre": "kodak_ektachrome_100",
+  "ajuste": {
+   "id": "0x1070219",
+   "orden": "qom-set /machine backup 1070219=01",
+   "ok": true,
+   "antes": "00",
+   "despues": "01"
+  },
+  "cabecera": "46494c4d",
+  "bytes": 16384,
+  "sha256": "4899b3b0958d2efa0f19b26286f236dc88499221b184194e306a1026572f7945",
+  "esperado_sha256": "d3b5029fdcd9f3c2ec91fd855f2810ad419f1ef022f9dde33e618e1635c99112",
+  "offsets_ignorados": [
+   6144,
+   6188
+  ],
+  "igual_al_esperado": false,
+  "segundos": 30.0,
+  "leidos": [
+   "0x0006"
+  ],
+  "ok": false
+ },
+ "listo": null,
+ "backup": {
+  "pa": 2196504576,
+  "doff": 105696,
+  "dsz": 746951,
+  "total": 852647
+ },
+ "estado": {
+  "pantalla": "/home/nicolas/Documents/a6000/work/camara-integrado/build/emu435/isp-film/of2/pantalla.png",
+  "firma": "554c82206e46b962",
+  "fila": [],
+  "pestana": null,
+  "backup": {
+   "0x1070107": "02",
+   "0x107020C": "00",
+   "0x107020D": "00",
+   "0x107020E": "00",
+   "0x107020F": "00",
+   "0x1070210": "00",
+   "0x1070211": "00",
+   "0x1070216": "00",
+   "0x107021A": "00",
+   "0x107031C": "00"
+  },
+  "capturas": null,
+  "klog": "[    5.714502] input: D keyboard as /devices/virtual/input/input0"
+ },
+ "motivo": "alguna comprobación del CFW no pasó",
+ "sesion": {
+  "api_sock": "/home/nicolas/Documents/a6000/work/camara-integrado/build/emu435/isp-film/of2/api.sock",
+  "nota": "viva; el modelo la apaga a los ~40 s sin teclas (D-43q)"
+ }
+}

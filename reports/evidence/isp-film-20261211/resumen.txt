@@ -1,0 +1,100 @@
+# Tramo C — lo que el FIRMWARE programa en el ISP para un look de Film, y si coincide con el modelo
+#
+# Sesión: paquete build/cfw-of/film-of/pkg-4.35 sobre la NAND 4.35 de build/emu435/isp-film/ctl/camara.nand
+#         (ese chip base se hizo con el paquete de control build/cfw435/final/package-4.35, que invalida la WBI:
+#         sin eso el loader reanuda la WBI vieja y el invitado se cae en el vigilante a los 10 s).
+# Looks por la lista única (id 0x1070219): 1 = kodak_ektachrome_100 (propio), 42 = of_cc_200 (primero OF),
+#         0 = Off (control).  Catálogo: analysis/lut/of6k/looks-todos.npz + A6000_FILM_OF=.../catalogo.json.
+# Herramienta: scripts/emu_pruebas/lee_isp_film.py   (esta tabla la produce /tmp/digiere.py sobre medida.json)
+#
+# SÍNTESIS
+#   · El modelo SÍ devuelve las 8 SRAM del ISP (0xF3017000…0xF3017800): 1620 B = 405 palabras.
+#     Leídas por `pmemsave` y por `xp` (idénticas en los 8 bancos), son byte a byte el búfer de
+#     0x654 B de cube_a6000.empaqueta_hw para el look propio y para el OF; el blob 0x150005 es su
+#     empaquetado a 21 bits.  La sonda del gamma (0xF3015300, 96 palabras) sigue con datos.
+#   · Look propio: 1202 B distintos de cero.  OF: 1205 B.  Off: 507 B (tabla casi identidad, deltas 0/±1).
+#   · Curva T del look propio: 1024 u16, [5,5,5,6,6,6,6,7] … [843,843,843,843], monótona, igual al blob.
+#     El OF no lleva T: el invitado deja la identidad de fábrica (0x43BFAF2A, 0…1023) y el blob lo declara.
+#   · Diferencia de cabecera: el blob declara 70 looks y `looks-todos.npz` trae 69 (byte 6). Las tablas y
+#     la curva del look medido coinciden igual; cuál es el look nº 29 del catálogo del CFW queda NO_VERIFICADO.
+#   · Punto de escritura (respaldo si el modelo no diera la SRAM): el congelado con `fee7` caza el copiador
+#     0x43b67a68 en 0,6 s, pero en esta corrida con r0 = 0x43E9BF64 (copia a RAM del invitado, no al ISP) y el
+#     búfer que entrega es el del look de prueba (el disparador es el cambio de ACK).  El ISP, en cambio, es
+#     concluyente: ver arriba.
+informe: {"arranque_s": 69.87, "aviso_cfw": "alguna comprobación del CFW no pasó", "total_s": 219.75}
+
+=== look 1 (kodak_ektachrome_100)
+ tiempos: {"ajuste_s": 44.63, "leer_curva_s": 0.01, "punto_escritura_s": 25.94, "leer_isp_s": 4.91, "total_s": 81.52}
+ ajuste: qom-set /machine backup 1070219=01 02 → 01 44.63 s cab: 46494c4d01014600 n_looks blob: 70 catálogo: 69
+ ISP implementada=True bytes_no_cero=1202 sonda_gamma=96
+   0xF3017000 0x12c B (75 pal) nz= 221 sha=62e655172c5c83ac xp_igual=True
+   0xF3017200 0x0f0 B (60 pal) nz= 178 sha=b3487c87af9ab387 xp_igual=True
+   0xF3017300 0x0f0 B (60 pal) nz= 179 sha=4cf425c0fedd377e xp_igual=True
+   0xF3017400 0x0c0 B (48 pal) nz= 142 sha=376ba8c813f02e5d xp_igual=True
+   0xF3017500 0x0c8 B (50 pal) nz= 148 sha=84a4329279f6dc48 xp_igual=True
+   0xF3017600 0x0a0 B (40 pal) nz= 120 sha=b99fec9a42679c51 xp_igual=True
+   0xF3017700 0x0a0 B (40 pal) nz= 118 sha=95beed009135c713 xp_igual=True
+   0xF3017800 0x080 B (32 pal) nz=  96 sha=526b6661e69716f0 xp_igual=True
+ fuente: copiador SA (0x43b67a68) cpu=0 base=0x43E9BF64 tabla_va=0x4E337008 0x654 B sha 8b1c072a2ddc0bb5 intentos: [(8.43, None), (8.43, None), (8.43, None), (0.62, 0)]
+ ISP repetida: igual = True sha 472e1ea56f4ce15d
+ palabras: isp 405 no_cero 405 por banco [75, 60, 60, 48, 50, 40, 40, 32] sha21 64704f76d61c8c44
+   primeras (sin signo): [[0, 25, 63], [127, 27, 62], [1, 30, 54]]
+   primeras (con signo): [[0, 25, 63], [-1, 27, 62], [1, 30, 54]]
+ T: 1024 u16 en 0x45325008 (ranura 0x440013EC) sha=b7e056208a36940b min=5 max=843 monótona: True identidad: False
+   primeros: [5, 5, 5, 6, 6, 6, 6, 7] últimos: [843, 843, 843, 843]
+ empaqueta_hw: igual=True n_dif=0 sha_esp=472e1ea56f4ce15d (de: bancos del ISP (el modelo los devuelve))
+ bancos_isp_vs_modelo: igual=True n_dif=0 sha_esp=472e1ea56f4ce15d 
+ bancos_fuente_vs_modelo: igual=False n_dif=1137 sha_esp=472e1ea56f4ce15d 
+   diag: [{"diferencia": "orden de bancos", "aplica": false, "detalle": "el contenido no es el mismo conjunto de palabras"}, {"diferencia": "signo (magnitud y signo)", "aplica": false}, {"diferencia": "escala", "aplica": false}, {"diferencia": "orden de componentes en la palabra", "aplica": false}, {"diferencia": "7 bits frente a 8", "aplica": false, "detalle": "0 palabras con el byte +3 distinto de 0"}, {
+ blob_vs_esperado: {"igual": false, "tabla_igual": true, "t_igual": true, "n_looks_blob": 70, "n_looks_catalogo": 69, "cabecera_igual": false}
+ tabla_del_blob_vs_21bits: {'igual': True, 'bytes_blob': 1064, 'bytes_21': 1064}
+ curva_t_vs_blob: {"usa_T_en_el_blob": true, "igual": true, "nota": null, "identidad_de_fabrica": false}
+ COINCIDE: True → SÍ: lo que el firmware deja en el ISP es, byte a byte, el búfer del modelo (`cube_a6000.empaqueta_hw`), y el blob del Backup es su empaquetado a 21 bits
+
+=== look 42 (of_cc_200)
+ tiempos: {"ajuste_s": 1.02, "leer_curva_s": 0.0, "punto_escritura_s": 25.93, "leer_isp_s": 4.93, "total_s": 37.92}
+ ajuste: qom-set /machine backup 1070219=2a 01 → 2a 1.02 s cab: 46494c4d012a4600 n_looks blob: 70 catálogo: 69
+ ISP implementada=True bytes_no_cero=1205 sonda_gamma=96
+   0xF3017000 0x12c B (75 pal) nz= 223 sha=255d2dad4f641014 xp_igual=True
+   0xF3017200 0x0f0 B (60 pal) nz= 179 sha=b4154aa1a7e4c57d xp_igual=True
+   0xF3017300 0x0f0 B (60 pal) nz= 178 sha=6dab500f41689243 xp_igual=True
+   0xF3017400 0x0c0 B (48 pal) nz= 141 sha=6e81ccdd695b2e8f xp_igual=True
+   0xF3017500 0x0c8 B (50 pal) nz= 149 sha=b3a07b3003d74194 xp_igual=True
+   0xF3017600 0x0a0 B (40 pal) nz= 120 sha=48217f3b7b5d7395 xp_igual=True
+   0xF3017700 0x0a0 B (40 pal) nz= 119 sha=446508c14dc4c9d1 xp_igual=True
+   0xF3017800 0x080 B (32 pal) nz=  96 sha=ea205a5c05e175fd xp_igual=True
+ fuente: copiador SA (0x43b67a68) cpu=0 base=0x43E9BF64 tabla_va=0x4E337008 0x654 B sha 472e1ea56f4ce15d intentos: [(8.43, None), (8.43, None), (8.43, None), (0.61, 0)]
+ ISP repetida: igual = True sha 58448c4b84038306
+ palabras: isp 405 no_cero 405 por banco [75, 60, 60, 48, 50, 40, 40, 32] sha21 1d052abcaedec5e2
+   primeras (sin signo): [[43, 20, 62], [42, 22, 56], [38, 25, 38]]
+   primeras (con signo): [[43, 20, 62], [42, 22, 56], [38, 25, 38]]
+ T: 1024 u16 en 0x43BFAF2A (ranura 0x440013EC) sha=c4f0b81e5da6fe4c min=0 max=1023 monótona: True identidad: False
+   primeros: [0, 1, 2, 3, 4, 5, 6, 7] últimos: [1020, 1021, 1022, 1023]
+ empaqueta_hw: igual=True n_dif=0 sha_esp=58448c4b84038306 (de: bancos del ISP (el modelo los devuelve))
+ bancos_isp_vs_modelo: igual=True n_dif=0 sha_esp=58448c4b84038306 
+ bancos_fuente_vs_modelo: igual=False n_dif=1141 sha_esp=58448c4b84038306 
+   diag: [{"diferencia": "orden de bancos", "aplica": false, "detalle": "el contenido no es el mismo conjunto de palabras"}, {"diferencia": "signo (magnitud y signo)", "aplica": false}, {"diferencia": "escala", "aplica": false}, {"diferencia": "orden de componentes en la palabra", "aplica": false}, {"diferencia": "7 bits frente a 8", "aplica": false, "detalle": "0 palabras con el byte +3 distinto de 0"}, {
+ blob_vs_esperado: {"igual": false, "tabla_igual": true, "t_igual": true, "n_looks_blob": 70, "n_looks_catalogo": 69, "cabecera_igual": false}
+ tabla_del_blob_vs_21bits: {'igual': True, 'bytes_blob': 1064, 'bytes_21': 1064}
+ curva_t_vs_blob: {"usa_T_en_el_blob": false, "igual": null, "nota": "el look no lleva T: el invitado deja la identidad de fábrica", "identidad_de_fabrica": false}
+ COINCIDE: True → SÍ: lo que el firmware deja en el ISP es, byte a byte, el búfer del modelo (`cube_a6000.empaqueta_hw`), y el blob del Backup es su empaquetado a 21 bits
+
+=== look 0 (None)
+ tiempos: {"ajuste_s": 1.02, "leer_curva_s": 0.0, "punto_escritura_s": 25.29, "leer_isp_s": 0.01, "total_s": 30.33}
+ ajuste: qom-set /machine backup 1070219=00 2a → 00 1.02 s cab: 46494c4d01004600 n_looks blob: 70 catálogo: 69
+ ISP implementada=True bytes_no_cero=507 sonda_gamma=96
+   0xF3017000 0x12c B (75 pal) nz=  98 sha=d8412709971aa4cb xp_igual=True
+   0xF3017200 0x0f0 B (60 pal) nz=  76 sha=0b1c25ea170b9818 xp_igual=True
+   0xF3017300 0x0f0 B (60 pal) nz=  80 sha=4d883b81cd6406d7 xp_igual=True
+   0xF3017400 0x0c0 B (48 pal) nz=  61 sha=591e5d2188cc11d1 xp_igual=True
+   0xF3017500 0x0c8 B (50 pal) nz=  55 sha=5008dee336d6eb7e xp_igual=True
+   0xF3017600 0x0a0 B (40 pal) nz=  45 sha=a9f061d4bfa5ccf9 xp_igual=True
+   0xF3017700 0x0a0 B (40 pal) nz=  48 sha=8fe6190db1b5cec3 xp_igual=True
+   0xF3017800 0x080 B (32 pal) nz=  44 sha=3f151c52e1ad57b0 xp_igual=True
+ fuente: None cpu=None base=None tabla_va=None 0x0 B sha  intentos: [(8.43, None), (8.43, None), (8.42, None)]
+ palabras: isp 405 no_cero 224 por banco [75, 60, 60, 48, 50, 40, 40, 32] sha21 7ead531bcfa10b44
+   primeras (sin signo): [[0, 0, 0], [0, 0, 0], [0, 0, 0]]
+   primeras (con signo): [[0, 0, 0], [0, 0, 0], [0, 0, 0]]
+ T: 1024 u16 en 0x43BFAF2A (ranura 0x440013EC) sha=c4f0b81e5da6fe4c min=0 max=1023 monótona: True identidad: False
+   primeros: [0, 1, 2, 3, 4, 5, 6, 7] últimos: [1020, 1021, 1022, 1023]
+ COINCIDE: None → Off: no aplica (tabla de fábrica)

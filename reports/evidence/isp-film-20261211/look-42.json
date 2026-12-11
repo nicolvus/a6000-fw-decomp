@@ -1,0 +1,541 @@
+{
+ "que": "lo que el firmware programa en el ISP (LUT 5×9×9 + curva T) y su comparación con el modelo",
+ "look": 42,
+ "nombre": "of_cc_200",
+ "npz": "analysis/lut/of6k/looks-todos.npz",
+ "ahora": "2026-12-11T01:51:50",
+ "isp": "0xF3000000",
+ "tam": "0x654",
+ "bancos_declarados": [
+  {
+   "desplazamiento": "0x17000",
+   "pa": "0xF3017000",
+   "n": 300,
+   "palabras": 75
+  },
+  {
+   "desplazamiento": "0x17200",
+   "pa": "0xF3017200",
+   "n": 240,
+   "palabras": 60
+  },
+  {
+   "desplazamiento": "0x17300",
+   "pa": "0xF3017300",
+   "n": 240,
+   "palabras": 60
+  },
+  {
+   "desplazamiento": "0x17400",
+   "pa": "0xF3017400",
+   "n": 192,
+   "palabras": 48
+  },
+  {
+   "desplazamiento": "0x17500",
+   "pa": "0xF3017500",
+   "n": 200,
+   "palabras": 50
+  },
+  {
+   "desplazamiento": "0x17600",
+   "pa": "0xF3017600",
+   "n": 160,
+   "palabras": 40
+  },
+  {
+   "desplazamiento": "0x17700",
+   "pa": "0xF3017700",
+   "n": 160,
+   "palabras": 40
+  },
+  {
+   "desplazamiento": "0x17800",
+   "pa": "0xF3017800",
+   "n": 128,
+   "palabras": 32
+  }
+ ],
+ "tiempos": {
+  "ajuste_s": 1.02,
+  "leer_curva_s": 0.0,
+  "punto_escritura_s": 25.93,
+  "leer_isp_s": 4.93
+ },
+ "ajuste": {
+  "id": "0x1070219",
+  "orden": "qom-set /machine backup 1070219=2a",
+  "ok": true,
+  "antes": "01",
+  "despues": "2a",
+  "escrituras": 1,
+  "segundos": 1.02,
+  "cabecera": "46494c4d012a4600",
+  "bytes": 16384,
+  "sha256": "6cac438f6b58fbe5c9989485238f0388e6b2b98c48d6dc55d5f89fb1cd882ec0",
+  "esperado_sha256": "6bb76bea3c9a7a3d72faa02ee91d03fa6f225e79afa5f6fe0ee94266b53450e3",
+  "igual_al_esperado": false,
+  "blob_ok": true,
+  "n_looks_blob": 70,
+  "n_looks_catalogo": 69,
+  "cabecera_igual": false
+ },
+ "curva_t": {
+  "ranura": "0x440013EC",
+  "ranura_pa": "0x840013EC",
+  "puntero": "0x43BFAF2A",
+  "traduccion": [
+   "PA = VA + 0x40000000 (199/203)",
+   "PA = VA + 0x40000000 (199/203)"
+  ],
+  "pa": "0x83BFAF2A",
+  "bytes": 2048,
+  "sha256": "c4f0b81e5da6fe4c38bb5326ac7a8bf591c8a4fba28044d3e05d7aeab6b8e33c",
+  "n": 1024,
+  "primeros": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7
+  ],
+  "ultimos": [
+   1020,
+   1021,
+   1022,
+   1023
+  ],
+  "min": 0,
+  "max": 1023,
+  "monotona": true,
+  "es_la_identidad_de_fabrica": false
+ },
+ "bancos_fuente": {
+  "punto": "copiador SA (0x43b67a68)",
+  "va": 1136032360,
+  "pa": 2209774184,
+  "cpu": 0,
+  "registros": {
+   "R0": "0x43E9BF64",
+   "R1": "0x4CC2BCB0",
+   "R2": "0x00000001",
+   "R3": "0x4E337008",
+   "R4": "0x43E9BF64",
+   "R5": "0x43EA15D0",
+   "R6": "0x4CC2BEC0",
+   "R7": "0x00000000",
+   "R8": "0x00000000",
+   "R9": "0x00000000",
+   "R10": "0x00000000",
+   "R11": "0x4CC2BFD4",
+   "R12": "0x4CC2BC14",
+   "R13": "0x4CC2BCA8",
+   "R14": "0x4381D30D",
+   "R15": "0x43B67A68"
+  },
+  "base_isp": "0x43E9BF64",
+  "base_es_isp": false,
+  "tabla_va": "0x4E337008",
+  "tabla_pa": "0x8E337008",
+  "traduccion": "PA = VA + 0x40000000 (199/203)",
+  "bytes": 1620,
+  "sha256": "472e1ea56f4ce15d537965a8486fdf60f3996fbf34c4a03615689bdc2cbd1e25",
+  "bancos": [
+   {
+    "desplazamiento": "0x17000",
+    "pa": "0xF3017000",
+    "n": 300,
+    "sha256": "62e655172c5c83acf76aca15cf9f367aab676b27ab306fefe962267a8c8ab8ab"
+   },
+   {
+    "desplazamiento": "0x17200",
+    "pa": "0xF3017200",
+    "n": 240,
+    "sha256": "b3487c87af9ab387f481d1d172f89b72353afcac82f9102ac4499fe96aa91ad1"
+   },
+   {
+    "desplazamiento": "0x17300",
+    "pa": "0xF3017300",
+    "n": 240,
+    "sha256": "4cf425c0fedd377e7cadb328d3ab9956cb94cab5a104e739b46309e9dae687a7"
+   },
+   {
+    "desplazamiento": "0x17400",
+    "pa": "0xF3017400",
+    "n": 192,
+    "sha256": "376ba8c813f02e5d525f02558dd80eae7350dce1bc2433e34556af8512a567a8"
+   },
+   {
+    "desplazamiento": "0x17500",
+    "pa": "0xF3017500",
+    "n": 200,
+    "sha256": "84a4329279f6dc48cf818d92b6f8da563a4b9da05bca1b845e01e66d83cb4256"
+   },
+   {
+    "desplazamiento": "0x17600",
+    "pa": "0xF3017600",
+    "n": 160,
+    "sha256": "b99fec9a42679c51dac34630838242465053e3315b2c5bade71a9c7297c0e46c"
+   },
+   {
+    "desplazamiento": "0x17700",
+    "pa": "0xF3017700",
+    "n": 160,
+    "sha256": "95beed009135c713464bf7a4c7362dd3d3e56cc87eae678b0f088c50cd58d662"
+   },
+   {
+    "desplazamiento": "0x17800",
+    "pa": "0xF3017800",
+    "n": 128,
+    "sha256": "526b6661e69716f0d5cfc1b06531f5db71d6c8eceeeb0f9336458195fd3fe0ee"
+   }
+  ],
+  "intentos": [
+   {
+    "va": 1136032360,
+    "pa": 2209774184,
+    "cpu": null,
+    "segundos": 8.43,
+    "bytes": "70b5",
+    "puesto": "fee7"
+   },
+   {
+    "va": 1132581640,
+    "pa": 2206323464,
+    "cpu": null,
+    "segundos": 8.43,
+    "bytes": "4af3",
+    "puesto": "fee7"
+   },
+   {
+    "va": 1132581746,
+    "pa": 2206323570,
+    "cpu": null,
+    "segundos": 8.43,
+    "bytes": "9af3",
+    "puesto": "fee7"
+   },
+   {
+    "va": 1136032360,
+    "pa": 2209774184,
+    "cpu": 0,
+    "segundos": 0.61,
+    "bytes": "70b5",
+    "puesto": "fee7"
+   }
+  ],
+  "bytes_no_cero": 1202
+ },
+ "bancos_isp": {
+  "bancos": [
+   {
+    "pa": "0xF3017000",
+    "desplazamiento": "0x17000",
+    "n": 300,
+    "palabras": 75,
+    "bytes_no_cero": 223,
+    "sha256": "255d2dad4f641014f396d17823a38e8aced5efd3df905f6767f9adaf15d3c5ed",
+    "hex": "3e142b0026192600041924006c0f27005a0a25003f7a36002a082a00020a1c007b5d3c005c702c003a742d00127c0b006b0002003f5618005f562a0001771c006a1b0500402b1300677325004d5737006971190053771a00407522004a5f2500455332003e291d00193a14007f3f180058311d0049221a003f101800261c20007d01110055142a00400a0c003f062a0016031f00037b1d0079037800401861000a6f12005f7a15006a6e1b006a7011004068250069671900515617004b4b05005a4b1400414b2d003f3a0900323f7d00133f76004e3f0400413610003f2d030036337100023c7a00403b0a00402a0b003f1003003f2072007503750040687900400c00000d6d10007e7108006d5a1100455d0c0040680f0071661500676015005e5713004e55140040561a00",
+    "xp_igual": true,
+    "xp_palabras": 75
+   },
+   {
+    "pa": "0xF3017200",
+    "desplazamiento": "0x17200",
+    "n": 240,
+    "palabras": 60,
+    "bytes_no_cero": 179,
+    "sha256": "b4154aa1a7e4c57d3335cab058390326c92fb675b01fb5112df9d9d2c659c2c3",
+    "hex": "38162a00141b240078142500610b26003d7635000e07190078712e00696536002e762800400b15003f136a000c5d2900757f1800582e01004e131d005b5e340062731800447a210042701c0049582c0039301d000d3f2100762c16004d291b003f122d00011b1900781f0300400623003f7c32007f0311001073210053067200727b09005e6e2a0069661a0050701000606119004748160058490a00494a1f003d3e05002f3f7c00643f7500443d0e003f3578003f3f71005e017c0040310b003f0b7e002a050000490a7500400c7c0006730a007a6a150056590a00416609006c641500625b15005754120044561600",
+    "xp_igual": true,
+    "xp_palabras": 60
+   },
+   {
+    "pa": "0xF3017300",
+    "desplazamiento": "0x17300",
+    "n": 240,
+    "palabras": 60,
+    "bytes_no_cero": 178,
+    "sha256": "6dab500f41689243c9cfe865b2b63ad3a6d587c12fdd1fd6f7d8efca9698f5cb",
+    "hex": "3f0b2f00291227000212240070012d005b0028003f72350038011000117d1e003f403f005e6031001d772100730b09005b2906007d7220005a58320070741a005c0a120040162700506f2700475336003f2a1a00023d120078172000403f1e00441c19003f0f2000290c1b00021531007178260040146d00356e2100737d03007f78210062781b00400d7e0070671900454d1f004e5a06005d560d0040403f003f360600353b7b00133f6d00493f000040320e003f1f04003f276e0002167900403f0400401e04002c7b080017647c00786f73004076730040790800796813006d641300645912004c581000405b1700",
+    "xp_igual": true,
+    "xp_palabras": 60
+   },
+   {
+    "pa": "0xF3017400",
+    "desplazamiento": "0x17400",
+    "n": 192,
+    "palabras": 48,
+    "bytes_no_cero": 141,
+    "sha256": "6e81ccdd695b2e8f1bdcf9891da6bd0274d77d7e49c18f1700e22bff88da5c5c",
+    "hex": "3c0c2e00141323007907290064002a003d703000007a5e0060403f0004563f000f7d1a005c32080003041f006e6026006879180056221100430417004d5b31003f3b2900093f31007d750e0040271b003f052600000e0f0076062f005a0a0400167312006e791600727b1800487d1200595723004052170067481d0043491f003e3d7f003f3f7400593f7500423a0c003f277d003f2b74005d2370004024040020700a00747273004e765b004078040073681300695f150059551000425a1200",
+    "xp_igual": true,
+    "xp_palabras": 48
+   },
+   {
+    "pa": "0xF3017500",
+    "desplazamiento": "0x17500",
+    "n": 200,
+    "palabras": 50,
+    "bytes_no_cero": 149,
+    "sha256": "b3a07b3003d74194a0f2510d375e2746f7e27d69b55f4b10cf04e47dc52ce878",
+    "hex": "3e1b27002423230001252200661b2300541321003f7838002a1138006b37120074453f0044732a003c723400297525007f02150024066f004550250002721d00450a220046257a007502170040553f00686c19005064170045617f0055541b00414e32003f340f00213f0800043f0c00513f0e00422f14003f2f0000253571007d0c0c005d2c080040210d003f1b790027041500027c1600517c7c00400e7800026015006b030b000748270055561200406515006d6516005f5e17005a5312005052150040522000",
+    "xp_igual": true,
+    "xp_palabras": 50
+   },
+   {
+    "pa": "0xF3017600",
+    "desplazamiento": "0x17600",
+    "n": 160,
+    "palabras": 40,
+    "bytes_no_cero": 120,
+    "sha256": "48217f3b7b5d739509d76050fa1a33a5a46b6a600578534379ad996f2faee01a",
+    "hex": "391e270012262300762021005a1522003f533f0007762500700b28005f5f32003f6e3f0069080f00227014007f757e006872240040180c0072071300565f3f00606b190053637900405508004b4e29003b3b0b001f3f02006a3f0a00463713003f3e62000c2d0a0075170100400919003f0b0a000d010e006e7d210041146600697b0a000b6637006a4b190040697b00676317005b5716005750130044521a00",
+    "xp_igual": true,
+    "xp_palabras": 40
+   },
+   {
+    "pa": "0xF3017700",
+    "desplazamiento": "0x17700",
+    "n": 160,
+    "palabras": 40,
+    "bytes_no_cero": 119,
+    "sha256": "446508c14dc4c9d11558f8772012762fbd8f6db4ea4b4b8fc23b3a14617be446",
+    "hex": "3f112d0027212300761a2a006f112600510923003f703a003f79370004013700125f2e004069280024732100590b11006d0c15000509190042483f006f6f1b00547d1700400e7a005b68260040473f003f350900203f68007e3f11005c3d0700412b13003f2b7d001c1e7700031514004a1b1b00401700003f730d0076770500107016004378020040790a00746616005e5e1c006750120053500f0040542000",
+    "xp_igual": true,
+    "xp_palabras": 40
+   },
+   {
+    "pa": "0xF3017800",
+    "desplazamiento": "0x17800",
+    "n": 128,
+    "palabras": 32,
+    "bytes_no_cero": 96,
+    "sha256": "ea205a5c05e175fd1df0c16dc3ff84b845ceece324800a3fa6fa47f67a67e8d1",
+    "hex": "3f153200141f2d0005181f005d0c23003f593f00027f12000e5b3e007067240016780f00401916007f0d12005b6928005f721f004a0608004b78100047503b003f3f7a00163f090068300900402d17003f267300071008006719120040080100236e0f0004730c006c730900406f16006663190060581f0060471a0042521800",
+    "xp_igual": true,
+    "xp_palabras": 32
+   }
+  ],
+  "bytes_no_cero": 1205,
+  "implementada": true,
+  "sonda_gamma": {
+   "pa": "0xF3015300",
+   "n": 96,
+   "palabras_no_cero": 96,
+   "primeras": [
+    10,
+    21,
+    31,
+    46,
+    62,
+    79,
+    95,
+    110
+   ],
+   "ultimas": [
+    1023,
+    1023,
+    1023,
+    1023
+   ]
+  },
+  "segundos": 4.93,
+  "igual_al_esperado": true
+ },
+ "bancos_isp_repetida": {
+  "implementada": true,
+  "bytes_no_cero": 1205,
+  "sha256": "58448c4b840383064d1d033fd34448d470a206fb3ca347f166d4bd3914e05bfa",
+  "bancos": [
+   "255d2dad4f641014f396d17823a38e8aced5efd3df905f6767f9adaf15d3c5ed",
+   "b4154aa1a7e4c57d3335cab058390326c92fb675b01fb5112df9d9d2c659c2c3",
+   "6dab500f41689243c9cfe865b2b63ad3a6d587c12fdd1fd6f7d8efca9698f5cb",
+   "6e81ccdd695b2e8f1bdcf9891da6bd0274d77d7e49c18f1700e22bff88da5c5c",
+   "b3a07b3003d74194a0f2510d375e2746f7e27d69b55f4b10cf04e47dc52ce878",
+   "48217f3b7b5d739509d76050fa1a33a5a46b6a600578534379ad996f2faee01a",
+   "446508c14dc4c9d11558f8772012762fbd8f6db4ea4b4b8fc23b3a14617be446",
+   "ea205a5c05e175fd1df0c16dc3ff84b845ceece324800a3fa6fa47f67a67e8d1"
+  ],
+  "igual_a_la_primera": true
+ },
+ "palabras": {
+  "origen": "isp",
+  "n": 405,
+  "sha256_654": "58448c4b840383064d1d033fd34448d470a206fb3ca347f166d4bd3914e05bfa",
+  "sha256_21": "1d052abcaedec5e2f95957dae4dbc3126abb80ce4fb462751e113b7f5366eb2e",
+  "primeros": [
+   [
+    43,
+    20,
+    62
+   ],
+   [
+    42,
+    22,
+    56
+   ],
+   [
+    38,
+    25,
+    38
+   ],
+   [
+    36,
+    27,
+    20
+   ],
+   [
+    36,
+    25,
+    4
+   ],
+   [
+    37,
+    20,
+    120
+   ]
+  ],
+  "signo_primeros": [
+   [
+    43,
+    20,
+    62
+   ],
+   [
+    42,
+    22,
+    56
+   ],
+   [
+    38,
+    25,
+    38
+   ],
+   [
+    36,
+    27,
+    20
+   ],
+   [
+    36,
+    25,
+    4
+   ],
+   [
+    37,
+    20,
+    -8
+   ]
+  ],
+  "no_cero": 405,
+  "bancos_de_nodo": [
+   75,
+   60,
+   60,
+   48,
+   50,
+   40,
+   40,
+   32
+  ],
+  "datos": "b'>\\xca\\ngQ\\x992&\\xca\\x86D\\xc8\\x90\\xf0\\x94\\x12\\xfbq\\n/LZE\\xe9\\xb7x\\xf1\\x18\\xae\\x94\\xe4D\\x99\\x8c\\x04\\x12R\\xfe\\x90\\x82\\x07Zd\\x80j\\x0b@\\xfd\\xf4\\xb6\\x9e\\xbd\\xa6B\\xa8\\x1c\\x87\\x8c@\\xc1\\xc1\\xc7]\\xfb./]\\xb6q\\xe1\\xac\\x9f\\xbc\\xd6\\x83\\xc3p\\x01\\x08@\\xef\\x8d\\xf4=`\\xe0\\xef\\x07\\xfc\\x11\\xac?/8\\xa6\\xa3\\xb7\\\\v\\x94\\x84\\xbf\\x00.*k\\x80\\xe07Q\\xff\\xac\\x18F7\\xf5\\xb5\\xaa:\\xf7\\xd0\\xa3\\xaf\\x99/\\x12\\\\\\x19b\\x9b2\\x0c\\x08\\x9f\\xbe\\x1c\\xe4\\x06\\x9b\\xb4XY\\xe0\\xce\\xa9\\xff1\\xeaM\\x01\\xeb\\n\\x00W\\x13\\xe7\\xa4s\\x9e\\x97\\xb6^Z\\xf3z\\x83\\xd35\\xe8<\\x86\\xab\\x90XE\\x11\\xa0\\xe54$\\\\\\xa0\\xefSs\\x1b;Nm\\xe9xF<\\xc7L\\xef\\x1a\\xa2>\\x04\\xac\\x8b\\x84p\\x8e\\xf2[JbY\\xc5\\xa9\\xcc\\xb79\\xe5<\\'\\xd2h$1\\x8d\\x02%\\x91\\x1d\\x142oF\\xda\\x8a\\x88:\\t\\xfd\"\\xad_Ev\\n\\x8d(\\x9f\\x96]\\xa3*`>\\xef\\x88\\xa9\\xcb\\x18E\\x13\\xa3\\x1f\\x1e\\xf7\\x9b\\xfeT\\x11\\xdc\\xc1^Z\\xdf$\\xf0\\x05\\x8a^\\xfc}\\xbf2\\xe2\\\\\\xf5\\x83\\xeb~\\xd9\\xdf/\\x7f\\x13\\xfc%\\x84\\xc0\\xcd\\xb1\\xf5I\\xbe.\\xf8\\x99\\x04L\\xa3xr\\xda\\xcf\\xfdK\\xd5Ki\\xc4\\xe3/\\xa8\\x88\\xe0\\x14\\x92\\xe1\\xfd\\xaf\\xfb\\x8b\\xd0\\x12i\\x1e\\xb2\\xe0\\x1f\\xd9E\\x04\\x98\\xb1\\xb4\\x19\\x95\\x7fCRHd\\xb6i\\x94\\x10\\xf9\\x13\\xc8;h9\\xa9\\xa8\\x10\\x011\\x0ccI/?L\\xea\\x82\\x8b\\xf5\\xfb\\x03V\\x7f\\xef\\xf7\\xe6+\\xffP\\xfb\\x17\\xa5\\x01\\x01t\\xe8\\x97x\\xc8\\x16m:Bw\\xc0\\xe3\\x0f\\xcd\\xce\\x80\\xd7\\x19(\\xf92\\x1d\\xe7\\x8b\\xe1?\\xb0\\x8a\\xa8R7Kg*\\xe8\\x94\\xf9R\\x9d\\x1c\\xac\\x93\\xd1Q\\x1a\\xbf\\xd0\\xff\\x87\\xb1\\xb3,\\xd8X\\xa7\\x99\\xda$E\\x9a\\x9fJ\\xf3\\xdb\\xa5\\x04=I\\xe2\\x17\\xc3_@\\xfd\\xba\\x03\\xf8\\xf3\\x00O\\x1b\"\\'\\xf3\\x83`~\\x92\\x96\\x89\\x03\\nl2\\xfd@\\x04\\xff\\x19T)*\\xa0a\\x04T0~\\x0f\\xd0\\xaf`J16\\x00\\xc7CP\\x89\\xd9\\r\\xaf8\\xde\\xa4U\\x10\\x80\\x94\\xf6\\xcf\\xa0\\xfa\\xf1e\\x96\\xc1\\xe7?\\x88\\x0c\\xf6\\x1d\\xc8<\\x94\\x1f\\xe0\\xa7\\x069\\x10\\x13\\xae\\xb9C\\x96\\xb9d\\xde\\x1f\\xb8\\xf3\\x96?>$\\xdfc\\xc4\\xf8\\r\\xb2/\\x016\\xfc\\x8a\\xb7D\\xbeO|\\xf5\\x15\\xaf[\\xa5vo\\xd2f\\x8d\\x1a\\x1e\\x81\\xc2!@t\\t~\\xced\\xaf\\xa3b\\xf3\\x03\\x94^\\x9cZ\\xc3\\x19\\xd9\\xe9Z\\x1b\\xc3\\xe4\\x07\\x08\\xfc\\xa5\\xcf\\x19p8\\x13\\xb5^\\x8eH\\xcbrY\\xc0&\\x15\\xda%%\\xa9\\xfc\\x04\\x97\\xad\\x1f\\xed\\xb1\\xdb-B?\\xc4\\xe7\\' \\xfc\\x18\\xea\\x9f\"\\xfas\\x18o\\x13\\xe1\\x8b\\xf2\\xab%~?=\\xe8\\x87\\xb6\\xfc\\x12\\xfe_\\x04\\rKp{\\x07`\\xeb\\x12\\\\M~/\\xc0\\xcf\\'.\\xd5\\xe2\\x8c\\x96\\xa2\\xcf`\\xd4/\\x81.\\x0b\\x01Ld\\x80\\xa1\\xc6o\\xd5\\xff\\x99\\xe6\\x1c\\xcf\\xfd\\x00A\\x0c*\\x94sF\\xa2\\xdcl\\x80\\x88\\x00\\xf0\\x02\\xf8m\\xf2\\xbf\\x85\\xe2D\\xa84\\x02\\x0e\\x01\\xdf\\xe2\\xee\\x87\\xa2|~\\x90b\\x06:\\xf0\\xbfyc\\xe4~\\xd8\\xef\\x05\\xc2\\x9c\\x01\\x81[\\xd8\\xf3\\xc4\\x10/\\x00\\xbe-\\xc0\\xbcB\\x00\\xae\\xa4\\xf7\\x8a\\xf5`\\xb10\\xdf\\x0e\\xc8\\x93z\\x99\\xa9Z%\\xc0\\xf4\\x1eX\\xae\\xd0\\xcd\\x16\\xf38\\xe3\\xf5r\\xc0\\xd8\\xcf\\x19*\\x01\\x1f5S\\xe8C(\\xc5\\x00\\xa9\\xa0v\\xd9r\\x1e_\\xbe\\xde\\xcb\\xf6j\\xd1N%W\\xe8\\x04*\\xad\\x10\\xa5\\x1a\\xa0\\x14\\xf4\\xd3%z\\xbe\\x82\\xec\\xd7\\x7f\\xfd\\xf8\\x93\\x9f\\x9d\\xfc\\xab;\\x7f\\x04b\\xcf\\x11\\xb4A~6\\x83\\xaf\\xf7\\xaf\\xed\\xf6\\xbf\\x1f}\\xf2kg\\x7f\\xf5\\xe4\\x0f \\xd41\\x802\\xc7\\xaf5\\xf8\\xd5\\xf0\\xb6Y\\xfc\\xf7\\x8b\\x0bxzo\\x80\\x0f\\xdc)\\x80\\xb1\\x05P\\xb5\\xf8}\\x08\\xbfS\\xffwr\\xffVt\\x81%\\xdf\\x1d\\xc1\\x81?\\x02\\x90D\\x00z\\x08?\\xc8\\xe0\\xb7\\xf0\\xff@rU\\x01P\\x1f\\xd4\\x93\\x8a:\\x10\\x9d\\x072\\xf8@\\x06\\x80\\xb5G\\x80\\xe0\\x8a\\x0b\\x99O\\x97\\xcf\\xf1\\xef\\xb9\\xd3\\xbe\\x05\\xda\\xe7@<\\x01\\x98G4\\xda\\x10\\xc3\\\\\\xe1\\x8f#\\xf4\\xeaJ[\\x1b\\xb1f\\x15\\xc5.#hN\\x00\\xd1\\x8f<z2GO\\xda\\xe4I\\xfa[!g%\\xd9*\\x84\\x89\\x85\\x08\\xb5\\x12\\xe0\\xf6\\x127W\\xd8\\xe4\\xca\\x19\\\\\\x11o+\\xde\\xeb\\xe4J\\x958\\xab\\x14\\xa2\\xd5\\x02\\xb4j\\x00'"
+ },
+ "comparacion": {
+  "bancos_isp_vs_modelo": {
+   "igual": true,
+   "bytes": 1620,
+   "n_bytes_distintos": 0,
+   "primeros_distintos": [],
+   "sha256_fuente": "58448c4b840383064d1d033fd34448d470a206fb3ca347f166d4bd3914e05bfa",
+   "sha256_esperado": "58448c4b840383064d1d033fd34448d470a206fb3ca347f166d4bd3914e05bfa",
+   "diagnostico": []
+  },
+  "bancos_fuente_vs_modelo": {
+   "igual": false,
+   "bytes": 1620,
+   "n_bytes_distintos": 1141,
+   "primeros_distintos": [
+    "0x000",
+    "0x001",
+    "0x002",
+    "0x004",
+    "0x005",
+    "0x006",
+    "0x008",
+    "0x009",
+    "0x00a",
+    "0x00d",
+    "0x00e",
+    "0x010"
+   ],
+   "sha256_fuente": "472e1ea56f4ce15d537965a8486fdf60f3996fbf34c4a03615689bdc2cbd1e25",
+   "sha256_esperado": "58448c4b840383064d1d033fd34448d470a206fb3ca347f166d4bd3914e05bfa",
+   "diagnostico": [
+    {
+     "diferencia": "orden de bancos",
+     "aplica": false,
+     "detalle": "el contenido no es el mismo conjunto de palabras"
+    },
+    {
+     "diferencia": "signo (magnitud y signo)",
+     "aplica": false
+    },
+    {
+     "diferencia": "escala",
+     "aplica": false
+    },
+    {
+     "diferencia": "orden de componentes en la palabra",
+     "aplica": false
+    },
+    {
+     "diferencia": "7 bits frente a 8",
+     "aplica": false,
+     "detalle": "0 palabras con el byte +3 distinto de 0"
+    },
+    {
+     "diferencia": "extremo de la palabra (endianness)",
+     "aplica": false
+    }
+   ]
+  },
+  "fuente_corresponde_a": "el look de prueba 1 (kodak_ektachrome_100)",
+  "empaqueta_hw": {
+   "igual": true,
+   "bytes": 1620,
+   "n_bytes_distintos": 0,
+   "primeros_distintos": [],
+   "sha256_fuente": "58448c4b840383064d1d033fd34448d470a206fb3ca347f166d4bd3914e05bfa",
+   "sha256_esperado": "58448c4b840383064d1d033fd34448d470a206fb3ca347f166d4bd3914e05bfa",
+   "diagnostico": [],
+   "de": "bancos del ISP (el modelo los devuelve)",
+   "sha256_21": "1d052abcaedec5e2f95957dae4dbc3126abb80ce4fb462751e113b7f5366eb2e"
+  },
+  "blob_vs_esperado": {
+   "igual": false,
+   "tabla_igual": true,
+   "t_igual": true,
+   "n_looks_blob": 70,
+   "n_looks_catalogo": 69,
+   "cabecera_igual": false
+  },
+  "tabla_del_blob_vs_21bits_del_isp": {
+   "igual": true,
+   "bytes_blob": 1064,
+   "bytes_21": 1064
+  },
+  "curva_t_vs_blob": {
+   "usa_T_en_el_blob": false,
+   "igual": null,
+   "nota": "el look no lleva T: el invitado deja la identidad de fábrica",
+   "identidad_de_fabrica": false
+  },
+  "coincide_modelo": true,
+  "veredicto": "SÍ: lo que el firmware deja en el ISP es, byte a byte, el búfer del modelo (`cube_a6000.empaqueta_hw`), y el blob del Backup es su empaquetado a 21 bits"
+ },
+ "veredicto": "SÍ: lo que el firmware deja en el ISP es, byte a byte, el búfer del modelo (`cube_a6000.empaqueta_hw`), y el blob del Backup es su empaquetado a 21 bits"
+}

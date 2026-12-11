@@ -1,0 +1,1547 @@
+{
+ "informe": {
+  "que": "tramo C: lo que el firmware programa en el ISP y su comparación con el modelo",
+  "ahora": "2026-12-11T01:52:59",
+  "sesion": "build/emu435/isp-film/of2/api.sock",
+  "npz": "analysis/lut/of6k/looks-todos.npz",
+  "looks": [
+   {
+    "look": 1,
+    "nombre": "kodak_ektachrome_100",
+    "veredicto": "SÍ: lo que el firmware deja en el ISP es, byte a byte, el búfer del modelo (`cube_a6000.empaqueta_hw`), y el blob del Backup es su empaquetado a 21 bits"
+   },
+   {
+    "look": 42,
+    "nombre": "of_cc_200",
+    "veredicto": "SÍ: lo que el firmware deja en el ISP es, byte a byte, el búfer del modelo (`cube_a6000.empaqueta_hw`), y el blob del Backup es su empaquetado a 21 bits"
+   },
+   {
+    "look": 0,
+    "nombre": null,
+    "veredicto": "Off: no aplica (tabla de fábrica)"
+   }
+  ],
+  "tiempos": {
+   "arranque_s": 69.87,
+   "aviso_cfw": "alguna comprobación del CFW no pasó",
+   "total_s": 219.75
+  }
+ },
+ "medidas": [
+  {
+   "que": "lo que el firmware programa en el ISP (LUT 5×9×9 + curva T) y su comparación con el modelo",
+   "look": 1,
+   "nombre": "kodak_ektachrome_100",
+   "npz": "analysis/lut/of6k/looks-todos.npz",
+   "ahora": "2026-12-11T01:50:29",
+   "isp": "0xF3000000",
+   "tam": "0x654",
+   "bancos_declarados": [
+    {
+     "desplazamiento": "0x17000",
+     "pa": "0xF3017000",
+     "n": 300,
+     "palabras": 75
+    },
+    {
+     "desplazamiento": "0x17200",
+     "pa": "0xF3017200",
+     "n": 240,
+     "palabras": 60
+    },
+    {
+     "desplazamiento": "0x17300",
+     "pa": "0xF3017300",
+     "n": 240,
+     "palabras": 60
+    },
+    {
+     "desplazamiento": "0x17400",
+     "pa": "0xF3017400",
+     "n": 192,
+     "palabras": 48
+    },
+    {
+     "desplazamiento": "0x17500",
+     "pa": "0xF3017500",
+     "n": 200,
+     "palabras": 50
+    },
+    {
+     "desplazamiento": "0x17600",
+     "pa": "0xF3017600",
+     "n": 160,
+     "palabras": 40
+    },
+    {
+     "desplazamiento": "0x17700",
+     "pa": "0xF3017700",
+     "n": 160,
+     "palabras": 40
+    },
+    {
+     "desplazamiento": "0x17800",
+     "pa": "0xF3017800",
+     "n": 128,
+     "palabras": 32
+    }
+   ],
+   "tiempos": {
+    "ajuste_s": 44.63,
+    "leer_curva_s": 0.01,
+    "punto_escritura_s": 25.94,
+    "leer_isp_s": 4.91,
+    "total_s": 81.52
+   },
+   "ajuste": {
+    "id": "0x1070219",
+    "orden": "qom-set /machine backup 1070219=01",
+    "ok": true,
+    "antes": "02",
+    "despues": "01",
+    "escrituras": 3,
+    "segundos": 44.63,
+    "cabecera": "46494c4d01014600",
+    "bytes": 16384,
+    "sha256": "4899b3b0958d2efa0f19b26286f236dc88499221b184194e306a1026572f7945",
+    "esperado_sha256": "d3b5029fdcd9f3c2ec91fd855f2810ad419f1ef022f9dde33e618e1635c99112",
+    "igual_al_esperado": false,
+    "blob_ok": true,
+    "n_looks_blob": 70,
+    "n_looks_catalogo": 69,
+    "cabecera_igual": false
+   },
+   "curva_t": {
+    "ranura": "0x440013EC",
+    "ranura_pa": "0x840013EC",
+    "puntero": "0x45325008",
+    "traduccion": [
+     "PA = VA + 0x40000000 (199/203)",
+     "PA = VA + 0x40000000 (199/203)"
+    ],
+    "pa": "0x85325008",
+    "bytes": 2048,
+    "sha256": "b7e056208a36940b9c49e67584f20fb6e023cc43d9b85daa595fb97f737fd601",
+    "n": 1024,
+    "primeros": [
+     5,
+     5,
+     5,
+     6,
+     6,
+     6,
+     6,
+     7
+    ],
+    "ultimos": [
+     843,
+     843,
+     843,
+     843
+    ],
+    "min": 5,
+    "max": 843,
+    "monotona": true,
+    "es_la_identidad_de_fabrica": false
+   },
+   "bancos_fuente": {
+    "punto": "copiador SA (0x43b67a68)",
+    "va": 1136032360,
+    "pa": 2209774184,
+    "cpu": 0,
+    "registros": {
+     "R0": "0x43E9BF64",
+     "R1": "0x4CC2BCB0",
+     "R2": "0x00000001",
+     "R3": "0x4E337008",
+     "R4": "0x43E9BF64",
+     "R5": "0x43EA06B0",
+     "R6": "0x4CC2BEC0",
+     "R7": "0x00000000",
+     "R8": "0x00000000",
+     "R9": "0x00000000",
+     "R10": "0x00000000",
+     "R11": "0x4CC2BFD4",
+     "R12": "0x4CC2BC14",
+     "R13": "0x4CC2BCA8",
+     "R14": "0x4381D30D",
+     "R15": "0x43B67A68"
+    },
+    "base_isp": "0x43E9BF64",
+    "base_es_isp": false,
+    "tabla_va": "0x4E337008",
+    "tabla_pa": "0x8E337008",
+    "traduccion": "PA = VA + 0x40000000 (199/203)",
+    "bytes": 1620,
+    "sha256": "8b1c072a2ddc0bb527a3463888c5eec05cf31efdceb02d714a2ce4e92642adb5",
+    "bancos": [
+     {
+      "desplazamiento": "0x17000",
+      "pa": "0xF3017000",
+      "n": 300,
+      "sha256": "a207e566a7ec45d126deb963992597ef10e73130b0033630f75565ba380c0df7"
+     },
+     {
+      "desplazamiento": "0x17200",
+      "pa": "0xF3017200",
+      "n": 240,
+      "sha256": "7baf91cab5ef75b3bcb76c5633c85a499bedbe75b60db49b5ab8bb6bcd989ccd"
+     },
+     {
+      "desplazamiento": "0x17300",
+      "pa": "0xF3017300",
+      "n": 240,
+      "sha256": "1e715e93bffea9b0ecc2046daa2b734ddf813d450207b19952dd2644b049e0eb"
+     },
+     {
+      "desplazamiento": "0x17400",
+      "pa": "0xF3017400",
+      "n": 192,
+      "sha256": "ef99691fa12bfb39577fcb976b9b1549cb0aff02c5fac0fbec148248a982a7ea"
+     },
+     {
+      "desplazamiento": "0x17500",
+      "pa": "0xF3017500",
+      "n": 200,
+      "sha256": "9d9ae4440afc503a6dccfd3a02d61ad1b61447e33f608fec0a5ff944c4f6ad33"
+     },
+     {
+      "desplazamiento": "0x17600",
+      "pa": "0xF3017600",
+      "n": 160,
+      "sha256": "614b635aca1e0198f5782d8adb2b49e0c643e8eef12869f45b1c534d3f87a73c"
+     },
+     {
+      "desplazamiento": "0x17700",
+      "pa": "0xF3017700",
+      "n": 160,
+      "sha256": "7a5e53a8242817bf246306a20c96d8bd6302d8a0d5324ba5262054e918745268"
+     },
+     {
+      "desplazamiento": "0x17800",
+      "pa": "0xF3017800",
+      "n": 128,
+      "sha256": "0649ec120b2b28bcc5ce571a017c30b9a8f3da72d0a074f8568c4449ba34c424"
+     }
+    ],
+    "intentos": [
+     {
+      "va": 1136032360,
+      "pa": 2209774184,
+      "cpu": null,
+      "segundos": 8.43,
+      "bytes": "70b5",
+      "puesto": "fee7"
+     },
+     {
+      "va": 1132581640,
+      "pa": 2206323464,
+      "cpu": null,
+      "segundos": 8.43,
+      "bytes": "4af3",
+      "puesto": "fee7"
+     },
+     {
+      "va": 1132581746,
+      "pa": 2206323570,
+      "cpu": null,
+      "segundos": 8.43,
+      "bytes": "9af3",
+      "puesto": "fee7"
+     },
+     {
+      "va": 1136032360,
+      "pa": 2209774184,
+      "cpu": 0,
+      "segundos": 0.62,
+      "bytes": "70b5",
+      "puesto": "fee7"
+     }
+    ],
+    "bytes_no_cero": 1195
+   },
+   "bancos_isp": {
+    "bancos": [
+     {
+      "pa": "0xF3017000",
+      "desplazamiento": "0x17000",
+      "n": 300,
+      "palabras": 75,
+      "bytes_no_cero": 221,
+      "sha256": "62e655172c5c83acf76aca15cf9f367aab676b27ab306fefe962267a8c8ab8ab",
+      "hex": "3f190000361e0100121c0b006c172100561434003f117a00301f76000b070f0064071100430b3f003e7a790027096c00027f00006d146600407e34002e62790019537800005079005b417f00405630001f587b000647000049401c0046411600404a2d003f1409003c24050017337d006a242400551939003f040b003f0f7a000f0702005a1c290040083f003f580f00217d7900027c01005775230040433f003f7008001e69670069766900505a2300404b3f0023607e0009547a004f430700404e2400404d3b003f0d100036170d0010280c006b262600581b38003f7a1700387f13000a0f0500611e2f004b0e3f003f611e002c6a100004037e005a753200416d3f003b6b10001f777f006c017a004d612e0040583f00256703000d667e00636006004658250040533a00",
+      "xp_igual": true,
+      "xp_palabras": 75
+     },
+     {
+      "pa": "0xF3017200",
+      "desplazamiento": "0x17200",
+      "n": 240,
+      "palabras": 60,
+      "bytes_no_cero": 178,
+      "sha256": "b3487c87af9ab387f481d1d172f89b72353afcac82f9102ac4499fe96aa91ad1",
+      "hex": "3e1b7f00251e05007f1914005d162d003e18740018180600780414004f0d2300360073007a08750006067d0054237c00265d75000f557a006f40710047501e0017527c00624011004b401200414625003f1a090029290200012d0f005c1d32003f0a0000240d7a007a0c0d00401b3f003f7601000c7e7b00737b0a0040573f003b6e6f00786f6000646d7b0040433f001b5d7c006e487d00424b1100404c36003e100f00241f0b007d2b16005f1f31003e7b17001b020c007e1f140052143c003d5d1f00796d7e00026f0e0047703e0034710c00047c76005e730f00415a3d001d67010079637f00525d140041553300",
+      "xp_igual": true,
+      "xp_palabras": 60
+     },
+     {
+      "pa": "0xF3017300",
+      "desplazamiento": "0x17300",
+      "n": 240,
+      "palabras": 60,
+      "bytes_no_cero": 179,
+      "sha256": "4cf425c0fedd377e7cadb328d3ab9956cb94cab5a104e739b46309e9dae687a7",
+      "hex": "3f177d00361e7e0011160a0069131f00501138003f07790031226d0014750c007b007200400a3600386d7a001f6578007c717c005859700040663400245c7a000c4b78004e41710050400800404d2e003f100b003f387d0014197e00632c2e004d153e003f6f0b003c797e000a7e02005c05230040663f003f7b16001a7b73007d7a7b0052642600404a3f002c647f0012546e0040406d00405e2400404c3e003f06130038101000102308006725290053173c003f6b1b00346f11006d5c05005e0b3100447e3f003f661c0027740b006c267a00536a320040603f002d6a0700146c7e00666a0100485c280040553e00",
+      "xp_igual": true,
+      "xp_palabras": 60
+     },
+     {
+      "pa": "0xF3017400",
+      "desplazamiento": "0x17400",
+      "n": 192,
+      "palabras": 48,
+      "bytes_no_cero": 142,
+      "sha256": "376ba8c813f02e5d525f02558dd80eae7350dce1bc2433e34556af8512a567a8",
+      "hex": "3e1b7b00231b03007d13120059132e003c10730000090200787c150056266600306c74000c627b006e657f00466b18001d5679004f40700063407400414924003f1c0f002a33780078251200501a3d003f747d00167e7b0077000c00407e3f003f747f00057d740070730500404a3f002462790075426600405a090040513f003e09120022170b007d2b14005a1d36003e6a1b000c6b030001170f004c043e003c681b0006070100780a130044623e00256b04007d6b7a005564120041573800",
+      "xp_igual": true,
+      "xp_palabras": 48
+     },
+     {
+      "pa": "0xF3017500",
+      "desplazamiento": "0x17500",
+      "n": 200,
+      "palabras": 50,
+      "bytes_no_cero": 148,
+      "sha256": "84a4329279f6dc48cf818d92b6f8da563a4b9da05bca1b845e01e66d83cb4256",
+      "hex": "3f18030039210100142208006a1b2200541638003f107b003f227900100e0c005e101e0040013f003f75000021047400027d01005f7e110040593f0034637b0025516d0072646d005557080040513d00215b7c00084b7d0040402c0041431a00404a33003f100e00391c0b00113800006b292500571b39003f7c16003f7a1a000b0e7e004f383f00460e3f003f551f003d651300017d010049703f0040643f003f7113002503700064085d0049503e0040523f00256501000c607c005c5604004254260040513b00",
+      "xp_igual": true,
+      "xp_palabras": 50
+     },
+     {
+      "pa": "0xF3017600",
+      "desplazamiento": "0x17600",
+      "n": 160,
+      "palabras": 40,
+      "bytes_no_cero": 120,
+      "sha256": "b99fec9a42679c51dac34630838242465053e3315b2c5bade71a9c7297c0e46c",
+      "hex": "3f1c0100272203007f1e13005c1830003f225d00231803000204070040053f003f08730005047700797c060040723c002b556a0005596c006d5e760040513f0019567b0062400d004040170040472d003f140e002625070002380e005d2032003f781f0024077f00771c12004a1a3e003f403300137b7f0070781000416a3f003f0410000308570053787b0041503f001d647f00755a7c004b57120040513600",
+      "xp_igual": true,
+      "xp_palabras": 40
+     },
+     {
+      "pa": "0xF3017700",
+      "desplazamiento": "0x17700",
+      "n": 160,
+      "palabras": 40,
+      "bytes_no_cero": 118,
+      "sha256": "95beed009135c713464bf7a4c7362dd3d3e56cc87eae678b0f088c50cd58d662",
+      "hex": "3f1600003f287900181e0b005f1328004c123d003f027d00260b74000d7c05006401170040583f003d6d7f00226f72007c7a7a00596e0c0040583f00285e7b00185370004d40700040400400404c38003f0a11003f1813000b2e00006432300050173e003f6618003f6c0d000a027f004e0c3f00417a3f003f67210033750c007a027b0043533f0040593f002e690500146978005d61780042572b0040513e00",
+      "xp_igual": true,
+      "xp_palabras": 40
+     },
+     {
+      "pa": "0xF3017800",
+      "desplazamiento": "0x17800",
+      "n": 128,
+      "palabras": 32,
+      "bytes_no_cero": 96,
+      "sha256": "526b6661e69716f0d5cfc1b06531f5db71d6c8eceeeb0f9336458195fd3fe0ee",
+      "hex": "3f23750029257d00031b0b0050113a003f136a00167f7c007c7d0d0040013d003b6b6b000377720078757c0040643f00215976006d406d0048467700404b3e003f0b160024210900773a1200571f38003f5e24001a777e007205140043033f003f6f2c00070577006c72100041583f00276b01007a6471004c600c0040523c00",
+      "xp_igual": true,
+      "xp_palabras": 32
+     }
+    ],
+    "bytes_no_cero": 1202,
+    "implementada": true,
+    "sonda_gamma": {
+     "pa": "0xF3015300",
+     "n": 96,
+     "palabras_no_cero": 96,
+     "primeras": [
+      8,
+      11,
+      16,
+      25,
+      34,
+      44,
+      54,
+      66
+     ],
+     "ultimas": [
+      1023,
+      1023,
+      1023,
+      1023
+     ]
+    },
+    "segundos": 4.91,
+    "igual_al_esperado": true
+   },
+   "bancos_isp_repetida": {
+    "implementada": true,
+    "bytes_no_cero": 1202,
+    "sha256": "472e1ea56f4ce15d537965a8486fdf60f3996fbf34c4a03615689bdc2cbd1e25",
+    "bancos": [
+     "62e655172c5c83acf76aca15cf9f367aab676b27ab306fefe962267a8c8ab8ab",
+     "b3487c87af9ab387f481d1d172f89b72353afcac82f9102ac4499fe96aa91ad1",
+     "4cf425c0fedd377e7cadb328d3ab9956cb94cab5a104e739b46309e9dae687a7",
+     "376ba8c813f02e5d525f02558dd80eae7350dce1bc2433e34556af8512a567a8",
+     "84a4329279f6dc48cf818d92b6f8da563a4b9da05bca1b845e01e66d83cb4256",
+     "b99fec9a42679c51dac34630838242465053e3315b2c5bade71a9c7297c0e46c",
+     "95beed009135c713464bf7a4c7362dd3d3e56cc87eae678b0f088c50cd58d662",
+     "526b6661e69716f0d5cfc1b06531f5db71d6c8eceeeb0f9336458195fd3fe0ee"
+    ],
+    "igual_a_la_primera": true
+   },
+   "palabras": {
+    "origen": "isp",
+    "n": 405,
+    "sha256_654": "472e1ea56f4ce15d537965a8486fdf60f3996fbf34c4a03615689bdc2cbd1e25",
+    "sha256_21": "64704f76d61c8c44db3024de97473ea3e742fe9fdc68343762ed92317a8c5952",
+    "primeros": [
+     [
+      0,
+      25,
+      63
+     ],
+     [
+      127,
+      27,
+      62
+     ],
+     [
+      1,
+      30,
+      54
+     ],
+     [
+      5,
+      30,
+      37
+     ],
+     [
+      11,
+      28,
+      18
+     ],
+     [
+      20,
+      25,
+      127
+     ]
+    ],
+    "signo_primeros": [
+     [
+      0,
+      25,
+      63
+     ],
+     [
+      -1,
+      27,
+      62
+     ],
+     [
+      1,
+      30,
+      54
+     ],
+     [
+      5,
+      30,
+      37
+     ],
+     [
+      11,
+      28,
+      18
+     ],
+     [
+      20,
+      25,
+      -1
+     ]
+    ],
+    "no_cero": 405,
+    "bancos_de_nodo": [
+     75,
+     60,
+     60,
+     48,
+     50,
+     40,
+     40,
+     32
+    ],
+    "datos": "b'\\xbf\\x0c\\xc0\\xb7\\xf9\\xdb<\\x81\\x92\\xa7 \\xe1,\\xfe\\x19\\n\\xfb\\x12\\xeaZZV\\n\\xedw\\xe9\\xfb6{\\x9b\\xc7?\\xda\\x0c\"\\x16E\\x7f\"IO>\\xd9\\x89\\x0b\\x1a\\xc1\\xfd\"z\\x1f\\x86\\x0e\\xfb\\xd81\\x18\\xc3\\xe2\\xf0\\xc0\\x13(\\xe4C\\xe4\\xd9\\x18\\r\\x17\\xbf\\xdf!\\xcf\\x83\\xccc\\xa26 !\\xa0\\xd4\\x19x~e\\x0f\\x90[Mf\\xa0\\xc2\\xe6\\xd3\\xe7m\\x80\\xf9)\\xc1\\xd6#\\xea\\x82?\\xc0`\\xe8\\xb7)f\\xea\\x88\\x0f\\xf4\\xd3pm=\\x8cM\\xff\\x94\\xf1\\x0c\\xf1\\x9e\\x1f\\xe7\\xbb\\xcb\\x7fl\\x16n\\\\c\\x80f\\x9aK\\x9c7u\\xeb\\x99)\\xfeQ\\xd5\\x03\\xa0\\xf970\\xbe\\r\\xfe\\x8fP\\x0f\\xd0\\n#q\\xf5\\x1dk\\x9e\\xb1\\xc4?\\x81pg0>\\x06\\xd2\\xa1@D0I\\x026]\\x1f\\xec\\xfe\"\\xe5\\x1b\\x8e\\x0010\\x92\\x04r\\x96@\\x891h\\t\\x1aK@e\\xeb\\x87\\x19\\xfc8\\x81\\\\(p\\x12\\r(\"\\xc4\\xdf3QoD\\\\\\x0c\\x8cj\\xc1\\xfd,\\x80\\xdf\\xa8\\xfeC\\xe5S\\xa5>\\xc6\\xb3\\x18l\\x16\\xdf\\t\\n\\x1a\\xd11%\\xbd\\x1fd\\xff\\x13u\\x7f\\xa2\\xfc\\x083\\x808\\x18\\x02\\xc2\\xc1\\x0b\\xf1\\x00\\x0b?`\\xe0\\xf7\\x13\\xf4\\x7f\\x13\\xb5iA\\xb7\\xfc\\xf9\\r~\\x81\\xdfo\\x90\\x03\\x17`\\xa0\\x07\\xc4\\xfe~u\\xc0\\x0f1\\x0f\\x11\\xe8\\x05\\xc2]\\xd0\\x0f\\xe4\\xf9\\x86\\xaf?\\x02\\x94\\xf3\\x80\\xd9_\\xaf\\xfd\\xdf\\xad\\xd7\\xa2\\xb7|p\\x97\\xf3\\xf5z|\\x9d\\x9fu3\\x80\\xe4\\x1f\\x10\\xfb\\xa3\\x8d\\xf7\\xab\\xaa\\xba\\x14m\\x17\\xb2l9\\xb9\\xdd\\xf6\\xda\\xabW\\x040\\xfa\\x03F{(\\xef>\\x94\\xb5c\\xa6\\xf06\\xb0\\xdd\\x04\\xc2\\x91\\xc6;\\x10H\\x00.}@&.\\xb4\\xe5g\\xac{\\xc4\\xb2/\\x066\\x80@\\x16\\x10x\\t\\x0e5\\xc0c\\x0b\\xa8\\x9c\\xfd(\\x89\\x9f&\\xc1#\\x15R)\\xc1e\\xd6\\x0f\\xb4\\x1ej\\x12\\x89\\xdb\\x91U3\\xb9\\x1fd\\xf1\\xe3<~\\xb8\\xbej\\x86\\xa7d\\xfc\\xf8\\x92d\\xccrA5\\xbdf\\xc5\\xf7#,~\\n\\xc0\\xef\\xa1\\'5\\xf4\\x8f\\x83@\\xcfhh9)\\xe0\\xe6\\x07D\\xfc~\\xef\\xc5\\x8f\\xde\\xe7\\xe5\\xfd\\x16\\xff^\\xe1\\x17\\xdc\\x01\\x0cna\\x04\\xf4\\xff\\x80\\xe6\\xdf\\x0f\\xfb\\xf8\\xd9\\x03\\xa1~\\x9e\\xe1\\xdf\\x0b\\xf8\\x81\\xf9^q\\xad\\x8f\\x80\\xd7\\x1fp\\xf8\\xfb\\xed-?\\xfa_\\xb3\\x9f\\x17\\xfa\\xf4\\xbe~\\x0f\\x9f\\x17\\xa4d\\x13P\\xf9\\x03*\\x7f?8b\\xe7~{\\xd2g\\xfc\\x1b\\x9c\\xb6\\xa7\\xc9\\xed=T;\\x02\\x0e\\x7f\\xc0\\xe5\\x8fE\\xfe\\x93\\xc4y\\t\\xd5]\\x17\\x9a\\x81\\xc06P\\x9b\\x00zI\\xc0\\xe8\\x0f\\xc8\\xf4\\x8d\\xc0\\xfeM\\x97\\x9f\\xa0\\xea\\xdd\\xc8\\xfesx\\x10.#@\\'\\t\\xc8\\xb4\\x01\\x9b\\xbb\\x1f\\xc4\\xf1\\xa38r\\x9c\\x85\\xa9t\\x88\\xe0\\x00\\x02\\x9cc\\x9d*uA\\xb2\\xeb&\\xf7SD~\\x0b\\xcb\\x0f3!\\x85\\x12\\x0b\\x17\\xe0\\xae\\x93\\x90e\\xb0\\xeb\\x07\\x07\\xbd\\xf8~|\\xcb\\x0f\\xff\\xf9\\xe95\\xa4\\xc3\\x7f\\xe1\\xf0\\xdf9\\x92\\'\\xee\\xa7\\xd4\\xf8\\x8c\\x8e\\xdf\\xcf\\x8c\\xf9yI?vCs\\xf7+\\x04\\x7fy\\x81\\xe2d\\xfc\\x86\\x83_P\\xff\\xfbU??\\xe0\\xacW\\x9eL\\xf6\\xff@?\\x00\\xc7C\\x92\\xf0_P\\xfd\\x03\\x92\\x7f\\xbfs\\xe8\\xf7f\\xcd\\xea\\x8cC\\xe1\\xae\\x17\\xec\\xd9r\\xc8p\\xfa\\x0bb\\x7f\\xc0\\xec\\xef\\x17\\x9f\\xfc\\x08\\x90\\xd2\\x00>@\\\\\\xc9\\x88\\xee\\x14\\xbfOB}A\\xe8\\x0f(\\xfd\\xb9\\xd2\\x85\\xd3:@I\\xe3\\xf5\\xe4x7\\x8cg\\x82\\x19\\xc2\\xeb\\n(\\xe5\\x01\\xa3\\xbeR9\\xd0!\\xff\\x19`~]\\xcb\\xe7Z\\t\\xcb\\xabDH5\\x01\\xa36`t\\xf7k@|\\x90\\x87\\xed\\xd2 }\\x16\\x10\\x14\\xa3\\xbf\\xb2\\xacM\\xa6\\xef\\'\\x86\\xdd\\xe0~\\x86\\x89/!\\xc1A \\xa2\\xcb\\x022B\\xf4W\\x94s)\\xa5\\xed\\xd8\\xa6\\x17\\xdeO\\x7f\\xf1\\xed/\\xb8\\xffd#`(\\x1e\\x05\\xff\\x87\\x12\\xf6\\xbc\\xa4\\x14\\xde\\xd2\\xf1\\xfb\\xad7>\\xf5\\x86\\xf6\\x8e0\\xd6\\x836\\xb7\\x10\\xb8<\\xbc\\x8b\\x18\\x93\\xe0#\\xfa\\x7f\\xbf\\xb0\\xa7\\xd7\\xfd\\xb0\\xd4\\x90|\\xdbO\\x18\\xf8\\x05o\\x87\\xb6.;\\xc2}\\xc1\\xf6\\xefg\\xe6\\xf0\\xd0\\x9b\\x13}a8\\x04\\xd8&=^1\\x99\\xaaeD\\xb1\\x0f\\x08\\xfe\\xed\\xd6\\x10Z\\x9c\\xf1\\xb9\\xff\\t|;;\\xa0\\xf7\\xce\\x1f\\xcd\\xb0+\\xa8\\xed\\x01\\xb1\\xbf\\x96\\xfaPZ\\x13(l\\x7f\\x7f\\xad7\\xab\\x03U\\xb2\\x04\\xc9E\\x05\\xaf8`\\xd5W:\\x0f:\\xe7@\\xc3\\xec\\xcf\\x8f\\xffc\\xb0A\\xda\\xa5\\x18\\xb1\\xa5`u\\x06\\x9c\\xea\\x00'"
+   },
+   "comparacion": {
+    "bancos_isp_vs_modelo": {
+     "igual": true,
+     "bytes": 1620,
+     "n_bytes_distintos": 0,
+     "primeros_distintos": [],
+     "sha256_fuente": "472e1ea56f4ce15d537965a8486fdf60f3996fbf34c4a03615689bdc2cbd1e25",
+     "sha256_esperado": "472e1ea56f4ce15d537965a8486fdf60f3996fbf34c4a03615689bdc2cbd1e25",
+     "diagnostico": []
+    },
+    "bancos_fuente_vs_modelo": {
+     "igual": false,
+     "bytes": 1620,
+     "n_bytes_distintos": 1137,
+     "primeros_distintos": [
+      "0x001",
+      "0x002",
+      "0x004",
+      "0x005",
+      "0x006",
+      "0x008",
+      "0x009",
+      "0x00a",
+      "0x00c",
+      "0x00d",
+      "0x00e",
+      "0x010"
+     ],
+     "sha256_fuente": "8b1c072a2ddc0bb527a3463888c5eec05cf31efdceb02d714a2ce4e92642adb5",
+     "sha256_esperado": "472e1ea56f4ce15d537965a8486fdf60f3996fbf34c4a03615689bdc2cbd1e25",
+     "diagnostico": [
+      {
+       "diferencia": "orden de bancos",
+       "aplica": false,
+       "detalle": "el contenido no es el mismo conjunto de palabras"
+      },
+      {
+       "diferencia": "signo (magnitud y signo)",
+       "aplica": false
+      },
+      {
+       "diferencia": "escala",
+       "aplica": false
+      },
+      {
+       "diferencia": "orden de componentes en la palabra",
+       "aplica": false
+      },
+      {
+       "diferencia": "7 bits frente a 8",
+       "aplica": false,
+       "detalle": "0 palabras con el byte +3 distinto de 0"
+      },
+      {
+       "diferencia": "extremo de la palabra (endianness)",
+       "aplica": false
+      }
+     ]
+    },
+    "fuente_corresponde_a": "el look de prueba 2 (kodak_ektar_100)",
+    "empaqueta_hw": {
+     "igual": true,
+     "bytes": 1620,
+     "n_bytes_distintos": 0,
+     "primeros_distintos": [],
+     "sha256_fuente": "472e1ea56f4ce15d537965a8486fdf60f3996fbf34c4a03615689bdc2cbd1e25",
+     "sha256_esperado": "472e1ea56f4ce15d537965a8486fdf60f3996fbf34c4a03615689bdc2cbd1e25",
+     "diagnostico": [],
+     "de": "bancos del ISP (el modelo los devuelve)",
+     "sha256_21": "64704f76d61c8c44db3024de97473ea3e742fe9fdc68343762ed92317a8c5952"
+    },
+    "blob_vs_esperado": {
+     "igual": false,
+     "tabla_igual": true,
+     "t_igual": true,
+     "n_looks_blob": 70,
+     "n_looks_catalogo": 69,
+     "cabecera_igual": false
+    },
+    "tabla_del_blob_vs_21bits_del_isp": {
+     "igual": true,
+     "bytes_blob": 1064,
+     "bytes_21": 1064
+    },
+    "curva_t_vs_blob": {
+     "usa_T_en_el_blob": true,
+     "igual": true,
+     "nota": null,
+     "identidad_de_fabrica": false
+    },
+    "coincide_modelo": true,
+    "veredicto": "SÍ: lo que el firmware deja en el ISP es, byte a byte, el búfer del modelo (`cube_a6000.empaqueta_hw`), y el blob del Backup es su empaquetado a 21 bits"
+   },
+   "veredicto": "SÍ: lo que el firmware deja en el ISP es, byte a byte, el búfer del modelo (`cube_a6000.empaqueta_hw`), y el blob del Backup es su empaquetado a 21 bits",
+   "evidencia": {
+    "carpeta": "reports/evidence/isp-film-20261211/look-01",
+    "ficheros": {
+     "654_isp.bin": {
+      "bytes": 1620,
+      "sha256": "472e1ea56f4ce15d537965a8486fdf60f3996fbf34c4a03615689bdc2cbd1e25"
+     },
+     "654_fuente.bin": {
+      "bytes": 1620,
+      "sha256": "8b1c072a2ddc0bb527a3463888c5eec05cf31efdceb02d714a2ce4e92642adb5"
+     },
+     "654_usado.bin": {
+      "bytes": 1620,
+      "sha256": "472e1ea56f4ce15d537965a8486fdf60f3996fbf34c4a03615689bdc2cbd1e25"
+     },
+     "21bits.bin": {
+      "bytes": 1064,
+      "sha256": "64704f76d61c8c44db3024de97473ea3e742fe9fdc68343762ed92317a8c5952"
+     },
+     "curva_T.bin": {
+      "bytes": 2048,
+      "sha256": "b7e056208a36940b9c49e67584f20fb6e023cc43d9b85daa595fb97f737fd601"
+     }
+    }
+   }
+  },
+  {
+   "que": "lo que el firmware programa en el ISP (LUT 5×9×9 + curva T) y su comparación con el modelo",
+   "look": 42,
+   "nombre": "of_cc_200",
+   "npz": "analysis/lut/of6k/looks-todos.npz",
+   "ahora": "2026-12-11T01:51:50",
+   "isp": "0xF3000000",
+   "tam": "0x654",
+   "bancos_declarados": [
+    {
+     "desplazamiento": "0x17000",
+     "pa": "0xF3017000",
+     "n": 300,
+     "palabras": 75
+    },
+    {
+     "desplazamiento": "0x17200",
+     "pa": "0xF3017200",
+     "n": 240,
+     "palabras": 60
+    },
+    {
+     "desplazamiento": "0x17300",
+     "pa": "0xF3017300",
+     "n": 240,
+     "palabras": 60
+    },
+    {
+     "desplazamiento": "0x17400",
+     "pa": "0xF3017400",
+     "n": 192,
+     "palabras": 48
+    },
+    {
+     "desplazamiento": "0x17500",
+     "pa": "0xF3017500",
+     "n": 200,
+     "palabras": 50
+    },
+    {
+     "desplazamiento": "0x17600",
+     "pa": "0xF3017600",
+     "n": 160,
+     "palabras": 40
+    },
+    {
+     "desplazamiento": "0x17700",
+     "pa": "0xF3017700",
+     "n": 160,
+     "palabras": 40
+    },
+    {
+     "desplazamiento": "0x17800",
+     "pa": "0xF3017800",
+     "n": 128,
+     "palabras": 32
+    }
+   ],
+   "tiempos": {
+    "ajuste_s": 1.02,
+    "leer_curva_s": 0.0,
+    "punto_escritura_s": 25.93,
+    "leer_isp_s": 4.93,
+    "total_s": 37.92
+   },
+   "ajuste": {
+    "id": "0x1070219",
+    "orden": "qom-set /machine backup 1070219=2a",
+    "ok": true,
+    "antes": "01",
+    "despues": "2a",
+    "escrituras": 1,
+    "segundos": 1.02,
+    "cabecera": "46494c4d012a4600",
+    "bytes": 16384,
+    "sha256": "6cac438f6b58fbe5c9989485238f0388e6b2b98c48d6dc55d5f89fb1cd882ec0",
+    "esperado_sha256": "6bb76bea3c9a7a3d72faa02ee91d03fa6f225e79afa5f6fe0ee94266b53450e3",
+    "igual_al_esperado": false,
+    "blob_ok": true,
+    "n_looks_blob": 70,
+    "n_looks_catalogo": 69,
+    "cabecera_igual": false
+   },
+   "curva_t": {
+    "ranura": "0x440013EC",
+    "ranura_pa": "0x840013EC",
+    "puntero": "0x43BFAF2A",
+    "traduccion": [
+     "PA = VA + 0x40000000 (199/203)",
+     "PA = VA + 0x40000000 (199/203)"
+    ],
+    "pa": "0x83BFAF2A",
+    "bytes": 2048,
+    "sha256": "c4f0b81e5da6fe4c38bb5326ac7a8bf591c8a4fba28044d3e05d7aeab6b8e33c",
+    "n": 1024,
+    "primeros": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7
+    ],
+    "ultimos": [
+     1020,
+     1021,
+     1022,
+     1023
+    ],
+    "min": 0,
+    "max": 1023,
+    "monotona": true,
+    "es_la_identidad_de_fabrica": false
+   },
+   "bancos_fuente": {
+    "punto": "copiador SA (0x43b67a68)",
+    "va": 1136032360,
+    "pa": 2209774184,
+    "cpu": 0,
+    "registros": {
+     "R0": "0x43E9BF64",
+     "R1": "0x4CC2BCB0",
+     "R2": "0x00000001",
+     "R3": "0x4E337008",
+     "R4": "0x43E9BF64",
+     "R5": "0x43EA15D0",
+     "R6": "0x4CC2BEC0",
+     "R7": "0x00000000",
+     "R8": "0x00000000",
+     "R9": "0x00000000",
+     "R10": "0x00000000",
+     "R11": "0x4CC2BFD4",
+     "R12": "0x4CC2BC14",
+     "R13": "0x4CC2BCA8",
+     "R14": "0x4381D30D",
+     "R15": "0x43B67A68"
+    },
+    "base_isp": "0x43E9BF64",
+    "base_es_isp": false,
+    "tabla_va": "0x4E337008",
+    "tabla_pa": "0x8E337008",
+    "traduccion": "PA = VA + 0x40000000 (199/203)",
+    "bytes": 1620,
+    "sha256": "472e1ea56f4ce15d537965a8486fdf60f3996fbf34c4a03615689bdc2cbd1e25",
+    "bancos": [
+     {
+      "desplazamiento": "0x17000",
+      "pa": "0xF3017000",
+      "n": 300,
+      "sha256": "62e655172c5c83acf76aca15cf9f367aab676b27ab306fefe962267a8c8ab8ab"
+     },
+     {
+      "desplazamiento": "0x17200",
+      "pa": "0xF3017200",
+      "n": 240,
+      "sha256": "b3487c87af9ab387f481d1d172f89b72353afcac82f9102ac4499fe96aa91ad1"
+     },
+     {
+      "desplazamiento": "0x17300",
+      "pa": "0xF3017300",
+      "n": 240,
+      "sha256": "4cf425c0fedd377e7cadb328d3ab9956cb94cab5a104e739b46309e9dae687a7"
+     },
+     {
+      "desplazamiento": "0x17400",
+      "pa": "0xF3017400",
+      "n": 192,
+      "sha256": "376ba8c813f02e5d525f02558dd80eae7350dce1bc2433e34556af8512a567a8"
+     },
+     {
+      "desplazamiento": "0x17500",
+      "pa": "0xF3017500",
+      "n": 200,
+      "sha256": "84a4329279f6dc48cf818d92b6f8da563a4b9da05bca1b845e01e66d83cb4256"
+     },
+     {
+      "desplazamiento": "0x17600",
+      "pa": "0xF3017600",
+      "n": 160,
+      "sha256": "b99fec9a42679c51dac34630838242465053e3315b2c5bade71a9c7297c0e46c"
+     },
+     {
+      "desplazamiento": "0x17700",
+      "pa": "0xF3017700",
+      "n": 160,
+      "sha256": "95beed009135c713464bf7a4c7362dd3d3e56cc87eae678b0f088c50cd58d662"
+     },
+     {
+      "desplazamiento": "0x17800",
+      "pa": "0xF3017800",
+      "n": 128,
+      "sha256": "526b6661e69716f0d5cfc1b06531f5db71d6c8eceeeb0f9336458195fd3fe0ee"
+     }
+    ],
+    "intentos": [
+     {
+      "va": 1136032360,
+      "pa": 2209774184,
+      "cpu": null,
+      "segundos": 8.43,
+      "bytes": "70b5",
+      "puesto": "fee7"
+     },
+     {
+      "va": 1132581640,
+      "pa": 2206323464,
+      "cpu": null,
+      "segundos": 8.43,
+      "bytes": "4af3",
+      "puesto": "fee7"
+     },
+     {
+      "va": 1132581746,
+      "pa": 2206323570,
+      "cpu": null,
+      "segundos": 8.43,
+      "bytes": "9af3",
+      "puesto": "fee7"
+     },
+     {
+      "va": 1136032360,
+      "pa": 2209774184,
+      "cpu": 0,
+      "segundos": 0.61,
+      "bytes": "70b5",
+      "puesto": "fee7"
+     }
+    ],
+    "bytes_no_cero": 1202
+   },
+   "bancos_isp": {
+    "bancos": [
+     {
+      "pa": "0xF3017000",
+      "desplazamiento": "0x17000",
+      "n": 300,
+      "palabras": 75,
+      "bytes_no_cero": 223,
+      "sha256": "255d2dad4f641014f396d17823a38e8aced5efd3df905f6767f9adaf15d3c5ed",
+      "hex": "3e142b0026192600041924006c0f27005a0a25003f7a36002a082a00020a1c007b5d3c005c702c003a742d00127c0b006b0002003f5618005f562a0001771c006a1b0500402b1300677325004d5737006971190053771a00407522004a5f2500455332003e291d00193a14007f3f180058311d0049221a003f101800261c20007d01110055142a00400a0c003f062a0016031f00037b1d0079037800401861000a6f12005f7a15006a6e1b006a7011004068250069671900515617004b4b05005a4b1400414b2d003f3a0900323f7d00133f76004e3f0400413610003f2d030036337100023c7a00403b0a00402a0b003f1003003f2072007503750040687900400c00000d6d10007e7108006d5a1100455d0c0040680f0071661500676015005e5713004e55140040561a00",
+      "xp_igual": true,
+      "xp_palabras": 75
+     },
+     {
+      "pa": "0xF3017200",
+      "desplazamiento": "0x17200",
+      "n": 240,
+      "palabras": 60,
+      "bytes_no_cero": 179,
+      "sha256": "b4154aa1a7e4c57d3335cab058390326c92fb675b01fb5112df9d9d2c659c2c3",
+      "hex": "38162a00141b240078142500610b26003d7635000e07190078712e00696536002e762800400b15003f136a000c5d2900757f1800582e01004e131d005b5e340062731800447a210042701c0049582c0039301d000d3f2100762c16004d291b003f122d00011b1900781f0300400623003f7c32007f0311001073210053067200727b09005e6e2a0069661a0050701000606119004748160058490a00494a1f003d3e05002f3f7c00643f7500443d0e003f3578003f3f71005e017c0040310b003f0b7e002a050000490a7500400c7c0006730a007a6a150056590a00416609006c641500625b15005754120044561600",
+      "xp_igual": true,
+      "xp_palabras": 60
+     },
+     {
+      "pa": "0xF3017300",
+      "desplazamiento": "0x17300",
+      "n": 240,
+      "palabras": 60,
+      "bytes_no_cero": 178,
+      "sha256": "6dab500f41689243c9cfe865b2b63ad3a6d587c12fdd1fd6f7d8efca9698f5cb",
+      "hex": "3f0b2f00291227000212240070012d005b0028003f72350038011000117d1e003f403f005e6031001d772100730b09005b2906007d7220005a58320070741a005c0a120040162700506f2700475336003f2a1a00023d120078172000403f1e00441c19003f0f2000290c1b00021531007178260040146d00356e2100737d03007f78210062781b00400d7e0070671900454d1f004e5a06005d560d0040403f003f360600353b7b00133f6d00493f000040320e003f1f04003f276e0002167900403f0400401e04002c7b080017647c00786f73004076730040790800796813006d641300645912004c581000405b1700",
+      "xp_igual": true,
+      "xp_palabras": 60
+     },
+     {
+      "pa": "0xF3017400",
+      "desplazamiento": "0x17400",
+      "n": 192,
+      "palabras": 48,
+      "bytes_no_cero": 141,
+      "sha256": "6e81ccdd695b2e8f1bdcf9891da6bd0274d77d7e49c18f1700e22bff88da5c5c",
+      "hex": "3c0c2e00141323007907290064002a003d703000007a5e0060403f0004563f000f7d1a005c32080003041f006e6026006879180056221100430417004d5b31003f3b2900093f31007d750e0040271b003f052600000e0f0076062f005a0a0400167312006e791600727b1800487d1200595723004052170067481d0043491f003e3d7f003f3f7400593f7500423a0c003f277d003f2b74005d2370004024040020700a00747273004e765b004078040073681300695f150059551000425a1200",
+      "xp_igual": true,
+      "xp_palabras": 48
+     },
+     {
+      "pa": "0xF3017500",
+      "desplazamiento": "0x17500",
+      "n": 200,
+      "palabras": 50,
+      "bytes_no_cero": 149,
+      "sha256": "b3a07b3003d74194a0f2510d375e2746f7e27d69b55f4b10cf04e47dc52ce878",
+      "hex": "3e1b27002423230001252200661b2300541321003f7838002a1138006b37120074453f0044732a003c723400297525007f02150024066f004550250002721d00450a220046257a007502170040553f00686c19005064170045617f0055541b00414e32003f340f00213f0800043f0c00513f0e00422f14003f2f0000253571007d0c0c005d2c080040210d003f1b790027041500027c1600517c7c00400e7800026015006b030b000748270055561200406515006d6516005f5e17005a5312005052150040522000",
+      "xp_igual": true,
+      "xp_palabras": 50
+     },
+     {
+      "pa": "0xF3017600",
+      "desplazamiento": "0x17600",
+      "n": 160,
+      "palabras": 40,
+      "bytes_no_cero": 120,
+      "sha256": "48217f3b7b5d739509d76050fa1a33a5a46b6a600578534379ad996f2faee01a",
+      "hex": "391e270012262300762021005a1522003f533f0007762500700b28005f5f32003f6e3f0069080f00227014007f757e006872240040180c0072071300565f3f00606b190053637900405508004b4e29003b3b0b001f3f02006a3f0a00463713003f3e62000c2d0a0075170100400919003f0b0a000d010e006e7d210041146600697b0a000b6637006a4b190040697b00676317005b5716005750130044521a00",
+      "xp_igual": true,
+      "xp_palabras": 40
+     },
+     {
+      "pa": "0xF3017700",
+      "desplazamiento": "0x17700",
+      "n": 160,
+      "palabras": 40,
+      "bytes_no_cero": 119,
+      "sha256": "446508c14dc4c9d11558f8772012762fbd8f6db4ea4b4b8fc23b3a14617be446",
+      "hex": "3f112d0027212300761a2a006f112600510923003f703a003f79370004013700125f2e004069280024732100590b11006d0c15000509190042483f006f6f1b00547d1700400e7a005b68260040473f003f350900203f68007e3f11005c3d0700412b13003f2b7d001c1e7700031514004a1b1b00401700003f730d0076770500107016004378020040790a00746616005e5e1c006750120053500f0040542000",
+      "xp_igual": true,
+      "xp_palabras": 40
+     },
+     {
+      "pa": "0xF3017800",
+      "desplazamiento": "0x17800",
+      "n": 128,
+      "palabras": 32,
+      "bytes_no_cero": 96,
+      "sha256": "ea205a5c05e175fd1df0c16dc3ff84b845ceece324800a3fa6fa47f67a67e8d1",
+      "hex": "3f153200141f2d0005181f005d0c23003f593f00027f12000e5b3e007067240016780f00401916007f0d12005b6928005f721f004a0608004b78100047503b003f3f7a00163f090068300900402d17003f267300071008006719120040080100236e0f0004730c006c730900406f16006663190060581f0060471a0042521800",
+      "xp_igual": true,
+      "xp_palabras": 32
+     }
+    ],
+    "bytes_no_cero": 1205,
+    "implementada": true,
+    "sonda_gamma": {
+     "pa": "0xF3015300",
+     "n": 96,
+     "palabras_no_cero": 96,
+     "primeras": [
+      10,
+      21,
+      31,
+      46,
+      62,
+      79,
+      95,
+      110
+     ],
+     "ultimas": [
+      1023,
+      1023,
+      1023,
+      1023
+     ]
+    },
+    "segundos": 4.93,
+    "igual_al_esperado": true
+   },
+   "bancos_isp_repetida": {
+    "implementada": true,
+    "bytes_no_cero": 1205,
+    "sha256": "58448c4b840383064d1d033fd34448d470a206fb3ca347f166d4bd3914e05bfa",
+    "bancos": [
+     "255d2dad4f641014f396d17823a38e8aced5efd3df905f6767f9adaf15d3c5ed",
+     "b4154aa1a7e4c57d3335cab058390326c92fb675b01fb5112df9d9d2c659c2c3",
+     "6dab500f41689243c9cfe865b2b63ad3a6d587c12fdd1fd6f7d8efca9698f5cb",
+     "6e81ccdd695b2e8f1bdcf9891da6bd0274d77d7e49c18f1700e22bff88da5c5c",
+     "b3a07b3003d74194a0f2510d375e2746f7e27d69b55f4b10cf04e47dc52ce878",
+     "48217f3b7b5d739509d76050fa1a33a5a46b6a600578534379ad996f2faee01a",
+     "446508c14dc4c9d11558f8772012762fbd8f6db4ea4b4b8fc23b3a14617be446",
+     "ea205a5c05e175fd1df0c16dc3ff84b845ceece324800a3fa6fa47f67a67e8d1"
+    ],
+    "igual_a_la_primera": true
+   },
+   "palabras": {
+    "origen": "isp",
+    "n": 405,
+    "sha256_654": "58448c4b840383064d1d033fd34448d470a206fb3ca347f166d4bd3914e05bfa",
+    "sha256_21": "1d052abcaedec5e2f95957dae4dbc3126abb80ce4fb462751e113b7f5366eb2e",
+    "primeros": [
+     [
+      43,
+      20,
+      62
+     ],
+     [
+      42,
+      22,
+      56
+     ],
+     [
+      38,
+      25,
+      38
+     ],
+     [
+      36,
+      27,
+      20
+     ],
+     [
+      36,
+      25,
+      4
+     ],
+     [
+      37,
+      20,
+      120
+     ]
+    ],
+    "signo_primeros": [
+     [
+      43,
+      20,
+      62
+     ],
+     [
+      42,
+      22,
+      56
+     ],
+     [
+      38,
+      25,
+      38
+     ],
+     [
+      36,
+      27,
+      20
+     ],
+     [
+      36,
+      25,
+      4
+     ],
+     [
+      37,
+      20,
+      -8
+     ]
+    ],
+    "no_cero": 405,
+    "bancos_de_nodo": [
+     75,
+     60,
+     60,
+     48,
+     50,
+     40,
+     40,
+     32
+    ],
+    "datos": "b'>\\xca\\ngQ\\x992&\\xca\\x86D\\xc8\\x90\\xf0\\x94\\x12\\xfbq\\n/LZE\\xe9\\xb7x\\xf1\\x18\\xae\\x94\\xe4D\\x99\\x8c\\x04\\x12R\\xfe\\x90\\x82\\x07Zd\\x80j\\x0b@\\xfd\\xf4\\xb6\\x9e\\xbd\\xa6B\\xa8\\x1c\\x87\\x8c@\\xc1\\xc1\\xc7]\\xfb./]\\xb6q\\xe1\\xac\\x9f\\xbc\\xd6\\x83\\xc3p\\x01\\x08@\\xef\\x8d\\xf4=`\\xe0\\xef\\x07\\xfc\\x11\\xac?/8\\xa6\\xa3\\xb7\\\\v\\x94\\x84\\xbf\\x00.*k\\x80\\xe07Q\\xff\\xac\\x18F7\\xf5\\xb5\\xaa:\\xf7\\xd0\\xa3\\xaf\\x99/\\x12\\\\\\x19b\\x9b2\\x0c\\x08\\x9f\\xbe\\x1c\\xe4\\x06\\x9b\\xb4XY\\xe0\\xce\\xa9\\xff1\\xeaM\\x01\\xeb\\n\\x00W\\x13\\xe7\\xa4s\\x9e\\x97\\xb6^Z\\xf3z\\x83\\xd35\\xe8<\\x86\\xab\\x90XE\\x11\\xa0\\xe54$\\\\\\xa0\\xefSs\\x1b;Nm\\xe9xF<\\xc7L\\xef\\x1a\\xa2>\\x04\\xac\\x8b\\x84p\\x8e\\xf2[JbY\\xc5\\xa9\\xcc\\xb79\\xe5<\\'\\xd2h$1\\x8d\\x02%\\x91\\x1d\\x142oF\\xda\\x8a\\x88:\\t\\xfd\"\\xad_Ev\\n\\x8d(\\x9f\\x96]\\xa3*`>\\xef\\x88\\xa9\\xcb\\x18E\\x13\\xa3\\x1f\\x1e\\xf7\\x9b\\xfeT\\x11\\xdc\\xc1^Z\\xdf$\\xf0\\x05\\x8a^\\xfc}\\xbf2\\xe2\\\\\\xf5\\x83\\xeb~\\xd9\\xdf/\\x7f\\x13\\xfc%\\x84\\xc0\\xcd\\xb1\\xf5I\\xbe.\\xf8\\x99\\x04L\\xa3xr\\xda\\xcf\\xfdK\\xd5Ki\\xc4\\xe3/\\xa8\\x88\\xe0\\x14\\x92\\xe1\\xfd\\xaf\\xfb\\x8b\\xd0\\x12i\\x1e\\xb2\\xe0\\x1f\\xd9E\\x04\\x98\\xb1\\xb4\\x19\\x95\\x7fCRHd\\xb6i\\x94\\x10\\xf9\\x13\\xc8;h9\\xa9\\xa8\\x10\\x011\\x0ccI/?L\\xea\\x82\\x8b\\xf5\\xfb\\x03V\\x7f\\xef\\xf7\\xe6+\\xffP\\xfb\\x17\\xa5\\x01\\x01t\\xe8\\x97x\\xc8\\x16m:Bw\\xc0\\xe3\\x0f\\xcd\\xce\\x80\\xd7\\x19(\\xf92\\x1d\\xe7\\x8b\\xe1?\\xb0\\x8a\\xa8R7Kg*\\xe8\\x94\\xf9R\\x9d\\x1c\\xac\\x93\\xd1Q\\x1a\\xbf\\xd0\\xff\\x87\\xb1\\xb3,\\xd8X\\xa7\\x99\\xda$E\\x9a\\x9fJ\\xf3\\xdb\\xa5\\x04=I\\xe2\\x17\\xc3_@\\xfd\\xba\\x03\\xf8\\xf3\\x00O\\x1b\"\\'\\xf3\\x83`~\\x92\\x96\\x89\\x03\\nl2\\xfd@\\x04\\xff\\x19T)*\\xa0a\\x04T0~\\x0f\\xd0\\xaf`J16\\x00\\xc7CP\\x89\\xd9\\r\\xaf8\\xde\\xa4U\\x10\\x80\\x94\\xf6\\xcf\\xa0\\xfa\\xf1e\\x96\\xc1\\xe7?\\x88\\x0c\\xf6\\x1d\\xc8<\\x94\\x1f\\xe0\\xa7\\x069\\x10\\x13\\xae\\xb9C\\x96\\xb9d\\xde\\x1f\\xb8\\xf3\\x96?>$\\xdfc\\xc4\\xf8\\r\\xb2/\\x016\\xfc\\x8a\\xb7D\\xbeO|\\xf5\\x15\\xaf[\\xa5vo\\xd2f\\x8d\\x1a\\x1e\\x81\\xc2!@t\\t~\\xced\\xaf\\xa3b\\xf3\\x03\\x94^\\x9cZ\\xc3\\x19\\xd9\\xe9Z\\x1b\\xc3\\xe4\\x07\\x08\\xfc\\xa5\\xcf\\x19p8\\x13\\xb5^\\x8eH\\xcbrY\\xc0&\\x15\\xda%%\\xa9\\xfc\\x04\\x97\\xad\\x1f\\xed\\xb1\\xdb-B?\\xc4\\xe7\\' \\xfc\\x18\\xea\\x9f\"\\xfas\\x18o\\x13\\xe1\\x8b\\xf2\\xab%~?=\\xe8\\x87\\xb6\\xfc\\x12\\xfe_\\x04\\rKp{\\x07`\\xeb\\x12\\\\M~/\\xc0\\xcf\\'.\\xd5\\xe2\\x8c\\x96\\xa2\\xcf`\\xd4/\\x81.\\x0b\\x01Ld\\x80\\xa1\\xc6o\\xd5\\xff\\x99\\xe6\\x1c\\xcf\\xfd\\x00A\\x0c*\\x94sF\\xa2\\xdcl\\x80\\x88\\x00\\xf0\\x02\\xf8m\\xf2\\xbf\\x85\\xe2D\\xa84\\x02\\x0e\\x01\\xdf\\xe2\\xee\\x87\\xa2|~\\x90b\\x06:\\xf0\\xbfyc\\xe4~\\xd8\\xef\\x05\\xc2\\x9c\\x01\\x81[\\xd8\\xf3\\xc4\\x10/\\x00\\xbe-\\xc0\\xbcB\\x00\\xae\\xa4\\xf7\\x8a\\xf5`\\xb10\\xdf\\x0e\\xc8\\x93z\\x99\\xa9Z%\\xc0\\xf4\\x1eX\\xae\\xd0\\xcd\\x16\\xf38\\xe3\\xf5r\\xc0\\xd8\\xcf\\x19*\\x01\\x1f5S\\xe8C(\\xc5\\x00\\xa9\\xa0v\\xd9r\\x1e_\\xbe\\xde\\xcb\\xf6j\\xd1N%W\\xe8\\x04*\\xad\\x10\\xa5\\x1a\\xa0\\x14\\xf4\\xd3%z\\xbe\\x82\\xec\\xd7\\x7f\\xfd\\xf8\\x93\\x9f\\x9d\\xfc\\xab;\\x7f\\x04b\\xcf\\x11\\xb4A~6\\x83\\xaf\\xf7\\xaf\\xed\\xf6\\xbf\\x1f}\\xf2kg\\x7f\\xf5\\xe4\\x0f \\xd41\\x802\\xc7\\xaf5\\xf8\\xd5\\xf0\\xb6Y\\xfc\\xf7\\x8b\\x0bxzo\\x80\\x0f\\xdc)\\x80\\xb1\\x05P\\xb5\\xf8}\\x08\\xbfS\\xffwr\\xffVt\\x81%\\xdf\\x1d\\xc1\\x81?\\x02\\x90D\\x00z\\x08?\\xc8\\xe0\\xb7\\xf0\\xff@rU\\x01P\\x1f\\xd4\\x93\\x8a:\\x10\\x9d\\x072\\xf8@\\x06\\x80\\xb5G\\x80\\xe0\\x8a\\x0b\\x99O\\x97\\xcf\\xf1\\xef\\xb9\\xd3\\xbe\\x05\\xda\\xe7@<\\x01\\x98G4\\xda\\x10\\xc3\\\\\\xe1\\x8f#\\xf4\\xeaJ[\\x1b\\xb1f\\x15\\xc5.#hN\\x00\\xd1\\x8f<z2GO\\xda\\xe4I\\xfa[!g%\\xd9*\\x84\\x89\\x85\\x08\\xb5\\x12\\xe0\\xf6\\x127W\\xd8\\xe4\\xca\\x19\\\\\\x11o+\\xde\\xeb\\xe4J\\x958\\xab\\x14\\xa2\\xd5\\x02\\xb4j\\x00'"
+   },
+   "comparacion": {
+    "bancos_isp_vs_modelo": {
+     "igual": true,
+     "bytes": 1620,
+     "n_bytes_distintos": 0,
+     "primeros_distintos": [],
+     "sha256_fuente": "58448c4b840383064d1d033fd34448d470a206fb3ca347f166d4bd3914e05bfa",
+     "sha256_esperado": "58448c4b840383064d1d033fd34448d470a206fb3ca347f166d4bd3914e05bfa",
+     "diagnostico": []
+    },
+    "bancos_fuente_vs_modelo": {
+     "igual": false,
+     "bytes": 1620,
+     "n_bytes_distintos": 1141,
+     "primeros_distintos": [
+      "0x000",
+      "0x001",
+      "0x002",
+      "0x004",
+      "0x005",
+      "0x006",
+      "0x008",
+      "0x009",
+      "0x00a",
+      "0x00d",
+      "0x00e",
+      "0x010"
+     ],
+     "sha256_fuente": "472e1ea56f4ce15d537965a8486fdf60f3996fbf34c4a03615689bdc2cbd1e25",
+     "sha256_esperado": "58448c4b840383064d1d033fd34448d470a206fb3ca347f166d4bd3914e05bfa",
+     "diagnostico": [
+      {
+       "diferencia": "orden de bancos",
+       "aplica": false,
+       "detalle": "el contenido no es el mismo conjunto de palabras"
+      },
+      {
+       "diferencia": "signo (magnitud y signo)",
+       "aplica": false
+      },
+      {
+       "diferencia": "escala",
+       "aplica": false
+      },
+      {
+       "diferencia": "orden de componentes en la palabra",
+       "aplica": false
+      },
+      {
+       "diferencia": "7 bits frente a 8",
+       "aplica": false,
+       "detalle": "0 palabras con el byte +3 distinto de 0"
+      },
+      {
+       "diferencia": "extremo de la palabra (endianness)",
+       "aplica": false
+      }
+     ]
+    },
+    "fuente_corresponde_a": "el look de prueba 1 (kodak_ektachrome_100)",
+    "empaqueta_hw": {
+     "igual": true,
+     "bytes": 1620,
+     "n_bytes_distintos": 0,
+     "primeros_distintos": [],
+     "sha256_fuente": "58448c4b840383064d1d033fd34448d470a206fb3ca347f166d4bd3914e05bfa",
+     "sha256_esperado": "58448c4b840383064d1d033fd34448d470a206fb3ca347f166d4bd3914e05bfa",
+     "diagnostico": [],
+     "de": "bancos del ISP (el modelo los devuelve)",
+     "sha256_21": "1d052abcaedec5e2f95957dae4dbc3126abb80ce4fb462751e113b7f5366eb2e"
+    },
+    "blob_vs_esperado": {
+     "igual": false,
+     "tabla_igual": true,
+     "t_igual": true,
+     "n_looks_blob": 70,
+     "n_looks_catalogo": 69,
+     "cabecera_igual": false
+    },
+    "tabla_del_blob_vs_21bits_del_isp": {
+     "igual": true,
+     "bytes_blob": 1064,
+     "bytes_21": 1064
+    },
+    "curva_t_vs_blob": {
+     "usa_T_en_el_blob": false,
+     "igual": null,
+     "nota": "el look no lleva T: el invitado deja la identidad de fábrica",
+     "identidad_de_fabrica": false
+    },
+    "coincide_modelo": true,
+    "veredicto": "SÍ: lo que el firmware deja en el ISP es, byte a byte, el búfer del modelo (`cube_a6000.empaqueta_hw`), y el blob del Backup es su empaquetado a 21 bits"
+   },
+   "veredicto": "SÍ: lo que el firmware deja en el ISP es, byte a byte, el búfer del modelo (`cube_a6000.empaqueta_hw`), y el blob del Backup es su empaquetado a 21 bits",
+   "evidencia": {
+    "carpeta": "reports/evidence/isp-film-20261211/look-42",
+    "ficheros": {
+     "654_isp.bin": {
+      "bytes": 1620,
+      "sha256": "58448c4b840383064d1d033fd34448d470a206fb3ca347f166d4bd3914e05bfa"
+     },
+     "654_fuente.bin": {
+      "bytes": 1620,
+      "sha256": "472e1ea56f4ce15d537965a8486fdf60f3996fbf34c4a03615689bdc2cbd1e25"
+     },
+     "654_usado.bin": {
+      "bytes": 1620,
+      "sha256": "58448c4b840383064d1d033fd34448d470a206fb3ca347f166d4bd3914e05bfa"
+     },
+     "21bits.bin": {
+      "bytes": 1064,
+      "sha256": "1d052abcaedec5e2f95957dae4dbc3126abb80ce4fb462751e113b7f5366eb2e"
+     },
+     "curva_T.bin": {
+      "bytes": 2048,
+      "sha256": "c4f0b81e5da6fe4c38bb5326ac7a8bf591c8a4fba28044d3e05d7aeab6b8e33c"
+     }
+    }
+   }
+  },
+  {
+   "que": "lo que el firmware programa en el ISP (LUT 5×9×9 + curva T) y su comparación con el modelo",
+   "look": 0,
+   "nombre": null,
+   "npz": "analysis/lut/of6k/looks-todos.npz",
+   "ahora": "2026-12-11T01:52:28",
+   "isp": "0xF3000000",
+   "tam": "0x654",
+   "bancos_declarados": [
+    {
+     "desplazamiento": "0x17000",
+     "pa": "0xF3017000",
+     "n": 300,
+     "palabras": 75
+    },
+    {
+     "desplazamiento": "0x17200",
+     "pa": "0xF3017200",
+     "n": 240,
+     "palabras": 60
+    },
+    {
+     "desplazamiento": "0x17300",
+     "pa": "0xF3017300",
+     "n": 240,
+     "palabras": 60
+    },
+    {
+     "desplazamiento": "0x17400",
+     "pa": "0xF3017400",
+     "n": 192,
+     "palabras": 48
+    },
+    {
+     "desplazamiento": "0x17500",
+     "pa": "0xF3017500",
+     "n": 200,
+     "palabras": 50
+    },
+    {
+     "desplazamiento": "0x17600",
+     "pa": "0xF3017600",
+     "n": 160,
+     "palabras": 40
+    },
+    {
+     "desplazamiento": "0x17700",
+     "pa": "0xF3017700",
+     "n": 160,
+     "palabras": 40
+    },
+    {
+     "desplazamiento": "0x17800",
+     "pa": "0xF3017800",
+     "n": 128,
+     "palabras": 32
+    }
+   ],
+   "tiempos": {
+    "ajuste_s": 1.02,
+    "leer_curva_s": 0.0,
+    "punto_escritura_s": 25.29,
+    "leer_isp_s": 0.01,
+    "total_s": 30.33
+   },
+   "ajuste": {
+    "id": "0x1070219",
+    "orden": "qom-set /machine backup 1070219=00",
+    "ok": true,
+    "antes": "2a",
+    "despues": "00",
+    "escrituras": 1,
+    "segundos": 1.02,
+    "cabecera": "46494c4d01004600",
+    "bytes": 16384,
+    "sha256": "bc637581315bb8722677b4c37ae459d5e4977a9bea84ab323fb1da867d576ad9",
+    "esperado_sha256": "c19a87a04a70244015d6dda8aed18fdde45b197bb57d1374df8df2a5274e6d1c",
+    "igual_al_esperado": false,
+    "blob_ok": true,
+    "n_looks_blob": 70,
+    "n_looks_catalogo": 69,
+    "cabecera_igual": false
+   },
+   "curva_t": {
+    "ranura": "0x440013EC",
+    "ranura_pa": "0x840013EC",
+    "puntero": "0x43BFAF2A",
+    "traduccion": [
+     "PA = VA + 0x40000000 (199/203)",
+     "PA = VA + 0x40000000 (199/203)"
+    ],
+    "pa": "0x83BFAF2A",
+    "bytes": 2048,
+    "sha256": "c4f0b81e5da6fe4c38bb5326ac7a8bf591c8a4fba28044d3e05d7aeab6b8e33c",
+    "n": 1024,
+    "primeros": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7
+    ],
+    "ultimos": [
+     1020,
+     1021,
+     1022,
+     1023
+    ],
+    "min": 0,
+    "max": 1023,
+    "monotona": true,
+    "es_la_identidad_de_fabrica": false
+   },
+   "bancos_fuente": {
+    "punto": null,
+    "motivo": "no se cazó ninguna CPU en los puntos de congelación (¿no ha corrido la ruta de la LUT?)",
+    "intentos": [
+     {
+      "va": 1136032360,
+      "pa": 2209774184,
+      "cpu": null,
+      "segundos": 8.43,
+      "bytes": "70b5",
+      "puesto": "fee7"
+     },
+     {
+      "va": 1132581640,
+      "pa": 2206323464,
+      "cpu": null,
+      "segundos": 8.43,
+      "bytes": "4af3",
+      "puesto": "fee7"
+     },
+     {
+      "va": 1132581746,
+      "pa": 2206323570,
+      "cpu": null,
+      "segundos": 8.42,
+      "bytes": "9af3",
+      "puesto": "fee7"
+     }
+    ],
+    "bytes": 0,
+    "sha256": null,
+    "bytes_no_cero": 0
+   },
+   "bancos_isp": {
+    "bancos": [
+     {
+      "pa": "0xF3017000",
+      "desplazamiento": "0x17000",
+      "n": 300,
+      "palabras": 75,
+      "bytes_no_cero": 98,
+      "sha256": "d8412709971aa4cbf749b9c8871be26fc2ffbde10ad07fd7742f2f4a308684a7",
+      "hex": "00000000000000000000000000000000760a1000000000000000000000000000000000007d0303000100010000000000000000000000000079000800017f010000000000000000000000000077790b00057c0600037d7e00007c7e007d7c7e0075750a0000000000000000000000000000000000790703000000000000000000000000000000000077077700000000000000000000000000000000007700770000000000000000000000000000000000797a7800047d7e000678770000767500797675007676750000000000000000000000000000000000710f6d000000000000000000000000007709790049244a0001000000010000000000000065006c0049004a00027f7f00057b7b00007373007373730055645300087874000e6d650000685f0070685f0068686000",
+      "xp_igual": true,
+      "xp_palabras": 75
+     },
+     {
+      "pa": "0xF3017200",
+      "desplazamiento": "0x17200",
+      "n": 240,
+      "palabras": 60,
+      "bytes_no_cero": 76,
+      "sha256": "0b1c25ea170b98185f4dfd543b8dda65349045108b26ab8a015c31283f72c6b5",
+      "hex": "0000000001000000000000007f010100000000000100000000000000000000000000000001000000000000000000000001000100010000000000000000000000047c0300027d7e007e7c7e007a79040000000000010000000000000000000000000000000100000000000000000000000000000001000000000000000000000000000000010000000000000000000000057a7a00057775007b767500777675000000000001000000000000007f027f000000000001000000000100005d1b5f0001000000010000007100780058005c00027e7e0007767600787373006a6e69000d726c000a6a610076685f006b685f00",
+      "xp_igual": true,
+      "xp_palabras": 60
+     },
+     {
+      "pa": "0xF3017300",
+      "desplazamiento": "0x17300",
+      "n": 240,
+      "palabras": 60,
+      "bytes_no_cero": 80,
+      "sha256": "4d883b81cd6406d7a5e6d8582500e3b29bb7c3f9258cbb18ad20de01bd7b366a",
+      "hex": "00000000000000000000000000000000720d1200000100000001000000010000000100007b03060001000100000000000000000000000000787c0a00027e030000000000000000000000000078790a000000000000000000000000000000000078077800000100000001000000010000000100007705770000000000000000000000000000000000777c7700010001000000000000000000000000007a7b7a000000000000000000000000007f0100005525530000010000000100000001000065106c0049144a00017f7f00027f000000797b006d7571004a6d4b00047d7c000a747100006e6900716e690066696100",
+      "xp_igual": true,
+      "xp_palabras": 60
+     },
+     {
+      "pa": "0xF3017400",
+      "desplazamiento": "0x17400",
+      "n": 192,
+      "palabras": 48,
+      "bytes_no_cero": 61,
+      "sha256": "591e5d2188cc11d19ce5f09749fe06faa1fe15872145b96d0ed7d2f9f836dd27",
+      "hex": "0000000001000000000000007b0507000001000001010000000100000001000000000000010000000000000000000000027f020001000000000000007e7e020000000000010000000000000000000000000100000101000000010000000100000000000001000000000000000000000000000000010000000000000000000000000000000100000000000000740c730000010000010100007b067d0058125c00017f0000037d7e0079797b005c705e00077a780008706c00776e69006e6e6900",
+      "xp_igual": true,
+      "xp_palabras": 48
+     },
+     {
+      "pa": "0xF3017500",
+      "desplazamiento": "0x17500",
+      "n": 200,
+      "palabras": 50,
+      "bytes_no_cero": 55,
+      "sha256": "5008dee336d6eb7e4c5e95e234a52cc2670397c68dd6eb106b3bca7446062083",
+      "hex": "00000000000000000000000000000000760a1000000000000000000000000000000000007d0303000100010000000000000000000000000079000800017f010000000000000000000000000077790b00057c0600037d7e00007c7e007d7c7e0075750a0000000000000000000000000000000000770975000000000000000000000000000000000065135e000000000000000000000000000000000065005e00000000000000000000000000000000006a716300067b78000a736d00007069007570690070706900",
+      "xp_igual": true,
+      "xp_palabras": 50
+     },
+     {
+      "pa": "0xF3017600",
+      "desplazamiento": "0x17600",
+      "n": 160,
+      "palabras": 40,
+      "bytes_no_cero": 45,
+      "sha256": "a9f061d4bfa5ccf95777e32c92df4c654d8691d4507a0c7e21a5f2ca34c31d05",
+      "hex": "0000000001000000000000007f010100000000000100000000000000000000000000000001000000000000000000000001000100010000000000000000000000047c0300027d7e007e7c7e007a7904000000000001000000000000000000000000000000010000000000000078077500000000000100000000000000770074000000000001000000000000007a7b78000977720007716a007970690072706800",
+      "xp_igual": true,
+      "xp_palabras": 40
+     },
+     {
+      "pa": "0xF3017700",
+      "desplazamiento": "0x17700",
+      "n": 160,
+      "palabras": 40,
+      "bytes_no_cero": 48,
+      "sha256": "8fe6190db1b5cec36d78b5f0d6f265503ad67c3e229a60a6d8c55c943446781f",
+      "hex": "00000000000000000000000000000000720d1200000100000001000000010000000100007b03060001000100000000000000000000000000787c0a00027e030000000000000000000000000078790a00000000000000000000000000000000006a14630000010000000100000001000000010000650c5e000000000000000000000000000000000065755f00017f7e00057b7900007874007978740071736c00",
+      "xp_igual": true,
+      "xp_palabras": 40
+     },
+     {
+      "pa": "0xF3017800",
+      "desplazamiento": "0x17800",
+      "n": 128,
+      "palabras": 32,
+      "bytes_no_cero": 44,
+      "sha256": "3f151c52e1ad57b09013587281cc8ada7878a59d3465e83cdf9b79870cdb6b32",
+      "hex": "0000000001000000000000007b0507000001000001010000000100000001000000000000010000000000000000000000027f020001000000000000007e7e02000000000001000000000000007d037c0000010000010100000001000077057400000000000100000000000000787c7500037d7c00047975007c78740078787400",
+      "xp_igual": true,
+      "xp_palabras": 32
+     }
+    ],
+    "bytes_no_cero": 507,
+    "implementada": true,
+    "sonda_gamma": {
+     "pa": "0xF3015300",
+     "n": 96,
+     "palabras_no_cero": 96,
+     "primeras": [
+      10,
+      21,
+      31,
+      46,
+      62,
+      79,
+      95,
+      110
+     ],
+     "ultimas": [
+      1023,
+      1023,
+      1023,
+      1023
+     ]
+    },
+    "segundos": 0.01,
+    "igual_al_esperado": null
+   },
+   "palabras": {
+    "origen": "isp",
+    "n": 405,
+    "sha256_654": "ef1578b1b2932e6fe2d4cb068a18c9a701b114e15cb0bbb898bd6eb8318481b2",
+    "sha256_21": "7ead531bcfa10b4419a2264da884f1dd9ccbf2a8bd93e7efa4c2dd97a7789589",
+    "primeros": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      1
+     ],
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0
+     ]
+    ],
+    "signo_primeros": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      1
+     ],
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0
+     ]
+    ],
+    "no_cero": 224,
+    "bancos_de_nodo": [
+     75,
+     60,
+     60,
+     48,
+     50,
+     40,
+     40,
+     32
+    ],
+    "datos": "b'\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x80\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\xf8\\x07\\x02v\\x05\\x04\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x10\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\xfb\\xc2A\\xde\\x90\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x02\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\xf4\\x07\\x03@\\x00\\x00\\x08\\x00\\x00\\x01@ \\x00\\x00\\x04\\x00\\x80\\x00\\x00\\x10\\x00\\x00\\x02\\x80\\xfd\\xc0\\x10\\x00\\x04\\x00\\x00\\x00\\x00\\x00\\x08\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x90\\x07 \\x02\\x80\\x00\\x00\\x00\\x00\\x00\\x00\\x01\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\xf0|E\\xe0\\x1f\\x08\\x00\\x02\\x00\\x00 \\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\xc0=\\xbf\\x10\\xf8\\x07\\x82\\xbf\\x00\\x00\\x00\\x04\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x80\\xdf/\\xc0\\xe7\\x15\\x05\\xbe\\x81\\xc0\\x1f\\x0c\\xfa~A\\xdf\\x0f\\xe0\\xfb\\xfd|\\x7f\\x9f\\xef\\xd7\\xe7\\t\\xf5\\xba\\x02\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x10\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\xff@\\xc0\\xae\\x80\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x02\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00`_8\\xc8\\x1b\\x12\\x00\\x00\\x00\\x00\\x00\\x00\\x00@\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x80\\xfe`\\x00\\x08\\x00\\x00\\x01\\x00 \\x00\\x08\\x04\\x00\\x80\\x00\\x00\\x10\\x00\\x00\\x02\\x00@\\x00\\xb0\\x1f\\x18\\x02\\x80\\x00\\x00\\x00\\x00\\x00\\x00\\x01\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\xf2\\x00D\\x00\\x10\\x00\\x00\\x00\\x00\\x00 \\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x9e\\xaf\\x08\\xfc\\x03\\x01@\\x00\\x00\\x00\\x04\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\xb8\\xe7\\x17\\x02\\xff@\\xf0\\x17\\x00\\x00\\x80\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\xf0\\xfb\\x05\\xf8\\xbc\\xa2\\xc07\\x10\\xf8\\x83A\\xdf/\\xe8\\xfb\\x01|\\xbf\\x9f\\xef\\xef\\xf3\\xfd\\xfa<\\xa1^W\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x02\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\xe4\\x0f\\x03\\x00\\x00\\x00\\x00\\x00\\x00\\x00@\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\xfc\\x01\\x0f\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x08\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00p?\\xdc\\x01\\x01\\x00 \\x00\\x00\\x04\\x00\\x81\\x00\\x00\\x10\\x00\\x00\\x02\\x00@\\x00\\x00\\x08\\x00\\xee\\x85;\\x00\\x00\\x00\\x00\\x00\\x00\\x00 \\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\xc0\\x1dp\\x07\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x04\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\xb8\\xf3\\xef\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x80\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00y=>\\x00\\x08\\x00\\x00\\x00\\x00\\x00\\x10\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00@\\xbf\\xd7\\x13\\xfa\\xfe\\x82^o\\xc0\\xdf\\x0b\\xf7:\\xc0^\\xdf\\xdb\\xeby{\\xfdn\\xaf\\xdb\\xedu\\x00\\x00\\x00\\x00\\x00\\x00\\x00@\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x80{\\xa2\\x0e\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x08\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x80\\xfe\\x80\\xaf\\xa6\\x8c\\x01\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x01\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x80?\\xd4\\xcb\\x13/ \\x00\\x00\\x04\\x00\\x80\\x00 \\x10\\x00\\x00\\x02\\x00@\\x00\\x00\\x08\\x00\\xee\\x05z\\x99\\xe1\\x05\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x04\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\xc0\\x1d@/\\x03\\xbc\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x80\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\xc0\\xf3\\xeb\\xe5\\xfa\\x17\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x10\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\xfa=^\\x1d\\x1f\\x07\\xfe\\xfeA\\x9f_\\xd8\\xe7\\t\\xf9:\\x00O\\xe7\\xe3\\xe9y<\\x1d\\x8f\\xa7\\xc7\\xe7l\\xc3\\x1e\\x9f\\xb8\\xcb\\x15\\xf3\\xf6!\\xae\\x06\\xc0\\xd3yx\\xba\\x0eO\\xcb\\xe1h8<\\r\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x08\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x80\\xbf\\xe0\\x1f\\x7f\\xb4\\x01\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x01\\x00\\x00\\x00\\x00\\x00\\x00\\x80\\x7f\\x00@g\\xcc\\xab\\xa5)\\x00\\x00\\x00\\x00\\x00\\x00\\x00 \\x00\\x00\\x00\\x00\\x00@\\x00pO\\xe4\\xbb\\x9bo\\x92\\xa4\\x04\\x04\\x00\\x80\\x00\\x00\\x10\\x00\\x04\\x02\\x00@\\x00\\xb07\\xf4\\xcb\\x106V\\xc2MR\\x94\\x01\\x00 \\x00\\x00\\x04\\x00\\x80\\x00\\x00\\x00\\x00\\x00\\xe2\\x00|\\x19\\xc0\\xc6\\x02\\xb8I\\x802\\xf0\\xff\\x07\\xfe\\x00\\xc1\\x1f0\\xe8\\xfb\\x01\\xf9}>\\xbfo\\xd7\\xe3\\\\\\xb8W\\xd9^\\n\\xfe\\x7f\\x81\\xdf_\\xd8\\xef\\x0fv;`>\\xc7\\xcf\\xe7\\xf3\\xf9\\\\\\xedNW\\xc9SB\\x9f\\x7f\\xd0\\xe3\\x15\\xf48\\x02\\xce\\x06\\xb8\\xd3ww:\\xeeN\\xbb\\xddis:\\x8c\\xc0\\xd3\\x1br\\xb6\\xa3]V\\xa8\\xc3\\x00\\xf4\\xd7\\x8e\\xfe\\xc2\\xd1\\xdf5\\xfa\\x8bF\\x83\\x01'"
+   },
+   "comparacion": {
+    "modelo": {
+     "nota": "look Off: el gancho entrega el puntero de fábrica, no hay tabla del look que comparar"
+    },
+    "coincide_modelo": null
+   },
+   "veredicto": "Off: no aplica (tabla de fábrica)",
+   "evidencia": {
+    "carpeta": "reports/evidence/isp-film-20261211/look-00",
+    "ficheros": {
+     "654_isp.bin": {
+      "bytes": 1620,
+      "sha256": "ef1578b1b2932e6fe2d4cb068a18c9a701b114e15cb0bbb898bd6eb8318481b2"
+     },
+     "654_fuente.bin": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     },
+     "654_usado.bin": {
+      "bytes": 1620,
+      "sha256": "ef1578b1b2932e6fe2d4cb068a18c9a701b114e15cb0bbb898bd6eb8318481b2"
+     },
+     "21bits.bin": {
+      "bytes": 1064,
+      "sha256": "7ead531bcfa10b4419a2264da884f1dd9ccbf2a8bd93e7efa4c2dd97a7789589"
+     },
+     "curva_T.bin": {
+      "bytes": 2048,
+      "sha256": "c4f0b81e5da6fe4c38bb5326ac7a8bf591c8a4fba28044d3e05d7aeab6b8e33c"
+     }
+    }
+   }
+  }
+ ]
+}
