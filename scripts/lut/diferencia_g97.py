@@ -53,10 +53,9 @@ def pesos(Y0: np.ndarray, min_de: float = MIN_DE, tope: float = TOPE, alfa: floa
             nuevo[i] /= nuevo[i].sum()                                         # sigue siendo una combinación afín
         Yn = np.clip(np.tensordot(nuevo, Y0, 1), 0, 1)
         for i in range(n):
-            if libre[i] and not np.array_equal(nuevo[i], W[i]):
-                if float(C.de2000(Yn[i], Y0[i]).mean()) > tope:
-                    libre[i] = False                                           # llegó a su tope de identidad: se queda donde estaba
-                    nuevo[i] = W[i]
+            if libre[i] and not np.array_equal(nuevo[i], W[i]) and float(C.de2000(Yn[i], Y0[i]).mean()) > tope:
+                libre[i] = False                                               # llegó a su tope de identidad: se queda donde estaba
+                nuevo[i] = W[i]
         if np.array_equal(nuevo, W):
             break
         W = nuevo
