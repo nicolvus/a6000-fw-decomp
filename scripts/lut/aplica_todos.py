@@ -4,6 +4,7 @@
 Entrada = el JPEG que la cámara ya revela (Estándar, el que el CFW toma como base, G110/G119): un JPEG de la cámara tal cual, o la vista previa que lleva el ARW (es el render de la
 propia BIONZ X, 1616×1080). Salida = `SALIDA/<foto>/NN_<familia>_<look>.jpg` (NN = número del look en la lista única «Film» de la cámara) y una hoja de contacto por familia.
 Fidelidad: T y LUT son los datos que lleva el CFW; la interpolación es el modelo trilineal de `cube_a6000.aplica_lut3d` (validado contra la cámara en G90/G110, no bit a bit).
+Los B/N (39–41) se pintan en monocromo (luminancia BT.601) y luego su curva, porque en la cámara el monocromo lo aporta el estilo B/N nativo y el look es solo tono (`bn.py`).
 No incluye grano, nitidez de la receta ni la viñeta/grano/`grade` de OpenFilm6K.
 uso: A6000_FILM_OF=catalogo.json aplica_todos.py LOOKS.npz SALIDA FOTO [FOTO…] [--ancho 2400]
 """
@@ -67,7 +68,8 @@ def main(npz: Path, salida: Path, fotos: list[Path], ancho: int) -> None:
         for n, (ident, (fa, nombre)) in enumerate(zip(ids, fam), 1):
             k = pos[ident]
             look = {"T": None if str(z["curva"][k]) == "sin_T" else z["T"][k].astype(float), "q": z["q"][k]}
-            y = np.clip(render(look, x) * 255 + 0.5, 0, 255).astype(np.uint8).reshape(im.height, im.width, 3)
+            xi = np.repeat((x @ np.array([0.299, 0.587, 0.114]))[:, None], 3, 1) if ident.startswith("bn_") else x   # B/N = solo curva (bn.py): el monocromo lo pone el estilo B/N nativo de la cámara
+            y = np.clip(render(look, xi) * 255 + 0.5, 0, 255).astype(np.uint8).reshape(im.height, im.width, 3)
             r = Image.fromarray(y)
             r.save(d / f"{n:02d}_{limpia(fa)}_{limpia(nombre)}.jpg", quality=92)
             hojas.setdefault(fa, []).append((f"{n} {nombre}", r))
