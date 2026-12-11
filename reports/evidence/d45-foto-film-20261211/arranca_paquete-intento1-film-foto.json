@@ -1,0 +1,78 @@
+{
+ "que": "arranque rápido de un paquete en el emulador, sin USB",
+ "carpeta": "/home/nicolas/Documents/a6000/work/camara-integrado/build/d45/film-foto",
+ "nand_base": "/home/nicolas/Documents/a6000/work/camara-integrado/build/emu435/usb2/escalera.nand",
+ "look": 1,
+ "ahora": "2026-12-11T01:03:00",
+ "ok": false,
+ "pasos": {
+  "logica": {
+   "logica": "/home/nicolas/Documents/a6000/work/camara-integrado/build/emu435/logicas/logica-9844df3e9ce7a14a.nand",
+   "bytes": 495976448,
+   "cache": true,
+   "sha256_chip": "9844df3e9ce7a14a282f058571e98e98c8fb074e64ae7dd7eae945c7752e6c9d",
+   "segundos": 0.0
+  },
+  "particiones_que_cambian": {
+   "nflasha15": true,
+   "nflasha16": false,
+   "nflasha3": true,
+   "nflasha7": false
+  },
+  "eleccion": "el paquete cambia más de una partición: instala() completo",
+  "inyeccion": {
+   "modo": "instala() completo",
+   "miembros": [
+    "nflasha15 0x51c5a00 B @ 0x8b40000",
+    "nflasha16 0x38477ef B @ 0xef40000",
+    "nflasha3 0xaf5200 B @ 0x1340000",
+    "nflasha7 0x32ba4f B @ 0x7c40000",
+    "/setting/facedmy.bin 51200 B",
+    "/setting/first_ssboot 4 B",
+    "/setting/init_bk.bak 1346048 B",
+    "/setting/kemco.txt 2516 B"
+   ]
+  },
+  "provision": {
+   "segundos": 15.07,
+   "salida": "/home/nicolas/Documents/a6000/work/camara-integrado/build/d45/film-foto/camara.nand",
+   "bytes": 539000832
+  },
+  "escuchando_s": 0.2,
+  "espera": {
+   "ok": false,
+   "t_backup": 1.08,
+   "t_blob": null,
+   "segundos": 240.17,
+   "status": "fo status\u001b[K\r\nVM status: running\r\n(qemu)",
+   "latidos": 60,
+   "muestras": 473,
+   "motivo": "no llegó en 240 s",
+   "bk4": "424b3400",
+   "blob_cabecera": "00000000"
+  }
+ },
+ "tiempos": {
+  "paquete_s": 0.11,
+  "logica_base_s": 0.0,
+  "copia_inyeccion_s": 0.34,
+  "copia_reflink_s": 0.0,
+  "provision_s": 15.07,
+  "arranque_s": 240.46,
+  "total_s": 538.65,
+  "parada_s": 0.0
+ },
+ "paquete": {
+  "dir": "/home/nicolas/Documents/a6000/work/camara-integrado/build/cfw-of/film-of/pkg-4.35",
+  "version": "4.35",
+  "version_fuente": "/home/nicolas/Documents/a6000/work/camara-integrado/build/cfw-of/film-of/pkg-4.35/config-435.yaml",
+  "sha256_dat": "c2a3657cac8f6d61f72403f949fa8a5d6ecd4fa0585bdbb89b32579f1f156904",
+  "tar": "/home/nicolas/Documents/a6000/work/camara-integrado/build/cfw-of/film-of/pkg-4.35/firmware.tar",
+  "nflasha15_suelto": null
+ },
+ "motivo": "RuntimeError: la cámara no llegó a estar viva con el CFW en 240 s: no llegó en 240 s",
+ "sesion": {
+  "api_sock": "/home/nicolas/Documents/a6000/work/camara-integrado/build/d45/film-foto/api.sock",
+  "nota": "viva; el modelo la apaga a los ~40 s sin teclas (D-43q)"
+ }
+}

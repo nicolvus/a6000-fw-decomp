@@ -1,0 +1,64 @@
+{
+ "que": "arranque rápido de un paquete en el emulador, sin USB",
+ "carpeta": "/home/nicolas/Documents/a6000/work/camara-integrado/build/d45/film-of-solo",
+ "nand_base": "/home/nicolas/Documents/a6000/work/camara-integrado/build/emu435/usb2/escalera.nand",
+ "look": 1,
+ "ahora": "2026-12-11T01:20:53",
+ "ok": false,
+ "pasos": {
+  "logica": {
+   "logica": "/home/nicolas/Documents/a6000/work/camara-integrado/build/emu435/logicas/logica-9844df3e9ce7a14a.nand",
+   "bytes": 495976448,
+   "cache": true,
+   "sha256_chip": "9844df3e9ce7a14a282f058571e98e98c8fb074e64ae7dd7eae945c7752e6c9d",
+   "segundos": 0.0
+  },
+  "eleccion": "solo cambia nflasha15 en el paquete: se escribe solo esa partición (sin tocar /setting ni la cabecera de la WBI)",
+  "inyeccion": {
+   "modo": "solo nflasha15",
+   "bytes": 85744128,
+   "origen": "miembro del firmware.tar"
+  },
+  "provision": {
+   "segundos": 15.08,
+   "salida": "/home/nicolas/Documents/a6000/work/camara-integrado/build/d45/film-of-solo/camara.nand",
+   "bytes": 539000832
+  },
+  "escuchando_s": 0.2,
+  "espera": {
+   "ok": false,
+   "t_backup": 1.08,
+   "t_blob": null,
+   "segundos": 240.25,
+   "status": "fo status\u001b[K\r\nVM status: running\r\n(qemu)",
+   "latidos": 59,
+   "muestras": 469,
+   "motivo": "no llegó en 240 s",
+   "bk4": "424b3400",
+   "blob_cabecera": "00000000"
+  }
+ },
+ "tiempos": {
+  "paquete_s": 0.11,
+  "logica_base_s": 0.0,
+  "copia_inyeccion_s": 0.15,
+  "copia_reflink_s": 0.01,
+  "provision_s": 15.08,
+  "arranque_s": 240.55,
+  "total_s": 255.98,
+  "parada_s": 0.0
+ },
+ "paquete": {
+  "dir": "/home/nicolas/Documents/a6000/work/camara-integrado/build/cfw-of/film-of/pkg-4.35",
+  "version": "4.35",
+  "version_fuente": "/home/nicolas/Documents/a6000/work/camara-integrado/build/cfw-of/film-of/pkg-4.35/config-435.yaml",
+  "sha256_dat": "c2a3657cac8f6d61f72403f949fa8a5d6ecd4fa0585bdbb89b32579f1f156904",
+  "tar": "/home/nicolas/Documents/a6000/work/camara-integrado/build/cfw-of/film-of/pkg-4.35/firmware.tar",
+  "nflasha15_suelto": null
+ },
+ "motivo": "RuntimeError: la cámara no llegó a estar viva con el CFW en 240 s: no llegó en 240 s",
+ "sesion": {
+  "api_sock": "/home/nicolas/Documents/a6000/work/camara-integrado/build/d45/film-of-solo/api.sock",
+  "nota": "viva; el modelo la apaga a los ~40 s sin teclas (D-43q)"
+ }
+}

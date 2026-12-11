@@ -1,0 +1,111 @@
+{
+ "que_es": "D-45 — la foto del look de Film en el anfitrión tras la captura: gamma del ISP (96 palabras) → curva T (1024 u16) → LUT 5×9×9 (interpolación de cube_a6000.aplica_lut3d). El emulador no ejecuta el ISP (D-38/D-43g): esta etapa es lo que convierte su captura en la foto del look.",
+ "es_una_cota": "el resultado es una cota, no la foto de la cámara: faltan las etapas de `no_modela`",
+ "no_modela": [
+  "la matriz de color 3×3 M (G27) que va antes de la gamma/T en la cadena de la cámara",
+  "la etapa de codificación JPEG de av-cam (D-43g): cuantización, submuestreo de croma y EXIF los pone Pillow",
+  "viñeta, grano (film_userland.GRANO), DRO, NR y nitidez",
+  "grade/vig/grain de OpenFilm6K (el catálogo OF los declara como nodos ignorados)",
+  "la abscisa de la rejilla de tabla_hw (NO_VERIFICADA: 25 % de la luz lineal se va a blanco)",
+  "el dominio de la gamma: la curva del firmware espera luz lineal y la captura es un JPEG de pantalla (sRGB); el mapeo código→lineal antes de la gamma no está verificado (audita_camara.VARIANTES_T prueba cinco)",
+  "el balance de blancos, la exposición y el Picture Profile: se parte de la captura ya revelada por el modelo"
+ ],
+ "origen": {
+  "fichero": "/home/nicolas/Documents/a6000/work/camara-integrado/build/d45/of-e2e/vm/sensor.ppm",
+  "sha256": "76678c8fba8ecec2fec8b1eb4cffadd1608ad57efc4fc9ac5fcee14d35ab9777",
+  "sha256_px": "e54cb34ed716e2f5d79d9792cb6473ebe631cde3ccb760fdae41544057fd3498",
+  "px": [
+   1080,
+   1616
+  ],
+  "de_la_sesion": true
+ },
+ "gamma": {
+  "palabras": 96,
+  "sha256_curva": "f072a071afbd9885c97f5b6d66845488eb0ce5e3e5634274636bf2bb5e1e138f",
+  "fuente": "0xF3015300/0xF3115300 (medida 10-12-2026)"
+ },
+ "orden": [
+  "gamma",
+  "curva T",
+  "LUT 5×9×9"
+ ],
+ "fotos": [
+  {
+   "look_n": 1,
+   "look": "kodak_ektachrome_100",
+   "bn": false,
+   "fichero": "01_kodak_ektachrome_100.jpg",
+   "sha256_jpeg": "887bac032c70f8d5919c562ee0fb3f7fd9124b07d5f25055f2bafb7a7798eff2",
+   "sha256_entrada": "e54cb34ed716e2f5d79d9792cb6473ebe631cde3ccb760fdae41544057fd3498",
+   "sha256_salida": "bc2dda98647c93cbc6875260d903e4286a09be24feec025d985cfdbfadb60c1c",
+   "tabla": {
+    "sha256_q": "6bbb2c0df1a5cfdd14675a9ef72f81b0c8a78ae57c215663eae19741bcff692b",
+    "sha256_T": "b7e056208a36940b9c49e67584f20fb6e023cc43d9b85daa595fb97f737fd601",
+    "nodos_q_distintos_de_0": 405,
+    "max_abs_q": 64,
+    "T_primero_y_ultimo": [
+     5.0,
+     843.0
+    ],
+    "procedencia": "invitado (blob 0x150005)",
+    "sha256_blob": "4899b3b0958d2efa0f19b26286f236dc88499221b184194e306a1026572f7945"
+   },
+   "tabla_coincide_con_npz": true,
+   "de_contra_la_captura": {
+    "de_medio": 35.003,
+    "de_p95": 54.465,
+    "de_max": 56.643,
+    "pct_px_de_mayor_1": 100.0,
+    "identicas": false
+   },
+   "px": [
+    1080,
+    1616
+   ]
+  },
+  {
+   "look_n": 42,
+   "look": "of_cc_200",
+   "bn": false,
+   "fichero": "42_of_cc_200.jpg",
+   "sha256_jpeg": "f96747224e4dce81b7c63a446a7b643d85deac8c02d920b72b088bd0d8b6d891",
+   "sha256_entrada": "e54cb34ed716e2f5d79d9792cb6473ebe631cde3ccb760fdae41544057fd3498",
+   "sha256_salida": "294f070eb17b8fe9ad0ca0adb8526af161f5f7f8482a1dd5f824c92396483212",
+   "tabla": {
+    "sha256_q": "a7b367e819235e22e3ff287148484437f4ae6eac3bfeaf23c50616a4c92d8d5c",
+    "sha256_T": null,
+    "nodos_q_distintos_de_0": 405,
+    "max_abs_q": 64,
+    "T_primero_y_ultimo": null,
+    "procedencia": "invitado (blob 0x150005)",
+    "sha256_blob": "6cac438f6b58fbe5c9989485238f0388e6b2b98c48d6dc55d5f89fb1cd882ec0"
+   },
+   "tabla_coincide_con_npz": true,
+   "de_contra_la_captura": {
+    "de_medio": 43.972,
+    "de_p95": 66.022,
+    "de_max": 67.984,
+    "pct_px_de_mayor_1": 100.0,
+    "identicas": false
+   },
+   "px": [
+    1080,
+    1616
+   ]
+  }
+ ],
+ "de": [
+  {
+   "par": [
+    1,
+    42
+   ],
+   "de_medio": 9.367,
+   "de_p95": 11.97,
+   "de_max": 18.934,
+   "pct_px_de_mayor_1": 100.0,
+   "identicas": false
+  }
+ ]
+}
