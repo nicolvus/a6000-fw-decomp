@@ -8,7 +8,7 @@ Encadena lo existente:
      `film_userland` en `viewUnified2.so` (`DT_INIT` → `films_hilo`, datos de los 38 looks en el mismo segmento);
   3. `libObj.so` = 3.21 + eco de Silent (`patch_libobj_eco`), sin el parche PP;
   4. BIONZ = el de `base-380.tar` (3.38 + tres estados con Silent manda sobre EFCS) + `patch_silent_r5` (R87) + `film_patch` (LUT + curva tras la gamma);
-  5. `build_nflasha15` + `build_package_nflasha15` (Darwin v3, sin `nflasha5`).
+  5. `build_nflasha15` + `build_package_nflasha15` (Darwin v3, `nflasha5` = cabecera `invl` de 0x40000 B).
 Desde el 3.92 (G104) el av-cam acepta el código ISO 0x2f (409600: topes, tabla de EXIF y códigos 0x4b…0x50, `iso_avcam_patch`) y la pantalla ISO
 llega a 204800 (`iso_ui_patch.N_CFW`; 256000…409600 hechas pero `libObj` las devuelve a 204800, G104 §8.7: filas de `viewUnified4` y `WrapperIso` de `viewUnified2`; `iso_libobj_patch`; `iso_ui_recursos`: textos e iconos de la A7S).
 Desde el 3.92 (G103) `CautionConfig.so` lleva además «Extra fine» en Calidad (`quality_exfine_patch`, G39: 8 B).
@@ -322,7 +322,7 @@ def main(out: Path, version: str, looks: Path = LOOKS, pp: bool = False, maximo:
     rep15 = build_nflasha15.main(C.DEV_A / "nflasha15", files, nf15)
     base = out / "base-film.tar"
     rep_base = build_base_pp.main(C.BASE_TAR, base, bionz=bionz_de(funciones))
-    res = build_package_nflasha15.main(nf15, out / f"pkg-{version}", base, version, darwin_v3=True, sin_wbi=True,
+    res = build_package_nflasha15.main(nf15, out / f"pkg-{version}", base, version, darwin_v3=True, wbi="invl",
                                        funciones=",".join(sorted(funciones)))
     (out / "build-nflasha15.json").write_text(json.dumps(rep15, indent=1))
     (out / "build-base.json").write_text(json.dumps(rep_base, indent=1))

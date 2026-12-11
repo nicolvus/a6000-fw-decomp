@@ -50,6 +50,19 @@ tres comprobaciones del CFW por bytes.  No pasa por `pmca`/Darwin ni por la esca
   partición entera y el invitado la descomprime y carga él; un `poke` sobre un snapshot exige traducir
   VA→PA de cada sitio y no arregla el `/usr` del que salen los símbolos.
 
+**Bases rápidas (medido el 11-12-2026, cifras en `build/emu435/paq-arranque/`).** Lo único que hay que tener una
+vez por NAND es una base **con `nflasha5[0:4] = invl`** (arranque en frío); valen tal cual
+`build/emu435/isp-film/ctl/camara.nand` (la del paquete de control) y la que deja este guion tras un `instala()`
+con un paquete que lleve la cabecera `invl`. Desde ahí, cambiar el `/usr` entero (o solo los datos de looks) es
+**una** corrida de 25-32 s —`--solo-nflasha15`: inyección 0,15-0,25 s + provisión 15,1-20,1 s + 9,1-11,5 s
+hasta el blob `FILM` (medido el 11-12-2026: 31,6 s con esta base, 25,5 s en la corrida de referencia)— y no hay que
+rehacer nada más. Si lo que cambia son **tablas** (los 213 `poke` de `orden.txt`), la vía es
+la sesión viva: `qom-set /machine poke PA=BYTES` está medido en **0,7 ms** por 4 B y restaurar un snapshot en
+**2,12 s** (`t_migracion` 0,22 s; `build/emu435/paq-arranque/vias.json`), así que un look se prueba sin arrancar.
+Con una base en `WBI1` (p. ej. `build/emu435/usb2/escalera.nand`) ese mismo camino **no** vale: `nflasha5` es la
+cabecera de la WBI y Loader3 reanuda la instantánea vieja (ver `exige_wbi_coherente`: 240 s de atasco contra 0,4 s
+de comprobación).
+
 Uso (raíz del repo; el motor en `$A6000_COMPLETO`, por omisión `~/.cache/a6000-emu/maq-pruebas`):
 
     sh scripts/agent/pesado.sh -m 5G .venv/bin/python scripts/emu_pruebas/arranca_paquete.py \\
@@ -235,6 +248,42 @@ def cambian(logica: Path, miembros: dict[str, bytes]) -> dict[str, bool]:
             f.seek(inicio)
             fuera[dev] = f.read(min(len(dato), tam)) != dato
     return fuera
+
+
+WBI_VERSION = "invl"          # `nflasha5[0:4]` que dice a Loader3 que no reanude la WBI (arranque en frío)
+
+
+def version_wbi(logica: Path) -> str:
+    """`nflasha5[0:4]` de la imagen lógica: `WBI1`/`WBI0` (reanudable), `invl` (inválida → frío), `prof` o `` (vacía).
+
+    Bytes de la cabecera de la WBI, la misma que mira `FUN_c01f1de6` para elegir modo 12/11 (`docs/STATE.md`
+    §119-128) y la que `LD3: Load Image WBI1 …` reanuda.  Leer 4 B de la imagen lógica cuesta nada: no se
+    desempaqueta nada.
+    """
+    inicio, _tam = tabla_base()["nflasha5"]
+    with Path(logica).open("rb") as f:
+        f.seek(inicio)
+        return f.read(4).decode("latin1", "replace")
+
+
+def exige_wbi_coherente(wbi_base: str, escribe_nflasha5: bool, cambia_usr: bool) -> None:
+    """Aborta si la corrida va a reanudar una WBI que no es la del `/usr` inyectado (atasco de `stage 1`).
+
+    Medido el 11-12-2026 con `build/cfw-of/film-of/pkg-4.35` (paquete **sin** `nflasha5`: `sin_wbi`/`wbi="drop"`)
+    sobre `build/emu435/usb2/escalera.nand` (cuya `nflasha5[0:4]` es `WBI1`): Loader3 reanuda
+    `LD3: Load Image WBI1 MODE#11 … 1006 sections, 0xa5c5000 bytes`, el vigilante del invitado reinicia
+    (`watchdog expired … resetting system`) y no hay blob `FILM` ni a los 240 s — 3 corridas, 2 de ellas en
+    `reports/evidence/d45-foto-film-20261211/`.  En la cámara no pasa porque el actualizador invalida la WBI
+    (`ud_wbi_drop`, `us_mkfs.sh`) cuando el paquete no la trae; aquí nadie la invalida.
+    """
+    if escribe_nflasha5 or not cambia_usr or wbi_base == WBI_VERSION:
+        return
+    raise RuntimeError(
+        f"la imagen lógica tiene la WBI `{wbi_base}` y esta corrida NO escribe `nflasha5`: se reanudaría una "
+        f"instantánea de RAM que no es la del `/usr` que se inyecta (atasco en `stage 1 (loader)`, medido). "
+        f"Tres salidas: (1) un paquete con la cabecera `{WBI_VERSION}` (`build_package_nflasha15.py --wbi invl`; "
+        f"`build_cfw_film.py` ya la pone), (2) una base que ya esté en `{WBI_VERSION}` "
+        f"(`build/emu435/isp-film/ctl/camara.nand`), (3) `--wbi-vieja` para reproducir el atasco a propósito.")
 
 
 def prepara_tar(paq: dict, destino: Path = CACHE_TAR) -> Path:
@@ -548,6 +597,15 @@ def comprueba_blob(cli, carpeta: Path, look: int, npz: Path, tope: float = 30.0)
 
     Se elige el look por la **lista única** (`ajuste_todas()`, la orden `ajuste` de la API escribe la copia de RAM
     del Backup con `qom-set /machine backup`), y se espera por condición a que el hilo del userland lo publique.
+    Lleva latido (`system_wakeup` + medio disparo cada 4 s) como `espera_cfw`/`espera_pantalla`. Medido el
+    11-12-2026: en dos corridas la lectura devolvió 16 384 B a cero (`cabecera 00000000`) y en la **misma** sesión,
+    minutos después, se leyó bien → **NO_VERIFICADO** si es el apagado del modelo (D-43q) o el hilo del userland;
+    el latido se deja porque es el patrón que ya usan las otras esperas.
+
+    **Cuidado con `b[6]`**: `blob_esperado` escribe ahí `len(orden())` y un paquete construido con el catálogo OF
+    declara **70** looks mientras `analysis/lut/of6k/catalogo.json` tiene **69** (medido el 11-12-2026: el blob
+    coincide byte a byte salvo ese contador). Con `A6000_FILM_OF` esta comprobación no puede pasar; para el blob
+    de un look OF se compara ignorando `b[5]`/`b[6]` (look y contador) o se busca el look por su nombre.
     """
     import film_userland as FU
 
@@ -557,7 +615,14 @@ def comprueba_blob(cli, carpeta: Path, look: int, npz: Path, tope: float = 30.0)
     ign = slice(FU.OFF_REC, FU.OFF_REC + FU.COPIA_TAM)
     t0 = time.monotonic()
     blob, igual, cab = b"", False, ""
+    ultimo = None
     while time.monotonic() - t0 < tope:
+        # D-43q: sin teclas el modelo apaga la cámara a los ~40 s y el Backup se lee a cero (medido el 11-12-2026:
+        # `cabecera 00000000` con la cámara ya dormida, y las comprobaciones anteriores se habían comido 30 s)
+        if ultimo is None or time.monotonic() - ultimo >= 4.0:
+            cli.pide({"cmd": "hmp", "orden": "system_wakeup"})
+            cli.pide({"cmd": "tecla", "k": "s", "ms": 120})
+            ultimo = time.monotonic()
         blob = bytes.fromhex(cli.pide({"cmd": "backup", "id": FU.BK_ID}).get("hex") or "")
         cab = blob[:4].hex()
         if len(blob) == FU.BK_TAM and blob[:4] == b"FILM" and blob[:ign.start] == esperado[:ign.start] \
@@ -651,7 +716,7 @@ def arranca(paquete: Path, carpeta: Path, *, nand_base: Path = NAND_BASE, espera
             solo_nflasha15: bool | None = None,
             hacer_listo: bool = False, parar: bool = False, sd: Path | None = None,
             cache_logica: Path = CACHE_LOGICA, conserva_logica: bool = False,
-            logica_base: Path | None = None, mantener: float = 0.0) -> dict:
+            logica_base: Path | None = None, mantener: float = 0.0, acepta_wbi_vieja: bool = False) -> dict:
     """Todo el tramo, con los tiempos por fase.  Deja la sesión viva (o la para con `parar=True`)."""
     import completa as K
     import restaura
@@ -691,15 +756,30 @@ def arranca(paquete: Path, carpeta: Path, *, nand_base: Path = NAND_BASE, espera
             t = time.perf_counter()
             logica = carpeta / "logica.nand"
             miembro_usr: Path | None = None
+            miembros = miembros_particion(tar) if tar else {}
+            wbi_base = version_wbi(Path(log["logica"]))
+            cambios: dict[str, bool] = {}
             if solo_nflasha15 is None:                      # automático: la vía mínima si es equivalente
                 solo_nflasha15 = False
                 if tar:
-                    cambios = cambian(Path(log["logica"]), miembros_particion(tar))
+                    cambios = cambian(Path(log["logica"]), miembros)
                     salida["pasos"]["particiones_que_cambian"] = cambios
-                    # la cabecera `invl` de `nflasha5` (≤ 0x40000 B) no hace falta: sin escribirla el invitado
-                    # reanuda la WBI y el userland nuevo corre igual (medido, `--solo-nflasha15`)
+                    # la cabecera `invl` de `nflasha5` (0x40000 B) solo se puede dejar de escribir si la base ya
+                    # está en `invl`: si no, Loader3 reanuda la WBI vieja y se atasca en `stage 1` (medido)
                     cambiadas = {d for d, v in cambios.items() if v}
                     solo_nflasha15 = cambiadas == {"nflasha15"}
+            if tar:
+                escribe_nflasha5 = (not solo_nflasha15) and "nflasha5" in miembros
+                if "nflasha15" not in cambios:
+                    cambios |= cambian(Path(log["logica"]), {"nflasha15": miembros["nflasha15"]})
+                salida["pasos"]["wbi"] = {"base": wbi_base, "escribe_nflasha5": escribe_nflasha5,
+                                          "cambia_nflasha15": cambios.get("nflasha15"),
+                                          "paquete_lleva_nflasha5": "nflasha5" in miembros}
+                if not acepta_wbi_vieja:
+                    exige_wbi_coherente(wbi_base, escribe_nflasha5, bool(cambios.get("nflasha15")))
+            else:
+                salida["pasos"]["wbi"] = {"base": wbi_base, "escribe_nflasha5": False, "cambia_nflasha15": None,
+                                          "nota": "`--nflasha15` con un fichero suelto: no se compara ni se comprueba"}
             if tar:
                 if solo_nflasha15:
                     salida["pasos"]["eleccion"] = ("solo cambia nflasha15 en el paquete: se escribe solo esa "
@@ -848,13 +928,16 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--mantiene", type=float, default=0.0,
                     help="segundos de latido tras las comprobaciones (el modelo apaga la cámara sin teclas)")
     ap.add_argument("--conserva-logica", action="store_true", help="no borra CARPETA/logica.nand (473 MiB)")
+    ap.add_argument("--wbi-vieja", action="store_true",
+                    help="acepta reanudar la WBI de la base aunque no sea la del /usr inyectado (reproduce el "
+                         "atasco de `stage 1`; por omisión se aborta con la receta)")
     a = ap.parse_args(argv)
     salida = arranca(a.paquete, a.carpeta, nand_base=a.nand_base, espera=a.espera, look=a.look, npz=a.looks,
                      nflasha15=a.nflasha15,
                      solo_nflasha15=True if a.solo_nflasha15 else (False if a.instala else None),
                      hacer_listo=a.listo,
                      parar=a.parar, sd=a.sd, cache_logica=a.cache_logica, conserva_logica=a.conserva_logica,
-                     logica_base=a.logica_base, mantener=a.mantiene)
+                     logica_base=a.logica_base, mantener=a.mantiene, acepta_wbi_vieja=a.wbi_vieja)
     destino = a.json or (a.carpeta / "arranca_paquete.json")
     destino.parent.mkdir(parents=True, exist_ok=True)
     destino.write_text(json.dumps(salida, indent=1, ensure_ascii=False))
