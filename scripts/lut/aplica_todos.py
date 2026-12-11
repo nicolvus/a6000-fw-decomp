@@ -10,7 +10,6 @@ uso: A6000_FILM_OF=catalogo.json aplica_todos.py LOOKS.npz SALIDA FOTO [FOTO…]
 from __future__ import annotations
 
 import io
-import os
 import re
 import sys
 from pathlib import Path
