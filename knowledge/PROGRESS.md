@@ -1,3 +1,20 @@
+## Film en el emulador: 27 s por paquete, lo que el ISP recibe y la auditoría contra la cámara (11-12-2026)
+
+- `scripts/emu_pruebas/arranca_paquete.py`: del `.dat` a la cámara viva con ese CFW en **26,76 / 26,81 / 26,72 s**
+  (imagen lógica de la NAND sellada cacheada + `instala()` 0,35 s + `provision.sh` 15,1 s + espera por condición
+  BK4 1,1 s / blob 9,7 s); 167,9 s con `--listo`. Vías descartadas medidas: solo `nflasha15` 25,5 s y snapshot+`poke`
+  1,9 s. [informe](../../reports/arranque-paquete-20261211.md)
+- Causa del atasco tras instalar: el paquete con OF llevaba `sin_wbi=True` y **sin `nflasha5`**, así que Loader3
+  reanudaba la WBI vieja (`LD3: Load Image WBI1 … 1006 sections` + `watchdog expired`); con `wbi="invl"` arranca en
+  frío (blob 9,1-11,0 s). `CFW-PKG-WBI-INVL`.
+- `lee_isp_film.py`: 8 bancos `0xF3017000…0xF3017800` (0x654 B, 405 palabras) + T en `c68[8]`, **0 B distintos** de
+  `empaqueta_hw` en un look propio y uno OF. D-44.
+- `foto_film.py`: gamma → T → LUT en el anfitrión; foto por look en 9,37 de ΔE entre dos looks. D-45.
+- `audita_camara.py`: ruido de la serie 8,72; **10/41 iguales** (sin curva T) y 31 desviados 22,7-47,4. No es la tabla,
+  ni el dominio de T, ni el orden, ni la gamma: la cámara aplica una curva más contrastada que T. `FILM-AUDIT-CAMARA`.
+- `film_rapido.py` 135,75 s y punto 6 del humo: **6/6 en 839 s**, `humo-referencia.json` intacta.
+  [informe](../../reports/emulador-film-cadena-20261211.md)
+
 ## El autodisparador en QEMU: el ajuste no arma la cadena, el campo del objeto no se refresca (13-12-2026)
 
 Medida la corrida que el informe anterior dejó pedida, y **la hipótesis no se sostiene**. Con

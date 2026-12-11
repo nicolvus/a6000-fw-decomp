@@ -83,6 +83,34 @@
 > Nuevas: D-43am (palanca) y D-43an (handshake completo sin JPEG, con y sin palanca). Informe
 > [cfw-432-emulador-20261208](../reports/cfw-432-emulador-20261208.md) § sesión Q.
 
+## Probar el CFW con sus Film: 27 s por paquete y la foto del look, auditada contra la cámara (11-12-2026, medido)
+
+> **El camino caro ya no hace falta.** De un `.dat` a la cámara emulada con ese CFW: **26,7 s**
+> (26,76/26,81/26,72 en tres corridas) inyectando los miembros del paquete en una copia de la **imagen
+> lógica** de una NAND sellada —la extrae el invitado una vez, 13,3 s, cacheada—, `provision.sh` 15,1 s y
+> QEMU esperando por condición (BK4 1,1 s, blob `FILM` 9,7 s); con la pantalla de disparo, 167,9 s. Antes:
+> >30 min de USB más escalera. Herramienta `scripts/emu_pruebas/arranca_paquete.py`; informe
+> [arranque-paquete-20261211](../reports/arranque-paquete-20261211.md).
+> **La base tiene que estar en `invl`.** El paquete con OpenFilm6K se construía con `sin_wbi=True`, que
+> quitaba `nflasha5`: sobre una NAND con la WBI viva, Loader3 reanuda la instantánea vieja contra el `/usr`
+> nuevo y el invitado muere (`LD3: Load Image WBI1 … 1006 sections` + `watchdog expired`, 3 corridas, sin
+> blob en 240 s). Con la cabecera `invl` de 0x40000 B arranca en frío (blob a 9,1-11,0 s), y una base ya en
+> `invl` arranca incluso con el paquete sin `nflasha5` ⇒ manda el estado de la WBI de la NAND
+> (`CFW-PKG-WBI-INVL`). Que la escalera de la cámara no arrancase el 10-12 es coherente pero es
+> **INFERENCIA**, no medida.
+> **Lo que el firmware programa se puede leer.** Con el parche 213, la LUT 3D 5×9×9 aparece en 8 bancos del
+> ISP `0xF3017000…0xF3017800` (0x654 B = 405 palabras, partición por paridad) y la curva T en `c68[8]`
+> (`0x440013EC`): **byte a byte igual a `cube_a6000.empaqueta_hw`** en un look propio y en uno OF
+> (`lee_isp_film.py`, evidencia `reports/evidence/isp-film-20261211/`). D-44.
+> **Y la foto se calcula en el anfitrión** (`foto_film.aplica_isp`: gamma → T → LUT; Off = identidad). Pero
+> **no reproduce la cámara en 31 de 41 looks**: ruido de la serie 8,72 de ΔE2000, 10/41 iguales (todos sin
+> curva T) y los 31 con T entre 22,7 y 47,4 (cámara 29,3 L\* más oscura). No es la tabla, ni el dominio de
+> T (7 variantes, mejor 19,61), ni el orden de las etapas, ni la gamma del firmware (empeora): la cámara
+> aplica una curva **más contrastada que T** y el índice implícito no es constante (0,31 → 1,03). Cierre:
+> rampas en cámara. D-45, `FILM-AUDIT-CAMARA`.
+> **Regresión**: `film_rapido` 135,75 s y humo **6/6 en 839 s**; `tests/emu` 448 pasan. Informe
+> [emulador-film-cadena-20261211](../reports/emulador-film-cadena-20261211.md).
+
 ## El S2 no pasa por el sub-micro, y la acción de captura sigue sin medir (09-12-2026, sesión L)
 
 > **La premisa «al modelo le falta el evento S2 hacia `libObj`» es falsa.** En la cámara el disparador no es una tecla

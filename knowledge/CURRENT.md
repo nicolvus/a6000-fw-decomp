@@ -12,6 +12,14 @@ contra la auditoría del 15-12). No es historial ni fuente de verdad de los pend
 
 ## Últimos cierres (el detalle, en su informe)
 
+- **Probar el CFW con sus Film en 27 s, y la foto del look auditada (11-12-2026):** `arranca_paquete.py` va del
+  `.dat` a la cámara emulada con ese CFW en **26,7 s** (antes >30 min de USB más escalera; con la pantalla de disparo,
+  167,9 s) e `film_rapido.py` prueba un look propio y uno OF en **135,75 s**. El firmware **sí** programa el ISP en el
+  emulador: la LUT 3D 5×9×9 en 8 bancos de `0xF3017000…` y la T en `c68[8]`, **byte a byte** la del modelo. La foto del
+  look se aplica en el anfitrión, y contra la serie real de cámara da **10/41 iguales** (todos sin curva T) y 31
+  desviados con la cámara 29,3 L\* más oscura: no es la tabla, es la curva. Humo **6/6 en 839 s**.
+  [informe](../reports/emulador-film-cadena-20261211.md) · [arranque](../reports/arranque-paquete-20261211.md) ·
+  D-44, D-45, `EMU-ARRANCA-PAQUETE`, `FILM-AUDIT-CAMARA`.
 - **Matriz de fidelidad corregida (10-12-2026):** las 20 filas con fuente real y ruta que existe; 2
   `NO_VERIFICADO` con orden de solo lectura (14 → `pedido` §1, 19 → §8); declaraciones falsas retiradas.
   Informe [corrección](../reports/correccion-matriz-fidelidad-20261210.md) · matriz

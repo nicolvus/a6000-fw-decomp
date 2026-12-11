@@ -60,6 +60,37 @@ Límites que hay que saber:
   Si tu prueba depende de la versión declarada, eso lo hace el `.dat` por USB (`completa.py escalera
   --usb`).
 
+### 2 ter. Del `.dat` recién construido a la cámara viva en 27 s (lo normal desde el 11-12-2026)
+
+```bash
+PY=~/Documents/a6000/sony-a6000-electronic-shutter/.venv/bin/python
+# arranca y deja CARPETA/api.sock; comprueba versión, fila Film y blob 0x150005
+sh scripts/agent/pesado.sh -m 5G $PY scripts/emu_pruebas/arranca_paquete.py \
+    build/cfw435/final/package-4.35 build/emu435/paq-arranque/r7 \
+    --sd build/emu435/sd-compartida.img --parar
+# la prueba corta del Film (un look propio y el primero OF): 136 s
+sh scripts/agent/pesado.sh -m 5G $PY -u scripts/emu_pruebas/film_rapido.py \
+    build/cfw-of/film-of/pkg-4.35 build/emu436/film-rapido/r2 \
+    --nand-base build/emu435/isp-film/ctl/camara.nand \
+    --looks analysis/lut/of6k/looks-todos.npz --catalogo analysis/lut/of6k/catalogo.json
+```
+
+No pasa por USB ni por la escalera: inyecta los miembros del paquete en una copia de la **imagen
+lógica** de una NAND ya sellada (la saca el invitado una vez, D-25/D-30), provisiona con
+`provision.sh` y espera **por condición** (BK4 y blob `FILM`), no por reloj. Medido: 26,7 s
+(`reports/arranque-paquete-20261211.md`); con `--listo`, 167,9 s hasta la pantalla de disparo.
+
+**La base tiene que estar en `invl`, no en `WBI1`**: si la NAND tiene la WBI viva, Loader3 reanuda
+la instantánea vieja contra el `/usr` nuevo y el invitado muere en bucle (`LD3: Load Image WBI1 …
+1006 sections` + `watchdog expired`). Por eso los paquetes del CFW llevan `nflasha5` de 0x40000 B
+con la cabecera `invl` (`build_package_nflasha15.py --wbi invl`); `arranca_paquete.py` detecta la
+combinación mala y aborta en 0,4 s. Receta y cifras: `build/emu435/paq-arranque/RESUMEN-tramo-b.md`.
+
+Lo que el emulador **no** hace es el ISP (D-38/D-43g): el JPEG es el `still-source`. Para ver el look,
+`scripts/emu_pruebas/foto_film.py` aplica en el anfitrión la gamma del ISP, la curva T y la LUT 5×9×9
+que el firmware programó de verdad (`lee_isp_film.py` las lee del invitado). Y lo que esa cadena NO
+reproduce de la cámara está medido en `reports/emulador-film-cadena-20261211.md`.
+
 ### 2 bis. Los artefactos con los que se prueba (y su hash)
 
 La aceptación y las pruebas de función van sobre la **NAND sellada** que dejó la escalera por USB y
