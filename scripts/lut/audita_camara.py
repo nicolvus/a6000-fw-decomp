@@ -336,7 +336,7 @@ def tablas_verificadas(looks: dict[str, dict]) -> dict:
         return out
     j1 = json.loads(f1.read_text())
     T = np.round(np.asarray(looks["kodak_ektachrome_100"]["T"], float)).astype("<u2")
-    out["T_npz"] = {"sha256": hashlib.sha256(T.tobytes()).hexdigest(), "bytes": int(T.nbytes), "n": int(len(T)),
+    out["T_npz"] = {"sha256": hashlib.sha256(T.tobytes()).hexdigest(), "bytes": int(T.nbytes), "n": len(T),
                     "primero": int(T[0]), "ultimo": int(T[-1]), "monotona": bool(np.all(np.diff(T.astype(int)) >= 0))}
     out["T_firmware"] = {"sha256": j1.get("curva_t", {}).get("sha256"), "bytes": j1.get("curva_t", {}).get("bytes"),
                          "n": j1.get("curva_t", {}).get("n"), "primero": (j1.get("curva_t", {}).get("primeros") or [None])[0],
@@ -826,17 +826,17 @@ def resumen_md(informe: dict) -> str:
     gam = informe.get("modelo_con_gamma_isp") or {}
     ver = gam.get("veredicto")
     l = ["# Film propio contra la cámara — auditoría con el modelo offline", "",
-         f"Serie `{serie.parent.name}/{serie.name}` (06-12-2026, escena fija, M f/4 ISO 6400, receta neutra), los 41 looks "
-         f"propios del CFW, comparados a {informe['lado']} px de lado con ΔE2000. Medido con `scripts/lut/audita_camara.py`.", "",
-         f"- **Ruido de la serie** (`base` vs `base_final`): **{r2000['media']}** de ΔE2000 medio, p95 {r2000['p95']} "
+         (f"Serie `{serie.parent.name}/{serie.name}` (06-12-2026, escena fija, M f/4 ISO 6400, receta neutra), los 41 looks "
+         f"propios del CFW, comparados a {informe['lado']} px de lado con ΔE2000. Medido con `scripts/lut/audita_camara.py`."), "",
+         (f"- **Ruido de la serie** (`base` vs `base_final`): **{r2000['media']}** de ΔE2000 medio, p95 {r2000['p95']} "
          f"(ΔE76 de `serie_color.py` para el mismo par: {r['de76_serie_color']['media']}; su `lab()` no linealiza el sRGB, "
-         f"así que 7,27 no es un ΔE2000: el listón es `ruido.de2000`).",
-         f"- **Modelo T→LUT contra cámara**: media **{a['de_modelo_medio']}**, p95 medio {a['de_modelo_p95_medio']}, "
+         f"así que 7,27 no es un ΔE2000: el listón es `ruido.de2000`)."),
+         (f"- **Modelo T→LUT contra cámara**: media **{a['de_modelo_medio']}**, p95 medio {a['de_modelo_p95_medio']}, "
          f"{a['de_modelo_min']}–{a['de_modelo_max']}. **{a['igual']}/{a['looks']} looks «igual»**, {a['se_desvia']} se desvían: "
-         f"el modelo **{'sí' if a['modelo_por_debajo_del_ruido'] else 'NO'}** está por debajo del ruido como media.",
-         f"- **El corte no es el género, es la curva T**: los **{sin['looks']} looks sin T** dan **{sin['de_modelo_medio']}** "
+         f"el modelo **{'sí' if a['modelo_por_debajo_del_ruido'] else 'NO'}** está por debajo del ruido como media."),
+         (f"- **El corte no es el género, es la curva T**: los **{sin['looks']} looks sin T** dan **{sin['de_modelo_medio']}** "
          f"({sin['igual']}/{sin['looks']} ≤ ruido, dL* {d['dL_medio_sin_T']:+.1f}) y los **{con['looks']} con T** dan "
-         f"**{con['de_modelo_medio']}** (0/{con['looks']} ≤ ruido, cámara {abs(d['dL_medio_con_T']):.1f} de L* más oscura).",
+         f"**{con['de_modelo_medio']}** (0/{con['looks']} ≤ ruido, cámara {abs(d['dL_medio_con_T']):.1f} de L* más oscura)."),
          f"- Por grupo: cine {g['cine']['de_modelo_medio']} ({g['cine']['igual']}/{g['cine']['looks']} igual) · "
          f"retrato {g['retrato']['de_modelo_medio']} ({g['retrato']['igual']}/{g['retrato']['looks']}) · "
          f"B/N {g['familia']['B/N']['de_modelo_medio']} (0/{g['familia']['B/N']['looks']}). Por familia: "
@@ -849,8 +849,8 @@ def resumen_md(informe: dict) -> str:
          + (f" en {a['confusion_por_grupo']['sin_T']['top5']}/{sin['looks']} casos entre los 5 primeros de 41 "
             f"({a['confusion_por_grupo']['sin_T']['mejor_1']} en primero): el emparejamiento toma↔look es correcto."
             if a.get("confusion_por_grupo") else " (sin matriz de confusión en esta pasada)."),
-         f"- Los B/N no se pueden cerrar: sus tres tomas no son monocromas (C* {[f['cam_C'] for f in bn]}), el estilo B/N "
-         f"nativo no estaba activo. Los OF y el mod Ricoh **no se miden**: no hay tomas reales suyas.", ""]
+         (f"- Los B/N no se pueden cerrar: sus tres tomas no son monocromas (C* {[f['cam_C'] for f in bn]}), el estilo B/N "
+         f"nativo no estaba activo. Los OF y el mod Ricoh **no se miden**: no hay tomas reales suyas."), ""]
 
     if gam and gam.get("agregados"):
         ag = gam["agregados"]["todos"]
@@ -860,18 +860,18 @@ def resumen_md(informe: dict) -> str:
               f"| T → LUT (la del informe) | {ag['sin_gamma']:.2f} | {ag['igual_sin_gamma']}/41 |",
               f"| gamma → T → LUT sobre el JPEG (lectura literal) | {ag['con_gamma_codigo']:.2f} | {ag['igual_con_gamma_codigo']}/41 |",
               f"| gamma → T → LUT sobre luz lineal | {ag['con_gamma_lineal']:.2f} | {ag['igual_con_gamma_lineal']}/41 |",
-              "", f"**{ver}**. La gamma sola (sin T ni LUT) mueve {sg['de2000_vs_base_codigo']} de ΔE2000 sobre el código "
+              "", (f"**{ver}**. La gamma sola (sin T ni LUT) mueve {sg['de2000_vs_base_codigo']} de ΔE2000 sobre el código "
               f"(L* {sg['L_base']} → {sg['L_con_gamma_codigo']}) y sólo {sg['de2000_vs_base_lineal']} sobre luz lineal "
               f"(L* {sg['L_base']} → {sg['L_con_gamma_lineal']}, o sea que la curva *es* la transferencia sRGB): en ningún caso "
-              f"oscurece, y la cámara sale 29,3 de L* más oscura.", ""]
+              f"oscurece, y la cámara sale 29,3 de L* más oscura."), ""]
 
     oe = (informe.get("diagnostico") or {}).get("orden_de_las_etapas") or {}
     if oe:
-        l += [f"**Orden de las etapas.** {oe.get('veredicto')}: T→LUT {oe['T_antes_de_LUT']} frente a LUT→T "
+        l += [(f"**Orden de las etapas.** {oe.get('veredicto')}: T→LUT {oe['T_antes_de_LUT']} frente a LUT→T "
               f"{oe['LUT_antes_de_T']} en los {oe['looks']} looks con T (los 10 sin T no discriminan). "
               "El índice de T que haría falta para dar el código de la cámara tampoco es un reescalado constante "
               "(0,3 en sombras → 1,0 en el blanco): la cámara aplica una curva **más contrastada** que T, no la misma "
-              "en otra escala.", ""]
+              "en otra escala."), ""]
 
     tb = informe.get("tablas_que_programa_el_firmware") or {}
     if tb.get("interpretacion"):
@@ -888,9 +888,9 @@ def resumen_md(informe: dict) -> str:
         for k, x_ in v["variantes"].items():
             l.append(f"| {k} | {x_['de2000_media']:.2f} | {x_['de2000_p95']:.2f} | {x_['dL_medio']:+.1f} | "
                      f"{x_['rmse_curva_codigos']} |")
-        l += [f"Mejor por forma: **{v['mejor_por_forma']}**, y ni así ({v['variantes'][v['mejor_por_forma']]['de2000_media']} "
+        l += [(f"Mejor por forma: **{v['mejor_por_forma']}**, y ni así ({v['variantes'][v['mejor_por_forma']]['de2000_media']} "
               f"frente al ruido {r2000['media']}); ninguna variante deja un solo look por debajo del listón: el defecto es de "
-              f"la cámara (etapa T), no del dominio con que el modelo la lee.", ""]
+              f"la cámara (etapa T), no del dominio con que el modelo la lee."), ""]
 
     vf = a.get("veredicto_final") or {}
     l += [f"## Veredicto final por look (la mejor de las tres cadenas: {vf.get('igual', '?')}/41 igual)", "",
@@ -899,8 +899,8 @@ def resumen_md(informe: dict) -> str:
         cg = f.get("de_con_gamma_codigo")
         l.append(f"| {f['n']} | {f['nombre']} | {f['de_modelo']:.2f} | "
                  f"{'-' if cg is None else f'{cg:.2f}'} | {r2000['media']} | {f.get('veredicto_final') or f['veredicto']} |")
-    l += ["", "Todas las columnas por look (p95, con gamma sobre lineal, dL* de cada cadena, ΔE del look, control, dC*, "
-              "recorte de la cámara, ganancia global, rango de confusión, curva efectiva) en `tabla.csv` y `auditoria.json`.", ""]
+    l += ["", ("Todas las columnas por look (p95, con gamma sobre lineal, dL* de cada cadena, ΔE del look, control, dC*, "
+              "recorte de la cámara, ganancia global, rango de confusión, curva efectiva) en `tabla.csv` y `auditoria.json`."), ""]
     return "\n".join(l)
 
 
