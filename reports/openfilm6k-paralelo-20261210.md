@@ -6,7 +6,7 @@ Rama `cfw/422-integrado`. Sin cámara, sin push. Etiquetas: **MEDIDO** (con su r
 - `scripts/lut/of6k_a6000.py`: convierte las **29 películas** de OpenFilm6K (phaseneko, GPL-3.0, commit `c79581f`; clon en `references/external/OpenFilm6K`, no versionado) a la
   cadena del hardware (curva T + LUT 5×9×9) con el mismo ajuste ΔE2000 de los looks propios. El `.cube` espera el JPEG de la cámara (sRGB), así que el objetivo es la LUT tal cual.
   Lector tolerante: 7 LUT traen basura de `adb`/`dd`. Solo se transfiere el nodo `lut`: viñeta y grano (todas) y nodos `grade` no neutros (21 de 29) **no** se modelan.
-- `film_userland.py`: con `A6000_FILM_OF=<catalogo.json>` aparece una fila **«OpenFilm»** con looks **«OF …»** (ids `of_*`) tras las filas propias, que no cambian; sin la variable, nada cambia.
+- `film_userland.py`: con `A6000_FILM_OF=<catalogo.json>` los looks **«OF …»** (ids `of_*`) entran **solo en la lista única «Film»** (menú Fn, `film_todas`) a continuación de los 41 propios, sin fila propia y **sin gastar ningún id de Backup** (decisión del usuario, 10-12-2026: la fila propia habría usado `0x107020E`, compartido con otra función). Las filas por marca no cambian; sin la variable, nada cambia.
 - `scripts/lut/of6k_compara.py`, `scripts/emu_pruebas/film_of.py`, `tests/lut/test_of6k.py` (5 pruebas).
 - Licencia: los datos derivados (`analysis/lut/of6k/`, el paquete) son GPL-3.0 y no se versionan aquí (MIT); van al repo GPL aparte.
 
@@ -25,6 +25,6 @@ Esto mide **cuánto se deja representar** cada familia por el hardware, no cuál
 Paquete 4.35 con `--funciones film,pp,exfine,nr,fb,minss --serie-fb` + fila OF, instalado por USB sobre la NAND 4.34 (100 %, arranca; pantalla de fecha). Con `scripts/emu_pruebas/film_of.py`, para los looks 1, 20 y 41 (propios) y 42 y 70 (OF), el blob `0x150005` del Backup (cabecera, tabla a 21 bits, curva T) es **idéntico a `blob_esperado`** y el ACK vale el número del look. Límites: el emulador no ejecuta el ISP (D-38): prueba que el userland entrega la tabla, no la foto. La escalera BIS no llegó a sellar en esa instalación (el script esperaba `SSBI`; la cámara estaba viva en la pantalla de fecha): no es evidencia de nada sobre OF.
 
 ## Límites y riesgos
-- **IDs de Backup**: la fila OF usa `ID_LIBRES[4]` (0x107020E), el mismo id que otras funciones del CFW (`intervalo`); el hueco de g56 está agotado (G125). Con `fb` en el mismo paquete el build no dio error, pero no se comprobó que los ids no se pisen en cámara: NO_VERIFICADO. Antes de instalar en cámara hay que decidir qué id libera.
+- **IDs de Backup**: resuelto sin ids nuevos (los OF viven en la lista única, byte 1…255). Los OF no tienen fila por marca en el menú principal.
 - Sin iconos (`--iconos` no probado con 70 looks) y sin grano/viñeta de OpenFilm.
 - Nada probado en cámara.

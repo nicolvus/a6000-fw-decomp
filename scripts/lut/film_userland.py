@@ -45,19 +45,19 @@ FILAS = (
 )
 CARPETA = "Film Simulation"
 
-# OF — fila paralela con las películas de OpenFilm6K (`of6k_a6000.py`, GPL-3.0; datos fuera de este repo): se añade solo con `A6000_FILM_OF=<catalogo.json>`
-# (el `catalogo.json` que deja el convertidor) y va **después** de las filas propias, que no se tocan. Etiqueta de fila «OpenFilm», looks «OF …», ids `of_*`.
-def _fila_of() -> tuple:
+# OF — looks de OpenFilm6K (`of6k_a6000.py`, GPL-3.0; datos fuera de este repo) **solo en la lista única** «Film» (`film_todas`, menú Fn), a continuación de los propios: la
+# lista ya tiene su id de Backup (1 B, hasta 255 looks), así que no gasta ninguno de los ids libres, que están agotados (G125). No tienen fila propia en el menú.
+# Se activan con `A6000_FILM_OF=<catalogo.json>` (el que deja el convertidor); sin la variable nada cambia. Ids `of_*`, nombres «OF …».
+def _looks_of() -> tuple:
     import json
     import os
     ruta = os.environ.get("A6000_FILM_OF")
     if not ruta:
         return ()
-    cat = json.loads(Path(ruta).read_text())
-    return (("OpenFilm", tuple((c["id"], c["nombre"]) for c in cat)),)
+    return tuple((c["id"], c["nombre"]) for c in json.loads(Path(ruta).read_text()))
 
 
-FILAS = FILAS + _fila_of()
+LOOKS_OF = _looks_of()
 
 # G123 — fila de grano: no es un look, es un ajuste de la textura (FILM-3) que se guarda en su propio id del Backup para que `lutjpg -t` lo lea.
 # El valor es la intensidad 0…100 que espera `textura_aplica` (0 = Off; amplitud máxima ±26 LSB en medios tonos, `GRANO_MAX` de textura.c).
@@ -122,7 +122,7 @@ def receta_gui(nombre: str) -> list[int]:
 
 def orden() -> list[str]:
     """Ids del catálogo en el orden de los números de look (1…N)."""
-    return [i for _, looks in FILAS for i, _ in looks]
+    return [i for _, looks in FILAS for i, _ in looks] + [i for i, _ in LOOKS_OF]
 
 
 def ajustes() -> list[cfw.Ajuste]:
@@ -135,7 +135,7 @@ def ajustes() -> list[cfw.Ajuste]:
 
 def ajuste_todas() -> cfw.Ajuste:
     """G100: lista única Off + los 38 (no entra en las páginas del menú, cuyo tope es 7; va al menú Fn, cuya franja horizontal desplaza). Id libre 9 de g56."""
-    return cfw.Ajuste("film_todas", CARPETA, cfw.ID_LIBRES[9], (("Off", 0),) + tuple((n, k) for k, n in enumerate((n for _, looks in FILAS for _, n in looks), 1)),
+    return cfw.Ajuste("film_todas", CARPETA, cfw.ID_LIBRES[9], (("Off", 0),) + tuple((n, k) for k, n in enumerate([n for _, looks in FILAS for _, n in looks] + [n for _, n in LOOKS_OF], 1)),
                       cfw.PID_PRIMERO + len(FILAS))
 
 

@@ -43,27 +43,23 @@ def test_las_29_luts_se_leen_con_el_lector_tolerante():
         assert tab.shape == (64, 64, 64, 3), c["lut"]
 
 
-def test_la_fila_of_se_anade_solo_con_la_variable_y_deja_las_propias_intactas(tmp_path, monkeypatch):
+def test_los_looks_of_van_solo_en_la_lista_unica_y_no_gastan_ids(tmp_path, monkeypatch):
     import importlib
     import json
 
     import film_userland as FU
-    propias = FU.FILAS
-    assert FU._fila_of() == ()
+    propias, n0, ajustes0 = FU.FILAS, len(FU.orden()), [(a.id, a.backup) for a in FU.ajustes()]
+    assert FU.LOOKS_OF == ()
     cat = tmp_path / "catalogo.json"
     cat.write_text(json.dumps([{"id": "of_a", "nombre": "OF A"}, {"id": "of_b", "nombre": "OF B"}]))
     monkeypatch.setenv("A6000_FILM_OF", str(cat))
     try:
         FU = importlib.reload(FU)
-        assert FU.FILAS[:len(propias)] == propias and FU.FILAS[-1] == ("OpenFilm", (("of_a", "OF A"), ("of_b", "OF B")))
-        assert FU.orden()[-2:] == ["of_a", "of_b"] and len(FU.orden()) == len(propias_ids(propias)) + 2
-        assert len(FU.ajustes()) == len(propias) + 2 and FU.bases()[-1] == len(propias_ids(propias))
-        assert FU.ajustes()[len(propias)].etiqueta == "OpenFilm" if hasattr(FU.ajustes()[0], "etiqueta") else True
+        assert FU.FILAS == propias and [(a.id, a.backup) for a in FU.ajustes()] == ajustes0      # ni filas ni ids nuevos
+        assert FU.orden()[-2:] == ["of_a", "of_b"] and len(FU.orden()) == n0 + 2
+        todas = FU.ajuste_todas()
+        assert todas.opciones[-2:] == (("OF A", n0 + 1), ("OF B", n0 + 2)) and len(todas.opciones) == n0 + 3
     finally:
         monkeypatch.delenv("A6000_FILM_OF")
         importlib.reload(FU)
-    assert FU.FILAS == propias
-
-
-def propias_ids(filas):
-    return [i for _, looks in filas for i, _ in looks]
+    assert FU.orden() == [i for _, looks in propias for i, _ in looks]
